@@ -146,6 +146,7 @@ function ps_pen_paper_save_equipment_schema_locked( $scope, $input, $revision, &
 	$before = ps_pen_paper_equipment_schema( $scope );
 	if ( is_wp_error( $before ) ) { return $before; }
 	if ( ! is_string( $revision ) || (string) $before['revision'] !== $revision || ! is_array( $input ) ) { return ps_pen_paper_equipment_error(); }
+	if ( ! isset( $input['slot_rows'] ) && isset( $input['slot_visibility_complete'] ) ) { $input['slot_rows'] = array(); }
 	if ( isset( $input['new_slot'] ) ) {
 		$row = $input['new_slot'];
 		if ( ! is_array( $row ) || ! isset( $row['id'], $row['label'], $row['kind'], $row['side'] ) ) { return ps_pen_paper_equipment_error(); }
@@ -153,6 +154,8 @@ function ps_pen_paper_save_equipment_schema_locked( $scope, $input, $revision, &
 		if ( '' !== trim( $row['id'] ) ) {
 			if ( isset( $before['slots'][ $row['id'] ] ) || isset( $input['slot_rows'][ $row['id'] ] ) ) { return ps_pen_paper_equipment_error(); }
 			$input['slot_rows'][ $row['id'] ] = array( 'label' => $row['label'], 'kind' => $row['kind'], 'side' => $row['side'] );
+		} elseif ( '' !== trim( $row['label'] ) || '' !== trim( $row['kind'] ) ) {
+			return new WP_Error( 'incomplete_slot', __( 'Bitte gib für den neuen Slot Kennung, Bezeichnung und Gegenstandstyp vollständig an.', 'ps-pen-paper' ) );
 		}
 	}
 	if ( isset( $input['slot_rows'] ) ) {
@@ -323,6 +326,15 @@ function ps_pen_paper_validate_item( $item ) {
 		! is_array( $item['bonuses'] ) || count( $item['bonuses'] ) > 30 ) { return false; }
 	if ( array_key_exists( 'binding', $item ) && ( ! is_string( $item['binding'] ) || ! isset( ps_pen_paper_item_bindings()[ $item['binding'] ] ) ) ) { return false; }
 	if ( array_key_exists( 'use_rule', $item ) && ! ps_pen_paper_validate_item_use_rule( $item['use_rule'] ) ) { return false; }
+	if ( array_key_exists( 'requirement', $item ) && ! ps_pen_paper_valid_item_requirement( $item['requirement'] ) ) { return false; }
+	if ( array_key_exists( 'tags', $item ) && ! ps_pen_paper_valid_gallery_tags( $item['tags'] ) ) { return false; }
+	if ( array_key_exists( 'allowed_slots', $item ) ) {
+		if ( ! is_array( $item['allowed_slots'] ) || array_values( $item['allowed_slots'] ) !== $item['allowed_slots'] ||
+			count( $item['allowed_slots'] ) > 30 || count( array_unique( $item['allowed_slots'], SORT_REGULAR ) ) !== count( $item['allowed_slots'] ) ) { return false; }
+		foreach ( $item['allowed_slots'] as $slot ) {
+			if ( ! is_string( $slot ) || ! preg_match( '/^[a-z][a-z0-9_-]{0,39}$/D', $slot ) ) { return false; }
+		}
+	}
 	if ( array_key_exists( 'outside', $item ) && ! in_array( $item['outside'], array( 'inherit', 'allow', 'deny', 'approval' ), true ) ) { return false; }
 	foreach ( $item['properties'] as $label => $value ) {
 		if ( ! is_string( $label ) || '' === trim( $label ) || strlen( $label ) > 200 || ! is_string( $value ) || strlen( $value ) > 1000 ) { return false; }
@@ -333,12 +345,24 @@ function ps_pen_paper_validate_item( $item ) {
 	return true;
 }
 
+function ps_pen_paper_valid_item_state( $state ) {
+	return is_array( $state ) && isset( $state['revision'], $state['item'] ) &&
+		is_int( $state['revision'] ) && $state['revision'] > 0 && ps_pen_paper_validate_item( $state['item'] ) &&
+		( ! array_key_exists( 'status', $state ) || 'proposed' === $state['status'] );
+}
+
+function ps_pen_paper_item_fits_slot( $item, $slot_id, $slot ) {
+	if ( ! is_array( $slot ) || $slot['kind'] !== $item['kind'] ) { return false; }
+	$allowed = $item['allowed_slots'] ?? array();
+	if ( isset( $item['use_rule'] ) && ! $allowed ) { return false; }
+	return ! $allowed || in_array( $slot_id, $allowed, true );
+}
+
 function ps_pen_paper_get_item( $scope, $id ) {
 	$post = ps_pen_paper_record_post( $id );
 	$state = get_post_meta( $id, '_pspp_item', true );
 	if ( ! $post || 'pspp_item' !== $post->post_type || 'private' !== $post->post_status || (int) $post->post_parent !== (int) $scope->ID ||
-		! is_array( $state ) || ! isset( $state['revision'], $state['item'] ) || ! is_int( $state['revision'] ) || $state['revision'] < 1 ||
-		! ps_pen_paper_validate_item( $state['item'] ) ) { return ps_pen_paper_equipment_error(); }
+		! ps_pen_paper_valid_item_state( $state ) ) { return ps_pen_paper_equipment_error(); }
 	return $state;
 }
 
@@ -360,6 +384,7 @@ function ps_pen_paper_item_catalogue( $scope ) {
 		foreach ( get_posts( array( 'post_type' => 'pspp_item', 'post_status' => 'private', 'post_parent' => $parent->ID, 'posts_per_page' => -1, 'orderby' => 'ID', 'order' => 'ASC' ) ) as $post ) {
 			$item = ps_pen_paper_get_item( $parent, $post->ID );
 			if ( is_wp_error( $item ) ) { return $item; }
+			if ( isset( $item['status'] ) ) { continue; }
 			$item['scope_id'] = (int) $parent->ID;
 			$items[ $post->ID ] = $item;
 		}
@@ -373,9 +398,55 @@ function ps_pen_paper_save_item( $scope, $id, $input, $revision, $image_path = n
 	} );
 }
 
-function ps_pen_paper_save_item_locked( $scope, $id, $input, $revision, $image_path = null ) {
+function ps_pen_paper_submit_catalogue_item( $campaign, $input, $image_path = null ) {
+	if ( ! $campaign || 'pspp_campaign' !== $campaign->post_type || ! ps_pen_paper_can_manage_campaign( $campaign ) ) { return ps_pen_paper_equipment_error( 'forbidden' ); }
+	$link = ps_pen_paper_get_universe_link( $campaign->ID );
+	if ( is_wp_error( $link ) ) { return $link; }
+	$universe = $link['universe_id'] ? ps_pen_paper_get_universe( $link['universe_id'] ) : null;
+	if ( ! $universe ) { return new WP_Error( 'invalid_universe', __( 'Für einen Gegenstand benötigt die Kampagne ein zugeordnetes Universum.', 'ps-pen-paper' ) ); }
+	$ids = array( (int) $campaign->ID, (int) $universe->ID ); sort( $ids, SORT_NUMERIC );
+	return ps_pen_paper_scope_lock( $ids[0], function () use ( $ids, $campaign, $universe, $input, $image_path ) {
+		return ps_pen_paper_scope_lock( $ids[1], function () use ( $campaign, $universe, $input, $image_path ) {
+			wp_cache_delete( $campaign->ID, 'post_meta' );
+			wp_cache_delete( $universe->ID, 'post_meta' );
+			$link = ps_pen_paper_get_universe_link( $campaign->ID );
+			if ( is_wp_error( $link ) ) { return $link; }
+			if ( $link['universe_id'] !== (int) $universe->ID || ! ps_pen_paper_can_manage_campaign( ps_pen_paper_get_campaign( $campaign->ID ) ) ) {
+				return ps_pen_paper_equipment_error( 'conflict' );
+			}
+			return ps_pen_paper_save_item_locked( $universe, 0, $input, '0', $image_path, $campaign );
+		} );
+	} );
+}
+
+function ps_pen_paper_approve_catalogue_item( $universe, $id, $revision ) {
+	if ( ! $universe || ! ps_pen_paper_can_manage_universe( $universe ) ) { return ps_pen_paper_equipment_error( 'forbidden' ); }
+	return ps_pen_paper_atomic_event( (int) $universe->ID, function () use ( $universe, $id, $revision ) {
+		if ( ! ps_pen_paper_can_manage_universe( ps_pen_paper_get_universe( $universe->ID ) ) ) { return ps_pen_paper_equipment_error( 'forbidden' ); }
+		$before = ps_pen_paper_get_item( $universe, $id );
+		if ( is_wp_error( $before ) || ( $before['status'] ?? '' ) !== 'proposed' || ! is_string( $revision ) || (string) $before['revision'] !== $revision ) {
+			return ps_pen_paper_equipment_error( 'conflict' );
+		}
+		$after = $before; unset( $after['status'] ); $after['revision']++;
+		return ps_pen_paper_write_document_event( $universe->ID, $id, '_pspp_item', $before, $after, array(
+			'kind' => 'item_saved', 'visibility' => 'gm', 'recipient_id' => 0, 'fields' => array(), 'rules_revision' => ps_pen_paper_get_rules( $universe->ID )['revision'],
+		), false );
+	} );
+}
+
+function ps_pen_paper_save_item_locked( $scope, $id, $input, $revision, $image_path = null, $campaign = null ) {
 	if ( is_wp_error( $gate = ps_pen_paper_require_community() ) ) { return $gate; }
-	if ( ! ps_pen_paper_can_access_site() || ! ps_pen_paper_can_manage_character_scope( $scope ) ) { return ps_pen_paper_equipment_error( 'forbidden' ); }
+	if ( ! ps_pen_paper_can_access_site() || ( ! $campaign && ! ps_pen_paper_can_manage_character_scope( $scope ) ) ) { return ps_pen_paper_equipment_error( 'forbidden' ); }
+	if ( $campaign ) {
+		$link = ps_pen_paper_get_universe_link( $campaign->ID );
+		if ( $id || 'pspp_universe' !== $scope->post_type || ! ps_pen_paper_can_manage_campaign( $campaign ) ||
+			is_wp_error( $link ) || $link['universe_id'] !== (int) $scope->ID ) { return ps_pen_paper_equipment_error( 'forbidden' ); }
+	}
+	if ( ! $campaign && 'pspp_campaign' === $scope->post_type && ! $id ) {
+		return new WP_Error( 'universe_catalogue_required', __( 'Neue Gegenstände werden im Universumskatalog angelegt.', 'ps-pen-paper' ) );
+	}
+	$policy = $campaign ? ps_pen_paper_character_policy( $scope->ID ) : null;
+	if ( is_wp_error( $policy ) ) { return $policy; }
 	$before = $id ? ps_pen_paper_get_item( $scope, $id ) : array( 'revision' => 0, 'item' => null );
 	$schema = ps_pen_paper_equipment_schema( $scope );
 	if ( is_wp_error( $before ) || is_wp_error( $schema ) ) { return is_wp_error( $before ) ? $before : $schema; }
@@ -390,6 +461,26 @@ function ps_pen_paper_save_item_locked( $scope, $id, $input, $revision, $image_p
 		'asset_id' => $before['item'] ? $before['item']['asset_id'] : 0, 'properties' => array(), 'bonuses' => array(),
 	);
 	if ( $before['item'] && $item['kind'] !== $before['item']['kind'] ) { return ps_pen_paper_equipment_error( 'stable_item_kind' ); }
+	if ( isset( $input['tags'] ) ) {
+		if ( ! is_string( $input['tags'] ) ) { return ps_pen_paper_equipment_error(); }
+		$item['tags'] = array_values( array_filter( array_map( 'trim', explode( ',', $input['tags'] ) ), 'strlen' ) );
+		$gallery_policy = 'pspp_universe' === $scope->post_type ? ps_pen_paper_character_policy( $scope->ID ) : null;
+		if ( is_wp_error( $gallery_policy ) ) { return $gallery_policy; }
+		$permitted_tags = $gallery_policy ? ps_pen_paper_gallery_settings( $gallery_policy )['tags'] : array();
+		if ( $before['item'] ) { $permitted_tags = array_merge( $permitted_tags, $before['item']['tags'] ?? array() ); }
+		if ( $gallery_policy && array_diff( $item['tags'], $permitted_tags ) ) {
+			return new WP_Error( 'invalid_item_tags', __( 'Bitte verwende nur die im Universum konfigurierten Schlagwörter.', 'ps-pen-paper' ) );
+		}
+	} elseif ( $before['item'] && isset( $before['item']['tags'] ) ) { $item['tags'] = $before['item']['tags']; }
+	if ( isset( $input['allowed_slots_complete'] ) ) {
+		if ( 'complete' !== $input['allowed_slots_complete'] || ( isset( $input['allowed_slots'] ) && ! is_array( $input['allowed_slots'] ) ) ) { return ps_pen_paper_equipment_error(); }
+		$item['allowed_slots'] = array_values( $input['allowed_slots'] ?? array() );
+		foreach ( $item['allowed_slots'] as $slot ) {
+			if ( ! is_string( $slot ) || ! isset( $schema['slots'][ $slot ] ) || $schema['slots'][ $slot ]['kind'] !== $item['kind'] ) {
+				return new WP_Error( 'invalid_item_slots', __( 'Die ausgewählten Slots müssen zur Gegenstandsart passen.', 'ps-pen-paper' ) );
+			}
+		}
+	} elseif ( $before['item'] && isset( $before['item']['allowed_slots'] ) ) { $item['allowed_slots'] = $before['item']['allowed_slots']; }
 	if ( isset( $input['outside'] ) ) { $item['outside'] = $input['outside']; }
 	elseif ( $before['item'] && isset( $before['item']['outside'] ) ) { $item['outside'] = $before['item']['outside']; }
 	if ( isset( $input['use'] ) ) {
@@ -407,6 +498,11 @@ function ps_pen_paper_save_item_locked( $scope, $id, $input, $revision, $image_p
 	}
 	$rules = ps_pen_paper_get_rules( $scope->ID );
 	$fields = array_column( $rules['fields'], null, 'id' );
+	if ( isset( $input['requirement'] ) ) {
+		$requirement = ps_pen_paper_parse_item_requirement( $input['requirement'], $rules );
+		if ( is_wp_error( $requirement ) ) { return $requirement; }
+		if ( null !== $requirement ) { $item['requirement'] = $requirement; }
+	} elseif ( $before['item'] && isset( $before['item']['requirement'] ) ) { $item['requirement'] = $before['item']['requirement']; }
 	foreach ( isset( $input['bonuses'] ) ? $input['bonuses'] : array() as $field_id => $bonus ) {
 		if ( ! isset( $fields[ $field_id ] ) || ! in_array( $fields[ $field_id ]['type'], array( 'attribute', 'number' ), true ) ||
 			! is_string( $bonus ) || ! preg_match( '/^-?\d{1,7}$/D', $bonus ) || abs( (int) $bonus ) > 1000000 ) { return ps_pen_paper_equipment_error(); }
@@ -417,14 +513,41 @@ function ps_pen_paper_save_item_locked( $scope, $id, $input, $revision, $image_p
 	}
 	if ( ! ps_pen_paper_validate_item( $item ) ) { return ps_pen_paper_equipment_error(); }
 	$asset_id = 0;
-	if ( null !== $image_path ) {
-		$asset_id = ps_pen_paper_store_private_image( $scope->ID, $image_path );
+	if ( array_key_exists( 'gallery_image', $input ) && ! is_string( $input['gallery_image'] ) ) { return ps_pen_paper_equipment_error(); }
+	if ( isset( $input['gallery_image'] ) && '' !== $input['gallery_image'] ) {
+		if ( null !== $image_path || 'pspp_universe' !== $scope->post_type || ! is_string( $input['gallery_image'] ) ||
+			! preg_match( '/^[1-9]\d*$/D', $input['gallery_image'] ) || ! isset( $input['gallery_revision'] ) || ! is_string( $input['gallery_revision'] ) ) { return ps_pen_paper_equipment_error(); }
+		$policy = ps_pen_paper_character_policy( $scope->ID );
+		if ( is_wp_error( $policy ) ) { return $policy; }
+		if ( (string) $policy['revision'] !== $input['gallery_revision'] ) { return ps_pen_paper_equipment_error( 'conflict' ); }
+		$tag = ps_pen_paper_gallery_settings( $policy )['item_tag'];
+		$matches = array_filter( $policy['presets'], static function ( $entry ) use ( $input, $tag ) {
+			return '' !== $tag && (string) $entry['asset_id'] === $input['gallery_image'] && in_array( $tag, $entry['tags'] ?? array(), true );
+		} );
+		if ( ! $matches ) { return new WP_Error( 'invalid_gallery_image', __( 'Diese Grafik ist nicht als Gegenstandsgrafik freigegeben. Bitte lade die Galerie neu.', 'ps-pen-paper' ) ); }
+		$asset_id = ps_pen_paper_freeze_portrait_asset( $scope, $scope, (int) $input['gallery_image'] );
 		if ( is_wp_error( $asset_id ) ) { return $asset_id; }
+		$item['asset_id'] = $asset_id;
+	}
+	if ( null !== $image_path ) {
+		$asset_id = ps_pen_paper_store_private_image( $campaign ? $campaign->ID : $scope->ID, $image_path );
+		if ( is_wp_error( $asset_id ) ) { return $asset_id; }
+		if ( $campaign ) {
+			$temporary = $asset_id;
+			$asset_id = ps_pen_paper_freeze_portrait_asset( $campaign, $scope, $temporary );
+			if ( ! wp_delete_post( $temporary, true ) ) {
+				if ( ! is_wp_error( $asset_id ) && $asset_id && ! wp_delete_post( $asset_id, true ) ) { error_log( 'PS Pen & Paper: unused catalogue image cleanup failed.' ); }
+				return ps_pen_paper_equipment_error( 'cleanup_failed' );
+			}
+			if ( is_wp_error( $asset_id ) ) { return $asset_id; }
+		}
 		$item['asset_id'] = $asset_id;
 	}
 	$new = ! $id;
 	if ( $new ) { $id = wp_insert_post( array( 'post_type' => 'pspp_item', 'post_status' => 'draft', 'post_parent' => $scope->ID, 'post_title' => 'PS Pen & Paper Item' ), true ); }
-	$result = is_wp_error( $id ) || ! $id ? ps_pen_paper_equipment_error( 'save_failed' ) : ps_pen_paper_save_document_event( $scope->ID, $id, '_pspp_item', $before, array( 'revision' => $before['revision'] + 1, 'item' => $item ), array(
+	$after = array( 'revision' => $before['revision'] + 1, 'item' => $item );
+	if ( ( $campaign && 'approval' === ( $policy['item_creation'] ?? 'approval' ) ) || isset( $before['status'] ) ) { $after['status'] = 'proposed'; }
+	$result = is_wp_error( $id ) || ! $id ? ps_pen_paper_equipment_error( 'save_failed' ) : ps_pen_paper_save_document_event( $scope->ID, $id, '_pspp_item', $before, $after, array(
 		'kind' => 'item_saved', 'visibility' => 'gm', 'recipient_id' => 0, 'fields' => array(), 'rules_revision' => $rules['revision'],
 	), $new );
 	if ( is_wp_error( $result ) ) {
@@ -478,10 +601,16 @@ function ps_pen_paper_validate_gear_state( $state ) {
 		if ( 'game' === $request['context'] ? $request['condition'] !== $state['active']['items'][ $uuid ]['item']['use_rule']['condition'] : 'approval' !== $request['condition'] ) { return ps_pen_paper_equipment_error( 'invalid_item_uses' ); }
 	}
 	foreach ( $state['uses']['effects'] ?? array() as $uuid => $effect ) {
-		if ( 'applied' !== ( $state['uses']['receipts'][ $uuid ]['outcome'] ?? null ) || isset( $state['active']['items'][ $uuid ] ) ||
-			isset( $state['pending']['items'][ $uuid ] ) ) { return ps_pen_paper_equipment_error( 'invalid_item_uses' ); }
+		$receipt = $state['uses']['receipts'][ $uuid ] ?? null;
+		if ( 'applied' !== ( $receipt['outcome'] ?? null ) ||
+			( ! isset( $receipt['result'] ) && ( isset( $state['active']['items'][ $uuid ] ) || isset( $state['pending']['items'][ $uuid ] ) ) ) ) { return ps_pen_paper_equipment_error( 'invalid_item_uses' ); }
 	}
 	foreach ( $state['uses']['receipts'] ?? array() as $uuid => $receipt ) {
+		if ( isset( $receipt['result'] ) ) {
+			$instance = $receipt['result']['instance_id'];
+			if ( $receipt['result']['consume'] && ( isset( $state['active']['items'][ $instance ] ) || isset( $state['pending']['items'][ $instance ] ) ) ) { return ps_pen_paper_equipment_error( 'invalid_item_uses' ); }
+			continue;
+		}
 		if ( in_array( $receipt['outcome'], array( 'applied', 'consumed_failed' ), true ) && ( isset( $state['active']['items'][ $uuid ] ) || isset( $state['pending']['items'][ $uuid ] ) ) ) { return ps_pen_paper_equipment_error( 'invalid_item_uses' ); }
 	}
 	return $state;
@@ -495,7 +624,7 @@ function ps_pen_paper_gear_bonus( $campaign, $snapshot, $character_snapshot ) {
 	$totals = array();
 	foreach ( $snapshot['slots'] as $slot_id => $instance_id ) {
 		$item = $snapshot['items'][ $instance_id ]['item'];
-		if ( isset( $item['use_rule'] ) || ! isset( $schema['slots'][ $slot_id ] ) || $schema['slots'][ $slot_id ]['kind'] !== $item['kind'] ) { return ps_pen_paper_equipment_error(); }
+		if ( ! ps_pen_paper_item_fits_slot( $item, $slot_id, $schema['slots'][ $slot_id ] ?? null ) ) { return ps_pen_paper_equipment_error(); }
 		foreach ( $item['bonuses'] as $field_id => $bonus ) {
 			if ( ! isset( $fields[ $field_id ] ) || ! in_array( $fields[ $field_id ]['type'], array( 'attribute', 'number' ), true ) ) { return ps_pen_paper_equipment_error(); }
 			if ( ! empty( $rules['progression'] ) && in_array( $field_id, array( $rules['progression']['experience_field'], $rules['progression']['level_field'] ), true ) ) {
@@ -591,6 +720,8 @@ function ps_pen_paper_save_gear_locked( $campaign, $character_id, $operation, $i
 	} elseif ( 'review_gear' === $operation ) {
 		if ( ! $is_gm || null === $before['pending'] || ! isset( $input['decision'] ) || ! in_array( $input['decision'], array( 'approve', 'reject' ), true ) ) { return ps_pen_paper_equipment_error(); }
 		if ( 'approve' === $input['decision'] ) {
+			$requirements = ps_pen_paper_check_new_equipment_requirements( $campaign, $character, $before['active'], $before['pending'] );
+			if ( is_wp_error( $requirements ) ) { return $requirements; }
 			$permission = ps_pen_paper_equipment_action_permission( $campaign, $before['pending_context'] ?? 'game', $before['active'], $before['pending'], $character_id );
 			if ( is_wp_error( $permission ) ) { return $permission; }
 			$after['active'] = $before['pending']; $validate[] = $after['active'];
@@ -614,6 +745,8 @@ function ps_pen_paper_save_gear_locked( $campaign, $character_id, $operation, $i
 		}
 		$permission = ps_pen_paper_equipment_action_permission( $campaign, $context, $before['active'], $snapshot, $character_id );
 		if ( is_wp_error( $permission ) ) { return $permission; }
+		$requirements = ps_pen_paper_check_new_equipment_requirements( $campaign, $character, $before['active'], $snapshot );
+		if ( is_wp_error( $requirements ) ) { return $requirements; }
 		if ( 'approval' === $permission || ( ! $is_gm && 'approval' === ps_pen_paper_character_mode( ps_pen_paper_get_rules( $campaign->ID ) ) ) ) {
 			$after['pending'] = $snapshot;
 			$after['pending_context'] = $context;

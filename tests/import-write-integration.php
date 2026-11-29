@@ -189,13 +189,33 @@ try {
 	$rich = ps_pen_paper_get_campaign( $rich_id );
 	$assert_result( ps_pen_paper_save_equipment_schema( $rich, array( 'slots' => 'hand | Hand | tool', 'rarities' => 'normal | Normal | #718096' ), '0' ), 'Rich inventory schema failed' );
 	$item = $assert_result( ps_pen_paper_save_item( $rich, 0, array( 'name' => 'One-time reward', 'description' => '', 'kind' => 'tool', 'rarity' => 'normal',
-		'binding' => 'tradeable', 'properties' => '', 'bonuses' => array() ), '0' ), 'Rich item failed' );
+		'binding' => 'tradeable', 'properties' => '', 'bonuses' => array(),
+		'requirement' => array( 'field' => $world_rules['fields'][0]['id'], 'minimum' => '2' ) ), '0' ), 'Rich item failed' );
 	$assert_result( ps_pen_paper_save_gear( $rich, $alias, 'grant_item', array( 'item_id' => (string) $item, 'item_revision' => '1' ), '0' ), 'Rich item grant failed' );
 	$assert_result( ps_pen_paper_change_wallet( $rich, $alias, 'grant', '7', 'Restore grant', '0', '1' ), 'Rich wallet grant failed' );
 	$image_path = wp_tempnam( 'pspp-import-write.png' );
 	$check( $image_path && false !== file_put_contents( $image_path, base64_decode( 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=' ) ), 'Rich image fixture failed.' );
 	$assert_result( ps_pen_paper_save_sheet_style( $rich, '0', $image_path ), 'Rich protected image failed' );
 	$assert_result( ps_pen_paper_add_portrait_preset( $world, 'Restore portrait', $image_path, '0' ), 'Portrait policy fixture failed' );
+	$assert_result( ps_pen_paper_save_character_policy( $world, array( 'max_characters' => '1', 'creation_access' => 'site',
+		'custom_portraits' => 'disabled', 'member_invites' => 'approval', 'gallery' => array( 'tags' => 'avatar, item', 'avatar_tag' => 'avatar', 'item_tag' => 'item', 'exclusive_portraits' => '1' ),
+		'presets' => array( array( 'asset_id' => (string) ps_pen_paper_character_policy( $world )['presets'][0]['asset_id'], 'name' => 'Restore portrait', 'tags' => 'avatar, item' ) ) ), '1' ), 'Gallery policy fixture failed' );
+	$assert_result( ps_pen_paper_save_equipment_schema( $universe, array( 'slots' => '', 'rarities' => 'normal | Normal | #718096' ), '0' ), 'World gallery item schema failed' );
+	$gallery_asset = ps_pen_paper_character_policy( $world )['presets'][0]['asset_id'];
+	$assert_result( ps_pen_paper_save_portrait( $rich, $alias, '0', 'preset', $gallery_asset ), 'Gallery portrait fixture failed' );
+	$gallery_key = get_post_meta( $gallery_asset, '_pspp_gallery_key', true );
+	$check( wp_is_uuid( $gallery_key ), 'Gallery portrait identity was not saved.' );
+	$gallery_item_input = array( 'name' => 'Gallery item', 'description' => '', 'kind' => 'tool', 'rarity' => 'normal',
+		'binding' => 'bound', 'properties' => '', 'bonuses' => array(), 'gallery_image' => (string) $gallery_asset, 'gallery_revision' => '2' );
+	$stale_gallery = $gallery_item_input; $stale_gallery['gallery_revision'] = '1';
+	$check( is_wp_error( ps_pen_paper_save_item( $universe, 0, $stale_gallery, '0' ) ), 'Stale gallery selection was accepted.' );
+	$unlisted_gallery = $gallery_item_input; $unlisted_gallery['gallery_image'] = '999999999';
+	$check( is_wp_error( ps_pen_paper_save_item( $universe, 0, $unlisted_gallery, '0' ) ), 'Unlisted gallery image was accepted.' );
+	$gallery_item = $assert_result( ps_pen_paper_save_item( $universe, 0, $gallery_item_input, '0' ), 'Gallery item creation failed' );
+	$gallery_copy = ps_pen_paper_get_item( $universe, $gallery_item )['item']['asset_id'];
+	$check( $gallery_copy !== $gallery_asset && (int) get_post( $gallery_copy )->post_parent === $world &&
+		get_post( $gallery_copy )->post_content === get_post( $gallery_asset )->post_content, 'Gallery item did not receive a protected image copy.' );
+	$check( is_wp_error( ps_pen_paper_save_item( $universe, 0, $gallery_item_input, '0', $image_path ) ), 'Gallery image and upload accepted simultaneously.' );
 	$assert_result( ps_pen_paper_save_slot_icon( $rich, 'hand', '1', $image_path ), 'Slot image fixture failed' );
 	$assert_result( ps_pen_paper_change_member_invitation( $world, $users['old_owner'], 'invite', '0' ), 'World invitation fixture failed' );
 	wp_set_current_user( $users['old_owner'] );
@@ -254,6 +274,16 @@ try {
 		(int) get_post( $new_context['source_id'] )->post_parent === $new_world, 'Shared alias was not rebound to the copied base.' );
 	$gear = ps_pen_paper_gear_state( $new_alias );
 	$check( 2 === count( $gear['active']['items'] ) && array_keys( $gear['active']['items'] ) === array_keys( ps_pen_paper_gear_state( $alias )['active']['items'] ), 'Copy changed item UUIDs or executed the grant again.' );
+	$copied_items = ps_pen_paper_item_catalogue( $new_campaign );
+	$expected_requirement = array( 'field' => $world_rules['fields'][0]['id'], 'minimum' => 2 );
+	$copied_requirement = null;
+	if ( ! is_wp_error( $copied_items ) ) {
+		foreach ( $copied_items as $copied_item ) {
+			if ( 'One-time reward' === $copied_item['item']['name'] ) { $copied_requirement = $copied_item['item']['requirement'] ?? null; }
+		}
+	}
+	$check( $expected_requirement === $copied_requirement && $expected_requirement === ( $gear['active']['items'][ $tool_uuid ]['item']['requirement'] ?? null ),
+		'Restore lost item template or issued requirement.' );
 	$check( 'profile' === $gear['pending_context'] && $gear['pending']['slots']['hand'] === $tool_uuid &&
 		$gear['uses']['pending'][ $consumables['approval'] ]['actor_id'] === $users['player'] &&
 		$gear['uses']['receipts'][ $consumables['immediate'] ]['actor_id'] === $users['new_gm'] &&
@@ -261,8 +291,15 @@ try {
 		3 === ps_pen_paper_character_state( $new_campaign, get_post( $new_alias ) )['active']['values'][ $world_rules['fields'][0]['id'] ],
 		'Restore lost pending context, actors, consumption receipt or temporary effect.' );
 	$new_policy = $assert_result( ps_pen_paper_character_policy( $new_world ), 'Copied character policy unreadable' );
+	$check( array( 'avatar', 'item' ) === $new_policy['gallery']['tags'] && 'item' === $new_policy['gallery']['item_tag'] &&
+		! empty( $new_policy['gallery']['exclusive_portraits'] ) && array( 'avatar', 'item' ) === $new_policy['presets'][0]['tags'], 'Restore lost gallery settings or image tags.' );
 	$source_portrait = ps_pen_paper_character_policy( $world )['presets'][0]['asset_id'];
 	$copied_portrait = $new_policy['presets'][0]['asset_id'];
+	$check( $gallery_key === get_post_meta( $copied_portrait, '_pspp_gallery_key', true ) &&
+		$gallery_key === ps_pen_paper_portrait_state( $new_alias )['active']['gallery_key'],
+		'Restoration lost the gallery image identity or its portrait reference.' );
+	$check( true === ps_pen_paper_save_portrait( ps_pen_paper_get_universe( $new_world ), $new_context['source_id'], '0', 'preset', $copied_portrait ),
+		'Restored base could not share its campaign copy portrait reservation.' );
 	$copied_slot = ps_pen_paper_equipment_schema( $new_campaign )['slots']['hand']['asset_id'];
 	$check( $copied_portrait !== $source_portrait && (int) get_post( $copied_portrait )->post_parent === $new_world &&
 		(int) get_post( $copied_slot )->post_parent === $new_campaign->ID &&
@@ -481,6 +518,27 @@ try {
 			}
 		}
 	}
+	wp_set_current_user( $users['gm'] );
+	$duplicate_archive = $rich_archive;
+	foreach ( $duplicate_archive['payload']['records'] as $record ) {
+		if ( $record['id'] !== $alias ) { continue; }
+		$duplicate = $record; $duplicate['id'] = 2147483000; $duplicate['author_id'] = $users['old_owner'];
+		$duplicate['meta'] = array_values( array_filter( $duplicate['meta'], function ( $entry ) {
+			return in_array( $entry['key'], array( '_pspp_character', '_pspp_portrait' ), true );
+		} ) );
+		foreach ( $duplicate['meta'] as &$entry ) {
+			if ( '_pspp_character' !== $entry['key'] ) { continue; }
+			$state = unserialize( $entry['value'], array( 'allowed_classes' => false ) );
+			unset( $state['context'] ); $entry['value'] = serialize( $state );
+		}
+		unset( $entry );
+		$duplicate_archive['payload']['records'][] = $duplicate;
+		break;
+	}
+	$duplicate_copy = $preview( $encode( $duplicate_archive ), 'copy', 0, 'copy' );
+	$duplicate_result = ps_pen_paper_restore_campaign( $duplicate_copy[0], $duplicate_copy[1], false, 'private' );
+	$check( is_wp_error( $duplicate_result ) && 'portrait_already_used' === $duplicate_result->get_error_code(),
+		'Restoration admitted duplicate exclusive avatars.' );
 	WP_CLI::success( 'New/replaced campaign restoration, native history, distinct IDs, deliberate audience, protected backup, retry protection, stale confirmation and explicit unknown archival passed.' );
 } finally {
 	wp_set_current_user( $users ? $users['gm'] : $original_user );

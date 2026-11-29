@@ -200,6 +200,13 @@ function ps_pen_paper_render_universe_characters( $universe, $page_id ) {
 	<?php if ( $character_id ) : ?>
 		<?php ps_pen_paper_render_characters( $universe, $character_id, $page_id ); ?>
 	<?php else : ?>
+		<div data-universe-tabs>
+		<nav class="pspp-character-tab-nav" aria-label="<?php esc_attr_e( 'Universumsbereiche', 'ps-pen-paper' ); ?>">
+			<a id="pspp-universe-overview-tab" href="#pspp-universe-overview" data-universe-tab="overview"><?php esc_html_e( 'Übersicht & Einstellungen', 'ps-pen-paper' ); ?></a>
+			<a id="pspp-universe-items-tab" href="#pspp-equipment" data-universe-tab="items"><?php esc_html_e( 'Itemkatalog', 'ps-pen-paper' ); ?></a>
+			<a id="pspp-universe-bestiary-tab" href="#pspp-npcs" data-universe-tab="bestiary"><?php esc_html_e( 'Bestiarium', 'ps-pen-paper' ); ?></a>
+		</nav>
+		<div id="pspp-universe-overview" data-universe-panel="overview">
 		<details class="pspp-fold">
 			<summary><?php esc_html_e( 'Charaktervorgaben, Einladungen und Porträts', 'ps-pen-paper' ); ?></summary>
 			<?php ps_pen_paper_render_character_policy( $universe, $page_id ); ?>
@@ -212,8 +219,6 @@ function ps_pen_paper_render_universe_characters( $universe, $page_id ) {
 		<?php ps_pen_paper_render_characters( $universe, 0, $page_id ); ?>
 		<section id="pspp-settings"><?php ps_pen_paper_render_currency_settings( $universe, $page_id ); ?></section>
 		<?php ps_pen_paper_render_trade_policy( $universe, $page_id ); ?>
-		<section id="pspp-equipment"><?php ps_pen_paper_render_equipment_catalogue( $universe, $page_id ); ?></section>
-		<?php ps_pen_paper_render_npcs( $universe, $page_id ); ?>
 		<?php ps_pen_paper_render_loot( $universe, $page_id ); ?>
 		<?php ps_pen_paper_render_wiki( $universe, $page_id ); ?>
 		<h3><?php esc_html_e( 'In eine Kampagne übernehmen', 'ps-pen-paper' ); ?></h3>
@@ -266,6 +271,10 @@ function ps_pen_paper_render_universe_characters( $universe, $page_id ) {
 				<?php endif; ?>
 			</section>
 		<?php endforeach; ?>
+		</div>
+		<section id="pspp-equipment" data-universe-panel="items"><?php ps_pen_paper_render_equipment_catalogue( $universe, $page_id ); ?></section>
+		<div data-universe-panel="bestiary"><?php ps_pen_paper_render_npcs( $universe, $page_id ); ?></div>
+		</div>
 	<?php endif; ?>
 	<?php
 }

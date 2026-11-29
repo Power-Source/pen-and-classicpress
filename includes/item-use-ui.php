@@ -26,7 +26,24 @@ function ps_pen_paper_render_item_action_policy( $scope, $page_id ) {
 		}
 		echo '</select></label>';
 	}
-	echo '<p>' . esc_html__( 'Verbote der Kampagne, eines Slots oder Gegenstands haben Vorrang. Profilverbrauch verlangt nie Würfel oder Aussetzen einer Spielrunde; Bestände, Wirkungen und Protokoll bleiben dieselben. Ohne ausdrückliche Erlaubnis sind Profilaktionen gesperrt.', 'ps-pen-paper' ) . '</p><button>' . esc_html__( 'Profilregeln speichern', 'ps-pen-paper' ) . '</button></form></details>';
+	echo '<p>' . esc_html__( 'Verbote der Kampagne, eines Slots oder Gegenstands haben Vorrang. Im Profil werden nur Proben mit Ergebnisbereichen gewürfelt; einfache Proben und Aussetzen einer Spielrunde entfallen. Ohne ausdrückliche Erlaubnis sind Profilaktionen gesperrt.', 'ps-pen-paper' ) . '</p><button>' . esc_html__( 'Profilregeln speichern', 'ps-pen-paper' ) . '</button></form></details>';
+}
+
+function ps_pen_paper_render_item_outcome_row( $index, $outcome, $fields ) {
+	$prefix = 'equipment[use][outcomes][' . $index . ']';
+	echo '<fieldset data-item-outcome><legend>' . esc_html__( 'Ergebnisbereich', 'ps-pen-paper' ) . '</legend>';
+	foreach ( array( 'min' => __( 'Von (einschließlich)', 'ps-pen-paper' ), 'max' => __( 'Bis (einschließlich)', 'ps-pen-paper' ) ) as $key => $label ) {
+		echo '<label>' . esc_html( $label ) . '<input type="number" min="-3000000" max="3000000" name="' . esc_attr( $prefix . '[' . $key . ']' ) . '" value="' . esc_attr( $outcome[ $key ] ?? '' ) . '"></label>';
+	}
+	echo '<label>' . esc_html__( 'Ergebnisname', 'ps-pen-paper' ) . '<input maxlength="200" name="' . esc_attr( $prefix . '[label]' ) . '" value="' . esc_attr( $outcome['label'] ?? '' ) . '"></label>';
+	echo '<label>' . esc_html__( 'Gegenstand bei diesem Ergebnis', 'ps-pen-paper' ) . '<select name="' . esc_attr( $prefix . '[consume]' ) . '"><option value="yes" ' . selected( $outcome['consume'] ?? true, true, false ) . '>' . esc_html__( 'Verbrauchen', 'ps-pen-paper' ) . '</option><option value="no" ' . selected( $outcome['consume'] ?? true, false, false ) . '>' . esc_html__( 'Erhalten und erneut verwendbar', 'ps-pen-paper' ) . '</option></select></label>';
+	echo '<label>' . esc_html__( 'Wirkungsdauer', 'ps-pen-paper' ) . '<select name="' . esc_attr( $prefix . '[temporary]' ) . '"><option value="permanent" ' . selected( $outcome['temporary'] ?? false, false, false ) . '>' . esc_html__( 'Dauerhaft', 'ps-pen-paper' ) . '</option><option value="temporary" ' . selected( $outcome['temporary'] ?? false, true, false ) . '>' . esc_html__( 'Temporär', 'ps-pen-paper' ) . '</option></select></label>';
+	echo '<label>' . esc_html__( 'Spielrunden (0 = SL beendet)', 'ps-pen-paper' ) . '<input type="number" min="0" max="1000" name="' . esc_attr( $prefix . '[rounds]' ) . '" value="' . esc_attr( $outcome['rounds'] ?? 0 ) . '"></label>';
+	foreach ( $fields as $id => $field ) {
+		echo '<label>' . esc_html( $field['label'] . ( 'resource' === $field['type'] ? ' (aktueller Ressourcenwert)' : '' ) ) . '<input type="number" min="-1000000" max="1000000" name="' . esc_attr( $prefix . '[effects][' . $id . ']' ) . '" value="' . esc_attr( $outcome['effects'][ $id ] ?? 0 ) . '"></label>';
+	}
+	echo '<label>' . esc_html__( 'Erzähltexte: eine Variante pro Zeile', 'ps-pen-paper' ) . '<textarea rows="3" name="' . esc_attr( $prefix . '[texts]' ) . '">' . esc_textarea( implode( "\n", $outcome['texts'] ?? array() ) ) . '</textarea></label>';
+	echo '<button type="button" data-item-outcome-remove hidden>' . esc_html__( 'Ergebnisbereich entfernen', 'ps-pen-paper' ) . '</button></fieldset>';
 }
 
 function ps_pen_paper_render_item_use_rule_form( $scope, $item ) {
@@ -46,7 +63,16 @@ function ps_pen_paper_render_item_use_rule_form( $scope, $item ) {
 	foreach ( $fields as $id => $field ) {
 		echo '<label>' . esc_html( $field['label'] . ( 'resource' === $field['type'] ? ' (aktueller Ressourcenwert)' : '' ) ) . '<input type="number" name="equipment[use][effects][' . esc_attr( $id ) . ']" min="-1000000" max="1000000" step="1" value="' . esc_attr( $rule['effects'][ $id ] ?? 0 ) . '"></label>';
 	}
-	echo '<p>' . esc_html__( 'Nur native Zahlen, Attribute und aktuelle Ressourcenwerte; keine Skripte, keine erfundenen Geldgegenstände. Währungen bleiben im Guthaben. Feldgrenzen, Maximum und Fortschrittsregeln gelten unverändert. Bei einer Probe ist pro Exemplar nur ein Versuch erlaubt; Fehlschlag und Ablehnung werden protokolliert und sind nicht wiederholbar.', 'ps-pen-paper' ) . '</p></fieldset>';
+	echo '<details class="pspp-fold" data-item-outcomes><summary>' . esc_html__( 'Ergebnisbereiche und Erzähltexte', 'ps-pen-paper' ) . '</summary>';
+	echo '<label>' . esc_html__( 'Probenauswertung', 'ps-pen-paper' ) . '<select name="equipment[use][outcome_mode]"><option value="simple">' . esc_html__( 'Einfacher Zielwert', 'ps-pen-paper' ) . '</option><option value="ranges" ' . selected( isset( $rule['outcomes'] ), true, false ) . '>' . esc_html__( 'Eigene Ergebnisbereiche', 'ps-pen-paper' ) . '</option></select></label>';
+	echo '<p>' . esc_html__( 'Für eine Probe bis zu 20 lückenlose, nicht überlappende Bereiche für alle möglichen Summen anlegen. Wirkung und Verbrauch gelten je Ergebnis; Zielwert und einfache Wirkung oben gelten dann nicht. Eine Textvariante wird zufällig gewählt und gespeichert.', 'ps-pen-paper' ) . '</p><div data-item-outcome-rows>';
+	$outcomes = $rule['outcomes'] ?? array();
+	while ( count( $outcomes ) < 3 ) { $outcomes[] = array(); }
+	foreach ( $outcomes as $index => $outcome ) { ps_pen_paper_render_item_outcome_row( $index, $outcome, $fields ); }
+	echo '</div><template data-item-outcome-template>';
+	ps_pen_paper_render_item_outcome_row( '__INDEX__', array(), $fields );
+	echo '</template><button type="button" data-item-outcome-add hidden>' . esc_html__( 'Ergebnisbereich hinzufügen', 'ps-pen-paper' ) . '</button></details>';
+	echo '<p>' . esc_html__( 'Nur native Zahlen, Attribute und aktuelle Ressourcenwerte; keine Skripte. Feldgrenzen, Maximum und Fortschrittsregeln gelten unverändert. Bei der einfachen Probe ist nur ein Versuch pro Exemplar erlaubt. Bei Ergebnisbereichen bleiben nicht verbrauchte Gegenstände erneut verwendbar.', 'ps-pen-paper' ) . '</p></fieldset>';
 }
 
 function ps_pen_paper_render_item_use_summary( $campaign, $rule, $context = 'game', $permission = 'allow' ) {
@@ -54,6 +80,17 @@ function ps_pen_paper_render_item_use_summary( $campaign, $rule, $context = 'gam
 	$fields = ps_pen_paper_item_effect_fields( ps_pen_paper_get_rules( $campaign->ID ) );
 	$condition = 'profile' === $context ? ( 'approval' === $permission ? 'approval' : 'immediate' ) : $rule['condition'];
 	echo '<p>' . esc_html( __( 'Voraussetzung:', 'ps-pen-paper' ) . ' ' . $labels[ $condition ] ) . '</p>';
+	if ( isset( $rule['outcomes'] ) ) {
+		echo '<p>' . esc_html( __( 'Probe:', 'ps-pen-paper' ) . ' ' . ( $rule['expression'] ?: '0' ) . ' + ' . ( $rule['attribute'] ? ( $fields[ $rule['attribute'] ]['label'] ?? $rule['attribute'] ) : '0' ) ) . '</p><ul>';
+		foreach ( $rule['outcomes'] as $outcome ) {
+			echo '<li>' . esc_html( $outcome['min'] . '–' . $outcome['max'] . ' · ' . $outcome['label'] . ' · ' . ( $outcome['consume'] ? __( 'Verbrauch', 'ps-pen-paper' ) : __( 'Bleibt erhalten', 'ps-pen-paper' ) ) );
+			echo '<ul>';
+			foreach ( $outcome['effects'] as $id => $delta ) { echo '<li>' . esc_html( ( $fields[ $id ]['label'] ?? $id ) . ': ' . ( $delta > 0 ? '+' : '' ) . $delta ) . '</li>'; }
+			echo '</ul>' . esc_html( $outcome['temporary'] ? __( 'Temporär', 'ps-pen-paper' ) . ( $outcome['rounds'] ? ' · ' . $outcome['rounds'] . ' ' . __( 'Spielrunden', 'ps-pen-paper' ) : '' ) : __( 'Dauerhaft', 'ps-pen-paper' ) ) . '</li>';
+		}
+		echo '</ul><p>' . esc_html__( 'Die Probe wird auch bei erlaubter Profilverwendung ausgeführt. Werte außerhalb erlaubter Grenzen verhindern den gesamten Vorgang.', 'ps-pen-paper' ) . '</p>';
+		return;
+	}
 	if ( 'test' === $condition ) { echo '<p>' . esc_html( ( $rule['expression'] ?: '0' ) . ' + ' . ( $rule['attribute'] ? ( $fields[ $rule['attribute'] ]['label'] ?? $rule['attribute'] ) : '0' ) . ' ≥ ' . $rule['threshold'] . ' · ' . ( 'keep' === $rule['failure'] ? __( 'Bei Fehlschlag: kein Verbrauch / keine Wirkung.', 'ps-pen-paper' ) : __( 'Bei Fehlschlag: Verbrauch / keine Wirkung.', 'ps-pen-paper' ) ) ) . '</p>'; }
 	echo '<ul>';
 	foreach ( $rule['effects'] as $id => $delta ) { echo '<li>' . esc_html( ( $fields[ $id ]['label'] ?? $id ) . ': ' . ( $delta > 0 ? '+' : '' ) . $delta ) . '</li>'; }
@@ -105,6 +142,22 @@ function ps_pen_paper_render_item_use_actions( $campaign, $character, $uuid, $ge
 }
 
 function ps_pen_paper_render_item_effects( $campaign, $character, $gear, $page_id, $context = 'game' ) {
+	$results = array_filter( $gear['uses']['receipts'] ?? array(), static function ( $receipt ) { return isset( $receipt['result'] ); } );
+	if ( $results ) {
+		echo '<details class="pspp-fold" open><summary>' . esc_html__( 'Ergebnisse von Gegenstandsaktionen', 'ps-pen-paper' ) . '</summary><ul>';
+		$fields = ps_pen_paper_item_effect_fields( ps_pen_paper_get_rules( $campaign->ID ) );
+		foreach ( array_reverse( $results, true ) as $id => $receipt ) {
+			$result = $receipt['result'];
+			echo '<li><strong>' . esc_html( $result['name'] . ' · ' . $result['label'] . ( null !== $receipt['total'] ? ' · ' . $receipt['total'] : '' ) ) . '</strong>';
+			echo ' · ' . esc_html( $result['consume'] ? __( 'Verbraucht', 'ps-pen-paper' ) : __( 'Erhalten', 'ps-pen-paper' ) );
+			foreach ( $gear['uses']['effects'][ $id ]['deltas'] ?? array() as $field => $delta ) {
+				echo '<p>' . esc_html( ( $fields[ $field ]['label'] ?? $field ) . ': ' . ( $delta > 0 ? '+' : '' ) . $delta ) . '</p>';
+			}
+			if ( '' !== $result['text'] ) { echo '<p class="pspp-multiline">' . esc_html( $result['text'] ) . '</p>'; }
+			echo '</li>';
+		}
+		echo '</ul></details>';
+	}
 	foreach ( $gear['uses']['effects'] ?? array() as $uuid => $effect ) {
 		if ( ! $effect['temporary'] || $effect['ended'] ) { continue; }
 		echo '<p>' . esc_html( __( 'Aktiver temporärer Effekt:', 'ps-pen-paper' ) . ' ' . $effect['name'] . ( $effect['expires'] ? ' · ' . __( 'Endrunde:', 'ps-pen-paper' ) . ' ' . $effect['expires'] : '' ) ) . '</p>';

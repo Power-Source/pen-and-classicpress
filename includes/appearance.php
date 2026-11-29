@@ -15,9 +15,100 @@ function ps_pen_paper_portrait_state( $id ) {
 	foreach ( array( $state['active'], $state['pending'] ) as $snapshot ) {
 		if ( null !== $snapshot && ( ! is_array( $snapshot ) || ! isset( $snapshot['asset_id'] ) || ! is_int( $snapshot['asset_id'] ) || $snapshot['asset_id'] < 0 ||
 			( isset( $snapshot['view'] ) && ! ps_pen_paper_valid_image_view( $snapshot['view'] ) ) ||
+			( isset( $snapshot['gallery_key'] ) && ( ! is_string( $snapshot['gallery_key'] ) || ! wp_is_uuid( $snapshot['gallery_key'] ) || ! $snapshot['asset_id'] ) ) ||
+			( isset( $snapshot['family_key'] ) && ( ! is_string( $snapshot['family_key'] ) || ! preg_match( '/^[a-f0-9]{64}$/D', $snapshot['family_key'] ) ) ) ||
 			( isset( $snapshot['share'] ) && ! is_bool( $snapshot['share'] ) ) ) ) { return ps_pen_paper_equipment_error(); }
 	}
 	return $state;
+}
+
+function ps_pen_paper_portrait_identity( $character, $universe_id ) {
+	$state = ps_pen_paper_raw_character_state( $character->ID );
+	if ( is_wp_error( $state ) ) { return $state; }
+	$context = $state['context'] ?? null;
+	$source = is_array( $context ) && isset( $context['universe_id'], $context['source_id'] ) &&
+		$context['universe_id'] === $universe_id ? $context['source_id'] : (int) $character->ID;
+	return (int) $character->post_author . ':' . (int) $source;
+}
+
+function ps_pen_paper_portrait_reservations( $universe_id ) {
+	global $wpdb;
+	$scopes = array( $universe_id );
+	$campaigns = get_posts( array( 'post_type' => 'pspp_campaign', 'post_status' => 'private', 'posts_per_page' => -1 ) );
+	if ( $wpdb->last_error ) { return new WP_Error( 'portrait_lookup_failed', __( 'Die Avatarbelegungen konnten nicht geprüft werden.', 'ps-pen-paper' ) ); }
+	foreach ( $campaigns as $campaign ) {
+		wp_cache_delete( $campaign->ID, 'post_meta' );
+		$link = ps_pen_paper_get_universe_link( (int) $campaign->ID );
+		if ( $wpdb->last_error ) { return new WP_Error( 'portrait_lookup_failed', __( 'Die Avatarbelegungen konnten nicht geprüft werden.', 'ps-pen-paper' ) ); }
+		if ( is_wp_error( $link ) ) { return $link; }
+		if ( $link['universe_id'] === $universe_id ) { $scopes[] = (int) $campaign->ID; }
+	}
+	$reservations = array();
+	$characters = get_posts( array( 'post_type' => 'pspp_character', 'post_status' => array( 'private', 'draft' ),
+		'post_parent__in' => $scopes, 'posts_per_page' => -1 ) );
+	if ( $wpdb->last_error ) { return new WP_Error( 'portrait_lookup_failed', __( 'Die Avatarbelegungen konnten nicht geprüft werden.', 'ps-pen-paper' ) ); }
+	foreach ( $characters as $character ) {
+		wp_cache_delete( $character->ID, 'post_meta' );
+		$portrait = ps_pen_paper_portrait_state( (int) $character->ID );
+		if ( $wpdb->last_error ) { return new WP_Error( 'portrait_lookup_failed', __( 'Die Avatarbelegungen konnten nicht geprüft werden.', 'ps-pen-paper' ) ); }
+		if ( is_wp_error( $portrait ) ) { return $portrait; }
+		$identity = null;
+		foreach ( array( $portrait['active'], $portrait['pending'] ) as $snapshot ) {
+			if ( null === $snapshot || ! $snapshot['asset_id'] ) { continue; }
+			if ( ! array_key_exists( 'gallery_key', $snapshot ) || ( null !== $snapshot['gallery_key'] && ! isset( $snapshot['family_key'] ) ) ) {
+				return new WP_Error( 'portrait_origin_unknown', __( 'Ältere Porträts ohne eindeutige Herkunft müssen vor der exklusiven Vergabe erneut ausgewählt, hochgeladen oder entfernt werden. Es wurde kein Bild verändert.', 'ps-pen-paper' ) );
+			}
+			if ( null === $snapshot['gallery_key'] ) { continue; }
+			if ( null === $identity ) {
+				$identity = ps_pen_paper_portrait_identity( $character, $universe_id );
+				if ( is_wp_error( $identity ) ) { return $identity; }
+			}
+			$reservations[ $snapshot['gallery_key'] ][] = array( 'identity' => $identity, 'family' => $snapshot['family_key'], 'owner' => (int) $character->post_author );
+		}
+	}
+	return $reservations;
+}
+
+function ps_pen_paper_same_portrait_identity( $a, $b ) {
+	return $a['owner'] === $b['owner'] && ( $a['identity'] === $b['identity'] || $a['family'] === $b['family'] );
+}
+
+function ps_pen_paper_validate_portrait_reservations( $universe_id ) {
+	$reservations = ps_pen_paper_portrait_reservations( $universe_id );
+	if ( is_wp_error( $reservations ) ) { return $reservations; }
+	foreach ( $reservations as $entries ) {
+		foreach ( $entries as $entry ) {
+			if ( ! ps_pen_paper_same_portrait_identity( $entries[0], $entry ) ) {
+				return new WP_Error( 'portrait_already_used', __( 'Ein Galerieavatar ist bereits für mehrere Charaktere vergeben oder beantragt. Bitte kläre diese Auswahl, bevor du die exklusive Vergabe aktivierst.', 'ps-pen-paper' ) );
+			}
+		}
+	}
+	return true;
+}
+
+function ps_pen_paper_portrait_reservation_identity( $character, $universe_id, $portrait, $reservations ) {
+	$identity = ps_pen_paper_portrait_identity( $character, $universe_id );
+	if ( is_wp_error( $identity ) ) { return $identity; }
+	$family = null;
+	foreach ( array( $portrait['active'], $portrait['pending'] ) as $snapshot ) {
+		if ( ! empty( $snapshot['family_key'] ) ) { $family = $snapshot['family_key']; break; }
+	}
+	if ( null === $family ) {
+		foreach ( $reservations as $entries ) {
+			foreach ( $entries as $entry ) {
+				if ( $entry['identity'] === $identity ) { $family = $entry['family']; break 2; }
+			}
+		}
+	}
+	if ( null === $family ) { $family = hash( 'sha256', home_url( '/' ) . ':' . get_current_blog_id() . ':' . $universe_id . ':' . $identity ); }
+	return array( 'identity' => $identity, 'family' => $family, 'owner' => (int) $character->post_author );
+}
+
+function ps_pen_paper_portrait_reservation_available( $key, $identity, $reservations ) {
+	foreach ( $reservations[ $key ] ?? array() as $entry ) {
+		if ( ! ps_pen_paper_same_portrait_identity( $entry, $identity ) ) { return false; }
+	}
+	return true;
 }
 
 function ps_pen_paper_save_portrait( $scope, $id, $revision, $operation, $path = null ) {
@@ -28,8 +119,13 @@ function ps_pen_paper_save_portrait( $scope, $id, $revision, $operation, $path =
 		$scopes = array( (int) $scope->ID );
 		if ( $policy_scope ) { $scopes[] = (int) $policy_scope->ID; }
 		$scopes = array_values( array_unique( $scopes ) ); sort( $scopes, SORT_NUMERIC );
-		$run = function ( $index ) use ( &$run, $scopes, $scope, $id, $revision, $operation, $path ) {
+		$policy_id = $policy_scope ? (int) $policy_scope->ID : 0;
+		$run = function ( $index ) use ( &$run, $scopes, $scope, $id, $revision, $operation, $path, $policy_id ) {
 			if ( isset( $scopes[ $index ] ) ) { return ps_pen_paper_scope_lock( $scopes[ $index ], function () use ( &$run, $index ) { return $run( $index + 1 ); } ); }
+			wp_cache_delete( $scope->ID, 'post_meta' );
+			$current = ps_pen_paper_portrait_policy_scope( $scope );
+			if ( is_wp_error( $current ) ) { return $current; }
+			if ( ( $current ? (int) $current->ID : 0 ) !== $policy_id ) { return new WP_Error( 'conflict', __( 'Die Universumszuordnung wurde geändert. Bitte lade die Seite neu.', 'ps-pen-paper' ) ); }
 			return ps_pen_paper_atomic_event( $id, function () use ( $scope, $id, $revision, $operation, $path ) {
 				return ps_pen_paper_save_portrait_locked( $scope, $id, $revision, $operation, $path );
 			} );
@@ -55,6 +151,19 @@ function ps_pen_paper_freeze_portrait_asset( $source_scope, $target_scope, $asse
 		'post_author' => get_current_user_id(), 'post_title' => 'PS Pen & Paper Frozen Portrait',
 		'post_mime_type' => $asset->post_mime_type, 'post_content' => $asset->post_content ), true );
 	return is_wp_error( $id ) || $id ? $id : new WP_Error( 'save_failed', __( 'Das Porträt konnte nicht geschützt kopiert werden.', 'ps-pen-paper' ) );
+}
+
+function ps_pen_paper_portrait_gallery_key( $asset_id ) {
+	wp_cache_delete( $asset_id, 'post_meta' );
+	$key = get_post_meta( $asset_id, '_pspp_gallery_key', true );
+	if ( '' === $key && ! metadata_exists( 'post', $asset_id, '_pspp_gallery_key' ) ) {
+		$key = wp_generate_uuid4();
+		if ( ! add_post_meta( $asset_id, '_pspp_gallery_key', $key, true ) ) {
+			return new WP_Error( 'gallery_key_failed', __( 'Die Herkunft des Galeriebildes konnte nicht gespeichert werden.', 'ps-pen-paper' ) );
+		}
+	}
+	return is_string( $key ) && wp_is_uuid( $key ) ? $key :
+		new WP_Error( 'invalid_gallery_key', __( 'Die Herkunft des Galeriebildes ist beschädigt.', 'ps-pen-paper' ) );
 }
 
 // Called inside the enclosing character-creation transaction, after its writer.
@@ -89,6 +198,11 @@ function ps_pen_paper_save_portrait_locked( $scope, $id, $revision, $operation, 
 	$policy = $policy_scope ? ps_pen_paper_character_policy( $policy_scope->ID ) : null;
 	if ( is_wp_error( $policy ) ) { return $policy; }
 	$asset_id = 0;
+	$gallery_key = null;
+	$family_key = null;
+	foreach ( array( $before['active'], $before['pending'] ) as $previous ) {
+		if ( ! empty( $previous['family_key'] ) ) { $family_key = $previous['family_key']; break; }
+	}
 	if ( 'presentation' === $operation ) {
 		if ( ! is_array( $path ) || count( $path ) !== 2 || ! isset( $path['view'], $path['share'] ) ||
 			! ps_pen_paper_valid_image_view( $path['view'] ) || ! is_bool( $path['share'] ) ) { return ps_pen_paper_equipment_error(); }
@@ -106,13 +220,26 @@ function ps_pen_paper_save_portrait_locked( $scope, $id, $revision, $operation, 
 			$asset_id = ps_pen_paper_store_private_image( $scope->ID, $path, $id );
 			if ( is_wp_error( $asset_id ) ) { return $asset_id; }
 		} elseif ( 'preset' === $operation ) {
-			if ( ! $policy || ! is_int( $path ) || ! in_array( $path, array_column( $policy['presets'], 'asset_id' ), true ) ) {
+			if ( ! $policy || ! is_int( $path ) || ! in_array( $path, array_column( ps_pen_paper_portrait_presets( $policy ), 'asset_id' ), true ) ) {
 				return new WP_Error( 'invalid_portrait_preset', __( 'Dieses Porträt ist nicht zur Auswahl freigegeben.', 'ps-pen-paper' ) );
 			}
+			$gallery_key = ps_pen_paper_portrait_gallery_key( $path );
+			if ( is_wp_error( $gallery_key ) ) { return $gallery_key; }
+			$character = ps_pen_paper_get_character( $scope, $id );
+			$reservations = ps_pen_paper_gallery_settings( $policy )['exclusive_portraits'] ? ps_pen_paper_portrait_reservations( (int) $policy_scope->ID ) : array();
+			if ( is_wp_error( $reservations ) ) { return $reservations; }
+			$identity = ps_pen_paper_portrait_reservation_identity( $character, (int) $policy_scope->ID, $before, $reservations );
+			if ( is_wp_error( $identity ) ) { return $identity; }
+			if ( ! ps_pen_paper_portrait_reservation_available( $gallery_key, $identity, $reservations ) ) {
+				return new WP_Error( 'portrait_already_used', __( 'Dieser Galerieavatar ist bereits für einen anderen Charakter vergeben oder beantragt.', 'ps-pen-paper' ) );
+			}
+			$family_key = $identity['family'];
 			$asset_id = ps_pen_paper_freeze_portrait_asset( $policy_scope, $scope, $path );
 			if ( is_wp_error( $asset_id ) ) { return $asset_id; }
 		} elseif ( null !== $path ) { return ps_pen_paper_equipment_error(); }
 		$snapshot = array( 'asset_id' => $asset_id );
+		$snapshot['gallery_key'] = $gallery_key;
+		if ( null !== $family_key ) { $snapshot['family_key'] = $family_key; }
 		if ( ! $is_gm && ( 'pspp_universe' === $scope->post_type || 'approval' === ps_pen_paper_character_mode( ps_pen_paper_get_rules( $scope->ID ) ) ) ) {
 			$after['pending'] = $snapshot;
 		} else { $after['active'] = $snapshot; $after['pending'] = null; }

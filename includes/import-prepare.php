@@ -20,7 +20,7 @@ function ps_pen_paper_prepare_import_known_meta() {
 		'_pspp_wiki', '_pspp_wiki_entry', '_pspp_wiki_owner', '_pspp_item', '_pspp_loot_table',
 		'_pspp_loot_run', '_pspp_trade', '_pspp_adventure', '_pspp_adventure_run', '_pspp_adventure_group',
 		'_pspp_import_epoch', '_pspp_import_receipt', '_pspp_import_backup', '_pspp_import_archive',
-		'_pspp_invitations', '_pspp_wiki_links', '_pspp_handout_asset',
+		'_pspp_invitations', '_pspp_wiki_links', '_pspp_handout_asset', '_pspp_gallery_key',
 		'_pspp_item_origin', '_pspp_transfer_receipts',
 		'_pspp_character_policy', '_pspp_member_invitations', '_pspp_universe_members',
 		'_pspp_game_round', '_pspp_item_action_policy',
@@ -43,7 +43,7 @@ function ps_pen_paper_prepare_import_type_meta() {
 		'pspp_character' => array( '_pspp_character', '_pspp_play_result', '_pspp_gear', '_pspp_wallet', '_pspp_portrait', '_pspp_transfer_receipts', '_pspp_import_archive' ),
 		'pspp_roll' => array( '_pspp_roll', '_pspp_visibility', '_pspp_recipient', '_pspp_actor', '_pspp_import_archive' ),
 		'pspp_event' => array( '_pspp_event', '_pspp_visibility', '_pspp_recipient', '_pspp_actor', '_pspp_import_archive' ),
-		'pspp_asset' => array( '_pspp_import_archive', '_pspp_handout_asset' ),
+		'pspp_asset' => array( '_pspp_import_archive', '_pspp_handout_asset', '_pspp_gallery_key' ),
 		'pspp_scene' => array( '_pspp_scene', '_pspp_import_archive' ),
 		'pspp_folio' => array( '_pspp_folio', '_pspp_import_archive' ),
 		'pspp_npc' => array( '_pspp_npc', '_pspp_import_archive' ),
@@ -649,6 +649,8 @@ function ps_pen_paper_prepare_import_validate_known( $key, $value, $record, $par
 				if ( null !== $snapshot && ( ! is_array( $snapshot ) || ! isset( $snapshot['asset_id'] ) ||
 					! is_int( $snapshot['asset_id'] ) || $snapshot['asset_id'] < 0 ||
 					( isset( $snapshot['view'] ) && ! ps_pen_paper_valid_image_view( $snapshot['view'] ) ) ||
+					( isset( $snapshot['gallery_key'] ) && ( ! is_string( $snapshot['gallery_key'] ) || ! wp_is_uuid( $snapshot['gallery_key'] ) || ! $snapshot['asset_id'] ) ) ||
+					( isset( $snapshot['family_key'] ) && ( ! is_string( $snapshot['family_key'] ) || ! preg_match( '/^[a-f0-9]{64}$/D', $snapshot['family_key'] ) ) ) ||
 					( isset( $snapshot['share'] ) && ! is_bool( $snapshot['share'] ) ) ) ) { return false; }
 			}
 			return true;
@@ -685,8 +687,7 @@ function ps_pen_paper_prepare_import_validate_known( $key, $value, $record, $par
 		case '_pspp_folio': return ! is_wp_error( ps_pen_paper_validate_folio_state( $value ) );
 		case '_pspp_npc': return ps_pen_paper_valid_npc_state( $value ) && $value['revision'] > 0;
 		case '_pspp_item':
-			return is_array( $value ) && isset( $value['revision'], $value['item'] ) &&
-				is_int( $value['revision'] ) && $value['revision'] > 0 && ps_pen_paper_validate_item( $value['item'] );
+			return ps_pen_paper_valid_item_state( $value );
 		case '_pspp_loot_table': return ps_pen_paper_valid_loot_table( $value ) && $value['revision'] > 0;
 		case '_pspp_loot_run': return ps_pen_paper_valid_loot_run( $value ) && $value['revision'] > 0;
 		case '_pspp_trade': return ps_pen_paper_valid_trade( $value ) && $value['revision'] > 0;
@@ -709,6 +710,7 @@ function ps_pen_paper_prepare_import_validate_known( $key, $value, $record, $par
 		case '_pspp_item_action_policy': return ps_pen_paper_validate_item_action_policy( $value );
 		case '_pspp_wiki_links': return ps_pen_paper_valid_wiki_links( $value );
 		case '_pspp_handout_asset': return '1' === $value;
+		case '_pspp_gallery_key': return is_string( $value ) && wp_is_uuid( $value );
 		case '_pspp_item_origin': return ps_pen_paper_valid_item_origin( $value );
 		case '_pspp_wiki_entry':
 			return ps_pen_paper_valid_wiki_entry( $value ) && $value['revision'] > 0;
@@ -1059,12 +1061,15 @@ function ps_pen_paper_prepare_import_remap_value( $key, &$value, $record, $parse
 				$scene = ps_pen_paper_prepare_import_scene( $npc['scene_id'], $record['parent_id'], $records, $id_map );
 				if ( is_wp_error( $scene ) ) { return $scene; }
 				$npc['scene_id'] = $scene;
-				if ( ! empty( $npc['loot_table_id'] ) ) {
-					$table = ps_pen_paper_prepare_import_loot_id( $npc['loot_table_id'], $record['parent_id'], $records, $id_map );
-					if ( is_wp_error( $table ) ) { return $table; }
-					$npc['loot_table_id'] = $table;
-				}
 				unset( $npc );
+			}
+			if ( ! empty( $value['npc']['loot_table_id'] ) ) {
+				if ( ! isset( $records[ $value['npc']['loot_table_id'] ] ) ) {
+					return new WP_Error( 'unresolved_npc_loot', __( 'Eine Figur verweist auf eine nicht im Archiv enthaltene Beutetabelle. Für die Wiederherstellung wird ein vollständiger Export mit dem zugehörigen Universum benötigt.', 'ps-pen-paper' ) );
+				}
+				$table = ps_pen_paper_prepare_import_loot_id( $value['npc']['loot_table_id'], $record['parent_id'], $records, $id_map );
+				if ( is_wp_error( $table ) ) { return $table; }
+				$value['npc']['loot_table_id'] = $table;
 			}
 			return true;
 		case '_pspp_item':

@@ -63,6 +63,50 @@ try {
 	wp_set_current_user( $users['world'] );
 	$proposal = ps_pen_paper_get_npc( $universe, $template );
 	$check( 'proposed' === $proposal['status'] && 0 === $proposal['npc']['scene_id'] && $proposal['npc']['asset_id'] !== $initial['npc']['asset_id'], 'Proposal did not freeze an independent snapshot/image.' );
+	$second = $input; $second['scene_id'] = '0'; $second['name'] = 'SECOND_BESTIARY_ENTRY'; $second['tags'] = 'avatar';
+	$second_id = ps_pen_paper_save_npc( $universe, 0, $second, '0' );
+	$check( is_int( $second_id ), 'Second universe NPC fixture failed.' );
+	$policy = array( 'max_characters' => '1', 'creation_access' => 'site', 'custom_portraits' => 'disabled', 'member_invites' => 'approval',
+		'gallery' => array( 'tags' => 'portrait', 'avatar_tag' => 'portrait' ) );
+	$check( true === ps_pen_paper_save_character_policy( $universe->ID, $policy, '0' ) &&
+		$second_id === ps_pen_paper_save_npc( $universe, $second_id, $second, '1' ) &&
+		ps_pen_paper_get_npc( $universe, $second_id )['npc']['tags'] === array( 'avatar' ) &&
+		is_wp_error( ps_pen_paper_save_npc( $universe, 0, $second, '0' ) ), 'Removed NPC tag was lost or accepted on a new figure.' );
+	ob_start(); ps_pen_paper_render_npcs( $universe, 0 ); $gallery_html = ob_get_clean();
+	$check( 2 === substr_count( $gallery_html, 'data-catalogue-entry ' ) &&
+		false !== strpos( $gallery_html, 'data-catalogue-tag' ) &&
+		false !== strpos( $gallery_html, '<option value="avatar">avatar</option>' ) &&
+		false !== strpos( $gallery_html, 'SECOND_BESTIARY_ENTRY' ) &&
+		false !== strpos( $gallery_html, 'name="npc[tags]"' ) &&
+		false !== strpos( $gallery_html, 'name="npc[character_values_complete]"' ), 'Bestiary gallery or editing form missing.' );
+	$rules = ps_pen_paper_save_rules( $universe->ID, array( 'name' => 'Bestiary rules', 'description' => '', 'dice' => array(), 'fields' => array(
+		array( 'id' => '', 'label' => 'Mut', 'type' => 'attribute', 'description' => '', 'min' => '0', 'max' => '10', 'start' => '2' ),
+	) ), '0' );
+	$check( ! is_wp_error( $rules ), 'Bestiary rule fixture failed.' );
+	$field = $rules['fields'][0]['id'];
+	$playable = $input; $playable['scene_id'] = '0'; $playable['kind'] = 'playable'; $playable['name'] = 'Playable fixture';
+	$playable['character_values_complete'] = 'complete'; $playable['character_values'] = array( $field => '7' );
+	$playable_id = ps_pen_paper_save_npc( $universe, 0, $playable, '0' );
+	$check( is_int( $playable_id ), 'Playable template fixture failed.' );
+	$projection = ps_pen_paper_playable_templates( $universe );
+	$snapshot = array( 'name' => 'Independent character', 'values' => array( $field => 2 ) );
+	$choice = array( 'bestiary_template' => $playable_id . ':1' );
+	$applied = ps_pen_paper_apply_playable_template( $universe, $choice, $snapshot, $rules );
+	$check( isset( $projection[ $playable_id ] ) && false === strpos( wp_json_encode( $projection ), 'HIDDEN_IDENTITY' ) &&
+		! is_wp_error( $applied ) && 7 === $applied['values'][ $field ] && 2 === $snapshot['values'][ $field ], 'Playable projection leaked secrets or failed to copy values independently.' );
+	$choice['bestiary_template'] = $playable_id . ':2';
+	$check( is_wp_error( ps_pen_paper_apply_playable_template( $universe, $choice, $snapshot, $rules ) ), 'Stale playable template accepted.' );
+	$choice['bestiary_template'] = $playable_id . ':1'; $changed_rules = $rules; $changed_rules['fields'][0]['max'] = 5;
+	$check( is_wp_error( ps_pen_paper_apply_playable_template( $universe, $choice, $snapshot, $changed_rules ) ), 'Incompatible playable template accepted.' );
+	$changed_rules = $rules; $changed_rules['fields'] = array();
+	update_post_meta( $universe->ID, '_pspp_rules', $changed_rules );
+	$playable['character_values'] = array();
+	$check( $playable_id === ps_pen_paper_save_npc( $universe, $playable_id, $playable, '1' ) &&
+		7 === ps_pen_paper_get_npc( $universe, $playable_id )['npc']['character_values'][ $field ], 'Rule change silently removed a template value.' );
+	$playable['remove_character_values'] = array( $field );
+	$check( $playable_id === ps_pen_paper_save_npc( $universe, $playable_id, $playable, '2' ) &&
+		array() === ps_pen_paper_get_npc( $universe, $playable_id )['npc']['character_values'], 'Explicit removal of an obsolete template value failed.' );
+	update_post_meta( $universe->ID, '_pspp_rules', $rules );
 	$check( is_wp_error( ps_pen_paper_review_npc( $universe, $template, '0', 'confirmed' ) ), 'Stale admission accepted.' );
 	add_filter( 'wp_insert_post_data', $failure, 10, 2 );
 	try {

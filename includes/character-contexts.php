@@ -699,6 +699,8 @@ function ps_pen_paper_request_universe_character( $campaign_id, $universe_id, $i
 			}
 			$snapshot = ps_pen_paper_validate_character_creation( $input, $rules );
 			if ( is_wp_error( $snapshot ) ) { return $snapshot; }
+			$snapshot = ps_pen_paper_apply_playable_template( ps_pen_paper_get_universe( $universe_id ), $input, $snapshot, $rules );
+			if ( is_wp_error( $snapshot ) ) { return $snapshot; }
 			$id = wp_insert_post( array(
 				'post_type' => 'pspp_character', 'post_status' => 'draft', 'post_parent' => $universe_id,
 				'post_author' => $owner_id, 'post_title' => 'PS Pen & Paper Character',

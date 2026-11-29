@@ -26,6 +26,10 @@ function ps_pen_paper_handle_equipment_action( $operation, $context = 'game' ) {
 	$input = isset( $_POST['equipment'] ) ? wp_unslash( $_POST['equipment'] ) : array();
 	if ( 'save_item' === $operation ) {
 		$result = ps_pen_paper_save_item( $scope, ps_pen_paper_posted_id( 'item_id' ), $input, $revision, ps_pen_paper_equipment_upload( 'equipment_image' ) );
+	} elseif ( 'submit_catalogue_item' === $operation ) {
+		$result = ps_pen_paper_submit_catalogue_item( $scope, $input, ps_pen_paper_equipment_upload( 'equipment_image' ) );
+	} elseif ( 'approve_catalogue_item' === $operation ) {
+		$result = ps_pen_paper_approve_catalogue_item( $scope, ps_pen_paper_posted_id( 'item_id' ), $revision );
 	} elseif ( 'save_equipment_schema' === $operation ) {
 		$result = ps_pen_paper_save_equipment_schema( $scope, $input, $revision );
 	} elseif ( 'save_slot_icon' === $operation ) {
@@ -81,6 +85,11 @@ function ps_pen_paper_render_item_card( $item, $source_scope ) {
 		$fields = array_column( ps_pen_paper_get_rules( $source_scope->ID )['fields'], 'label', 'id' );
 		echo '<dt>' . esc_html( isset( $fields[ $field_id ] ) ? $fields[ $field_id ] : $field_id ) . '</dt><dd>' . esc_html( ( $bonus > 0 ? '+' : '' ) . $bonus ) . '</dd>';
 	}
+	if ( isset( $item['requirement'] ) ) {
+		$fields = array_column( ps_pen_paper_get_rules( $source_scope->ID )['fields'], 'label', 'id' );
+		$requirement = $item['requirement'];
+		echo '<dt>' . esc_html__( 'Mindestwert zum Anlegen oder Verwenden', 'ps-pen-paper' ) . '</dt><dd>' . esc_html( ( $fields[ $requirement['field'] ] ?? $requirement['field'] ) . ': ' . $requirement['minimum'] ) . '</dd>';
+	}
 	echo '</dl></article>';
 }
 
@@ -92,10 +101,11 @@ function ps_pen_paper_render_equipment_catalogue( $scope, $page_id ) {
 	if ( is_wp_error( $schema ) || is_wp_error( $catalogue ) ) { echo '<p role="alert">' . esc_html( ( is_wp_error( $schema ) ? $schema : $catalogue )->get_error_message() ) . '</p>'; return; }
 	?>
 	<h2><?php esc_html_e( 'Gegenstände & Ausrüstung', 'ps-pen-paper' ); ?></h2>
-	<p><?php esc_html_e( 'Vorlagen sind keine Inventargegenstände. Ausgabe erfolgt ausdrücklich am Charakter. Universumsvorlagen stehen zugeordneten Kampagnen zur Verfügung; sie gewähren keine Teilnahme- oder Handelsrechte.', 'ps-pen-paper' ); ?></p>
+	<p><?php esc_html_e( 'Vorlagen sind keine Inventargegenstände. Neue Gegenstände werden im Universumskatalog angelegt; ausgegebene Exemplare bleiben eigenständig.', 'ps-pen-paper' ); ?></p>
 	<details class="pspp-fold"><summary><?php esc_html_e( 'Slots und Seltenheitsstufen konfigurieren', 'ps-pen-paper' ); ?></summary>
 	<?php ps_pen_paper_equipment_form_start( $scope, 'save_equipment_schema', $schema['revision'], $page_id ); ?>
 		<fieldset class="pspp-field"><legend><?php esc_html_e( 'Ausrüstungsslots', 'ps-pen-paper' ); ?></legend>
+			<p><?php esc_html_e( 'Die sechs vorgeschlagenen Slots sind nur ein Ausgangspunkt. Du kannst sie entfernen oder eigene Slots ergänzen; höchstens 30 Slots sind möglich.', 'ps-pen-paper' ); ?></p>
 			<?php foreach ( ps_pen_paper_equipment_display_slots( $schema ) as $id => $entry ) : ?>
 				<div class="pspp-slot-setting">
 					<label><?php echo esc_html( $entry['label'] ); ?><input type="text" name="equipment[slot_rows][<?php echo esc_attr( $id ); ?>][label]" value="<?php echo esc_attr( $entry['label'] ); ?>" maxlength="200" required></label>
@@ -103,8 +113,8 @@ function ps_pen_paper_render_equipment_catalogue( $scope, $page_id ) {
 					<label class="pspp-check"><input type="checkbox" name="equipment[hidden_slots][<?php echo esc_attr( $id ); ?>]" value="hidden" <?php checked( ! empty( $entry['hidden'] ) ); ?>><?php esc_html_e( 'Ausblenden', 'ps-pen-paper' ); ?></label>
 					<label><?php esc_html_e( 'Seite', 'ps-pen-paper' ); ?><select name="equipment[slot_rows][<?php echo esc_attr( $id ); ?>][side]"><?php foreach ( array( 'left' => __( 'Links', 'ps-pen-paper' ), 'right' => __( 'Rechts', 'ps-pen-paper' ) ) as $side => $label ) : ?><option value="<?php echo esc_attr( $side ); ?>" <?php selected( $entry['side'] ?? ps_pen_paper_equipment_slot_side( $schema, $id ), $side ); ?>><?php echo esc_html( $label ); ?></option><?php endforeach; ?></select></label>
 					<?php ps_pen_paper_render_outside_choice( 'equipment[slot_rows][' . $id . '][outside]', $entry['outside'] ?? 'inherit' ); ?>
-					<?php if ( $schema['revision'] ) : ?>
 					<label class="pspp-check"><input type="checkbox" name="equipment[slot_rows][<?php echo esc_attr( $id ); ?>][remove]" value="remove"><?php esc_html_e( 'Slot entfernen', 'ps-pen-paper' ); ?></label>
+					<?php if ( $schema['revision'] ) : ?>
 					<label class="pspp-check"><input type="checkbox" name="equipment[remove_slots][]" value="<?php echo esc_attr( $id ); ?>"><?php esc_html_e( 'Entfernung dieses Slots ausdrücklich bestätigen', 'ps-pen-paper' ); ?></label>
 					<?php $impact = ps_pen_paper_slot_removal_impact( $scope, array( $id ) ); if ( is_wp_error( $impact ) ) { echo '<p role="alert">' . esc_html( $impact->get_error_message() ) . '</p>'; } else { foreach ( $impact as $key => $name ) { echo '<label class="pspp-check"><input type="checkbox" name="equipment[affected_items][]" value="' . esc_attr( $key ) . '">' . esc_html( __( 'Ablegen bestätigen:', 'ps-pen-paper' ) . ' ' . $name . ' · ' . $key ) . '</label>'; } } ?>
 					<?php endif; ?>
@@ -113,12 +123,13 @@ function ps_pen_paper_render_equipment_catalogue( $scope, $page_id ) {
 			<input type="hidden" name="equipment[slot_visibility_complete]" value="complete">
 			<p><?php esc_html_e( 'Ausblenden verändert keine Boni. Entfernen legt aktive und beantragte Exemplare ab, löscht aber kein Inventar. Bestätige nur die betroffenen Exemplare der Slots, die du tatsächlich entfernst. Änderungen am Bestand erfordern eine neue Bestätigung.', 'ps-pen-paper' ); ?></p>
 		</fieldset>
-		<details><summary><?php esc_html_e( 'Weitere eigene Slots hinzufügen', 'ps-pen-paper' ); ?></summary>
-			<label><?php esc_html_e( 'Neue stabile Slotkennung', 'ps-pen-paper' ); ?><input name="equipment[new_slot][id]" pattern="[a-z][a-z0-9_-]{0,39}"></label>
+		<fieldset class="pspp-field"><legend><?php esc_html_e( 'Eigenen Slot hinzufügen', 'ps-pen-paper' ); ?></legend>
+			<p><?php esc_html_e( 'Trage Kennung, Bezeichnung und Gegenstandstyp ein und speichere die Ausrüstungsvorlage. Danach kannst du weitere Slots hinzufügen. Die Kennung und der Typ bleiben dauerhaft mit dem Slot verbunden.', 'ps-pen-paper' ); ?></p>
+			<label><?php esc_html_e( 'Neue stabile Slotkennung', 'ps-pen-paper' ); ?><input name="equipment[new_slot][id]" pattern="[a-z][a-z0-9_\-]{0,39}"></label>
 			<label><?php esc_html_e( 'Bezeichnung', 'ps-pen-paper' ); ?><input name="equipment[new_slot][label]" maxlength="200"></label>
-			<label><?php esc_html_e( 'Passender Gegenstandstyp', 'ps-pen-paper' ); ?><input name="equipment[new_slot][kind]" pattern="[a-z][a-z0-9_-]{0,39}"></label>
+			<label><?php esc_html_e( 'Passender Gegenstandstyp', 'ps-pen-paper' ); ?><input name="equipment[new_slot][kind]" pattern="[a-z][a-z0-9_\-]{0,39}"></label>
 			<label><?php esc_html_e( 'Seite', 'ps-pen-paper' ); ?><select name="equipment[new_slot][side]"><option value="left"><?php esc_html_e( 'Links', 'ps-pen-paper' ); ?></option><option value="right"><?php esc_html_e( 'Rechts', 'ps-pen-paper' ); ?></option></select></label>
-		</details>
+		</fieldset>
 		<label><?php esc_html_e( 'Seltenheiten: Kennung | Bezeichnung | #Farbe, eine Zeile pro Stufe', 'ps-pen-paper' ); ?><textarea name="equipment[rarities]" rows="4" placeholder="normal | Normal | #718096"><?php
 			$lines = array(); foreach ( $schema['rarities'] as $id => $entry ) { $lines[] = $id . ' | ' . $entry['label'] . ' | ' . $entry['color']; } echo esc_textarea( implode( "\n", $lines ) );
 		?></textarea></label>
@@ -131,26 +142,116 @@ function ps_pen_paper_render_equipment_catalogue( $scope, $page_id ) {
 		echo '<input type="hidden" name="slot_id" value="' . esc_attr( $slot_id ) . '"><input type="file" name="equipment_image" accept="image/png,image/jpeg,image/webp"><button name="slot_icon_action" value="upload">' . esc_html__( 'Geschütztes Symbol speichern', 'ps-pen-paper' ) . '</button><button name="slot_icon_action" value="remove">' . esc_html__( 'Symbol entfernen', 'ps-pen-paper' ) . '</button></form></details>';
 	} ?>
 	<?php ps_pen_paper_render_item_action_policy( $scope, $page_id ); ?>
-	<?php foreach ( $catalogue as $item_id => $state ) :
+	<?php
+	$gallery_scope = $scope;
+	if ( 'pspp_campaign' === $scope->post_type ) {
+		$link = ps_pen_paper_get_universe_link( $scope->ID );
+		$gallery_scope = ! is_wp_error( $link ) && $link['universe_id'] ? ps_pen_paper_get_universe( $link['universe_id'] ) : null;
+	}
+	$gallery_policy = $gallery_scope ? ps_pen_paper_character_policy( $gallery_scope->ID ) : null;
+	if ( is_wp_error( $gallery_policy ) ) { echo '<p role="alert">' . esc_html( $gallery_policy->get_error_message() ) . '</p>'; return; }
+	$kinds = array();
+	$filter_tags = $gallery_policy ? ps_pen_paper_gallery_settings( $gallery_policy )['tags'] : array();
+	foreach ( $catalogue as $state ) {
+		$kinds[ $state['item']['kind'] ] = $state['item']['kind'];
+		$filter_tags = array_merge( $filter_tags, $state['item']['tags'] ?? array() );
+	}
+	echo '<section data-catalogue-gallery><h3>' . esc_html__( 'Universumskatalog', 'ps-pen-paper' ) . '</h3>';
+	ps_pen_paper_catalogue_filters( array_values( array_unique( $filter_tags ) ), $kinds );
+	echo '<div class="pspp-catalogue-grid">';
+	foreach ( $catalogue as $item_id => $state ) :
 		$parent = ps_pen_paper_get_character_scope( $state['scope_id'] );
 		if ( ! $parent ) { echo '<p role="alert">' . esc_html__( 'Der Ursprung eines Gegenstands fehlt.', 'ps-pen-paper' ) . '</p>'; continue; }
+		ps_pen_paper_catalogue_entry_start( $state['item']['name'], $state['item']['description'], $state['item']['kind'], $state['item']['tags'] ?? array(), $parent, $state['item']['asset_id'] );
+		if ( 'pspp_campaign' === $parent->post_type ) { echo '<p>' . esc_html__( 'Bestehende Kampagnenvorlage', 'ps-pen-paper' ) . '</p>'; }
+		ps_pen_paper_catalogue_popup_start( __( 'Details und Bearbeitung', 'ps-pen-paper' ) );
 		ps_pen_paper_render_item_card( $state['item'], $parent );
 		if ( (int) $scope->ID === $state['scope_id'] ) { ps_pen_paper_render_item_form( $scope, $schema, $page_id, $item_id, $state ); }
+		echo '</div></details></article>';
 	endforeach;
-	ps_pen_paper_render_item_form( $scope, $schema, $page_id );
+	echo '</div></section>';
+	if ( 'pspp_universe' === $scope->post_type ) {
+		ps_pen_paper_render_item_form( $scope, $schema, $page_id );
+		foreach ( get_posts( array( 'post_type' => 'pspp_item', 'post_status' => 'private', 'post_parent' => $scope->ID, 'posts_per_page' => -1, 'orderby' => 'ID', 'order' => 'ASC' ) ) as $post ) {
+			$proposal = ps_pen_paper_get_item( $scope, $post->ID );
+			if ( is_wp_error( $proposal ) ) { echo '<p role="alert">' . esc_html( $proposal->get_error_message() ) . '</p>'; continue; }
+			if ( ! isset( $proposal['status'] ) ) { continue; }
+			echo '<section><h3>' . esc_html__( 'Gegenstandsvorschlag – noch nicht verwendbar', 'ps-pen-paper' ) . '</h3>';
+			ps_pen_paper_render_item_card( $proposal['item'], $scope );
+			ps_pen_paper_render_item_form( $scope, $schema, $page_id, (int) $post->ID, $proposal );
+			ps_pen_paper_equipment_form_start( $scope, 'approve_catalogue_item', $proposal['revision'], $page_id );
+			echo '<input type="hidden" name="item_id" value="' . esc_attr( $post->ID ) . '"><button>' . esc_html__( 'Für das Universum freigeben', 'ps-pen-paper' ) . '</button></form></section>';
+		}
+	} else {
+		$link = ps_pen_paper_get_universe_link( $scope->ID );
+		$universe = ! is_wp_error( $link ) && $link['universe_id'] ? ps_pen_paper_get_universe( $link['universe_id'] ) : null;
+		if ( is_wp_error( $link ) ) { echo '<p role="alert">' . esc_html( $link->get_error_message() ) . '</p>'; }
+		elseif ( ! $universe ) { echo '<p role="alert">' . esc_html__( 'Für neue Gegenstände muss die Kampagne einem Universum zugeordnet sein.', 'ps-pen-paper' ) . '</p>'; }
+		else {
+			$universe_schema = ps_pen_paper_equipment_schema( $universe );
+			if ( is_wp_error( $universe_schema ) ) { echo '<p role="alert">' . esc_html( $universe_schema->get_error_message() ) . '</p>'; }
+			else {
+				ps_pen_paper_catalogue_popup_start( __( 'Neuen Universumsgegenstand anlegen oder vorschlagen', 'ps-pen-paper' ) );
+				ps_pen_paper_render_item_form( $universe, $universe_schema, $page_id, 0, null, $scope );
+				echo '</div></details>';
+			}
+		}
+	}
 }
 
-function ps_pen_paper_render_item_form( $scope, $schema, $page_id, $id = 0, $state = null ) {
+function ps_pen_paper_render_item_form( $scope, $schema, $page_id, $id = 0, $state = null, $submit_scope = null ) {
 	$item = $state ? $state['item'] : array( 'name' => '', 'description' => '', 'kind' => '', 'rarity' => '', 'properties' => array(), 'bonuses' => array() );
+	$policy = 'pspp_universe' === $scope->post_type ? ps_pen_paper_character_policy( $scope->ID ) : null;
 	?>
 	<details class="pspp-fold"><summary><?php echo esc_html( $id ? __( 'Gegenstandsvorlage bearbeiten', 'ps-pen-paper' ) : __( 'Neue Gegenstandsvorlage', 'ps-pen-paper' ) ); ?></summary>
-	<?php ps_pen_paper_equipment_form_start( $scope, 'save_item', $state ? $state['revision'] : 0, $page_id, 0, true ); ?>
+	<?php ps_pen_paper_equipment_form_start( $submit_scope ?: $scope, $submit_scope ? 'submit_catalogue_item' : 'save_item', $state ? $state['revision'] : 0, $page_id, 0, true ); ?>
 		<input type="hidden" name="item_id" value="<?php echo esc_attr( $id ); ?>">
 		<label><?php esc_html_e( 'Gegenstandsname', 'ps-pen-paper' ); ?><input type="text" name="equipment[name]" maxlength="200" value="<?php echo esc_attr( $item['name'] ); ?>" required></label>
 		<label><?php esc_html_e( 'Beschreibung', 'ps-pen-paper' ); ?><textarea name="equipment[description]" rows="4"><?php echo esc_textarea( $item['description'] ); ?></textarea></label>
-		<label><?php esc_html_e( 'Gegenstandstyp / passende Slotart', 'ps-pen-paper' ); ?><input type="text" name="equipment[kind]" pattern="[a-z][a-z0-9_-]{0,39}" value="<?php echo esc_attr( $item['kind'] ); ?>" required></label>
+		<label><?php esc_html_e( 'Gegenstandstyp / passende Slotart', 'ps-pen-paper' ); ?><input type="text" name="equipment[kind]" pattern="[a-z][a-z0-9_\-]{0,39}" value="<?php echo esc_attr( $item['kind'] ); ?>" required></label>
+		<?php if ( $policy && ! is_wp_error( $policy ) ) : ?>
+			<label><?php esc_html_e( 'Schlagwörter (durch Komma getrennt)', 'ps-pen-paper' ); ?><input name="equipment[tags]" value="<?php echo esc_attr( implode( ', ', $item['tags'] ?? array() ) ); ?>"></label>
+			<p><?php echo esc_html( __( 'Im Universum verfügbare Schlagwörter:', 'ps-pen-paper' ) . ' ' . implode( ', ', ps_pen_paper_gallery_settings( $policy )['tags'] ) ); ?></p>
+		<?php endif; ?>
+		<fieldset><legend><?php esc_html_e( 'Erlaubte Ausrüstungsslots', 'ps-pen-paper' ); ?></legend>
+			<?php foreach ( $schema['slots'] as $slot_id => $slot ) : ?>
+				<label class="pspp-check"><input type="checkbox" name="equipment[allowed_slots][]" value="<?php echo esc_attr( $slot_id ); ?>" data-gallery-slot-kind="<?php echo esc_attr( $slot['kind'] ); ?>" <?php checked( in_array( $slot_id, $item['allowed_slots'] ?? array(), true ) ); ?>><?php echo esc_html( $slot['label'] . ' · ' . $slot['kind'] ); ?></label>
+			<?php endforeach; ?>
+			<input type="hidden" name="equipment[allowed_slots_complete]" value="complete">
+			<p><?php esc_html_e( 'Ausgewählte Slots müssen zur Gegenstandsart passen. Ohne Auswahl passt Ausrüstung in alle Slots dieser Art; Verbrauchsgegenstände sind ohne Auswahl nicht anlegbar. Ein angelegtes Verbrauchsobjekt muss vor der Verwendung abgelegt werden.', 'ps-pen-paper' ); ?></p>
+		</fieldset>
 		<?php ps_pen_paper_render_outside_choice( 'equipment[outside]', $item['outside'] ?? 'inherit' ); ?>
 		<?php ps_pen_paper_render_item_use_rule_form( $scope, $item ); ?>
+		<?php if ( is_wp_error( $policy ) ) : ?>
+			<p role="alert"><?php echo esc_html( $policy->get_error_message() ); ?></p>
+		<?php elseif ( $policy && '' !== ps_pen_paper_gallery_settings( $policy )['item_tag'] ) : ?>
+			<?php $item_tag = ps_pen_paper_gallery_settings( $policy )['item_tag']; ?>
+			<input type="hidden" name="equipment[gallery_revision]" value="<?php echo esc_attr( $policy['revision'] ); ?>">
+			<label><?php esc_html_e( 'Gegenstandsgrafik aus der Universumsgalerie', 'ps-pen-paper' ); ?>
+				<select name="equipment[gallery_image]" data-item-gallery data-gallery-tags="<?php echo esc_attr( wp_json_encode( ps_pen_paper_gallery_settings( $policy )['tags'] ) ); ?>" data-gallery-item-tag="<?php echo esc_attr( $item_tag ); ?>" data-gallery-mismatch="<?php esc_attr_e( 'Die ausgewählte Grafik passt nicht mehr zu den Schlagwörtern oder Slots. Bitte wähle eine passende Grafik oder behalte das vorhandene Bild.', 'ps-pen-paper' ); ?>">
+					<option value=""><?php esc_html_e( 'Vorhandenes Bild beibehalten / kein Galeriebild', 'ps-pen-paper' ); ?></option>
+					<?php foreach ( $policy['presets'] as $image ) : if ( ! in_array( $item_tag, $image['tags'] ?? array(), true ) ) { continue; } ?>
+						<option value="<?php echo esc_attr( $image['asset_id'] ); ?>" data-gallery-image-tags="<?php echo esc_attr( wp_json_encode( $image['tags'] ) ); ?>"><?php echo esc_html( $image['name'] . ' · ' . implode( ', ', $image['tags'] ) ); ?></option>
+					<?php endforeach; ?>
+				</select>
+			</label>
+			<p><?php esc_html_e( 'Die Auswahl zeigt Bilder mit allen Gegenstandsschlagwörtern. Stimmen konfigurierte Schlagwörter mit Kennung oder Typ ausgewählter Slots überein, muss außerdem mindestens eines davon am Bild stehen. Keine automatische Bildauswahl: Die gewählte Grafik wird geschützt kopiert. Bitte nicht gleichzeitig ein Bild hochladen.', 'ps-pen-paper' ); ?></p>
+			<p data-item-gallery-empty hidden role="status"><?php esc_html_e( 'Keine passende Galeriegrafik gefunden. Prüfe Schlagwörter und Slotzuordnung oder lade ein eigenes Bild hoch.', 'ps-pen-paper' ); ?></p>
+		<?php endif; ?>
+		<?php $requirement = $item['requirement'] ?? array( 'field' => '', 'minimum' => '' ); ?>
+		<fieldset><legend><?php esc_html_e( 'Wertvoraussetzung zum Anlegen oder Verwenden', 'ps-pen-paper' ); ?></legend>
+			<label><?php esc_html_e( 'Zahlen- oder Attributfeld', 'ps-pen-paper' ); ?><select name="equipment[requirement][field]"><option value=""><?php esc_html_e( 'Keine Voraussetzung', 'ps-pen-paper' ); ?></option>
+				<?php $requirement_fields = array_column( ps_pen_paper_get_rules( $scope->ID )['fields'], null, 'id' ); ?>
+				<?php if ( '' !== $requirement['field'] && ( ! isset( $requirement_fields[ $requirement['field'] ] ) || ! in_array( $requirement_fields[ $requirement['field'] ]['type'], array( 'number', 'attribute' ), true ) ) ) : ?>
+					<option value="<?php echo esc_attr( $requirement['field'] ); ?>" selected><?php echo esc_html( __( 'Nicht mehr verfügbares Feld:', 'ps-pen-paper' ) . ' ' . $requirement['field'] ); ?></option>
+				<?php endif; ?>
+				<?php foreach ( $requirement_fields as $field ) : if ( ! in_array( $field['type'], array( 'number', 'attribute' ), true ) ) { continue; } ?>
+					<option value="<?php echo esc_attr( $field['id'] ); ?>" <?php selected( $requirement['field'], $field['id'] ); ?>><?php echo esc_html( $field['label'] ); ?></option>
+				<?php endforeach; ?>
+			</select></label>
+			<label><?php esc_html_e( 'Mindestwert', 'ps-pen-paper' ); ?><input type="number" name="equipment[requirement][minimum]" min="-1000000" max="1000000" value="<?php echo esc_attr( $requirement['minimum'] ); ?>"></label>
+			<p><?php esc_html_e( 'Der wirksame Wert wird beim Anlegen und beim Verbrauch geprüft. Beim Wechsel zählen weder abgelegte noch neu angelegte Boni. Der Gegenstand kann auch vorher im Inventar liegen.', 'ps-pen-paper' ); ?></p>
+		</fieldset>
 		<label><?php esc_html_e( 'Seltenheitsstufe', 'ps-pen-paper' ); ?><select name="equipment[rarity]" required><option value=""><?php esc_html_e( 'Bitte wählen', 'ps-pen-paper' ); ?></option>
 		<?php foreach ( $schema['rarities'] as $key => $entry ) : ?><option value="<?php echo esc_attr( $key ); ?>" <?php selected( $item['rarity'], $key ); ?>><?php echo esc_html( $entry['label'] ); ?></option><?php endforeach; ?>
 		</select></label>
@@ -278,7 +379,7 @@ function ps_pen_paper_render_character_equipment( $campaign, $character, $page_i
 			}
 			echo '<label>' . esc_html( $slot['label'] ) . '<select name="equipment[slots][' . esc_attr( $slot_id ) . ']"><option value="">' . esc_html__( 'Leer', 'ps-pen-paper' ) . '</option>';
 			foreach ( $snapshot['items'] as $instance_id => $instance ) {
-				if ( isset( $instance['item']['use_rule'] ) || $instance['item']['kind'] !== $slot['kind'] ) { continue; }
+				if ( ! ps_pen_paper_item_fits_slot( $instance['item'], $slot_id, $slot ) ) { continue; }
 				echo '<option value="' . esc_attr( $instance_id ) . '" ' . selected( isset( $snapshot['slots'][ $slot_id ] ) ? $snapshot['slots'][ $slot_id ] : '', $instance_id, false ) . '>' . esc_html( $instance['item']['name'] . ' · ' . substr( $instance_id, 0, 8 ) ) . '</option>';
 			}
 			echo '</select></label>';
@@ -395,7 +496,12 @@ function ps_pen_paper_render_equipment_history( $kind, $state ) {
 	} else {
 		if ( 'gear_saved' === $kind && isset( $state['uses'] ) ) {
 			echo '<h5>' . esc_html__( 'Verbrauchsprotokoll', 'ps-pen-paper' ) . '</h5><ul>';
-			foreach ( $state['uses']['receipts'] as $uuid => $receipt ) { echo '<li>' . esc_html( $uuid . ' · ' . $receipt['context'] . ' · ' . $receipt['outcome'] . ' · ' . __( 'Spielrunde:', 'ps-pen-paper' ) . ' ' . $receipt['round'] . ( null !== $receipt['total'] ? ' · ' . $receipt['total'] . ' ≥ ' . $receipt['threshold'] : '' ) ) . '</li>'; }
+			foreach ( $state['uses']['receipts'] as $uuid => $receipt ) {
+				$result = $receipt['result'] ?? null;
+				echo '<li>' . esc_html( $uuid . ' · ' . $receipt['context'] . ' · ' . $receipt['outcome'] . ' · ' . __( 'Spielrunde:', 'ps-pen-paper' ) . ' ' . $receipt['round'] . ( null !== $receipt['total'] ? ' · ' . $receipt['total'] . ( $result ? ' · ' . $result['label'] . ' (' . $result['min'] . '–' . $result['max'] . ')' : ' ≥ ' . $receipt['threshold'] ) : '' ) );
+				if ( $result && '' !== $result['text'] ) { echo '<p class="pspp-multiline">' . esc_html( $result['text'] ) . '</p>'; }
+				echo '</li>';
+			}
 			foreach ( $state['uses']['effects'] as $effect ) { echo '<li>' . esc_html( $effect['name'] . ' · ' . ( $effect['temporary'] ? ( $effect['ended'] ? __( 'Beendet', 'ps-pen-paper' ) : __( 'Temporär aktiv', 'ps-pen-paper' ) ) : __( 'Dauerhaft angewendet', 'ps-pen-paper' ) ) ) . '<ul>'; foreach ( $effect['deltas'] as $id => $delta ) { echo '<li>' . esc_html( $id . ': ' . $delta ) . '</li>'; } echo '</ul></li>'; }
 			echo '</ul>';
 		}

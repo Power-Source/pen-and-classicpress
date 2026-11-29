@@ -46,6 +46,11 @@ installed and does not define a required game system.
 
 - Create character sheets with custom fields, equipment, inventory, and
   optional portraits.
+- Manage protected universe images with configurable tags; the configured
+  avatar tag makes images available for portrait selection. An optional item
+  tag makes images selectable in universe item templates. Optionally reserve
+  gallery avatars per character, including pending requests. Older portraits
+  without provenance must be reselected, uploaded again, or removed first.
 - Choose whether players can edit fields directly, submit changes for approval,
   or leave editing to the game master.
 - Use shared universe characters or explicitly continue with independent
@@ -74,6 +79,8 @@ related changes are disabled. The rest of the campaign and adventure tools
 remain available.
 
 - Configure currencies, balances, item binding, and trade rules.
+- Optionally require a minimum character attribute or number to equip or use an
+  item. Issued copies retain their original requirement.
 - Share universe-level account balances only under the authority configured by
   the universe manager.
 - Explicit economy changes do not transfer or convert existing balances.

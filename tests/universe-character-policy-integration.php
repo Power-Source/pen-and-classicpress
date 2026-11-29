@@ -219,11 +219,54 @@ try {
 	wp_set_current_user( $users['player'] );
 	$check( is_wp_error( ps_pen_paper_save_portrait( $universe, $character_id, '0', 'preset', $foreign_asset ) ), 'Unlisted private world asset selectable as portrait.' );
 	$check( is_wp_error( ps_pen_paper_private_image( $universe, $foreign_asset ) ), 'Universe membership opened arbitrary world assets.' );
+	add_filter( 'wp_insert_post_data', $failure );
+	try {
+		$check( is_wp_error( ps_pen_paper_save_portrait( $universe, $character_id, '0', 'preset', $preset ) ) &&
+			! metadata_exists( 'post', $preset, '_pspp_gallery_key' ) && 0 === ps_pen_paper_portrait_state( $character_id )['revision'],
+			'Failed portrait transaction left an identity or portrait behind.' );
+	} finally { remove_filter( 'wp_insert_post_data', $failure ); }
 	$check( true === ps_pen_paper_save_portrait( $universe, $character_id, '0', 'preset', $preset ), 'Allowed preset selection failed.' );
 	$portrait = ps_pen_paper_portrait_state( $character_id );
 	$check( $portrait['pending']['asset_id'] !== $preset && null !== $portrait['pending'] && 0 === $portrait['active']['asset_id'], 'Preset not frozen or bypassed pending portrait review.' );
+	$gallery_key = $portrait['pending']['gallery_key'] ?? '';
+	$check( wp_is_uuid( $gallery_key ) && $gallery_key === get_post_meta( $preset, '_pspp_gallery_key', true ),
+		'Frozen portrait did not retain the gallery image identity.' );
+	$broken_portrait = $portrait; $broken_portrait['pending']['gallery_key'] = 'not-a-uuid';
+	update_post_meta( $character_id, '_pspp_portrait', $broken_portrait );
+	$check( is_wp_error( ps_pen_paper_portrait_state( $character_id ) ), 'Invalid gallery identity was accepted.' );
+	update_post_meta( $character_id, '_pspp_portrait', $portrait );
 	wp_set_current_user( $users['gm'] );
 	$check( true === ps_pen_paper_save_portrait( $universe, $character_id, '1', 'approve' ), 'GM portrait approval failed.' );
+	$gallery_input = $policy_input;
+	$gallery_input['gallery'] = array( 'tags' => 'avatar, item, rüstung, hand', 'avatar_tag' => 'avatar' );
+	$gallery_input['presets'] = array( array( 'asset_id' => (string) $preset, 'name' => 'Protected portrait', 'tags' => 'avatar' ) );
+	$malformed_policy = ps_pen_paper_character_policy( $universe_id );
+	$malformed_policy['gallery'] = 'broken';
+	$check( ! ps_pen_paper_valid_character_policy( $malformed_policy ), 'Malformed gallery settings passed validation.' );
+	$malformed_policy = ps_pen_paper_character_policy( $universe_id );
+	$malformed_policy['presets'][0]['tags'] = null;
+	$check( ! ps_pen_paper_valid_character_policy( $malformed_policy ), 'Malformed image tags passed validation.' );
+	$check( true === ps_pen_paper_save_character_policy( $universe_id, $gallery_input, '2' ), 'Gallery settings failed.' );
+	$check( true === ps_pen_paper_add_portrait_preset( $universe_id, 'Private gauntlet', $fixture, '3', 'item, rüstung, hand' ), 'Tagged gallery upload failed.' );
+	$gallery_policy = ps_pen_paper_character_policy( $universe_id );
+	$gauntlet = $gallery_policy['presets'][1]['asset_id'];
+	$check( array( 'item', 'rüstung', 'hand' ) === $gallery_policy['presets'][1]['tags'] &&
+		array( $preset ) === array_column( ps_pen_paper_portrait_presets( $gallery_policy ), 'asset_id' ), 'Gallery tags or avatar filtering failed.' );
+	wp_set_current_user( $users['player'] );
+	$html = $capture( function () use ( $universe, $character_id ) { ps_pen_paper_render_portrait_presets( $universe, get_post( $character_id ) ); } );
+	$check( false === strpos( $html, 'Private gauntlet' ) &&
+		is_wp_error( ps_pen_paper_save_portrait( $universe, $character_id, '2', 'preset', $gauntlet ) ), 'Non-avatar image leaked or was selectable as a portrait.' );
+	$check( is_wp_error( ps_pen_paper_add_portrait_preset( $universe_id, 'Unauthorized image', $fixture, '4', 'avatar' ) ), 'Player uploaded to world gallery.' );
+	wp_set_current_user( $users['gm'] );
+	$gallery_input['presets'][] = array( 'asset_id' => (string) $gauntlet, 'name' => 'Private gauntlet', 'tags' => 'item, rüstung, hand, avatar' );
+	$bad_input = $gallery_input; $bad_input['gallery']['tags'] = 'avatar, item';
+	$check( is_wp_error( ps_pen_paper_save_character_policy( $universe_id, $bad_input, '4' ) ) &&
+		4 === ps_pen_paper_character_policy( $universe_id )['revision'], 'Removing referenced tags silently changed the gallery.' );
+	$check( true === ps_pen_paper_save_character_policy( $universe_id, $gallery_input, '4' ), 'Changing image tags failed.' );
+	wp_set_current_user( $users['player'] );
+	$check( true === ps_pen_paper_save_portrait( $universe, $character_id, '2', 'preset', $gauntlet ), 'Avatar-tagged gallery image could not be selected.' );
+	wp_set_current_user( $users['gm'] );
+	$check( true === ps_pen_paper_save_portrait( $universe, $character_id, '3', 'reject' ), 'New gallery portrait request could not be rejected.' );
 	$events = ps_pen_paper_get_events( $universe );
 	$check( ! is_wp_error( $events ), 'Policy/invitation journal kinds are not integrated.' );
 	$campaign_id = wp_insert_post( array( 'post_type' => 'pspp_campaign', 'post_status' => 'private', 'post_author' => $users['gm'], 'post_title' => 'Legacy independent campaign' ), true );
@@ -270,6 +313,75 @@ try {
 	$copy_portrait = ps_pen_paper_portrait_state( $copy_id );
 	$copy_asset = get_post( $copy_portrait['active']['asset_id'] );
 	$check( $copy_asset && (int) $copy_asset->post_parent === $copy_campaign_id && $copy_portrait['active']['asset_id'] !== ps_pen_paper_portrait_state( $character_id )['active']['asset_id'], 'Base portrait not frozen privately to campaign scope.' );
+	$check( $gallery_key === $copy_portrait['active']['gallery_key'], 'Character copy lost gallery image identity.' );
+	$second = ps_pen_paper_save_character( $universe_id, 0, $users['invited'],
+		array( 'name' => 'Second portrait character', 'values' => array( $field_id => 'Wanderer' ) ), '0', '1' );
+	$check( is_int( $second ), 'Second portrait fixture failed: ' . ( is_wp_error( $second ) ? $second->get_error_message() : '' ) );
+	$check( true === ps_pen_paper_save_portrait( $universe, $second, '0', 'preset', $preset ), 'Duplicate portrait fixture failed.' );
+	$exclusive_input = $gallery_input; $exclusive_input['gallery']['exclusive_portraits'] = '1';
+	$check( is_wp_error( ps_pen_paper_save_character_policy( $universe_id, $exclusive_input, '5' ) ),
+		'Exclusivity was enabled over unrelated duplicate portraits.' );
+	$second_portrait = ps_pen_paper_portrait_state( $second );
+	unset( $second_portrait['active']['gallery_key'], $second_portrait['active']['family_key'] );
+	update_post_meta( $second, '_pspp_portrait', $second_portrait );
+	$unknown = ps_pen_paper_save_character_policy( $universe_id, $exclusive_input, '5' );
+	$check( is_wp_error( $unknown ) && 'portrait_origin_unknown' === $unknown->get_error_code(),
+		'Exclusivity guessed an old portrait origin.' );
+	$check( true === ps_pen_paper_save_portrait( $universe, $second, '1', 'remove' ), 'Could not resolve old portrait.' );
+	$check( true === ps_pen_paper_save_character_policy( $universe_id, $exclusive_input, '5' ),
+		'Valid exclusive portrait policy was rejected, including a derived character copy.' );
+	$check( true === ps_pen_paper_save_portrait( ps_pen_paper_get_campaign( $copy_campaign_id ), $copy_id, '1', 'preset', $preset ),
+		'The same character could not reuse its reserved avatar in a derived campaign copy.' );
+	global $wpdb;
+	$blocker = new wpdb( DB_USER, DB_PASSWORD, DB_NAME, DB_HOST );
+	$lock_name = 'pspp_scope_' . md5( DB_NAME . ':' . $wpdb->posts . ':' . $universe_id );
+	$check( '1' === $blocker->get_var( $blocker->prepare( 'SELECT GET_LOCK(%s, 0)', $lock_name ) ), 'Could not reserve universe lock in second connection.' );
+	try {
+		$busy = ps_pen_paper_save_portrait( $universe, $second, '2', 'preset', $gauntlet );
+		$check( is_wp_error( $busy ) && 'scope_busy' === $busy->get_error_code() && 2 === ps_pen_paper_portrait_state( $second )['revision'],
+			'Concurrent avatar allocation bypassed the universe lock.' );
+	} finally {
+		$released = $blocker->get_var( $blocker->prepare( 'SELECT RELEASE_LOCK(%s)', $lock_name ) );
+		$blocker->close();
+		$check( '1' === $released, 'Universe lock fixture was not released.' );
+	}
+	$html = $capture( function () use ( $universe, $second ) { ps_pen_paper_render_portrait_presets( $universe, get_post( $second ) ); } );
+	$check( false !== strpos( $html, 'Bereits vergeben' ) && false !== strpos( $html, 'disabled' ),
+		'Reserved portrait was not visibly disabled.' );
+	$taken = ps_pen_paper_save_portrait( $universe, $second, '2', 'preset', $preset );
+	$check( is_wp_error( $taken ) && 'portrait_already_used' === $taken->get_error_code(),
+		'Server accepted an already reserved avatar.' );
+	wp_set_current_user( $users['invited'] );
+	$check( true === ps_pen_paper_save_portrait( $universe, $second, '2', 'preset', $gauntlet ), 'Available avatar request failed.' );
+	wp_set_current_user( $users['player'] );
+	$taken = ps_pen_paper_save_portrait( $universe, $character_id, '4', 'preset', $gauntlet );
+	$check( is_wp_error( $taken ) && 'portrait_already_used' === $taken->get_error_code(),
+		'Pending portrait did not reserve the avatar.' );
+	wp_set_current_user( $users['gm'] );
+	$check( true === ps_pen_paper_save_portrait( $universe, $second, '3', 'reject' ), 'Portrait rejection failed.' );
+	wp_set_current_user( $users['player'] );
+	$check( true === ps_pen_paper_save_portrait( $universe, $character_id, '4', 'preset', $gauntlet ), 'Rejected avatar was not released.' );
+	wp_set_current_user( $users['gm'] );
+	$check( true === ps_pen_paper_save_portrait( $universe, $character_id, '5', 'reject' ), 'Portrait fixture cleanup failed.' );
+	$foreign_campaign_id = wp_insert_post( array( 'post_type' => 'pspp_campaign', 'post_status' => 'private',
+		'post_author' => $users['gm'], 'post_title' => 'Portrait link fixture' ), true );
+	$check( is_int( $foreign_campaign_id ), 'Portrait link fixture campaign failed.' ); $scopes[] = $foreign_campaign_id;
+	add_post_meta( $foreign_campaign_id, '_pspp_player', (string) $users['invited'] );
+	$foreign_rules = ps_pen_paper_save_rules( $foreign_campaign_id, $rules_input, '0' );
+	$foreign_character = ps_pen_paper_save_character( $foreign_campaign_id, 0, $users['invited'],
+		array( 'name' => 'Foreign portrait', 'values' => array( $foreign_rules['fields'][0]['id'] => 'Wanderer' ) ), '0', '1' );
+	$foreign_scope = ps_pen_paper_get_campaign( $foreign_campaign_id );
+	$check( is_int( $foreign_character ), 'Foreign portrait character failed: ' . ( is_wp_error( $foreign_character ) ? $foreign_character->get_error_message() : '' ) );
+	$foreign_upload = ps_pen_paper_save_portrait( $foreign_scope, $foreign_character, '0', 'upload', $fixture );
+	$check( true === $foreign_upload, 'Foreign portrait fixture failed: ' . ( is_wp_error( $foreign_upload ) ? $foreign_upload->get_error_message() : '' ) );
+	$foreign_state = ps_pen_paper_portrait_state( $foreign_character );
+	$foreign_state['active']['gallery_key'] = $gallery_key;
+	$foreign_state['active']['family_key'] = hash( 'sha256', 'other character' );
+	update_post_meta( $foreign_character, '_pspp_portrait', $foreign_state );
+	$link_result = ps_pen_paper_save_universe_link( $foreign_campaign_id, $universe_id, '0', '1', 'confirmed', 'local' );
+	$check( is_wp_error( $link_result ) && 'portrait_already_used' === $link_result->get_error_code() &&
+		0 === ps_pen_paper_get_universe_link( $foreign_campaign_id )['revision'],
+		'Connecting a campaign admitted an already reserved avatar or left a partial association.' );
 	wp_set_current_user( $users['invited'] );
 	$check( true === ps_pen_paper_change_member_invitation( $universe_id, $users['invited'], 'accept', '4' ) && ps_pen_paper_is_universe_member( $universe ), 'Approved member invitation not accepted.' );
 	wp_set_current_user( $users['outsider'] );

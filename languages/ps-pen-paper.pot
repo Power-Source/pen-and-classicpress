@@ -3,13 +3,13 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: PS Pen & Paper 1.0.0\n"
-"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/pen-and-classicpress\n"
+"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/ps-pen-paper\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-11-17T15:22:32+00:00\n"
+"POT-Creation-Date: 2026-11-29T17:33:44+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ps-pen-paper\n"
@@ -59,8 +59,8 @@ msgstr ""
 
 #: includes/access-ui.php:77
 #: includes/frontend.php:242
-#: includes/rules-inheritance.php:370
-#: includes/rules-inheritance.php:376
+#: includes/rules-inheritance.php:371
+#: includes/rules-inheritance.php:377
 msgid "Diese Kampagne ist für dich nicht verfügbar."
 msgstr ""
 
@@ -211,8 +211,8 @@ msgid "Als Spieler aufnehmen"
 msgstr ""
 
 #: includes/access-ui.php:198
-#: includes/character-policy-ui.php:165
-#: includes/character-policy-ui.php:167
+#: includes/character-policy-ui.php:193
+#: includes/character-policy-ui.php:195
 msgid "Ablehnen"
 msgstr ""
 
@@ -245,7 +245,7 @@ msgid "Hintergrund entfernen"
 msgstr ""
 
 #: includes/access-ui.php:224
-#: includes/equipment-ui.php:370
+#: includes/equipment-ui.php:471
 msgid "Bildausschnitt speichern"
 msgstr ""
 
@@ -598,7 +598,7 @@ msgstr ""
 #: includes/community.php:43
 #: includes/community.php:142
 #: includes/dashboard.php:186
-#: includes/equipment-ui.php:154
+#: includes/equipment-ui.php:255
 msgid "Bitte wählen"
 msgstr ""
 
@@ -609,7 +609,7 @@ msgstr ""
 
 #: includes/admin.php:537
 #: includes/admin.php:620
-#: includes/equipment-ui.php:150
+#: includes/equipment-ui.php:210
 msgid "Beschreibung"
 msgstr ""
 
@@ -666,7 +666,7 @@ msgid "Spielprotokoll"
 msgstr ""
 
 #: includes/admin.php:586
-#: includes/characters-admin.php:163
+#: includes/characters-admin.php:181
 msgid "Charaktere"
 msgstr ""
 
@@ -757,7 +757,7 @@ msgstr ""
 
 #: includes/adventure-groups-ui.php:36
 #: includes/campaigns.php:243
-#: includes/characters-admin.php:202
+#: includes/characters-admin.php:220
 msgid "Gelöschter Benutzer"
 msgstr ""
 
@@ -1134,8 +1134,8 @@ msgid "Nicht erlaubt"
 msgstr ""
 
 #: includes/adventure-scenarios-ui.php:65
-#: includes/character-policy-ui.php:93
-#: includes/equipment-ui.php:378
+#: includes/character-policy-ui.php:94
+#: includes/equipment-ui.php:479
 msgid "Erlaubt"
 msgstr ""
 
@@ -1908,6 +1908,7 @@ msgid "Benötigter Gegenstand"
 msgstr ""
 
 #: includes/adventure-world-ui.php:90
+#: includes/equipment-ui.php:243
 msgid "Keine Voraussetzung"
 msgstr ""
 
@@ -2051,40 +2052,71 @@ msgstr ""
 msgid "Die Wertebedingungen sind ungültig oder passen nicht mehr zum freigegebenen Charakter. Prüfe Felder, Vergleiche und Werte. Es wurde kein Fortschritt gespeichert."
 msgstr ""
 
-#: includes/appearance.php:46
+#: includes/appearance.php:38
+#: includes/appearance.php:42
+#: includes/appearance.php:49
+#: includes/appearance.php:53
+msgid "Die Avatarbelegungen konnten nicht geprüft werden."
+msgstr ""
+
+#: includes/appearance.php:59
+msgid "Ältere Porträts ohne eindeutige Herkunft müssen vor der exklusiven Vergabe erneut ausgewählt, hochgeladen oder entfernt werden. Es wurde kein Bild verändert."
+msgstr ""
+
+#: includes/appearance.php:82
+msgid "Ein Galerieavatar ist bereits für mehrere Charaktere vergeben oder beantragt. Bitte kläre diese Auswahl, bevor du die exklusive Vergabe aktivierst."
+msgstr ""
+
+#: includes/appearance.php:128
+msgid "Die Universumszuordnung wurde geändert. Bitte lade die Seite neu."
+msgstr ""
+
+#: includes/appearance.php:142
 #: includes/characters.php:363
 msgid "Bitte repariere zuerst die Universumszuordnung."
 msgstr ""
 
-#: includes/appearance.php:53
+#: includes/appearance.php:149
 msgid "Das Porträtbild ist beschädigt."
 msgstr ""
 
-#: includes/appearance.php:57
+#: includes/appearance.php:153
 msgid "Das Porträt konnte nicht geschützt kopiert werden."
 msgstr ""
 
-#: includes/appearance.php:105
+#: includes/appearance.php:162
+msgid "Die Herkunft des Galeriebildes konnte nicht gespeichert werden."
+msgstr ""
+
+#: includes/appearance.php:166
+msgid "Die Herkunft des Galeriebildes ist beschädigt."
+msgstr ""
+
+#: includes/appearance.php:219
 msgid "Eigene Porträtuploads sind in diesem Universum deaktiviert. Bitte wähle ein freigegebenes Porträt."
 msgstr ""
 
-#: includes/appearance.php:110
+#: includes/appearance.php:224
 msgid "Dieses Porträt ist nicht zur Auswahl freigegeben."
 msgstr ""
 
-#: includes/appearance.php:149
+#: includes/appearance.php:234
+msgid "Dieser Galerieavatar ist bereits für einen anderen Charakter vergeben oder beantragt."
+msgstr ""
+
+#: includes/appearance.php:276
 msgid "Die Darstellung für die Rundenteilnehmer wird im Profil des Basischarakters freigegeben."
 msgstr ""
 
-#: includes/appearance.php:152
+#: includes/appearance.php:279
 msgid "Charakterdarstellung im Profil öffnen"
 msgstr ""
 
-#: includes/appearance.php:163
+#: includes/appearance.php:290
 msgid "Freigegebenen Charakternamen und freigegebenes Porträt am Spieltisch mit meinen Rundenteilnehmern teilen. Werte und Inventar bleiben privat."
 msgstr ""
 
-#: includes/appearance.php:164
+#: includes/appearance.php:291
 msgid "Charakterdarstellung speichern"
 msgstr ""
 
@@ -2230,7 +2262,7 @@ msgid "Abgesagt"
 msgstr ""
 
 #: includes/bookings-ui.php:23
-#: includes/equipment-ui.php:399
+#: includes/equipment-ui.php:505
 msgid "Beendet"
 msgstr ""
 
@@ -2408,6 +2440,30 @@ msgstr ""
 
 #: includes/campaigns.php:239
 msgid "Mitgliedschaft und Anfrage konnten nicht vollständig gespeichert werden. Es wurde nichts übernommen."
+msgstr ""
+
+#: includes/catalogue-ui.php:6
+msgid "Suchen"
+msgstr ""
+
+#: includes/catalogue-ui.php:7
+msgid "Schlagwort"
+msgstr ""
+
+#: includes/catalogue-ui.php:7
+msgid "Alle Schlagwörter"
+msgstr ""
+
+#: includes/catalogue-ui.php:9
+msgid "Art"
+msgstr ""
+
+#: includes/catalogue-ui.php:9
+msgid "Alle Arten"
+msgstr ""
+
+#: includes/catalogue-ui.php:27
+msgid "Schließen"
 msgstr ""
 
 #: includes/character-conditions-ui.php:67
@@ -2613,7 +2669,7 @@ msgid "Vorbereitete Charakterfolgen und Rettung"
 msgstr ""
 
 #: includes/character-conditions-ui.php:234
-#: includes/item-use-ui.php:56
+#: includes/item-use-ui.php:82
 msgid "Voraussetzung:"
 msgstr ""
 
@@ -2746,148 +2802,165 @@ msgid "Die Universumsleitung verwaltet hier Regelvorlage und Basisbögen. Besitz
 msgstr ""
 
 #: includes/character-contexts-ui.php:204
+msgid "Universumsbereiche"
+msgstr ""
+
+#: includes/character-contexts-ui.php:205
+msgid "Übersicht & Einstellungen"
+msgstr ""
+
+#: includes/character-contexts-ui.php:206
+msgid "Itemkatalog"
+msgstr ""
+
+#: includes/character-contexts-ui.php:207
+#: includes/npcs-ui.php:162
+msgid "Bestiarium"
+msgstr ""
+
+#: includes/character-contexts-ui.php:211
 #: includes/dashboard.php:127
 #: includes/universes-ui.php:127
 msgid "Charaktervorgaben, Einladungen und Porträts"
 msgstr ""
 
-#: includes/character-contexts-ui.php:209
+#: includes/character-contexts-ui.php:216
 msgid "Universumsregelwerk bearbeiten"
 msgstr ""
 
-#: includes/character-contexts-ui.php:219
+#: includes/character-contexts-ui.php:224
 msgid "In eine Kampagne übernehmen"
 msgstr ""
 
-#: includes/character-contexts-ui.php:220
+#: includes/character-contexts-ui.php:225
 msgid "Nur bereits aufgenommene Besitzer können mitspielen. Zuerst übernimmt eine leere Kampagne ausdrücklich die Regelvorlage mit denselben Feldkennungen; bestehende Regelwerke werden nicht überschrieben."
 msgstr ""
 
-#: includes/character-contexts-ui.php:232
+#: includes/character-contexts-ui.php:237
 msgid "Zuerst das Universumsregelwerk speichern."
 msgstr ""
 
-#: includes/character-contexts-ui.php:237
+#: includes/character-contexts-ui.php:242
 msgid "Die aktuelle Universumsvorlage als eigenständiges Kampagnenregelwerk übernehmen. Spätere Änderungen werden nicht automatisch synchronisiert."
 msgstr ""
 
-#: includes/character-contexts-ui.php:238
+#: includes/character-contexts-ui.php:243
 msgid "Regelvorlage übernehmen"
 msgstr ""
 
-#: includes/character-contexts-ui.php:241
+#: includes/character-contexts-ui.php:246
 msgid "Das bestehende Kampagnenregelwerk hat andere Feldkennungen oder Wertebereiche. Eine automatische Migration ist zum Schutz der Bögen gesperrt."
 msgstr ""
 
-#: includes/character-contexts-ui.php:245
+#: includes/character-contexts-ui.php:250
 msgid "Freigegebener Basisbogen"
 msgstr ""
 
-#: includes/character-contexts-ui.php:247
+#: includes/character-contexts-ui.php:252
 msgid "Basisbogen auswählen"
 msgstr ""
 
-#: includes/character-contexts-ui.php:259
+#: includes/character-contexts-ui.php:264
 msgid "Fortschritt in dieser Kampagne"
 msgstr ""
 
-#: includes/character-contexts-ui.php:261
+#: includes/character-contexts-ui.php:266
 msgid "Gemeinsam: Freigegebene Basisänderungen erscheinen auch hier; Bearbeitung nur durch die Universumsleitung. Kopie: Der aktuelle freigegebene Stand wird unabhängig weitergeführt. Offene Basisanträge werden nie übernommen. Die Kampagnenleitung kann einen gemeinsamen Bogen später ausdrücklich als unabhängige Kopie weiterführen, sofern kein gemeinsames Universumskonto daran gebunden ist."
 msgstr ""
 
-#: includes/character-contexts-ui.php:263
+#: includes/character-contexts-ui.php:268
 msgid "Diesen Bogen im gewählten Modus aufnehmen, ohne Mitgliedschaften zu verändern."
 msgstr ""
 
-#: includes/character-contexts-ui.php:264
+#: includes/character-contexts-ui.php:269
 msgid "Basisbogen übernehmen"
 msgstr ""
 
-#: includes/character-contexts-ui.php:279
+#: includes/character-contexts-ui.php:288
 msgid "Kampagnenkontext"
 msgstr ""
 
-#: includes/character-contexts-ui.php:281
+#: includes/character-contexts-ui.php:290
 msgid "Leere Auflagen übernehmen den Grundwert. Ressourcen können eigene Kampagnenwerte verwenden oder den gemeinsamen Vorrat mit einem Kampagnenmaximum. Eigene Werte ändern weder Basisbogen noch andere Runden; beim gemeinsamen Vorrat wirken Verbrauch und Heilung am Basisbogen. Ein Maximum darf den vorhandenen aktuellen Wert nicht abschneiden."
 msgstr ""
 
-#: includes/character-contexts-ui.php:288
+#: includes/character-contexts-ui.php:297
 msgid "Als unabhängigen Kampagnenbogen weiterführen"
 msgstr ""
 
-#: includes/character-contexts-ui.php:292
+#: includes/character-contexts-ui.php:301
 msgid "Dieser freigegebene Stand einschließlich Kampagnenauflagen wird zum eigenen Grundstand. Ausrüstung, Inventar und bestehende Kampagnenkonten bleiben erhalten; Ausrüstungsboni werden nicht als Grundwerte übernommen. Spätere Basisänderungen gelten hier nicht mehr. Der Basisbogen und andere Kampagnen bleiben unverändert. Eine Rückverbindung ist nicht automatisch möglich."
 msgstr ""
 
-#: includes/character-contexts-ui.php:300
+#: includes/character-contexts-ui.php:309
 msgid "Den angezeigten Stand unabhängig in dieser Kampagne weiterführen."
 msgstr ""
 
-#: includes/character-contexts-ui.php:301
+#: includes/character-contexts-ui.php:310
 msgid "Basisverbindung lösen"
 msgstr ""
 
-#: includes/character-contexts-ui.php:310
+#: includes/character-contexts-ui.php:319
 msgid "Mit dem aktuellen Basisbogen wieder verbinden"
 msgstr ""
 
-#: includes/character-contexts-ui.php:314
+#: includes/character-contexts-ui.php:323
 msgid "Vergleiche jeden abweichenden Wert. Zahlen und Attribute können Kampagnenauflagen bleiben, Ressourcen eigene Kampagnenwerte. Andere Änderungen müssen ausdrücklich durch den Basiswert ersetzt werden. Ausrüstung und Inventar werden nicht kopiert oder entfernt."
 msgstr ""
 
-#: includes/character-contexts-ui.php:326
+#: includes/character-contexts-ui.php:335
 msgid "Die Werte stimmen überein."
 msgstr ""
 
-#: includes/character-contexts-ui.php:335
+#: includes/character-contexts-ui.php:344
 msgid "Basiswert verwenden"
 msgstr ""
 
-#: includes/character-contexts-ui.php:336
+#: includes/character-contexts-ui.php:345
 msgid "Kopiewert als Kampagnenauflage behalten"
 msgstr ""
 
-#: includes/character-contexts-ui.php:339
+#: includes/character-contexts-ui.php:348
 msgid "Die oben gezeigten Werte und Konfliktlösungen übernehmen."
 msgstr ""
 
-#: includes/character-contexts-ui.php:340
+#: includes/character-contexts-ui.php:349
 msgid "Basisverbindung wiederherstellen"
 msgstr ""
 
-#: includes/character-contexts-ui.php:346
+#: includes/character-contexts-ui.php:355
 msgid "Kampagnenauflagen bearbeiten"
 msgstr ""
 
-#: includes/character-contexts-ui.php:364
+#: includes/character-contexts-ui.php:373
 msgid "Ressourcenmodell"
 msgstr ""
 
-#: includes/character-contexts-ui.php:366
+#: includes/character-contexts-ui.php:375
 msgid "Grundstand übernehmen"
 msgstr ""
 
-#: includes/character-contexts-ui.php:366
+#: includes/character-contexts-ui.php:375
 msgid "Eigene Werte für diese Kampagne"
 msgstr ""
 
-#: includes/character-contexts-ui.php:366
+#: includes/character-contexts-ui.php:375
 msgid "Gemeinsamer Vorrat, eigenes Maximum"
 msgstr ""
 
-#: includes/character-contexts-ui.php:372
+#: includes/character-contexts-ui.php:381
 msgid "Aktueller Wert (nur eigene Werte)"
 msgstr ""
 
-#: includes/character-contexts-ui.php:372
+#: includes/character-contexts-ui.php:381
 msgid "Höchstwert"
 msgstr ""
 
-#: includes/character-contexts-ui.php:377
+#: includes/character-contexts-ui.php:386
 msgid "Notiz für Besitzer und Spielleitung"
 msgstr ""
 
-#: includes/character-contexts-ui.php:380
+#: includes/character-contexts-ui.php:389
 msgid "Kampagnenauflagen freigeben"
 msgstr ""
 
@@ -3084,7 +3157,7 @@ msgid "Diese Kopie nutzt ein gemeinsames Universumskonto. Eine Rückverbindung d
 msgstr ""
 
 #: includes/character-contexts.php:548
-#: includes/characters-admin.php:86
+#: includes/characters-admin.php:104
 msgid "Charaktername"
 msgstr ""
 
@@ -3125,11 +3198,11 @@ msgstr ""
 msgid "Die Universumsvorlage fehlt oder wurde geändert. Bitte lade den Antrag neu."
 msgstr ""
 
-#: includes/character-contexts.php:707
+#: includes/character-contexts.php:709
 msgid "Der Universumsantrag konnte nicht angelegt werden."
 msgstr ""
 
-#: includes/character-contexts.php:721
+#: includes/character-contexts.php:723
 msgid "Der Universumsantrag konnte nicht bestätigt gespeichert werden."
 msgstr ""
 
@@ -3153,323 +3226,401 @@ msgstr ""
 msgid "Diese Aktion ist ungültig."
 msgstr ""
 
-#: includes/character-policy-ui.php:73
+#: includes/character-policy-ui.php:74
 msgid "Charaktererstellung, Einladungen & Porträts"
 msgstr ""
 
-#: includes/character-policy-ui.php:77
+#: includes/character-policy-ui.php:78
 msgid "Maximale Charaktere pro Person"
 msgstr ""
 
-#: includes/character-policy-ui.php:79
+#: includes/character-policy-ui.php:80
 msgid "Offene Erstfreigaben zählen mit. Gemeinsame Bögen und ausdrücklich abgeleitete Kopien zählen nur einmal; unabhängige historische Kampagnenbögen zählen einzeln. Bestehende Bögen werden bei einer niedrigeren Grenze nicht gelöscht oder verändert."
 msgstr ""
 
-#: includes/character-policy-ui.php:80
+#: includes/character-policy-ui.php:81
 msgid "Neue Charaktere erstellen"
 msgstr ""
 
-#: includes/character-policy-ui.php:82
+#: includes/character-policy-ui.php:83
 msgid "Universumsmitglieder und Mitglieder zugeordneter Kampagnen"
 msgstr ""
 
-#: includes/character-policy-ui.php:83
+#: includes/character-policy-ui.php:84
 msgid "Alle leseberechtigten Website-Mitglieder (nur Weltname sichtbar)"
 msgstr ""
 
-#: includes/character-policy-ui.php:85
+#: includes/character-policy-ui.php:86
 msgid "Einladungen anderer Mitglieder"
 msgstr ""
 
-#: includes/character-policy-ui.php:87
+#: includes/character-policy-ui.php:88
 msgid "Zuerst Freigabe der Spielleitung (Standard)"
 msgstr ""
 
-#: includes/character-policy-ui.php:88
+#: includes/character-policy-ui.php:89
 msgid "Direkt anbieten; Annahme durch eingeladene Person nötig"
 msgstr ""
 
-#: includes/character-policy-ui.php:90
+#: includes/character-policy-ui.php:91
 msgid "Eigene Porträtuploads durch Spieler"
 msgstr ""
 
-#: includes/character-policy-ui.php:92
+#: includes/character-policy-ui.php:93
 msgid "Deaktiviert (Standard)"
 msgstr ""
 
-#: includes/character-policy-ui.php:95
+#: includes/character-policy-ui.php:96
 msgid "Die Spielleitung kann weiterhin Bilder verwalten. Bereits gespeicherte Porträts und offene Bildfreigaben bleiben erhalten."
 msgstr ""
 
 #: includes/character-policy-ui.php:97
-msgid "Porträtname"
+msgid "Neue Gegenstände durch Kampagnenleitungen"
 msgstr ""
 
-#: includes/character-policy-ui.php:101
-msgid "Aus Auswahl entfernen (gespeicherte Charakterbilder bleiben erhalten)"
+#: includes/character-policy-ui.php:99
+msgid "Vorschlag mit Freigabe der Universumsleitung"
+msgstr ""
+
+#: includes/character-policy-ui.php:100
+msgid "Direkt im Universumskatalog anlegen"
+msgstr ""
+
+#: includes/character-policy-ui.php:102
+msgid "Universumsgalerie und Schlagwörter"
+msgstr ""
+
+#: includes/character-policy-ui.php:103
+msgid "Erlaubte Schlagwörter (durch Komma getrennt)"
 msgstr ""
 
 #: includes/character-policy-ui.php:105
-msgid "Charaktervorgaben speichern"
+msgid "Diese Schlagwörter stehen auch zur Kennzeichnung und Filterung im Gegenstandskatalog und Bestiarium zur Verfügung."
 msgstr ""
 
-#: includes/character-policy-ui.php:107
-msgid "Frei benannte Auswahlfelder richtest du in der Charaktervorlage als kurze Textfelder mit optional erlaubten Werten ein. Eine Änderung bestehender Felder erfordert die ausdrückliche Datenmigration."
+#: includes/character-policy-ui.php:106
+msgid "Schlagwort für auswählbare Avatare"
+msgstr ""
+
+#: includes/character-policy-ui.php:108
+msgid "Schlagwort für auswählbare Gegenstandsgrafiken (optional)"
 msgstr ""
 
 #: includes/character-policy-ui.php:110
-msgid "Neues Auswahlporträt: Name"
-msgstr ""
-
-#: includes/character-policy-ui.php:111
-msgid "Privates Bild (PNG/JPEG/WebP, bis 2 MiB)"
+msgid "Galerieavatare exklusiv vergeben"
 msgstr ""
 
 #: includes/character-policy-ui.php:112
-msgid "Geschütztes Auswahlporträt hinzufügen"
+msgid "Nein"
 msgstr ""
 
-#: includes/character-policy-ui.php:124
-msgid "Zur Spielrunde einladen"
+#: includes/character-policy-ui.php:113
+msgid "Ja, je Charakter einmal"
 msgstr ""
 
-#: includes/character-policy-ui.php:124
-msgid "Zum Universum einladen"
+#: includes/character-policy-ui.php:115
+msgid "Aktive und zur Freigabe beantragte Galerieavatare sind reserviert. Bei älteren Bildern ohne Herkunftskennung muss das Porträt zunächst erneut ausgewählt, hochgeladen oder entfernt werden; bestehende Bilder werden nicht verändert."
+msgstr ""
+
+#: includes/character-policy-ui.php:116
+msgid "Verwende nur konfigurierte Schlagwörter. Entferne ein Schlagwort erst von allen Bildern, bevor du es aus den Einstellungen entfernst. Bisherige Porträtvorlagen ohne Schlagwörter bleiben auswählbar."
+msgstr ""
+
+#: includes/character-policy-ui.php:121
+msgid "Bildname"
+msgstr ""
+
+#: includes/character-policy-ui.php:123
+msgid "Schlagwörter"
+msgstr ""
+
+#: includes/character-policy-ui.php:127
+msgid "Aus Galerie entfernen (gespeicherte Charakterbilder bleiben erhalten)"
 msgstr ""
 
 #: includes/character-policy-ui.php:132
-msgid "Spieler auswählen"
+msgid "Charaktervorgaben speichern"
 msgstr ""
 
 #: includes/character-policy-ui.php:134
-msgid "Person wählen"
+msgid "Frei benannte Auswahlfelder richtest du in der Charaktervorlage als kurze Textfelder mit optional erlaubten Werten ein. Eine Änderung bestehender Felder erfordert die ausdrückliche Datenmigration."
+msgstr ""
+
+#: includes/character-policy-ui.php:137
+msgid "Neues Galeriebild: Name"
+msgstr ""
+
+#: includes/character-policy-ui.php:138
+#: includes/equipment-ui.php:213
+#: includes/npcs-ui.php:98
+msgid "Schlagwörter (durch Komma getrennt)"
+msgstr ""
+
+#: includes/character-policy-ui.php:139
+msgid "Privates Bild (PNG/JPEG/WebP, bis 2 MiB)"
 msgstr ""
 
 #: includes/character-policy-ui.php:140
+msgid "Geschütztes Galeriebild hinzufügen"
+msgstr ""
+
+#: includes/character-policy-ui.php:152
+msgid "Zur Spielrunde einladen"
+msgstr ""
+
+#: includes/character-policy-ui.php:152
+msgid "Zum Universum einladen"
+msgstr ""
+
+#: includes/character-policy-ui.php:160
+msgid "Spieler auswählen"
+msgstr ""
+
+#: includes/character-policy-ui.php:162
+msgid "Person wählen"
+msgstr ""
+
+#: includes/character-policy-ui.php:168
 msgid "Mitgliedereinladungen benötigen standardmäßig zuerst die Freigabe der Spielleitung. Die eingeladene Person sieht den offenen Freigabestatus im Profil."
 msgstr ""
 
-#: includes/character-policy-ui.php:141
+#: includes/character-policy-ui.php:169
 msgid "Einladung senden"
 msgstr ""
 
-#: includes/character-policy-ui.php:149
+#: includes/character-policy-ui.php:177
 msgid "Offene Einladungen verwalten"
 msgstr ""
 
-#: includes/character-policy-ui.php:149
+#: includes/character-policy-ui.php:177
 msgid "Universums- und Kampagneneinladungen"
 msgstr ""
 
-#: includes/character-policy-ui.php:157
-#: includes/equipment-ui.php:376
-#: includes/equipment-ui.php:398
-#: includes/item-use-ui.php:130
+#: includes/character-policy-ui.php:185
+#: includes/equipment-ui.php:477
+#: includes/equipment-ui.php:501
+#: includes/item-use-ui.php:183
 msgid "Spielrunde:"
 msgstr ""
 
-#: includes/character-policy-ui.php:157
+#: includes/character-policy-ui.php:185
 #: includes/community.php:65
 msgid "Universum:"
 msgstr ""
 
-#: includes/character-policy-ui.php:159
+#: includes/character-policy-ui.php:187
 msgid "Eingeladen von:"
 msgstr ""
 
-#: includes/character-policy-ui.php:159
-#: includes/character-policy-ui.php:162
+#: includes/character-policy-ui.php:187
+#: includes/character-policy-ui.php:190
 msgid "Ehemaliges Mitglied"
 msgstr ""
 
-#: includes/character-policy-ui.php:162
+#: includes/character-policy-ui.php:190
 msgid "Eingeladener Spieler:"
 msgstr ""
 
-#: includes/character-policy-ui.php:164
+#: includes/character-policy-ui.php:192
 msgid "Die Spielleitung muss diese Einladung noch bestätigen."
 msgstr ""
 
-#: includes/character-policy-ui.php:165
-#: includes/characters-admin.php:244
+#: includes/character-policy-ui.php:193
+#: includes/characters-admin.php:262
 msgid "Freigeben"
 msgstr ""
 
-#: includes/character-policy-ui.php:166
+#: includes/character-policy-ui.php:194
 msgid "Zurücknehmen"
 msgstr ""
 
-#: includes/character-policy-ui.php:167
+#: includes/character-policy-ui.php:195
 msgid "Annehmen"
 msgstr ""
 
-#: includes/character-policy-ui.php:182
+#: includes/character-policy-ui.php:210
 msgid "Keine offenen Universums- oder Kampagneneinladungen."
 msgstr ""
 
-#: includes/character-policy-ui.php:194
+#: includes/character-policy-ui.php:222
 msgid "Eigene Porträtuploads sind deaktiviert. Bereits gespeicherte Bilder bleiben erhalten."
 msgstr ""
 
-#: includes/character-policy-ui.php:202
+#: includes/character-policy-ui.php:230
 msgid "Eigenes Porträt (PNG/JPEG/WebP, bis 2 MiB)"
 msgstr ""
 
-#: includes/character-policy-ui.php:204
+#: includes/character-policy-ui.php:232
 msgid "Porträt hochladen"
 msgstr ""
 
-#: includes/character-policy-ui.php:208
+#: includes/character-policy-ui.php:236
 msgid "Porträt entfernen"
 msgstr ""
 
-#: includes/character-policy-ui.php:213
-#: includes/equipment-ui.php:354
+#: includes/character-policy-ui.php:241
+#: includes/equipment-ui.php:455
 msgid "Porträt freigeben"
 msgstr ""
 
-#: includes/character-policy-ui.php:214
+#: includes/character-policy-ui.php:242
 msgid "Porträtantrag ablehnen"
 msgstr ""
 
-#: includes/character-policy-ui.php:224
+#: includes/character-policy-ui.php:253
 msgid "Die Universumsleitung hat noch keine Auswahlporträts hinterlegt."
 msgstr ""
 
-#: includes/character-policy-ui.php:229
+#: includes/character-policy-ui.php:264
 msgid "Geschütztes Auswahlporträt"
 msgstr ""
 
-#: includes/character-policy-ui.php:242
+#: includes/character-policy-ui.php:273
+msgid "Die Herkunft eines Galeriebildes ist beschädigt."
+msgstr ""
+
+#: includes/character-policy-ui.php:280
+msgid "Bereits vergeben"
+msgstr ""
+
+#: includes/character-policy-ui.php:283
 msgid "Die Auswahl wird geschützt als eigenes Bild eingefroren. Spätere Vorlagenänderungen ersetzen dein Bild nicht."
 msgstr ""
 
-#: includes/character-policy-ui.php:243
+#: includes/character-policy-ui.php:284
 msgid "Porträt auswählen"
 msgstr ""
 
-#: includes/character-policy-ui.php:251
+#: includes/character-policy-ui.php:292
 msgid "Dieses Universum ist nicht verfügbar."
 msgstr ""
 
 #. translators: 1: existing character count, 2: configured character limit.
-#: includes/character-policy-ui.php:255
+#: includes/character-policy-ui.php:296
 #, php-format
 msgid "Eigene Charaktere: %1$d / %2$d (einschließlich offener Erstfreigaben)"
 msgstr ""
 
-#: includes/character-policy.php:30
+#: includes/character-policy.php:60
 msgid "Die Charaktervorgaben sind beschädigt. Bitte informiere die Universumsleitung."
 msgstr ""
 
-#: includes/character-policy.php:45
+#: includes/character-policy.php:75
 msgid "Nur die Universumsleitung darf die Charaktervorgaben ändern."
 msgstr ""
 
-#: includes/character-policy.php:48
+#: includes/character-policy.php:78
 msgid "Die Charaktervorgaben wurden geändert. Bitte lade das Formular neu."
 msgstr ""
 
-#: includes/character-policy.php:53
+#: includes/character-policy.php:83
 msgid "Bitte prüfe die Charaktervorgaben."
 msgstr ""
 
-#: includes/character-policy.php:58
-#: includes/character-policy.php:62
+#: includes/character-policy.php:95
+msgid "Bitte prüfe die Galerie-Schlagwörter."
+msgstr ""
+
+#: includes/character-policy.php:105
+#: includes/character-policy.php:109
 msgid "Die Porträtauswahl ist ungültig."
 msgstr ""
 
-#: includes/character-policy.php:65
+#: includes/character-policy.php:112
 msgid "Die Porträtbestätigung ist ungültig."
 msgstr ""
 
-#: includes/character-policy.php:67
+#: includes/character-policy.php:114
 msgid "Das zu entfernende Porträt ist nicht mehr in der Auswahl."
 msgstr ""
 
-#: includes/character-policy.php:73
+#: includes/character-policy.php:119
+msgid "Die Bild-Schlagwörter sind ungültig."
+msgstr ""
+
+#: includes/character-policy.php:127
 msgid "Erlaubt sind 1–100 Charaktere und höchstens 100 benannte Porträts."
 msgstr ""
 
-#: includes/character-policy.php:76
+#: includes/character-policy.php:130
 msgid "Die Vorgaben wurden geändert. Bitte lade das Formular neu."
 msgstr ""
 
-#: includes/character-policy.php:82
+#: includes/character-policy.php:136
 msgid "Ein Porträtbild ist beschädigt."
 msgstr ""
 
-#: includes/character-policy.php:134
+#: includes/character-policy.php:192
 msgid "Die maximale Charakterzahl in diesem Universum ist erreicht. Offene Erstfreigaben zählen mit; bestehende Bögen bleiben unverändert."
 msgstr ""
 
-#: includes/character-policy.php:147
+#: includes/character-policy.php:205
 #: includes/characters.php:358
 msgid "Neue Charaktere benötigen eine Universumsmitgliedschaft."
 msgstr ""
 
-#: includes/character-policy.php:148
+#: includes/character-policy.php:206
 msgid "Maximale Charakterzahl erreicht (offene Freigaben zählen mit)."
 msgstr ""
 
-#: includes/character-policy.php:149
+#: includes/character-policy.php:207
 msgid "Die Universumsleitung muss zuerst die Charaktervorlage einrichten."
 msgstr ""
 
 #. translators: %d: universe identifier.
-#: includes/character-policy.php:151
+#: includes/character-policy.php:209
 #, php-format
 msgid "Universum #%d – Prüfung nötig"
 msgstr ""
 
-#: includes/character-policy.php:165
+#: includes/character-policy.php:223
 msgid "Du darfst in diesem Universum keinen neuen Charakter erstellen."
 msgstr ""
 
-#: includes/character-policy.php:171
+#: includes/character-policy.php:229
 msgid "Die Charaktervorlage fehlt oder wurde geändert. Bitte lade das Formular neu."
 msgstr ""
 
-#: includes/character-policy.php:178
+#: includes/character-policy.php:238
 #: includes/characters.php:398
 msgid "Der Charakter konnte nicht erstellt werden."
 msgstr ""
 
-#: includes/character-policy.php:191
+#: includes/character-policy.php:251
 #: includes/universes.php:117
 msgid "Bitte wähle ein gültiges Universum."
 msgstr ""
 
-#: includes/character-policy.php:194
+#: includes/character-policy.php:254
 msgid "Das Universum wurde wiederhergestellt. Bitte lade das Formular neu."
 msgstr ""
 
-#: includes/character-policy.php:197
+#: includes/character-policy.php:257
 #: includes/dice.php:176
 msgid "Bitte wähle einen gültigen Charakter."
 msgstr ""
 
-#: includes/character-policy.php:200
+#: includes/character-policy.php:260
 msgid "Diese Charakteraktion ist ungültig."
 msgstr ""
 
-#: includes/character-policy.php:222
+#: includes/character-policy.php:282
 msgid "Nur die Universumsleitung darf benannte Porträts hinzufügen."
 msgstr ""
 
-#: includes/character-policy.php:226
+#: includes/character-policy.php:286
 msgid "Die Porträtauswahl wurde geändert oder ist voll."
 msgstr ""
 
-#: includes/character-policy.php:236
+#: includes/character-policy.php:305
 msgid "Ein nicht zugeordnetes Porträt konnte nicht entfernt werden."
 msgstr ""
 
-#: includes/character-policy.php:245
+#: includes/character-policy.php:314
 msgid "Jede neue Kampagne benötigt ein vorhandenes Universum, das du verwalten darfst. Lege bei Bedarf zuerst ein Universum an."
 msgstr ""
 
-#: includes/character-policy.php:256
+#: includes/character-policy.php:325
 msgid "Bestehende Kampagnen müssen über die ausdrücklich bestätigte Zuordnung repariert werden."
 msgstr ""
 
@@ -3498,183 +3649,195 @@ msgstr ""
 msgid "Speichern übernimmt die unten stehenden Werte sofort und ersetzt den offenen Antrag."
 msgstr ""
 
-#: includes/characters-admin.php:68
+#: includes/characters-admin.php:71
+msgid "Spielbare Vorlage aus dem Bestiarium (optional)"
+msgstr ""
+
+#: includes/characters-admin.php:72
+msgid "Ohne Vorlage"
+msgstr ""
+
+#: includes/characters-admin.php:77
+msgid "Die vorgegebenen Startwerte der gewählten Vorlage werden beim Speichern übernommen. Dein Charakter bleibt ein eigenständiger Spielstand."
+msgstr ""
+
+#: includes/characters-admin.php:86
 msgid "Besitzer"
 msgstr ""
 
 #. translators: 1: available points, 2: remaining points.
-#: includes/characters-admin.php:91
+#: includes/characters-admin.php:109
 #, php-format
 msgid "Attributpunkte: %1$d insgesamt, %2$d noch zu verteilen. Nicht verteilte Punkte bleiben verfügbar."
 msgstr ""
 
 #. translators: 1: available points, 2: remaining points.
-#: includes/characters-admin.php:92
+#: includes/characters-admin.php:110
 msgid "Du hast mehr Attributpunkte verteilt, als dein Level erlaubt."
 msgstr ""
 
-#: includes/characters-admin.php:94
+#: includes/characters-admin.php:112
 #, php-format
 msgid "Die für die Punkteverteilung ausgewählten Attribute müssen zusammen genau %d Punkte ergeben."
 msgstr ""
 
-#: includes/characters-admin.php:108
+#: includes/characters-admin.php:126
 msgid "Der aktuelle Wert darf das persönliche Maximum nicht überschreiten."
 msgstr ""
 
-#: includes/characters-admin.php:110
+#: includes/characters-admin.php:128
 msgid "Wird automatisch aus dem Erfahrungsstand berechnet."
 msgstr ""
 
-#: includes/characters-admin.php:120
+#: includes/characters-admin.php:138
 msgid "Keine Auswahl"
 msgstr ""
 
-#: includes/characters-admin.php:135
+#: includes/characters-admin.php:153
 msgid "Aktueller Wert"
 msgstr ""
 
-#: includes/characters-admin.php:135
+#: includes/characters-admin.php:153
 msgid "Persönliches Maximum"
 msgstr ""
 
-#: includes/characters-admin.php:152
+#: includes/characters-admin.php:170
 msgid "Zur Freigabe einreichen"
 msgstr ""
 
-#: includes/characters-admin.php:152
+#: includes/characters-admin.php:170
 msgid "Charakter speichern"
 msgstr ""
 
-#: includes/characters-admin.php:163
+#: includes/characters-admin.php:181
 msgid "Dein Charakter"
 msgstr ""
 
-#: includes/characters-admin.php:163
+#: includes/characters-admin.php:181
 msgid "Basischaraktere"
 msgstr ""
 
-#: includes/characters-admin.php:166
+#: includes/characters-admin.php:184
 msgid "Eigene Basisbögen können im Profil erstellt werden. Neue Spielerbögen benötigen die Universumsfreigabe; bestehende Änderungen richten sich nach den Feldrechten. Eine Kampagnenaufnahme erfolgt gesondert und ausdrücklich."
 msgstr ""
 
-#: includes/characters-admin.php:168
+#: includes/characters-admin.php:186
 msgid "Kampagnenbögen sind nur für ihren Besitzer und die Spielleiter sichtbar."
 msgstr ""
 
-#: includes/characters-admin.php:173
-#: includes/equipment-ui.php:178
+#: includes/characters-admin.php:191
+#: includes/equipment-ui.php:279
 msgid "Du darfst diesen Charakter nicht ansehen."
 msgstr ""
 
-#: includes/characters-admin.php:176
+#: includes/characters-admin.php:194
 #: includes/frontend.php:268
 msgid "Fremde Charaktere öffnest du im Bereich Spielleitung."
 msgstr ""
 
-#: includes/characters-admin.php:201
+#: includes/characters-admin.php:219
 msgid "Zur Bogenübersicht"
 msgstr ""
 
-#: includes/characters-admin.php:202
+#: includes/characters-admin.php:220
 msgid "Besitzer:"
 msgstr ""
 
-#: includes/characters-admin.php:205
+#: includes/characters-admin.php:223
 msgid "Charakterbereiche"
 msgstr ""
 
-#: includes/characters-admin.php:207
+#: includes/characters-admin.php:225
 msgid "Charakter"
 msgstr ""
 
-#: includes/characters-admin.php:207
-#: includes/npcs-ui.php:61
+#: includes/characters-admin.php:225
+#: includes/npcs-ui.php:64
 msgid "Werte"
 msgstr ""
 
-#: includes/characters-admin.php:208
+#: includes/characters-admin.php:226
 msgid "Inventar"
 msgstr ""
 
-#: includes/characters-admin.php:208
+#: includes/characters-admin.php:226
 #: includes/play-rounds-ui.php:109
 #: includes/play-rounds-ui.php:173
 msgid "Abenteuer"
 msgstr ""
 
-#: includes/characters-admin.php:209
+#: includes/characters-admin.php:227
 msgid "Bearbeiten"
 msgstr ""
 
-#: includes/characters-admin.php:215
+#: includes/characters-admin.php:233
 #: includes/community.php:61
 msgid "Noch nicht freigegeben"
 msgstr ""
 
-#: includes/characters-admin.php:221
+#: includes/characters-admin.php:239
 msgid "Freigabe ausstehend – die gültigen Werte bleiben unverändert."
 msgstr ""
 
-#: includes/characters-admin.php:222
+#: includes/characters-admin.php:240
 msgid "Neu"
 msgstr ""
 
-#: includes/characters-admin.php:230
-#: includes/equipment-ui.php:402
+#: includes/characters-admin.php:248
+#: includes/equipment-ui.php:508
 #: includes/events-ui.php:202
 msgid "Gültiger Stand"
 msgstr ""
 
-#: includes/characters-admin.php:232
+#: includes/characters-admin.php:250
 msgid "Angezeigte Werte enthalten freigegebene Ausrüstungsboni."
 msgstr ""
 
-#: includes/characters-admin.php:236
+#: includes/characters-admin.php:254
 #: includes/events-ui.php:205
 msgid "Offener Antrag"
 msgstr ""
 
-#: includes/characters-admin.php:246
+#: includes/characters-admin.php:264
 msgid "Der Basisbogen wurde seit der Anfrage geändert. Bitte lehne den Antrag ab; das Mitglied kann die Anfrage erneut stellen."
 msgstr ""
 
-#: includes/characters-admin.php:248
+#: includes/characters-admin.php:266
 msgid "Antrag verwerfen"
 msgstr ""
 
-#: includes/characters-admin.php:265
+#: includes/characters-admin.php:283
 msgid "Dieser Bogen folgt dem freigegebenen Basisstand. Grundwerte ändert nur die Universumsleitung; die Kampagnenleitung kann getrennte Auflagen setzen."
 msgstr ""
 
-#: includes/characters-admin.php:267
+#: includes/characters-admin.php:285
 msgid "Das Bearbeitungsformular ändert die unabhängigen Grundwerte dieser Kampagnenkopie. Getrennte Auflagen bleiben dabei bestehen."
 msgstr ""
 
-#: includes/characters-admin.php:270
+#: includes/characters-admin.php:288
 msgid "Bogen bearbeiten"
 msgstr ""
 
-#: includes/characters-admin.php:278
+#: includes/characters-admin.php:296
 msgid "Noch keine sichtbaren Charaktere vorhanden."
 msgstr ""
 
-#: includes/characters-admin.php:286
+#: includes/characters-admin.php:304
 msgid "Charakter öffnen"
 msgstr ""
 
-#: includes/characters-admin.php:291
+#: includes/characters-admin.php:309
 msgid "Charakter ohne freigegebenen Stand"
 msgstr ""
 
-#: includes/characters-admin.php:293
+#: includes/characters-admin.php:311
 #: includes/community.php:62
 #: includes/dashboard.php:74
 #: includes/events-ui.php:185
 msgid "Freigabe ausstehend"
 msgstr ""
 
-#: includes/characters-admin.php:300
+#: includes/characters-admin.php:318
 msgid "Vor dem ersten Charakter muss ein Spielleiter das Regelwerk speichern."
 msgstr ""
 
@@ -4544,345 +4707,439 @@ msgstr ""
 msgid "Das Formular wurde nicht vollständig übertragen."
 msgstr ""
 
-#: includes/equipment-ui.php:47
+#: includes/equipment-ui.php:51
 msgid "Bitte wähle entweder ein neues Bild, den Bildausschnitt oder das Entfernen."
 msgstr ""
 
-#: includes/equipment-ui.php:94
-msgid "Gegenstände & Ausrüstung"
-msgstr ""
-
-#: includes/equipment-ui.php:95
-msgid "Vorlagen sind keine Inventargegenstände. Ausgabe erfolgt ausdrücklich am Charakter. Universumsvorlagen stehen zugeordneten Kampagnen zur Verfügung; sie gewähren keine Teilnahme- oder Handelsrechte."
-msgstr ""
-
-#: includes/equipment-ui.php:96
-msgid "Slots und Seltenheitsstufen konfigurieren"
-msgstr ""
-
-#: includes/equipment-ui.php:98
-msgid "Ausrüstungsslots"
+#: includes/equipment-ui.php:91
+msgid "Mindestwert zum Anlegen oder Verwenden"
 msgstr ""
 
 #: includes/equipment-ui.php:103
-msgid "Ausblenden"
+msgid "Gegenstände & Ausrüstung"
 msgstr ""
 
 #: includes/equipment-ui.php:104
-#: includes/equipment-ui.php:120
-msgid "Seite"
+msgid "Vorlagen sind keine Inventargegenstände. Neue Gegenstände werden im Universumskatalog angelegt; ausgegebene Exemplare bleiben eigenständig."
 msgstr ""
 
-#: includes/equipment-ui.php:104
-#: includes/equipment-ui.php:120
-msgid "Links"
-msgstr ""
-
-#: includes/equipment-ui.php:104
-#: includes/equipment-ui.php:120
-msgid "Rechts"
+#: includes/equipment-ui.php:105
+msgid "Slots und Seltenheitsstufen konfigurieren"
 msgstr ""
 
 #: includes/equipment-ui.php:107
-msgid "Slot entfernen"
+msgid "Ausrüstungsslots"
 msgstr ""
 
 #: includes/equipment-ui.php:108
-msgid "Entfernung dieses Slots ausdrücklich bestätigen"
+msgid "Die sechs vorgeschlagenen Slots sind nur ein Ausgangspunkt. Du kannst sie entfernen oder eigene Slots ergänzen; höchstens 30 Slots sind möglich."
 msgstr ""
 
-#: includes/equipment-ui.php:109
-msgid "Ablegen bestätigen:"
+#: includes/equipment-ui.php:113
+msgid "Ausblenden"
 msgstr ""
 
 #: includes/equipment-ui.php:114
-msgid "Ausblenden verändert keine Boni. Entfernen legt aktive und beantragte Exemplare ab, löscht aber kein Inventar. Bestätige nur die betroffenen Exemplare der Slots, die du tatsächlich entfernst. Änderungen am Bestand erfordern eine neue Bestätigung."
+#: includes/equipment-ui.php:131
+msgid "Seite"
+msgstr ""
+
+#: includes/equipment-ui.php:114
+#: includes/equipment-ui.php:131
+msgid "Links"
+msgstr ""
+
+#: includes/equipment-ui.php:114
+#: includes/equipment-ui.php:131
+msgid "Rechts"
 msgstr ""
 
 #: includes/equipment-ui.php:116
-msgid "Weitere eigene Slots hinzufügen"
-msgstr ""
-
-#: includes/equipment-ui.php:117
-msgid "Neue stabile Slotkennung"
+msgid "Slot entfernen"
 msgstr ""
 
 #: includes/equipment-ui.php:118
+msgid "Entfernung dieses Slots ausdrücklich bestätigen"
+msgstr ""
+
+#: includes/equipment-ui.php:119
+msgid "Ablegen bestätigen:"
+msgstr ""
+
+#: includes/equipment-ui.php:124
+msgid "Ausblenden verändert keine Boni. Entfernen legt aktive und beantragte Exemplare ab, löscht aber kein Inventar. Bestätige nur die betroffenen Exemplare der Slots, die du tatsächlich entfernst. Änderungen am Bestand erfordern eine neue Bestätigung."
+msgstr ""
+
+#: includes/equipment-ui.php:126
+msgid "Eigenen Slot hinzufügen"
+msgstr ""
+
+#: includes/equipment-ui.php:127
+msgid "Trage Kennung, Bezeichnung und Gegenstandstyp ein und speichere die Ausrüstungsvorlage. Danach kannst du weitere Slots hinzufügen. Die Kennung und der Typ bleiben dauerhaft mit dem Slot verbunden."
+msgstr ""
+
+#: includes/equipment-ui.php:128
+msgid "Neue stabile Slotkennung"
+msgstr ""
+
+#: includes/equipment-ui.php:129
 #: includes/rules-admin.php:16
 msgid "Bezeichnung"
 msgstr ""
 
-#: includes/equipment-ui.php:119
+#: includes/equipment-ui.php:130
 msgid "Passender Gegenstandstyp"
 msgstr ""
 
-#: includes/equipment-ui.php:122
+#: includes/equipment-ui.php:133
 msgid "Seltenheiten: Kennung | Bezeichnung | #Farbe, eine Zeile pro Stufe"
 msgstr ""
 
-#: includes/equipment-ui.php:125
+#: includes/equipment-ui.php:136
 msgid "Kennungen und Typen: kleine lateinische Buchstaben, Ziffern, _ oder -. Bestehende Kennungen bleiben erhalten. Namen und Farben sind änderbar. Seltenheit erzeugt niemals automatisch Boni. Kampagnen konfigurieren ihre Slots selbst."
 msgstr ""
 
-#: includes/equipment-ui.php:126
+#: includes/equipment-ui.php:137
 msgid "Ausrüstungsvorlage speichern"
 msgstr ""
 
-#: includes/equipment-ui.php:129
+#: includes/equipment-ui.php:140
 msgid "Slotgrafik:"
 msgstr ""
 
-#: includes/equipment-ui.php:131
+#: includes/equipment-ui.php:142
 msgid "Geschütztes Symbol speichern"
 msgstr ""
 
-#: includes/equipment-ui.php:131
+#: includes/equipment-ui.php:142
 msgid "Symbol entfernen"
 msgstr ""
 
-#: includes/equipment-ui.php:136
+#: includes/equipment-ui.php:159
+msgid "Universumskatalog"
+msgstr ""
+
+#: includes/equipment-ui.php:164
 msgid "Der Ursprung eines Gegenstands fehlt."
 msgstr ""
 
-#: includes/equipment-ui.php:146
+#: includes/equipment-ui.php:166
+msgid "Bestehende Kampagnenvorlage"
+msgstr ""
+
+#: includes/equipment-ui.php:167
+#: includes/npcs-ui.php:185
+msgid "Details und Bearbeitung"
+msgstr ""
+
+#: includes/equipment-ui.php:179
+msgid "Gegenstandsvorschlag – noch nicht verwendbar"
+msgstr ""
+
+#: includes/equipment-ui.php:183
+msgid "Für das Universum freigeben"
+msgstr ""
+
+#: includes/equipment-ui.php:189
+msgid "Für neue Gegenstände muss die Kampagne einem Universum zugeordnet sein."
+msgstr ""
+
+#: includes/equipment-ui.php:194
+msgid "Neuen Universumsgegenstand anlegen oder vorschlagen"
+msgstr ""
+
+#: includes/equipment-ui.php:206
 msgid "Gegenstandsvorlage bearbeiten"
 msgstr ""
 
-#: includes/equipment-ui.php:146
+#: includes/equipment-ui.php:206
 msgid "Neue Gegenstandsvorlage"
 msgstr ""
 
-#: includes/equipment-ui.php:149
+#: includes/equipment-ui.php:209
 msgid "Gegenstandsname"
 msgstr ""
 
-#: includes/equipment-ui.php:151
+#: includes/equipment-ui.php:211
 msgid "Gegenstandstyp / passende Slotart"
 msgstr ""
 
-#: includes/equipment-ui.php:154
+#: includes/equipment-ui.php:214
+#: includes/npcs-ui.php:99
+msgid "Im Universum verfügbare Schlagwörter:"
+msgstr ""
+
+#: includes/equipment-ui.php:216
+msgid "Erlaubte Ausrüstungsslots"
+msgstr ""
+
+#: includes/equipment-ui.php:221
+msgid "Ausgewählte Slots müssen zur Gegenstandsart passen. Ohne Auswahl passt Ausrüstung in alle Slots dieser Art; Verbrauchsgegenstände sind ohne Auswahl nicht anlegbar. Ein angelegtes Verbrauchsobjekt muss vor der Verwendung abgelegt werden."
+msgstr ""
+
+#: includes/equipment-ui.php:230
+msgid "Gegenstandsgrafik aus der Universumsgalerie"
+msgstr ""
+
+#: includes/equipment-ui.php:231
+msgid "Die ausgewählte Grafik passt nicht mehr zu den Schlagwörtern oder Slots. Bitte wähle eine passende Grafik oder behalte das vorhandene Bild."
+msgstr ""
+
+#: includes/equipment-ui.php:232
+msgid "Vorhandenes Bild beibehalten / kein Galeriebild"
+msgstr ""
+
+#: includes/equipment-ui.php:238
+msgid "Die Auswahl zeigt Bilder mit allen Gegenstandsschlagwörtern. Stimmen konfigurierte Schlagwörter mit Kennung oder Typ ausgewählter Slots überein, muss außerdem mindestens eines davon am Bild stehen. Keine automatische Bildauswahl: Die gewählte Grafik wird geschützt kopiert. Bitte nicht gleichzeitig ein Bild hochladen."
+msgstr ""
+
+#: includes/equipment-ui.php:239
+msgid "Keine passende Galeriegrafik gefunden. Prüfe Schlagwörter und Slotzuordnung oder lade ein eigenes Bild hoch."
+msgstr ""
+
+#: includes/equipment-ui.php:242
+msgid "Wertvoraussetzung zum Anlegen oder Verwenden"
+msgstr ""
+
+#: includes/equipment-ui.php:243
+msgid "Zahlen- oder Attributfeld"
+msgstr ""
+
+#: includes/equipment-ui.php:246
+msgid "Nicht mehr verfügbares Feld:"
+msgstr ""
+
+#: includes/equipment-ui.php:252
+msgid "Mindestwert"
+msgstr ""
+
+#: includes/equipment-ui.php:253
+msgid "Der wirksame Wert wird beim Anlegen und beim Verbrauch geprüft. Beim Wechsel zählen weder abgelegte noch neu angelegte Boni. Der Gegenstand kann auch vorher im Inventar liegen."
+msgstr ""
+
+#: includes/equipment-ui.php:255
 msgid "Seltenheitsstufe"
 msgstr ""
 
-#: includes/equipment-ui.php:157
+#: includes/equipment-ui.php:258
 msgid "Gegenstandsbindung"
 msgstr ""
 
-#: includes/equipment-ui.php:158
+#: includes/equipment-ui.php:259
 msgid "Die Bindung wird beim Ausgeben im Exemplar festgehalten. Vorlagenänderungen binden oder lösen keine bereits ausgegebenen Gegenstände. Ob und wie handelbare Exemplare übertragen werden dürfen, bestimmt die zuständige Spielleitung in den Handelsregeln."
 msgstr ""
 
-#: includes/equipment-ui.php:159
+#: includes/equipment-ui.php:260
 msgid "Eigenschaften: Bezeichnung | Wert, eine Zeile pro Eigenschaft"
 msgstr ""
 
-#: includes/equipment-ui.php:162
+#: includes/equipment-ui.php:263
 msgid "Automatische additive Boni beim Anlegen"
 msgstr ""
 
-#: includes/equipment-ui.php:169
+#: includes/equipment-ui.php:270
 msgid "Gegenstandsgrafik hochladen / ersetzen"
 msgstr ""
 
-#: includes/equipment-ui.php:170
+#: includes/equipment-ui.php:271
 msgid "Geschützte PNG-/JPEG-/WebP-Bilder bis 2 MiB und 3000 × 3000 Pixel. Kleine Grafiken bevorzugen. Änderungen gelten nur für spätere Ausgaben, nicht für vorhandene Exemplare."
 msgstr ""
 
-#: includes/equipment-ui.php:171
+#: includes/equipment-ui.php:272
 msgid "Gegenstandsvorlage speichern"
 msgstr ""
 
-#: includes/equipment-ui.php:208
+#: includes/equipment-ui.php:309
 msgid "Noch kein Charakterbild"
 msgstr ""
 
-#: includes/equipment-ui.php:225
-#: includes/equipment-ui.php:279
-#: includes/equipment-ui.php:298
+#: includes/equipment-ui.php:326
+#: includes/equipment-ui.php:380
+#: includes/equipment-ui.php:399
 msgid "Leer"
 msgstr ""
 
-#: includes/equipment-ui.php:233
+#: includes/equipment-ui.php:334
 #: includes/frontend.php:265
 msgid "Dieser Charakter ist für dich nicht verfügbar."
 msgstr ""
 
-#: includes/equipment-ui.php:238
+#: includes/equipment-ui.php:339
 msgid "Inventar, Guthaben und Ausrüstung sind ohne PS Community inaktiv; gespeicherte Bestände bleiben erhalten."
 msgstr ""
 
-#: includes/equipment-ui.php:248
+#: includes/equipment-ui.php:349
 msgid "Die Ausrüstung ist nicht verfügbar. Bitte informiere die Spielleitung."
 msgstr ""
 
-#: includes/equipment-ui.php:251
+#: includes/equipment-ui.php:352
 msgid "Inventar & Ausrüstung"
 msgstr ""
 
-#: includes/equipment-ui.php:254
+#: includes/equipment-ui.php:355
 msgid "Der Gegenstandsursprung fehlt."
 msgstr ""
 
-#: includes/equipment-ui.php:260
+#: includes/equipment-ui.php:361
 msgid "Profilregel für dieses Exemplar speichern"
 msgstr ""
 
-#: includes/equipment-ui.php:286
+#: includes/equipment-ui.php:387
 msgid "Ein Exemplar belegt höchstens einen passenden Slot. Boni werden addiert; die erlaubten Feldgrenzen bleiben verbindlich. Im Freigabemodus bleibt bis zur Zustimmung die bisherige Belegung wirksam."
 msgstr ""
 
-#: includes/equipment-ui.php:286
+#: includes/equipment-ui.php:387
 msgid "Ausrüstung speichern / einreichen"
 msgstr ""
 
-#: includes/equipment-ui.php:289
+#: includes/equipment-ui.php:390
 msgid "Ausrüstungsfreigabe ausstehend. Die Auswahl oben zeigt den Antrag, nicht die wirksame Belegung."
 msgstr ""
 
-#: includes/equipment-ui.php:292
+#: includes/equipment-ui.php:393
 msgid "Ausrüstung freigeben"
 msgstr ""
 
-#: includes/equipment-ui.php:292
+#: includes/equipment-ui.php:393
 msgid "Ausrüstungsantrag verwerfen"
 msgstr ""
 
-#: includes/equipment-ui.php:308
+#: includes/equipment-ui.php:409
 msgid "Gegenstände entziehen / entfernen"
 msgstr ""
 
-#: includes/equipment-ui.php:314
+#: includes/equipment-ui.php:415
 msgid "Entfernt ausgewählte Exemplare aus Inventar, wirksamer Ausrüstung und offenem Ausrüstungsantrag. Reservierte Handelsgegenstände bleiben gesperrt. Frühere Vergaben bleiben im Protokoll erhalten."
 msgstr ""
 
-#: includes/equipment-ui.php:316
+#: includes/equipment-ui.php:417
 msgid "Diese Exemplare verbindlich entfernen."
 msgstr ""
 
-#: includes/equipment-ui.php:317
+#: includes/equipment-ui.php:418
 msgid "Ausgewählte Exemplare entfernen"
 msgstr ""
 
-#: includes/equipment-ui.php:323
+#: includes/equipment-ui.php:424
 msgid "Ein Exemplar ausgeben:"
 msgstr ""
 
-#: includes/equipment-ui.php:332
+#: includes/equipment-ui.php:433
 msgid "Charakterporträt"
 msgstr ""
 
-#: includes/equipment-ui.php:333
+#: includes/equipment-ui.php:434
 msgid "Freigegebenes Porträt"
 msgstr ""
 
-#: includes/equipment-ui.php:333
+#: includes/equipment-ui.php:434
 msgid "Porträtantrag"
 msgstr ""
 
-#: includes/equipment-ui.php:340
+#: includes/equipment-ui.php:441
 msgid "Ohne Bild"
 msgstr ""
 
-#: includes/equipment-ui.php:349
+#: includes/equipment-ui.php:450
 msgid "PNG, JPEG oder WebP bis 2 MiB und 3000 × 3000 Pixel. Privat für Besitzer und Spielleitung, kein öffentlicher Benutzeravatar. Spieleränderungen folgen der Charakter-Freigabepolitik; Wertefreigaben bleiben getrennt."
 msgstr ""
 
-#: includes/equipment-ui.php:350
+#: includes/equipment-ui.php:451
 msgid "Porträt entfernen / beantragen"
 msgstr ""
 
-#: includes/equipment-ui.php:351
+#: includes/equipment-ui.php:452
 msgid "Porträt einreichen / speichern"
 msgstr ""
 
-#: includes/equipment-ui.php:354
+#: includes/equipment-ui.php:455
 msgid "Porträtantrag verwerfen"
 msgstr ""
 
-#: includes/equipment-ui.php:362
+#: includes/equipment-ui.php:463
 msgid "Bogenhintergrund der Kampagne"
 msgstr ""
 
-#: includes/equipment-ui.php:364
+#: includes/equipment-ui.php:465
 msgid "Dekoratives Bild für alle eigenen Charakterbögen dieser Kampagne. Es erscheint dezent hinter den Werten, nicht im öffentlichen Profil. PNG/JPEG/WebP bis 2 MiB und 3000 × 3000 Pixel."
 msgstr ""
 
-#: includes/equipment-ui.php:364
+#: includes/equipment-ui.php:465
 msgid "Bogenhintergrund speichern"
 msgstr ""
 
-#: includes/equipment-ui.php:364
+#: includes/equipment-ui.php:465
 msgid "Bogenhintergrund entfernen"
 msgstr ""
 
-#: includes/equipment-ui.php:376
-#: includes/item-use-ui.php:130
+#: includes/equipment-ui.php:477
+#: includes/item-use-ui.php:183
 msgid "Sitzung aktiv"
 msgstr ""
 
-#: includes/equipment-ui.php:376
-#: includes/item-use-ui.php:130
+#: includes/equipment-ui.php:477
+#: includes/item-use-ui.php:183
 msgid "Sitzung beendet"
 msgstr ""
 
-#: includes/equipment-ui.php:378
+#: includes/equipment-ui.php:479
 msgid "Profilaktionen:"
 msgstr ""
 
-#: includes/equipment-ui.php:378
+#: includes/equipment-ui.php:479
 msgid "Aktiviert"
 msgstr ""
 
-#: includes/equipment-ui.php:378
+#: includes/equipment-ui.php:479
 msgid "Gesperrt"
 msgstr ""
 
-#: includes/equipment-ui.php:378
+#: includes/equipment-ui.php:479
 msgid "Während aktiver Sitzung:"
 msgstr ""
 
-#: includes/equipment-ui.php:386
+#: includes/equipment-ui.php:487
 msgid "Geschütztes Hintergrundbild:"
 msgstr ""
 
-#: includes/equipment-ui.php:393
+#: includes/equipment-ui.php:494
 #: includes/events-ui.php:170
 msgid "Geschütztes Bild:"
 msgstr ""
 
-#: includes/equipment-ui.php:394
+#: includes/equipment-ui.php:495
 msgid "Noch keine Vorlage."
 msgstr ""
 
-#: includes/equipment-ui.php:397
+#: includes/equipment-ui.php:498
 msgid "Verbrauchsprotokoll"
 msgstr ""
 
-#: includes/equipment-ui.php:399
+#: includes/equipment-ui.php:505
 msgid "Temporär aktiv"
 msgstr ""
 
-#: includes/equipment-ui.php:399
+#: includes/equipment-ui.php:505
 msgid "Dauerhaft angewendet"
 msgstr ""
 
-#: includes/equipment-ui.php:402
+#: includes/equipment-ui.php:508
 msgid "Antrag"
 msgstr ""
 
-#: includes/equipment-ui.php:405
+#: includes/equipment-ui.php:511
 msgid "Kein Antrag"
 msgstr ""
 
-#: includes/equipment-ui.php:406
+#: includes/equipment-ui.php:512
 msgid "Geschütztes Porträt:"
 msgstr ""
 
-#: includes/equipment-ui.php:409
+#: includes/equipment-ui.php:515
 msgid "Vorlagenrevision:"
 msgstr ""
 
-#: includes/equipment-ui.php:411
+#: includes/equipment-ui.php:517
 msgid "Profilregel:"
 msgstr ""
 
@@ -4922,39 +5179,64 @@ msgstr ""
 msgid "Hände"
 msgstr ""
 
-#: includes/equipment.php:229
+#: includes/equipment.php:158
+msgid "Bitte gib für den neuen Slot Kennung, Bezeichnung und Gegenstandstyp vollständig an."
+msgstr ""
+
+#: includes/equipment.php:232
 msgid "Vorhandene Slot- und Seltenheitskennungen müssen erhalten bleiben; Slottypen dürfen nicht umgedeutet werden."
 msgstr ""
 
-#: includes/equipment.php:306
+#: includes/equipment.php:309
 msgid "Charaktergebunden"
 msgstr ""
 
-#: includes/equipment.php:306
+#: includes/equipment.php:309
 msgid "Handelbar"
 msgstr ""
 
-#: includes/equipment.php:414
+#: includes/equipment.php:406
+msgid "Für einen Gegenstand benötigt die Kampagne ein zugeordnetes Universum."
+msgstr ""
+
+#: includes/equipment.php:446
+msgid "Neue Gegenstände werden im Universumskatalog angelegt."
+msgstr ""
+
+#: includes/equipment.php:472
+#: includes/npcs.php:179
+msgid "Bitte verwende nur die im Universum konfigurierten Schlagwörter."
+msgstr ""
+
+#: includes/equipment.php:480
+msgid "Die ausgewählten Slots müssen zur Gegenstandsart passen."
+msgstr ""
+
+#: includes/equipment.php:510
 msgid "Erfahrung und berechnete Stufen dürfen keine Ausrüstungsboni erhalten."
 msgstr ""
 
-#: includes/equipment.php:502
+#: includes/equipment.php:527
+msgid "Diese Grafik ist nicht als Gegenstandsgrafik freigegeben. Bitte lade die Galerie neu."
+msgstr ""
+
+#: includes/equipment.php:631
 msgid "Erfahrung und berechnete Stufen dürfen keine Ausrüstungsboni erhalten. Bitte lege diese Ausrüstung ab."
 msgstr ""
 
-#: includes/equipment.php:511
+#: includes/equipment.php:640
 msgid "Die angelegten Boni würden einen erlaubten Charakterwertebereich überschreiten. Bitte Ausrüstung oder Grundwerte zuerst anpassen."
 msgstr ""
 
-#: includes/equipment.php:579
+#: includes/equipment.php:708
 msgid "Ein ausgewähltes Exemplar fehlt oder ist für einen Handel reserviert. Ziehe das Angebot zuerst zurück und lade neu."
 msgstr ""
 
-#: includes/equipment.php:679
+#: includes/equipment.php:812
 msgid "Das Zielinventar ist voll. Der Handel wurde nicht ausgeführt."
 msgstr ""
 
-#: includes/equipment.php:697
+#: includes/equipment.php:830
 msgid "Diese Vergabe überschreitet die Grenze von 100 Exemplaren oder enthält ungültige Gegenstände."
 msgstr ""
 
@@ -4972,8 +5254,8 @@ msgstr ""
 #: includes/folio-ui.php:121
 #: includes/folio-ui.php:124
 #: includes/loot-ui.php:119
-#: includes/npcs-ui.php:120
-#: includes/npcs-ui.php:128
+#: includes/npcs-ui.php:127
+#: includes/npcs-ui.php:135
 #: includes/rules-admin.php:177
 msgid "Keine"
 msgstr ""
@@ -5112,7 +5394,7 @@ msgstr ""
 
 #: includes/events-ui.php:153
 #: includes/maps-ui.php:267
-#: includes/npcs-ui.php:64
+#: includes/npcs-ui.php:67
 msgid "Geheimnisse – nur Spielleitung"
 msgstr ""
 
@@ -5768,7 +6050,7 @@ msgid "Kapitelverknüpfung (nicht für Kapitel selbst)"
 msgstr ""
 
 #: includes/folio-ui.php:124
-#: includes/npcs-ui.php:120
+#: includes/npcs-ui.php:127
 msgid "Szenenverknüpfung"
 msgstr ""
 
@@ -6051,7 +6333,7 @@ msgid "Datensatz #%d enthält kein prüfbares Fachdokument."
 msgstr ""
 
 #. translators: 1: source record ID, 2: metadata document key.
-#: includes/import-documents.php:67
+#: includes/import-documents.php:66
 #, php-format
 msgid "Fachdokument %2$s in Datensatz #%1$d ist ungültig. Es wird nichts korrigiert oder zurückgeschrieben."
 msgstr ""
@@ -6072,35 +6354,39 @@ msgstr ""
 msgid "Der Import verweist auf ein aktives Bild aus dem gebundenen, nicht überschriebenen Universum. Entferne oder ersetze diesen Bildverweis im Export oder importiere das Universum als Kopie; ein aktives Bild wird nicht stillschweigend entfernt."
 msgstr ""
 
-#: includes/import-prepare.php:888
+#: includes/import-prepare.php:890
 msgid "Die gesicherte Regelbasis stimmt nicht mit dem gewählten Universum überein. Eine automatische Umstellung auf dessen Regeln ist nicht sicher möglich."
 msgstr ""
 
-#: includes/import-prepare.php:1271
+#: includes/import-prepare.php:1068
+msgid "Eine Figur verweist auf eine nicht im Archiv enthaltene Beutetabelle. Für die Wiederherstellung wird ein vollständiger Export mit dem zugehörigen Universum benötigt."
+msgstr ""
+
+#: includes/import-prepare.php:1276
 msgid "Historische Rundenverknüpfungen bleiben Herkunftsangaben und werden nicht als aktuelle Kampagnen oder Teilnehmer aufgelöst."
 msgstr ""
 
-#: includes/import-prepare.php:1338
+#: includes/import-prepare.php:1343
 msgid "Eine historische Basisbogen-ID bleibt ausschließlich als Herkunftsnachweis erhalten; sie wird nicht als aktive Basisverbindung verwendet."
 msgstr ""
 
-#: includes/import-prepare.php:1423
+#: includes/import-prepare.php:1428
 msgid "Die ursprünglichen Zugriffseinstellungen wurden als private Herkunftsdaten archiviert und nicht auf die Zielkampagne angewendet."
 msgstr ""
 
-#: includes/import-prepare.php:1428
+#: includes/import-prepare.php:1433
 msgid "Unbekannte Metadaten wurden unverändert als private Herkunftsdaten archiviert und nicht aktiviert."
 msgstr ""
 
-#: includes/import-prepare.php:1438
+#: includes/import-prepare.php:1443
 msgid "Die importierte Runde wird als eigenständige Kampagne vorbereitet. Frühere Rundenverknüpfungen und Startkennungen werden nicht aktiviert."
 msgstr ""
 
-#: includes/import-prepare.php:1446
+#: includes/import-prepare.php:1451
 msgid "Die frühere Spielsitzung wird beim Import nicht automatisch fortgesetzt."
 msgstr ""
 
-#: includes/import-prepare.php:1452
+#: includes/import-prepare.php:1457
 msgid "Externe Wiki-Konfiguration und Artikelverknüpfungen wurden als private Herkunftsdaten archiviert und nicht aktiviert."
 msgstr ""
 
@@ -6109,7 +6395,7 @@ msgid "Du darfst keine Importvorschau verwalten."
 msgstr ""
 
 #: includes/import-ui.php:34
-#: includes/import-write.php:269
+#: includes/import-write.php:280
 msgid "Die Spielbereich-Seite ist nicht verfügbar."
 msgstr ""
 
@@ -6418,19 +6704,19 @@ msgstr ""
 msgid "Der geprüfte Stand ist nicht mehr aktuell. Die Wiederherstellung wurde nicht übernommen."
 msgstr ""
 
-#: includes/import-write.php:242
+#: includes/import-write.php:253
 msgid "Ein Wiederherstellungsentwurf konnte nicht entfernt werden. Bitte informiere die Administration."
 msgstr ""
 
-#: includes/import-write.php:255
+#: includes/import-write.php:266
 msgid "Diese private Zielsicherung ist für dich nicht verfügbar."
 msgstr ""
 
-#: includes/import-write.php:262
+#: includes/import-write.php:273
 msgid "Die private Zielsicherung ist beschädigt. Bitte informiere die Administration."
 msgstr ""
 
-#: includes/import-write.php:280
+#: includes/import-write.php:291
 msgid "Bitte bestätige Ziel, Kontenzuordnungen und die Übernahme privater Spielstände ausdrücklich."
 msgstr ""
 
@@ -6607,217 +6893,348 @@ msgid "Verbieten"
 msgstr ""
 
 #: includes/item-use-ui.php:24
-#: includes/item-use-ui.php:53
+#: includes/item-use-ui.php:79
 msgid "SL-Freigabe"
 msgstr ""
 
 #: includes/item-use-ui.php:29
-msgid "Verbote der Kampagne, eines Slots oder Gegenstands haben Vorrang. Profilverbrauch verlangt nie Würfel oder Aussetzen einer Spielrunde; Bestände, Wirkungen und Protokoll bleiben dieselben. Ohne ausdrückliche Erlaubnis sind Profilaktionen gesperrt."
+msgid "Verbote der Kampagne, eines Slots oder Gegenstands haben Vorrang. Im Profil werden nur Proben mit Ergebnisbereichen gewürfelt; einfache Proben und Aussetzen einer Spielrunde entfallen. Ohne ausdrückliche Erlaubnis sind Profilaktionen gesperrt."
 msgstr ""
 
 #: includes/item-use-ui.php:29
 msgid "Profilregeln speichern"
 msgstr ""
 
-#: includes/item-use-ui.php:35
-msgid "Ausrüstung oder konfigurierbarer Verbrauch"
+#: includes/item-use-ui.php:34
+msgid "Ergebnisbereich"
 msgstr ""
 
 #: includes/item-use-ui.php:35
-msgid "Voraussetzung im Spiel"
+#: includes/loot-ui.php:105
+msgid "Von (einschließlich)"
 msgstr ""
 
-#: includes/item-use-ui.php:36
-msgid "Slotgebundene Ausrüstung (kein Verbrauch)"
+#: includes/item-use-ui.php:35
+#: includes/loot-ui.php:105
+msgid "Bis (einschließlich)"
 msgstr ""
 
-#: includes/item-use-ui.php:36
-msgid "Sofort verbrauchen"
-msgstr ""
-
-#: includes/item-use-ui.php:36
-msgid "Erst nach SL-Freigabe"
-msgstr ""
-
-#: includes/item-use-ui.php:36
-msgid "Probe: Summe ≥ ausdrücklicher Zielwert"
-msgstr ""
-
-#: includes/item-use-ui.php:36
-msgid "Eine echte Spielrunde aussetzen"
+#: includes/item-use-ui.php:38
+msgid "Ergebnisname"
 msgstr ""
 
 #: includes/item-use-ui.php:39
-msgid "Würfelausdruck für Probe (optional, z. B. W6)"
+msgid "Gegenstand bei diesem Ergebnis"
 msgstr ""
 
 #: includes/item-use-ui.php:39
-msgid "Additiver Attributwert für Probe (optional)"
+msgid "Verbrauchen"
 msgstr ""
 
 #: includes/item-use-ui.php:39
-msgid "Ohne Attribut"
+msgid "Erhalten und erneut verwendbar"
 msgstr ""
 
-#: includes/item-use-ui.php:43
-msgid "Zielwert (Probe besteht ab diesem Wert)"
-msgstr ""
-
-#: includes/item-use-ui.php:43
-msgid "Fehlgeschlagene Probe"
-msgstr ""
-
-#: includes/item-use-ui.php:44
-msgid "Kein Verbrauch, keine Wirkung"
-msgstr ""
-
-#: includes/item-use-ui.php:44
-msgid "Verbrauchen, aber keine Wirkung"
-msgstr ""
-
-#: includes/item-use-ui.php:45
+#: includes/item-use-ui.php:40
+#: includes/item-use-ui.php:62
 msgid "Wirkungsdauer"
 msgstr ""
 
-#: includes/item-use-ui.php:45
-msgid "Dauerhafte native Werteänderung"
+#: includes/item-use-ui.php:40
+#: includes/item-use-ui.php:89
+msgid "Dauerhaft"
+msgstr ""
+
+#: includes/item-use-ui.php:40
+#: includes/item-use-ui.php:89
+msgid "Temporär"
+msgstr ""
+
+#: includes/item-use-ui.php:41
+msgid "Spielrunden (0 = SL beendet)"
 msgstr ""
 
 #: includes/item-use-ui.php:45
-msgid "Temporärer additiver Effekt (SL beendet)"
+msgid "Erzähltexte: eine Variante pro Zeile"
 msgstr ""
 
-#: includes/item-use-ui.php:45
-msgid "Zusätzliche automatische Dauer in Spielrunden (0 = nur SL-Ende)"
+#: includes/item-use-ui.php:46
+msgid "Ergebnisbereich entfernen"
 msgstr ""
 
-#: includes/item-use-ui.php:49
-msgid "Nur native Zahlen, Attribute und aktuelle Ressourcenwerte; keine Skripte, keine erfundenen Geldgegenstände. Währungen bleiben im Guthaben. Feldgrenzen, Maximum und Fortschrittsregeln gelten unverändert. Bei einer Probe ist pro Exemplar nur ein Versuch erlaubt; Fehlschlag und Ablehnung werden protokolliert und sind nicht wiederholbar."
+#: includes/item-use-ui.php:52
+msgid "Ausrüstung oder konfigurierbarer Verbrauch"
 msgstr ""
 
-#: includes/item-use-ui.php:53
-msgid "Sofort"
-msgstr ""
-
-#: includes/item-use-ui.php:53
-msgid "Probe"
+#: includes/item-use-ui.php:52
+msgid "Voraussetzung im Spiel"
 msgstr ""
 
 #: includes/item-use-ui.php:53
-msgid "Eine Spielrunde aussetzen"
+msgid "Slotgebundene Ausrüstung (kein Verbrauch)"
 msgstr ""
 
-#: includes/item-use-ui.php:57
-msgid "Bei Fehlschlag: kein Verbrauch / keine Wirkung."
+#: includes/item-use-ui.php:53
+msgid "Sofort verbrauchen"
 msgstr ""
 
-#: includes/item-use-ui.php:57
-msgid "Bei Fehlschlag: Verbrauch / keine Wirkung."
+#: includes/item-use-ui.php:53
+msgid "Erst nach SL-Freigabe"
+msgstr ""
+
+#: includes/item-use-ui.php:53
+msgid "Probe: Summe ≥ ausdrücklicher Zielwert"
+msgstr ""
+
+#: includes/item-use-ui.php:53
+msgid "Eine echte Spielrunde aussetzen"
+msgstr ""
+
+#: includes/item-use-ui.php:56
+msgid "Würfelausdruck für Probe (optional, z. B. W6)"
+msgstr ""
+
+#: includes/item-use-ui.php:56
+msgid "Additiver Attributwert für Probe (optional)"
+msgstr ""
+
+#: includes/item-use-ui.php:56
+msgid "Ohne Attribut"
 msgstr ""
 
 #: includes/item-use-ui.php:60
-msgid "Temporär; SL beendet ausdrücklich."
+msgid "Zielwert (Probe besteht ab diesem Wert)"
 msgstr ""
 
 #: includes/item-use-ui.php:60
-msgid "Spielrunden."
-msgstr ""
-
-#: includes/item-use-ui.php:60
-msgid "Dauerhafte Werteänderung."
-msgstr ""
-
-#: includes/item-use-ui.php:60
-msgid "Bei Erfolg wird genau dieses Exemplar verbraucht. Werte außerhalb erlaubter Grenzen verhindern den gesamten Vorgang. Effekte enden additiv, ohne spätere Änderungen zurückzusetzen; ein unzulässiges Ende blockiert die Aktion bis zur SL-Korrektur."
+msgid "Fehlgeschlagene Probe"
 msgstr ""
 
 #: includes/item-use-ui.php:61
-msgid "Basisinventar ist unabhängig von Kampagnenausrüstung. Temporäre Basiseffekte enden ausdrücklich durch die Universumsleitung; Spielrundendauer gilt nur für Kampagnenexemplare."
+msgid "Kein Verbrauch, keine Wirkung"
+msgstr ""
+
+#: includes/item-use-ui.php:61
+msgid "Verbrauchen, aber keine Wirkung"
+msgstr ""
+
+#: includes/item-use-ui.php:62
+msgid "Dauerhafte native Werteänderung"
+msgstr ""
+
+#: includes/item-use-ui.php:62
+msgid "Temporärer additiver Effekt (SL beendet)"
+msgstr ""
+
+#: includes/item-use-ui.php:62
+msgid "Zusätzliche automatische Dauer in Spielrunden (0 = nur SL-Ende)"
+msgstr ""
+
+#: includes/item-use-ui.php:66
+msgid "Ergebnisbereiche und Erzähltexte"
+msgstr ""
+
+#: includes/item-use-ui.php:67
+msgid "Probenauswertung"
+msgstr ""
+
+#: includes/item-use-ui.php:67
+msgid "Einfacher Zielwert"
+msgstr ""
+
+#: includes/item-use-ui.php:67
+msgid "Eigene Ergebnisbereiche"
 msgstr ""
 
 #: includes/item-use-ui.php:68
-msgid "Der aktuelle Charakter- oder Regelstand ist nicht verfügbar."
+msgid "Für eine Probe bis zu 20 lückenlose, nicht überlappende Bereiche für alle möglichen Summen anlegen. Wirkung und Verbrauch gelten je Ergebnis; Zielwert und einfache Wirkung oben gelten dann nicht. Eine Textvariante wird zufällig gewählt und gespeichert."
+msgstr ""
+
+#: includes/item-use-ui.php:74
+msgid "Ergebnisbereich hinzufügen"
+msgstr ""
+
+#: includes/item-use-ui.php:75
+msgid "Nur native Zahlen, Attribute und aktuelle Ressourcenwerte; keine Skripte. Feldgrenzen, Maximum und Fortschrittsregeln gelten unverändert. Bei der einfachen Probe ist nur ein Versuch pro Exemplar erlaubt. Bei Ergebnisbereichen bleiben nicht verbrauchte Gegenstände erneut verwendbar."
+msgstr ""
+
+#: includes/item-use-ui.php:79
+msgid "Sofort"
+msgstr ""
+
+#: includes/item-use-ui.php:79
+msgid "Probe"
+msgstr ""
+
+#: includes/item-use-ui.php:79
+msgid "Eine Spielrunde aussetzen"
+msgstr ""
+
+#: includes/item-use-ui.php:84
+msgid "Probe:"
 msgstr ""
 
 #: includes/item-use-ui.php:86
-msgid "Gesperrten Verbrauchsantrag ablehnen"
+msgid "Verbrauch"
+msgstr ""
+
+#: includes/item-use-ui.php:86
+msgid "Bleibt erhalten"
 msgstr ""
 
 #: includes/item-use-ui.php:89
-msgid "Dieser Versuch ist abgeschlossen und kann nicht wiederholt werden."
+msgid "Spielrunden"
 msgstr ""
 
 #: includes/item-use-ui.php:91
+msgid "Die Probe wird auch bei erlaubter Profilverwendung ausgeführt. Werte außerhalb erlaubter Grenzen verhindern den gesamten Vorgang."
+msgstr ""
+
+#: includes/item-use-ui.php:94
+msgid "Bei Fehlschlag: kein Verbrauch / keine Wirkung."
+msgstr ""
+
+#: includes/item-use-ui.php:94
+msgid "Bei Fehlschlag: Verbrauch / keine Wirkung."
+msgstr ""
+
+#: includes/item-use-ui.php:97
+msgid "Temporär; SL beendet ausdrücklich."
+msgstr ""
+
+#: includes/item-use-ui.php:97
+msgid "Spielrunden."
+msgstr ""
+
+#: includes/item-use-ui.php:97
+msgid "Dauerhafte Werteänderung."
+msgstr ""
+
+#: includes/item-use-ui.php:97
+msgid "Bei Erfolg wird genau dieses Exemplar verbraucht. Werte außerhalb erlaubter Grenzen verhindern den gesamten Vorgang. Effekte enden additiv, ohne spätere Änderungen zurückzusetzen; ein unzulässiges Ende blockiert die Aktion bis zur SL-Korrektur."
+msgstr ""
+
+#: includes/item-use-ui.php:98
+msgid "Basisinventar ist unabhängig von Kampagnenausrüstung. Temporäre Basiseffekte enden ausdrücklich durch die Universumsleitung; Spielrundendauer gilt nur für Kampagnenexemplare."
+msgstr ""
+
+#: includes/item-use-ui.php:105
+msgid "Der aktuelle Charakter- oder Regelstand ist nicht verfügbar."
+msgstr ""
+
+#: includes/item-use-ui.php:123
+msgid "Gesperrten Verbrauchsantrag ablehnen"
+msgstr ""
+
+#: includes/item-use-ui.php:126
+msgid "Dieser Versuch ist abgeschlossen und kann nicht wiederholt werden."
+msgstr ""
+
+#: includes/item-use-ui.php:128
 msgid "Verbrauch beantragt; bisher keine Wirkung und kein Verbrauch."
 msgstr ""
 
-#: includes/item-use-ui.php:94
+#: includes/item-use-ui.php:131
 msgid "Verbrauch und Wirkung freigeben"
 msgstr ""
 
-#: includes/item-use-ui.php:94
+#: includes/item-use-ui.php:131
 msgid "Ablehnen (Versuch beenden)"
 msgstr ""
 
-#: includes/item-use-ui.php:103
+#: includes/item-use-ui.php:140
 msgid "Gezeigte Folgen bestätigen / Gegenstand verwenden"
 msgstr ""
 
-#: includes/item-use-ui.php:110
+#: includes/item-use-ui.php:147
+msgid "Ergebnisse von Gegenstandsaktionen"
+msgstr ""
+
+#: includes/item-use-ui.php:152
+msgid "Verbraucht"
+msgstr ""
+
+#: includes/item-use-ui.php:152
+msgid "Erhalten"
+msgstr ""
+
+#: includes/item-use-ui.php:163
 msgid "Aktiver temporärer Effekt:"
 msgstr ""
 
-#: includes/item-use-ui.php:110
+#: includes/item-use-ui.php:163
 msgid "Endrunde:"
 msgstr ""
 
-#: includes/item-use-ui.php:111
+#: includes/item-use-ui.php:164
 msgid "Effekt ausdrücklich beenden"
 msgstr ""
 
-#: includes/item-use-ui.php:122
+#: includes/item-use-ui.php:175
 msgid "Spielzüge"
 msgstr ""
 
-#: includes/item-use-ui.php:122
+#: includes/item-use-ui.php:175
 #, php-format
 msgid "Aktueller Zug: %d"
 msgstr ""
 
-#: includes/item-use-ui.php:125
+#: includes/item-use-ui.php:178
 msgid "Nächster Spielzug"
 msgstr ""
 
-#: includes/item-use-ui.php:130
+#: includes/item-use-ui.php:183
 msgid "Echte Spielrunden"
 msgstr ""
 
-#: includes/item-use-ui.php:130
+#: includes/item-use-ui.php:183
 msgid "Nur die Spielleitung zählt Runden weiter. Anwesenheit, AFK, Uhrzeit und Seitenaufrufe zählen niemals als Spielrunde. Ende der Sitzung hält die Rundenzählung an; Effekte mit Dauer laufen nur beim ausdrücklichen Weiterzählen ab."
 msgstr ""
 
-#: includes/item-use-ui.php:132
+#: includes/item-use-ui.php:185
 msgid "Nächste Spielrunde / fällige Effekte beenden"
 msgstr ""
 
-#: includes/item-use-ui.php:132
+#: includes/item-use-ui.php:185
 msgid "Spielsitzung beenden"
 msgstr ""
 
-#: includes/item-use-ui.php:132
+#: includes/item-use-ui.php:185
 msgid "Spielsitzung ausdrücklich starten"
 msgstr ""
 
-#: includes/item-use.php:237
+#: includes/item-use.php:32
+msgid "Die Gegenstandsvoraussetzung passt nicht mehr zum Regelwerk. Bitte informiere die Spielleitung."
+msgstr ""
+
+#: includes/item-use.php:38
+msgid "Der Charakter erfüllt die Wertvoraussetzung dieses Gegenstands nicht. Es wurde nichts angelegt oder verbraucht."
+msgstr ""
+
+#: includes/item-use.php:191
+msgid "Die Wirkungen oder Ergebnisbereiche sind ungültig. Bereiche müssen lückenlos und ohne Überschneidung alle möglichen Ergebnisse abdecken."
+msgstr ""
+
+#: includes/item-use.php:381
 msgid "Spielaktionen sind erst nach dem Spielstart und nicht während einer Pause möglich."
 msgstr ""
 
-#: includes/item-use.php:240
+#: includes/item-use.php:384
 msgid "Dieser Charakter nimmt nicht an der laufenden Runde teil."
 msgstr ""
 
-#: includes/item-use.php:245
+#: includes/item-use.php:389
 msgid "Dieser Charakter setzt für einen Gegenstandsverbrauch die aktuelle Spielrunde aus. Erst die ausdrücklich weitergezählte Spielrunde gibt Spielaktionen wieder frei."
+msgstr ""
+
+#: includes/item-use.php:580
+msgid "Mindestens eine mögliche Gegenstandswirkung überschreitet die erlaubten Wertgrenzen. Es wurde nicht gewürfelt und nichts verändert."
+msgstr ""
+
+#: includes/item-use.php:611
+#: includes/play-rounds-ui.php:229
+#: includes/trade.php:18
+msgid "Abgelehnt"
 msgstr ""
 
 #: includes/loot-ui.php:20
@@ -6870,14 +7287,6 @@ msgstr ""
 
 #: includes/loot-ui.php:104
 msgid "Beuteausgang"
-msgstr ""
-
-#: includes/loot-ui.php:105
-msgid "Von (einschließlich)"
-msgstr ""
-
-#: includes/loot-ui.php:105
-msgid "Bis (einschließlich)"
 msgstr ""
 
 #: includes/loot-ui.php:105
@@ -7627,149 +8036,174 @@ msgstr ""
 msgid "Das Figurenbild wurde nicht vollständig hochgeladen."
 msgstr ""
 
-#: includes/npcs-ui.php:55
+#: includes/npcs-ui.php:56
+msgid "Eine Beutetabelle war zugeordnet."
+msgstr ""
+
+#: includes/npcs-ui.php:57
 msgid "Zugeordnete Beutetabelle öffnen"
 msgstr ""
 
-#: includes/npcs-ui.php:61
+#: includes/npcs-ui.php:64
 msgid "Eigenschaften"
 msgstr ""
 
-#: includes/npcs-ui.php:65
+#: includes/npcs-ui.php:68
 msgid "Übernommener Vorlagenstand:"
 msgstr ""
 
-#: includes/npcs-ui.php:65
+#: includes/npcs-ui.php:68
 msgid "Revision"
 msgstr ""
 
-#: includes/npcs-ui.php:86
-msgid "Die Figurenverwaltung konnte nicht geladen werden. Bitte prüfe die Auswahl."
-msgstr ""
-
-#: includes/npcs-ui.php:94
-msgid "Gegner & NPCs"
-msgstr ""
-
-#: includes/npcs-ui.php:95
-msgid "Private Figuren mit freien Eigenschaften und Werten. Personenkarten bleiben erzählerische Notizen. Kein festes Kampfsystem, keine automatische Beutevergabe und keine automatische Veröffentlichung im Wiki."
-msgstr ""
-
-#: includes/npcs-ui.php:97
-msgid "Figuren und Vorlagen verwalten"
-msgstr ""
-
-#: includes/npcs-ui.php:102
-msgid "Figuren und Vorlagen neu laden"
-msgstr ""
-
-#: includes/npcs-ui.php:104
-msgid "Neue Universumsvorlage"
-msgstr ""
-
-#: includes/npcs-ui.php:104
-msgid "Neue Kampagnenfigur"
-msgstr ""
-
-#: includes/npcs-ui.php:107
+#: includes/npcs-ui.php:89
 msgid "Figur bearbeiten"
 msgstr ""
 
-#: includes/npcs-ui.php:107
+#: includes/npcs-ui.php:89
 msgid "Figur anlegen"
 msgstr ""
 
-#: includes/npcs-ui.php:110
+#: includes/npcs-ui.php:92
 msgid "Figurenart"
 msgstr ""
 
-#: includes/npcs-ui.php:111
+#: includes/npcs-ui.php:93
 msgid "Name der Figur"
 msgstr ""
 
-#: includes/npcs-ui.php:112
-msgid "Beschreibung der Figur"
+#: includes/npcs-ui.php:94
+msgid "Beschreibung / Vita"
 msgstr ""
 
-#: includes/npcs-ui.php:113
+#: includes/npcs-ui.php:95
 msgid "Geheimnisse der Figur – nur Spielleitung"
 msgstr ""
 
-#: includes/npcs-ui.php:114
+#: includes/npcs-ui.php:101
 msgid "Eigenschaften: je Zeile Bezeichnung | Text"
 msgstr ""
 
-#: includes/npcs-ui.php:114
+#: includes/npcs-ui.php:101
 msgid "Werte: je Zeile Bezeichnung | ganze Zahl"
 msgstr ""
 
-#: includes/npcs-ui.php:118
-msgid "Höchstens 30 Eigenschaften und 30 Werte; Zahlen zwischen -1000000 und 1000000. Die Werte sind unabhängig von Spielerbögen und lösen keine automatischen Kampfregeln aus."
+#: includes/npcs-ui.php:106
+msgid "Startwerte für spielbare Vorlagen"
 msgstr ""
 
-#: includes/npcs-ui.php:128
-msgid "Beutetabelle (optional, nur Vorschlag)"
+#: includes/npcs-ui.php:107
+msgid "Nur bei Figurenart „Spielbare Vorlage“: ausgefüllte Werte werden bei der Charaktererstellung übernommen. Verteilungspunkte und Fortschrittsfelder bleiben unverändert."
 msgstr ""
 
-#: includes/npcs-ui.php:133
-msgid "Geschütztes Figurenbild (optional)"
-msgstr ""
-
-#: includes/npcs-ui.php:134
-msgid "PNG, JPEG oder WebP bis 2 MiB und 3000 × 3000 Pixel. Keine öffentliche Mediathek-URL."
+#: includes/npcs-ui.php:121
+msgid "Nicht mehr passender Startwert ausdrücklich entfernen:"
 msgstr ""
 
 #: includes/npcs-ui.php:135
+msgid "Beutetabelle (optional, nur Vorschlag)"
+msgstr ""
+
+#: includes/npcs-ui.php:139
+msgid "Universumstabellen bleiben bei der Übernahme verknüpft; eine kampagneneigene Tabelle wird beim Vorschlag ans Universum nicht übernommen."
+msgstr ""
+
+#: includes/npcs-ui.php:140
+msgid "Geschütztes Figurenbild (optional)"
+msgstr ""
+
+#: includes/npcs-ui.php:141
+msgid "PNG, JPEG oder WebP bis 2 MiB und 3000 × 3000 Pixel. Keine öffentliche Mediathek-URL."
+msgstr ""
+
+#: includes/npcs-ui.php:142
 msgid "Figurenbild entfernen (nicht gleichzeitig ein neues hochladen)"
 msgstr ""
 
-#: includes/npcs-ui.php:137
+#: includes/npcs-ui.php:144
 msgid "Figur speichern"
 msgstr ""
 
-#: includes/npcs-ui.php:140
+#: includes/npcs-ui.php:155
+msgid "Die Figurenverwaltung konnte nicht geladen werden. Bitte prüfe die Auswahl."
+msgstr ""
+
+#: includes/npcs-ui.php:162
+msgid "Gegner & NPCs"
+msgstr ""
+
+#: includes/npcs-ui.php:163
+msgid "Private Figuren mit freien Eigenschaften und Werten. Personenkarten bleiben erzählerische Notizen. Kein festes Kampfsystem, keine automatische Beutevergabe und keine automatische Veröffentlichung im Wiki."
+msgstr ""
+
+#: includes/npcs-ui.php:165
+msgid "Figuren und Vorlagen verwalten"
+msgstr ""
+
+#: includes/npcs-ui.php:170
+msgid "Figuren und Vorlagen neu laden"
+msgstr ""
+
+#: includes/npcs-ui.php:189
+#: includes/npcs-ui.php:201
 msgid "Aufnahme ins Universum bestätigen"
 msgstr ""
 
-#: includes/npcs-ui.php:140
+#: includes/npcs-ui.php:189
+msgid "Diesen gespeicherten Stand als Universumsvorlage freigeben."
+msgstr ""
+
+#: includes/npcs-ui.php:194
+msgid "Neue Universumsvorlage"
+msgstr ""
+
+#: includes/npcs-ui.php:194
+msgid "Neue Kampagnenfigur"
+msgstr ""
+
+#: includes/npcs-ui.php:201
 msgid "Diesen gespeicherten Stand einschließlich Geheimnissen als Vorlage für die Spielleitungen der zugeordneten Kampagnen bereitstellen."
 msgstr ""
 
-#: includes/npcs-ui.php:149
+#: includes/npcs-ui.php:210
 msgid "Ins Universum aufnehmen"
 msgstr ""
 
-#: includes/npcs-ui.php:149
+#: includes/npcs-ui.php:210
 msgid "Aufnahme ins Universum vorschlagen"
 msgstr ""
 
-#: includes/npcs-ui.php:150
+#: includes/npcs-ui.php:211
 msgid "Beschreibung, Bild, Werte und Geheimnisse ausdrücklich mit der Universumsleitung teilen. Erst nach ihrer Zustimmung steht die Vorlage anderen Kampagnenleitungen zur Verfügung. Spätere Änderungen werden nicht automatisch synchronisiert."
 msgstr ""
 
-#: includes/npcs-ui.php:151
+#: includes/npcs-ui.php:212
 msgid "Vorlagen aus dem Universum"
 msgstr ""
 
-#: includes/npcs-ui.php:156
+#: includes/npcs-ui.php:217
 msgid "Als Kampagnenfigur übernehmen"
 msgstr ""
 
-#: includes/npcs-ui.php:156
+#: includes/npcs-ui.php:217
 msgid "Diesen Vorlagenstand als unabhängige Figur übernehmen. Lokale Änderungen wirken nicht auf die Vorlage; die Szenenzuordnung bleibt zunächst leer."
 msgstr ""
 
-#: includes/npcs-ui.php:159
+#: includes/npcs-ui.php:220
 msgid "Diese Kampagne ist keinem Universum zugeordnet. Ihre Figuren bleiben lokal."
 msgstr ""
 
-#: includes/npcs-ui.php:174
+#: includes/npcs-ui.php:235
 msgid "Figur öffnen"
 msgstr ""
 
 #: includes/npcs.php:14
 #: includes/wiki.php:11
 msgid "Gegner"
+msgstr ""
+
+#: includes/npcs.php:14
+msgid "Spielbare Vorlage"
 msgstr ""
 
 #: includes/npcs.php:18
@@ -7788,11 +8222,19 @@ msgstr ""
 msgid "Diese Figur ist ungültig, wurde geändert oder ist nicht verfügbar. Bitte lade den aktuellen Stand neu."
 msgstr ""
 
-#: includes/npcs.php:171
+#: includes/npcs.php:218
 msgid "Das nicht zugeordnete Figurenbild konnte nicht entfernt werden."
 msgstr ""
 
-#: includes/npcs.php:198
+#: includes/npcs.php:246
+msgid "Die spielbare Vorlage wurde geändert oder ist nicht mehr verfügbar. Bitte lade das Formular neu."
+msgstr ""
+
+#: includes/npcs.php:254
+msgid "Die spielbare Vorlage passt nicht mehr zum Universumsregelwerk. Bitte informiere die Universumsleitung."
+msgstr ""
+
+#: includes/npcs.php:283
 msgid "Diese Figur wurde bereits ins Universum aufgenommen oder vorgeschlagen. Vorlagen werden nicht automatisch durch spätere Figurenänderungen überschrieben."
 msgstr ""
 
@@ -8049,11 +8491,6 @@ msgstr ""
 
 #: includes/play-rounds-ui.php:229
 msgid "Angenommen"
-msgstr ""
-
-#: includes/play-rounds-ui.php:229
-#: includes/trade.php:18
-msgid "Abgelehnt"
 msgstr ""
 
 #: includes/play-rounds-ui.php:229
@@ -8675,55 +9112,55 @@ msgstr ""
 msgid "Die Universumsänderung kollidiert mit Kampagnenanpassungen oder Charakterdaten. Die Spielleitung muss die Übernahme ausdrücklich prüfen."
 msgstr ""
 
-#: includes/rules-inheritance.php:271
+#: includes/rules-inheritance.php:272
 msgid "Die Kampagne ist nicht verfügbar."
 msgstr ""
 
 #. translators: %d is the ID of the affected item template.
-#: includes/rules-inheritance.php:288
+#: includes/rules-inheritance.php:289
 #, php-format
 msgid "Gegenstandsvorlage #%d passt nicht zum neuen Regelwerk oder ist beschädigt. Prüfe Boni und Nutzungsregeln."
 msgstr ""
 
-#: includes/rules-inheritance.php:290
+#: includes/rules-inheritance.php:291
 msgid "Eine Gegenstandsvorlage passt nicht zum neuen Regelwerk oder ist beschädigt. Bitte informiere die Spielleitung."
 msgstr ""
 
 #. translators: %d is the ID of the affected loot table.
-#: includes/rules-inheritance.php:297
+#: includes/rules-inheritance.php:298
 #, php-format
 msgid "Beutetabelle #%d oder eine eingebettete Belohnung passt nicht zum neuen Regelwerk oder ist beschädigt. Prüfe Würfel, Mengen und Gegenstandsregeln."
 msgstr ""
 
-#: includes/rules-inheritance.php:299
+#: includes/rules-inheritance.php:300
 msgid "Eine Beutetabelle oder eine eingebettete Belohnung passt nicht zum neuen Regelwerk oder ist beschädigt. Bitte informiere die Spielleitung."
 msgstr ""
 
-#: includes/rules-inheritance.php:301
+#: includes/rules-inheritance.php:302
 msgid "Vorbereitete Abenteuer, Gegenstände oder andere Spielinhalte sind möglicherweise nicht mit der Universumsänderung vereinbar. Prüfe die Inhalte; nicht automatisch prüfbare Änderungen bleiben gesperrt."
 msgstr ""
 
-#: includes/rules-inheritance.php:315
+#: includes/rules-inheritance.php:316
 msgid "Diese Kampagne kann nicht unverändert mit dem Universumsregelwerk verbunden werden. Prüfe zunächst Zuordnung und Regelwerke."
 msgstr ""
 
-#: includes/rules-inheritance.php:321
+#: includes/rules-inheritance.php:322
 msgid "Das bestehende Kampagnenregelwerk widerspricht festen Universumsregeln oder freigegebenen Grenzen. Passe es zunächst ausdrücklich an; vorhandene Charakterdaten werden nicht automatisch verändert."
 msgstr ""
 
-#: includes/rules-inheritance.php:332
+#: includes/rules-inheritance.php:333
 msgid "Bestätige die aktuelle Vorschau der Regelverbindung. Bei Änderungen bitte die Seite neu laden."
 msgstr ""
 
-#: includes/rules-inheritance.php:339
+#: includes/rules-inheritance.php:340
 msgid "Kampagnen- oder Universumsregeln wurden geändert. Bitte prüfe eine neue Vorschau."
 msgstr ""
 
-#: includes/rules-inheritance.php:384
+#: includes/rules-inheritance.php:385
 msgid "Die Universumszuordnung wurde geändert. Bitte lade die Kampagne neu."
 msgstr ""
 
-#: includes/rules-inheritance.php:401
+#: includes/rules-inheritance.php:402
 msgid "Die Universumsregel ändert verwendete Charakterfelder. Die Spielleitung muss die Übernahme mit einer Charaktervorschau prüfen; neue Spiele bleiben bis dahin gesperrt."
 msgstr ""
 

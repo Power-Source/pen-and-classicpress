@@ -54,8 +54,7 @@ function ps_pen_paper_import_documents( $parsed ) {
 				$result = call_user_func( $validators[ $key ], $value );
 				$valid = true === $result || is_array( $result );
 			} elseif ( '_pspp_item' === $key ) {
-				$valid = is_array( $value ) && isset( $value['revision'], $value['item'] ) &&
-					is_int( $value['revision'] ) && $value['revision'] > 0 && ps_pen_paper_validate_item( $value['item'] );
+				$valid = ps_pen_paper_valid_item_state( $value );
 			} elseif ( '_pspp_character' === $key ) {
 				$rules = ps_pen_paper_import_meta( $parsed, $record['parent_id'], '_pspp_rules' );
 				$valid = ps_pen_paper_import_rules_valid( $rules ) && ps_pen_paper_import_character_valid( $value, $rules );

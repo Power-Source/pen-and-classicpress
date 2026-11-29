@@ -314,9 +314,39 @@ try {
 	$universe_tables = ps_pen_paper_loot_tables( $universe );
 	$check( $redirected && 2 === count( $universe_tables ), 'Universe frontend save did not persist and return to its own administration.' );
 	$universe_table = array_key_last( $universe_tables ); $universe_before = $universe_tables[ $universe_table ];
+	$npc_input = array( 'kind' => 'enemy', 'name' => 'Loot creature', 'description' => '', 'secret' => '',
+		'scene_id' => '0', 'properties' => '', 'values' => '', 'loot_table_id' => (string) $universe_table );
+	$npc_template = ps_pen_paper_save_npc( $universe, 0, $npc_input, '0' );
+	$check( is_int( $npc_template ) && $universe_table === ps_pen_paper_get_npc( $universe, $npc_template )['npc']['loot_table_id'],
+		'Universe figure could not reference its own loot table.' );
+	$foreign_npc = $npc_input; $foreign_npc['loot_table_id'] = (string) $st;
+	$check( is_wp_error( ps_pen_paper_save_npc( $universe, 0, $foreign_npc, '0' ) ),
+		'Universe figure accepted a campaign-only loot table.' );
 	$check( is_wp_error( ps_pen_paper_roll_loot( $universe, $universe_table, '1', '1', 'Not a campaign', wp_generate_uuid4() ) ),
 		'Universe catalogue created a campaign reward run.' );
 	wp_set_current_user( $users['gm'] );
+	$npc_copy = ps_pen_paper_transfer_npc( $shared, $npc_template, '1', 'confirmed' );
+	$check( is_int( $npc_copy ) && $universe_table === ps_pen_paper_get_npc( $shared, $npc_copy )['npc']['loot_table_id'],
+		'Campaign copy lost its universe loot table.' );
+	ob_start(); ps_pen_paper_render_npc_card( $shared, ps_pen_paper_get_npc( $shared, $npc_copy ), null, true ); $history_html = ob_get_clean();
+	$check( false !== strpos( $history_html, 'Eine Beutetabelle war zugeordnet.' ) && false === strpos( $history_html, 'pspp_loot_table=' ),
+		'Historical figure exposed a live loot-table link.' );
+	$npc_offer = ps_pen_paper_transfer_npc( $shared, $npc_copy, '1', 'confirmed', true );
+	$check( is_int( $npc_offer ) && $universe_table === get_post_meta( $npc_offer, '_pspp_npc', true )['npc']['loot_table_id'],
+		'Proposal lost its universe loot table.' );
+	$local_npc_input = $npc_input; $local_npc_input['loot_table_id'] = (string) $st;
+	$local_npc = ps_pen_paper_save_npc( $shared, 0, $local_npc_input, '0' );
+	$local_offer = is_int( $local_npc ) ? ps_pen_paper_transfer_npc( $shared, $local_npc, '1', 'confirmed', true ) : $local_npc;
+	$check( is_int( $local_offer ) && 0 === get_post_meta( $local_offer, '_pspp_npc', true )['npc']['loot_table_id'],
+		'Proposal retained a campaign-only loot table.' );
+	$local_archive = ps_pen_paper_export_campaign( $c, 'local' );
+	$local_parsed = is_wp_error( $local_archive ) ? $local_archive : ps_pen_paper_parse_import( wp_json_encode( $local_archive ) );
+	$check( ! is_wp_error( $local_parsed ) && isset( $local_parsed['records'][ $npc_copy ] ), 'Local figure backup failed.' );
+	$local_snapshot = ps_pen_paper_import_meta( $local_parsed, $npc_copy, '_pspp_npc' ); $warnings = array();
+	$local_result = ps_pen_paper_prepare_import_remap_value( '_pspp_npc', $local_snapshot, $local_parsed['records'][ $npc_copy ],
+		$local_parsed, array( 'universe_mode' => 'bind' ), array(), $warnings );
+	$check( is_wp_error( $local_result ) && 'unresolved_npc_loot' === $local_result->get_error_code(),
+		'Local backup did not explicitly report its missing universe loot table.' );
 	$check( isset( ps_pen_paper_loot_tables( $shared )[ $universe_table ] ) &&
 		is_wp_error( ps_pen_paper_get_loot_table( $campaign, $universe_table ) ) &&
 		is_wp_error( ps_pen_paper_save_loot_table( $shared, $universe_table, $money_input, '1' ) ) &&
@@ -351,6 +381,12 @@ try {
 	$prepared = ps_pen_paper_prepare_import( $parsed, $options, $map, false );
 	$check( ! is_wp_error( $prepared ), 'Universe table and campaign proposal import mapping failed: ' .
 		( is_wp_error( $prepared ) ? $prepared->get_error_message() : '' ) );
+	foreach ( array( $npc_template, $npc_copy, $npc_offer ) as $npc_id ) {
+		$mapped_npc = null;
+		foreach ( $prepared[ $npc_id ]['meta'] as $entry ) { if ( '_pspp_npc' === $entry['key'] ) { $mapped_npc = $entry['value']; } }
+		$check( is_array( $mapped_npc ) && $map[ $universe_table ] === $mapped_npc['npc']['loot_table_id'],
+			'Figure loot reference was not remapped on import.' );
+	}
 	$mapped_run = null;
 	foreach ( $prepared[ $universe_run ]['meta'] as $entry ) { if ( '_pspp_loot_run' === $entry['key'] ) { $mapped_run = $entry['value']; } }
 	$check( ps_pen_paper_valid_loot_run( $mapped_run ) && $map[ $universe_table ] === $mapped_run['proposal']['table_id'] &&

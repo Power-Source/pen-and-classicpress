@@ -37,12 +37,13 @@ try {
 	$character_id = ps_pen_paper_save_character( $campaign_id, 0, $users['player'], array( 'name' => 'Use hero', 'values' => array( $attribute => '5', $resource => array( 'current' => '3', 'maximum' => '10' ) ) ), '0', '1' );
 	$check( is_int( $character_id ), 'Character fixture failed.', $character_id );
 	$character = get_post( $character_id );
-	$grant = function ( $condition, $effects, $temporary = false, $rounds = 0, $threshold = 0, $failure = 'keep', $outside = 'inherit', $expression = '' ) use ( $campaign, $character_id, $attribute, $check ) {
+	$grant = function ( $condition, $effects, $temporary = false, $rounds = 0, $threshold = 0, $failure = 'keep', $outside = 'inherit', $expression = '', $outcomes = null ) use ( $campaign, $character_id, $attribute, $check ) {
 		$uuid = wp_generate_uuid4();
 		$item = array( 'name' => 'Native consumable', 'description' => '', 'kind' => 'configured_item', 'rarity' => 'normal', 'rarity_label' => 'Normal', 'color' => '#718096',
 			'asset_id' => 0, 'properties' => array(), 'bonuses' => array(), 'binding' => 'bound', 'outside' => $outside,
 			'use_rule' => array( 'condition' => $condition, 'expression' => $expression, 'attribute' => 'test' === $condition && '' === $expression ? $attribute : '', 'threshold' => $threshold,
 				'failure' => $failure, 'effects' => $effects, 'temporary' => $temporary, 'rounds' => $rounds ) );
+		if ( null !== $outcomes ) { $item['use_rule']['outcomes'] = $outcomes; }
 		$check( ps_pen_paper_validate_item( $item ), 'Native item fixture invalid.' );
 		$gear = ps_pen_paper_gear_state( $character_id ); $gear['revision']++;
 		$instance = array( 'source_id' => 1, 'scope_id' => (int) $campaign->ID, 'revision' => 1, 'item' => $item );
@@ -65,6 +66,45 @@ try {
 		if ( is_wp_error( $state ) ) { throw new RuntimeException( 'Unexpected effective state: ' . $state->get_error_code() . ': ' . $state->get_error_message() ); }
 		return $state['active']['values'][ $id ];
 	};
+	$outcomes = array(
+		array( 'min' => 0, 'max' => 4, 'label' => 'Misserfolg', 'consume' => true, 'effects' => array(), 'temporary' => false, 'rounds' => 0, 'texts' => array( 'Zerbrochen.' ) ),
+		array( 'min' => 5, 'max' => 5, 'label' => 'Teilerfolg', 'consume' => false, 'effects' => array( $attribute => 1 ), 'temporary' => true, 'rounds' => 0, 'texts' => array( 'Erster Text.', 'Zweiter Text.' ) ),
+		array( 'min' => 6, 'max' => 10, 'label' => 'Erfolg', 'consume' => true, 'effects' => array( $resource => 1 ), 'temporary' => false, 'rounds' => 0, 'texts' => array( 'Gelungen.' ) ),
+	);
+	$reusable = $grant( 'test', array(), false, 0, 0, 'keep', 'inherit', '', $outcomes );
+	wp_set_current_user( $users['player'] );
+	$check( true === $use( $reusable ) && 6 === $value( $attribute ), 'Reusable outcome was not applied.' );
+	$gear = ps_pen_paper_gear_state( $character_id );
+	$attempt_ids = array_keys( $gear['uses']['receipts'] ); $attempt = end( $attempt_ids );
+	$receipt = $gear['uses']['receipts'][ $attempt ];
+	$check( isset( $gear['active']['items'][ $reusable ] ) && $receipt['result']['instance_id'] === $reusable &&
+		'Teilerfolg' === $receipt['result']['label'] && in_array( $receipt['result']['text'], $outcomes[1]['texts'], true ), 'Reusable outcome receipt is incorrect.' );
+	wp_set_current_user( $users['gm'] );
+	$check( true === $use( $attempt, 'end_item_effect' ) && 5 === $value( $attribute ), 'Reusable effect did not end.' );
+	wp_set_current_user( $users['player'] );
+	$check( true === $use( $reusable ), 'Retained item was not reusable.' );
+	$gear = ps_pen_paper_gear_state( $character_id ); $attempt_ids = array_keys( $gear['uses']['receipts'] ); $second = end( $attempt_ids );
+	$check( $attempt !== $second && $gear['uses']['receipts'][ $attempt ] === $receipt, 'A later use overwrote its previous result.' );
+	wp_set_current_user( $users['gm'] );
+	$check( true === $use( $second, 'end_item_effect' ) && 5 === $value( $attribute ), 'Second reusable effect did not end.' );
+	$bad_outcomes = $outcomes; $bad_outcomes[1]['min'] = 6;
+	$bad_rule = $gear['active']['items'][ $reusable ]['item']['use_rule']; $bad_rule['outcomes'] = $bad_outcomes;
+	$check( ! ps_pen_paper_validate_item_use_rule( $bad_rule ), 'A gap or overlap in outcome ranges was accepted.' );
+	$unsafe_outcomes = $outcomes; $unsafe_outcomes[2]['effects'][ $resource ] = 8;
+	$unsafe = $grant( 'test', array(), false, 0, 0, 'keep', 'inherit', '', $unsafe_outcomes );
+	$before = ps_pen_paper_gear_state( $character_id ); $raw = ps_pen_paper_raw_character_state( $character_id );
+	$blocked = $use( $unsafe );
+	$check( is_wp_error( $blocked ) && 'item_outcome_range' === $blocked->get_error_code() &&
+		$before === ps_pen_paper_gear_state( $character_id ) && $raw === ps_pen_paper_raw_character_state( $character_id ), 'An invalid possible outcome allowed a roll or changed state.' );
+	$broken = $grant( 'test', array(), false, 0, 0, 'keep', 'inherit', '', $outcomes );
+	$raw = ps_pen_paper_raw_character_state( $character_id ); $raw['active']['values'][ $attribute ] = 4; $raw['revision']++; update_post_meta( $character_id, '_pspp_character', $raw );
+	$check( true === $use( $broken ) && ! isset( ps_pen_paper_gear_state( $character_id )['active']['items'][ $broken ] ) && 4 === $value( $attribute ), 'Failure outcome did not consume without effect.' );
+	$success = $grant( 'test', array(), false, 0, 0, 'keep', 'inherit', '', $outcomes );
+	$raw = ps_pen_paper_raw_character_state( $character_id ); $raw['active']['values'][ $attribute ] = 6; $raw['revision']++; update_post_meta( $character_id, '_pspp_character', $raw );
+	$check( true === $use( $success ) && ! isset( ps_pen_paper_gear_state( $character_id )['active']['items'][ $success ] ) &&
+		4 === $value( $resource )['current'], 'Success outcome did not consume and apply its resource effect.' );
+	$raw = ps_pen_paper_raw_character_state( $character_id ); $raw['active']['values'][ $attribute ] = 5; $raw['active']['values'][ $resource ]['current'] = 3; $raw['revision']++; update_post_meta( $character_id, '_pspp_character', $raw );
+	wp_set_current_user( $users['player'] );
 	$failed = $grant( 'test', array( $attribute => 1 ), false, 0, 10 );
 	wp_set_current_user( $users['player'] );
 	$check( true === $use( $failed ) && 5 === $value( $attribute ) && isset( ps_pen_paper_gear_state( $character_id )['active']['items'][ $failed ] ), 'Failed test consumed/applied.' );
@@ -284,7 +324,7 @@ try {
 	$check( ! is_wp_error( $alias_state ) && 5 === $alias_state['active']['values'][ $attribute ] && 5 === $alias_state['active']['values'][ $resource ]['current'], 'Shared alias duplicated basis equipment/temporary numeric modifiers or lost native restoration.', $alias_state );
 	$fixture_success( ps_pen_paper_save_equipment_schema( $campaign, array( 'slots' => 'kopf | Kopf | hat', 'rarities' => 'normal | Normal | #718096' ), '0' ), 'Alias equipment schema failed.' );
 	$alias_hat_input = $hat_input; $alias_hat_input['bonuses'][ $attribute ] = '4';
-	$alias_hat_id = ps_pen_paper_save_item( $campaign, 0, $alias_hat_input, '0' ); $check( is_int( $alias_hat_id ), 'Alias hat fixture failed.', $alias_hat_id );
+	$alias_hat_id = ps_pen_paper_save_item( $world, 0, $alias_hat_input, '0' ); $check( is_int( $alias_hat_id ), 'Alias hat fixture failed.', $alias_hat_id );
 	$alias_hat = $issue( $campaign, $alias, $alias_hat_id );
 	$fixture_success( ps_pen_paper_save_gear( $campaign, $alias_id, 'equip_items', array( 'slots' => array( 'kopf' => $alias_hat ) ), '1' ), 'Alias equipment failed.' );
 	$blocked_restore = $issue( $world, $basis, $resource_item_id );
@@ -310,6 +350,123 @@ try {
 	$check( true === $scoped_use( $world, $basis, $basis_temp, 'end_item_effect', 'game' ) &&
 		7 === ps_pen_paper_character_state( $world, $basis )['active']['values'][ $attribute ] &&
 		9 === ps_pen_paper_character_state( $campaign, $alias )['active']['values'][ $attribute ], 'Explicit basis ending changed an independent alias loadout.' );
+	$required_hat = $hat_input;
+	$required_hat['bonuses'] = array();
+	$required_hat['requirement'] = array( 'field' => $attribute, 'minimum' => '8' );
+	$required_hat_id = ps_pen_paper_save_item( $world, 0, $required_hat, '0' );
+	$check( is_int( $required_hat_id ), 'Required equipment template failed.', $required_hat_id );
+	$required_hat_uuid = $issue( $world, $basis, $required_hat_id );
+	$before = ps_pen_paper_gear_state( $basis_id );
+	$equipping = ps_pen_paper_save_gear( $world, $basis_id, 'equip_items', array( 'slots' => array( 'kopf' => $required_hat_uuid ) ), (string) $before['revision'], 'profile' );
+	$check( is_wp_error( $equipping ) && 'item_requirement_not_met' === $equipping->get_error_code() && $before === ps_pen_paper_gear_state( $basis_id ), 'Insufficient equipment requirement changed gear.', $equipping );
+	$required_use = $resource_item;
+	$required_use['requirement'] = array( 'field' => $attribute, 'minimum' => '8' );
+	$required_use_id = ps_pen_paper_save_item( $world, 0, $required_use, '0' );
+	$check( is_int( $required_use_id ), 'Required consumable template failed.', $required_use_id );
+	$required_use_uuid = $issue( $world, $basis, $required_use_id );
+	$before = ps_pen_paper_gear_state( $basis_id );
+	$raw_before = ps_pen_paper_raw_character_state( $basis_id );
+	wp_set_current_user( $users['player'] );
+	$denied_requirement = $scoped_use( $world, $basis, $required_use_uuid );
+	$check( is_wp_error( $denied_requirement ) && 'item_requirement_not_met' === $denied_requirement->get_error_code() &&
+		$before === ps_pen_paper_gear_state( $basis_id ) && $raw_before === ps_pen_paper_raw_character_state( $basis_id ), 'Insufficient use requirement consumed or changed state.', $denied_requirement );
+	wp_set_current_user( $users['gm'] );
+	$required_use['requirement']['minimum'] = '7';
+	$allowed_use_id = ps_pen_paper_save_item( $world, 0, $required_use, '0' );
+	$check( is_int( $allowed_use_id ), 'Allowed consumable template failed.', $allowed_use_id );
+	$allowed_use_uuid = $issue( $world, $basis, $allowed_use_id );
+	wp_set_current_user( $users['player'] );
+	$check( true === $scoped_use( $world, $basis, $allowed_use_uuid ) && 9 === ps_pen_paper_character_state( $world, $basis )['active']['values'][ $resource ]['current'], 'Effective equipped value did not satisfy consumable requirement.' );
+	wp_set_current_user( $users['gm'] );
+	$approval_use = $required_use;
+	$approval_use['outside'] = 'approval';
+	$approval_id = ps_pen_paper_save_item( $world, 0, $approval_use, '0' );
+	$check( is_int( $approval_id ), 'Required approval item failed.', $approval_id );
+	$approval_uuid = $issue( $world, $basis, $approval_id );
+	wp_set_current_user( $users['player'] );
+	$check( true === $scoped_use( $world, $basis, $approval_uuid ), 'Qualified approval request failed.' );
+	$raw = ps_pen_paper_raw_character_state( $basis_id );
+	$raw['active']['values'][ $attribute ] = 4;
+	$raw['revision']++;
+	update_post_meta( $basis_id, '_pspp_character', $raw );
+	wp_set_current_user( $users['gm'] );
+	$before = ps_pen_paper_gear_state( $basis_id );
+	$approval_result = $scoped_use( $world, $basis, $approval_uuid, 'review_item_use', 'game', 'approve' );
+	$check( is_wp_error( $approval_result ) && 'item_requirement_not_met' === $approval_result->get_error_code() &&
+		$before === ps_pen_paper_gear_state( $basis_id ), 'Approval ignored the changed character value or altered inventory.', $approval_result );
+	$check( true === $scoped_use( $world, $basis, $approval_uuid, 'review_item_use', 'game', 'reject' ), 'Unqualified request could not be rejected.' );
+	$required_hat['requirement']['minimum'] = '6';
+	$swap_id = ps_pen_paper_save_item( $world, 0, $required_hat, '0' );
+	$check( is_int( $swap_id ), 'Swap requirement template failed.', $swap_id );
+	$swap_uuid = $issue( $world, $basis, $swap_id );
+	$before = ps_pen_paper_gear_state( $basis_id );
+	$swap = ps_pen_paper_save_gear( $world, $basis_id, 'equip_items', array( 'slots' => array( 'kopf' => $swap_uuid ) ), (string) $before['revision'], 'profile' );
+	$check( is_wp_error( $swap ) && 'item_requirement_not_met' === $swap->get_error_code() && $before === ps_pen_paper_gear_state( $basis_id ), 'Removed equipment bonus satisfied swap requirement.', $swap );
+	$required_hat['requirement']['minimum'] = '4';
+	$allowed_hat_id = ps_pen_paper_save_item( $world, 0, $required_hat, '0' );
+	$check( is_int( $allowed_hat_id ), 'Allowed equipment template failed.', $allowed_hat_id );
+	$allowed_hat_uuid = $issue( $world, $basis, $allowed_hat_id );
+	$before = ps_pen_paper_gear_state( $basis_id );
+	$check( true === ps_pen_paper_save_gear( $world, $basis_id, 'equip_items', array( 'slots' => array( 'kopf' => $allowed_hat_uuid ) ), (string) $before['revision'], 'profile' ), 'Equal post-swap value did not satisfy equipment requirement.' );
+	$required_hat['outside'] = 'approval';
+	$approval_hat_id = ps_pen_paper_save_item( $world, 0, $required_hat, '0' );
+	$check( is_int( $approval_hat_id ), 'Equipment approval requirement template failed.', $approval_hat_id );
+	$approval_hat_uuid = $issue( $world, $basis, $approval_hat_id );
+	$before = ps_pen_paper_gear_state( $basis_id );
+	wp_set_current_user( $users['player'] );
+	$check( true === ps_pen_paper_save_gear( $world, $basis_id, 'equip_items', array( 'slots' => array( 'kopf' => $approval_hat_uuid ) ), (string) $before['revision'], 'profile' ), 'Qualified equipment request failed.' );
+	$raw = ps_pen_paper_raw_character_state( $basis_id );
+	$raw['active']['values'][ $attribute ] = 3;
+	$raw['revision']++;
+	update_post_meta( $basis_id, '_pspp_character', $raw );
+	wp_set_current_user( $users['gm'] );
+	$before = ps_pen_paper_gear_state( $basis_id );
+	$approval_result = ps_pen_paper_save_gear( $world, $basis_id, 'review_gear', array( 'decision' => 'approve' ), (string) $before['revision'], 'profile' );
+	$check( is_wp_error( $approval_result ) && 'item_requirement_not_met' === $approval_result->get_error_code() &&
+		$before === ps_pen_paper_gear_state( $basis_id ), 'Equipment approval ignored the changed character value.', $approval_result );
+	$check( true === ps_pen_paper_save_gear( $world, $basis_id, 'review_gear', array( 'decision' => 'reject' ), (string) $before['revision'], 'profile' ), 'Unqualified equipment request could not be rejected.' );
+	$changed_rules = $rules;
+	$changed_rules['fields'] = array_values( array_filter( $rules['fields'], static function ( $field ) use ( $attribute ) { return $field['id'] !== $attribute; } ) );
+	$check( ! ps_pen_paper_inheritance_item_compatible( ps_pen_paper_get_item( $world, $required_hat_id )['item'], $changed_rules ), 'Removed requirement field accepted as compatible.' );
+	wp_set_current_user( $users['gm'] );
+	$range_input = $resource_item;
+	$range_input['name'] = 'Reusable dice fixture';
+	$range_input['use'] = array( 'condition' => 'test', 'expression' => 'W6', 'attribute' => '', 'threshold' => '0', 'failure' => 'keep',
+		'effects' => array(), 'temporary' => 'permanent', 'rounds' => '0', 'outcome_mode' => 'ranges', 'outcomes' => array(
+			array( 'min' => '1', 'max' => '6', 'label' => 'Story', 'consume' => 'no', 'effects' => array(),
+				'temporary' => 'permanent', 'rounds' => '0', 'texts' => "Eine Variante.\nNoch eine Variante." ),
+		) );
+	$range_id = ps_pen_paper_save_item( $world, 0, $range_input, '0' );
+	$check( is_int( $range_id ), 'Outcome template failed.', $range_id );
+	$range_item = ps_pen_paper_get_item( $world, $range_id )['item'];
+	$check( count( $range_item['use_rule']['outcomes'][0]['texts'] ) === 2, 'Outcome text variants not saved.' );
+	$invalid_input = $range_input; $invalid_input['use']['outcomes'][0]['max'] = '5';
+	$check( is_wp_error( ps_pen_paper_save_item( $world, 0, $invalid_input, '0' ) ), 'Incomplete dice outcome coverage accepted.' );
+	$range_uuid = $issue( $world, $basis, $range_id );
+	wp_set_current_user( $users['player'] );
+	$check( true === $scoped_use( $world, $basis, $range_uuid ), 'Profile outcome use failed.' );
+	$gear = ps_pen_paper_gear_state( $basis_id );
+	$attempt_ids = array_keys( $gear['uses']['receipts'] ); $attempt = end( $attempt_ids );
+	$receipt = $gear['uses']['receipts'][ $attempt ];
+	$check( isset( $gear['active']['items'][ $range_uuid ] ) && $receipt['roll'] && $receipt['total'] === $receipt['roll']['total'] &&
+		'Story' === $receipt['result']['label'] && in_array( $receipt['result']['text'], $range_item['use_rule']['outcomes'][0]['texts'], true ),
+		'Profile did not roll or persist the selected outcome and text.' );
+	$check( true === $scoped_use( $world, $basis, $range_uuid ) && $receipt === ps_pen_paper_gear_state( $basis_id )['uses']['receipts'][ $attempt ], 'Profile reuse changed a previous receipt.' );
+	wp_set_current_user( $users['gm'] );
+	$range_input['outside'] = 'approval';
+	$approval_range_id = ps_pen_paper_save_item( $world, 0, $range_input, '0' );
+	$check( is_int( $approval_range_id ), 'Profile outcome approval template failed.', $approval_range_id );
+	$approval_range = $issue( $world, $basis, $approval_range_id );
+	wp_set_current_user( $users['player'] );
+	$check( true === $scoped_use( $world, $basis, $approval_range ), 'Profile outcome approval request failed.' );
+	wp_set_current_user( $users['gm'] );
+	$check( true === $scoped_use( $world, $basis, $approval_range, 'review_item_use', 'game', 'reject' ), 'Profile outcome rejection failed.' );
+	wp_set_current_user( $users['player'] );
+	$check( true === $scoped_use( $world, $basis, $approval_range ), 'Rejected retained item could not be requested again.' );
+	wp_set_current_user( $users['gm'] );
+	$check( true === $scoped_use( $world, $basis, $approval_range, 'review_item_use', 'game', 'approve' ), 'Approved profile outcome did not roll.' );
+	$gear = ps_pen_paper_gear_state( $basis_id ); $attempt_ids = array_keys( $gear['uses']['receipts'] ); $attempt = end( $attempt_ids );
+	$check( $gear['uses']['receipts'][ $attempt ]['roll'] && isset( $gear['active']['items'][ $approval_range ] ), 'Approval bypassed the outcome roll or consumed a reusable item.' );
 	$world_events = ps_pen_paper_get_events( $world );
 	$check( ! is_wp_error( $world_events ), 'Universe item-use journal failed native validation.', $world_events );
 	$campaign_events = ps_pen_paper_get_events( $campaign );

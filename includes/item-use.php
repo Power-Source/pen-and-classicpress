@@ -2,19 +2,104 @@
 
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
+function ps_pen_paper_valid_item_requirement( $requirement ) {
+	return is_array( $requirement ) && array( 'field', 'minimum' ) === array_keys( $requirement ) &&
+		is_string( $requirement['field'] ) && wp_is_uuid( $requirement['field'] ) &&
+		is_int( $requirement['minimum'] ) && abs( $requirement['minimum'] ) <= 1000000;
+}
+
+function ps_pen_paper_parse_item_requirement( $input, $rules ) {
+	if ( ! is_array( $input ) || array_diff( array_keys( $input ), array( 'field', 'minimum' ) ) ||
+		! isset( $input['field'], $input['minimum'] ) || ! is_string( $input['field'] ) || ! is_string( $input['minimum'] ) ) {
+		return ps_pen_paper_equipment_error();
+	}
+	if ( '' === $input['field'] ) { return null; }
+	if ( ! preg_match( '/^-?\d{1,7}$/D', $input['minimum'] ) ) { return ps_pen_paper_equipment_error(); }
+	$requirement = array( 'field' => $input['field'], 'minimum' => (int) $input['minimum'] );
+	return ps_pen_paper_item_requirement_matches_rules( $requirement, $rules ) ? $requirement : ps_pen_paper_equipment_error();
+}
+
+function ps_pen_paper_item_requirement_matches_rules( $requirement, $rules ) {
+	if ( ! ps_pen_paper_valid_item_requirement( $requirement ) ) { return false; }
+	$fields = array_column( $rules['fields'], null, 'id' );
+	return isset( $fields[ $requirement['field'] ] ) && in_array( $fields[ $requirement['field'] ]['type'], array( 'number', 'attribute' ), true );
+}
+
+function ps_pen_paper_check_item_requirement( $scope, $character, $item, $state = null ) {
+	if ( ! isset( $item['requirement'] ) ) { return true; }
+	$rules = ps_pen_paper_get_rules( $scope->ID );
+	if ( ! ps_pen_paper_item_requirement_matches_rules( $item['requirement'], $rules ) ) {
+		return new WP_Error( 'item_requirement_invalid', __( 'Die Gegenstandsvoraussetzung passt nicht mehr zum Regelwerk. Bitte informiere die Spielleitung.', 'ps-pen-paper' ) );
+	}
+	if ( null === $state ) { $state = ps_pen_paper_character_state( $scope, $character ); }
+	if ( is_wp_error( $state ) ) { return $state; }
+	$value = $state['active']['values'][ $item['requirement']['field'] ] ?? null;
+	if ( ! is_int( $value ) || $value < $item['requirement']['minimum'] ) {
+		return new WP_Error( 'item_requirement_not_met', __( 'Der Charakter erfüllt die Wertvoraussetzung dieses Gegenstands nicht. Es wurde nichts angelegt oder verbraucht.', 'ps-pen-paper' ) );
+	}
+	return true;
+}
+
+function ps_pen_paper_check_new_equipment_requirements( $scope, $character, $before, $after ) {
+	$already = array_values( $before['slots'] );
+	$new = array_diff( array_values( $after['slots'] ), $already );
+	$needs_check = false;
+	foreach ( $new as $id ) { if ( isset( $after['items'][ $id ]['item']['requirement'] ) ) { $needs_check = true; break; } }
+	if ( ! $needs_check ) { return true; }
+	$state = ps_pen_paper_character_state( $scope, $character );
+	if ( is_wp_error( $state ) ) { return $state; }
+	foreach ( array_diff( $already, array_values( $after['slots'] ) ) as $id ) {
+		foreach ( $before['items'][ $id ]['item']['bonuses'] as $field => $bonus ) {
+			if ( ! isset( $state['active']['values'][ $field ] ) || ! is_int( $state['active']['values'][ $field ] ) ) { return ps_pen_paper_equipment_error(); }
+			$state['active']['values'][ $field ] -= $bonus;
+		}
+	}
+	foreach ( $after['slots'] as $id ) {
+		if ( in_array( $id, $already, true ) ) { continue; }
+		$valid = ps_pen_paper_check_item_requirement( $scope, $character, $after['items'][ $id ]['item'], $state );
+		if ( is_wp_error( $valid ) ) { return $valid; }
+	}
+	return true;
+}
+
 function ps_pen_paper_validate_item_use_rule( $rule ) {
-	if ( ! is_array( $rule ) || array_keys( $rule ) !== array( 'condition', 'expression', 'attribute', 'threshold', 'failure', 'effects', 'temporary', 'rounds' ) ||
+	$keys = array( 'condition', 'expression', 'attribute', 'threshold', 'failure', 'effects', 'temporary', 'rounds' );
+	if ( is_array( $rule ) && array_key_exists( 'outcomes', $rule ) ) { $keys[] = 'outcomes'; }
+	if ( ! is_array( $rule ) || array_keys( $rule ) !== $keys ||
 		! in_array( $rule['condition'], array( 'immediate', 'approval', 'test', 'round' ), true ) ||
 		! is_string( $rule['expression'] ) || strlen( $rule['expression'] ) > 200 ||
 		! is_string( $rule['attribute'] ) || ( '' !== $rule['attribute'] && ! wp_is_uuid( $rule['attribute'] ) ) ||
 		! is_int( $rule['threshold'] ) || abs( $rule['threshold'] ) > 1000000 ||
 		! in_array( $rule['failure'], array( 'keep', 'consume' ), true ) ||
-		! is_array( $rule['effects'] ) || ! $rule['effects'] || count( $rule['effects'] ) > 30 ||
+		! is_array( $rule['effects'] ) || ( ! $rule['effects'] && ! isset( $rule['outcomes'] ) ) || count( $rule['effects'] ) > 30 ||
 		! is_bool( $rule['temporary'] ) || ! is_int( $rule['rounds'] ) || $rule['rounds'] < 0 || $rule['rounds'] > 1000 ||
 		( ! $rule['temporary'] && 0 !== $rule['rounds'] ) ||
 		( 'test' === $rule['condition'] ? ( '' === $rule['expression'] && '' === $rule['attribute'] ) : ( '' !== $rule['expression'] || '' !== $rule['attribute'] || 0 !== $rule['threshold'] || 'keep' !== $rule['failure'] ) ) ) { return false; }
 	foreach ( $rule['effects'] as $id => $delta ) {
 		if ( ! is_string( $id ) || ! wp_is_uuid( $id ) || ! is_int( $delta ) || 0 === $delta || abs( $delta ) > 1000000 ) { return false; }
+	}
+	if ( array_key_exists( 'outcomes', $rule ) ) {
+		if ( 'test' !== $rule['condition'] || ! is_array( $rule['outcomes'] ) || ! $rule['outcomes'] ||
+			count( $rule['outcomes'] ) > 20 || array_values( $rule['outcomes'] ) !== $rule['outcomes'] ) { return false; }
+		$previous = null;
+		foreach ( $rule['outcomes'] as $outcome ) {
+			if ( ! is_array( $outcome ) || array_keys( $outcome ) !== array( 'min', 'max', 'label', 'consume', 'effects', 'temporary', 'rounds', 'texts' ) ||
+				! is_int( $outcome['min'] ) || ! is_int( $outcome['max'] ) || $outcome['min'] > $outcome['max'] ||
+				abs( $outcome['min'] ) > 3000000 || abs( $outcome['max'] ) > 3000000 ||
+				( null !== $previous && $outcome['min'] !== $previous + 1 ) ||
+				! is_string( $outcome['label'] ) || '' === trim( $outcome['label'] ) || strlen( $outcome['label'] ) > 200 ||
+				! is_bool( $outcome['consume'] ) || ! is_array( $outcome['effects'] ) || count( $outcome['effects'] ) > 30 ||
+				! is_bool( $outcome['temporary'] ) || ! is_int( $outcome['rounds'] ) || $outcome['rounds'] < 0 || $outcome['rounds'] > 1000 ||
+				( ! $outcome['temporary'] && 0 !== $outcome['rounds'] ) || ! is_array( $outcome['texts'] ) ||
+				array_values( $outcome['texts'] ) !== $outcome['texts'] || count( $outcome['texts'] ) > 20 ) { return false; }
+			foreach ( $outcome['effects'] as $id => $delta ) {
+				if ( ! is_string( $id ) || ! wp_is_uuid( $id ) || ! is_int( $delta ) || 0 === $delta || abs( $delta ) > 1000000 ) { return false; }
+			}
+			foreach ( $outcome['texts'] as $text ) {
+				if ( ! is_string( $text ) || '' === trim( $text ) || strlen( $text ) > 2000 ) { return false; }
+			}
+			$previous = $outcome['max'];
+		}
 	}
 	if ( '' !== $rule['expression'] && is_wp_error( ps_pen_paper_parse_dice( $rule['expression'], array( '4', '6', '8', '10', '12', '20', '100' ) ) ) ) { return false; }
 	return true;
@@ -33,8 +118,19 @@ function ps_pen_paper_validate_item_use_for_rules( $rule, $rules ) {
 	if ( ! ps_pen_paper_validate_item_use_rule( $rule ) ) { return false; }
 	$fields = ps_pen_paper_item_effect_fields( $rules );
 	foreach ( $rule['effects'] as $id => $delta ) { if ( ! isset( $fields[ $id ] ) ) { return false; } }
+	foreach ( $rule['outcomes'] ?? array() as $outcome ) {
+		foreach ( $outcome['effects'] as $id => $delta ) { if ( ! isset( $fields[ $id ] ) ) { return false; } }
+	}
 	if ( '' !== $rule['attribute'] && ( ! isset( $fields[ $rule['attribute'] ] ) || 'resource' === $fields[ $rule['attribute'] ]['type'] ) ) { return false; }
-	return '' === $rule['expression'] || ! is_wp_error( ps_pen_paper_parse_dice( $rule['expression'], $rules['dice'] ) );
+	$minimum = 0; $maximum = 0;
+	if ( '' !== $rule['expression'] ) {
+		$parsed = ps_pen_paper_parse_dice( $rule['expression'], $rules['dice'] );
+		if ( is_wp_error( $parsed ) ) { return false; }
+		$minimum = $maximum = $parsed['modifier'];
+		foreach ( $parsed['groups'] as $group ) { $minimum += $group['count']; $maximum += $group['count'] * $group['sides']; }
+	}
+	if ( '' !== $rule['attribute'] ) { $minimum += $fields[ $rule['attribute'] ]['min']; $maximum += $fields[ $rule['attribute'] ]['max']; }
+	return ! isset( $rule['outcomes'] ) || ( $rule['outcomes'][0]['min'] <= $minimum && end( $rule['outcomes'] )['max'] >= $maximum );
 }
 
 function ps_pen_paper_parse_item_use_rule( $scope, $input ) {
@@ -44,22 +140,56 @@ function ps_pen_paper_parse_item_use_rule( $scope, $input ) {
 		if ( ! isset( $input[ $key ] ) || ! is_string( $input[ $key ] ) ) { return ps_pen_paper_equipment_error(); }
 	}
 	if ( ! preg_match( '/^-?\d{1,7}$/D', $input['threshold'] ) || ! preg_match( '/^\d{1,4}$/D', $input['rounds'] ) ||
-		! in_array( $input['temporary'], array( 'permanent', 'temporary' ), true ) || ! isset( $input['effects'] ) || ! is_array( $input['effects'] ) ) { return ps_pen_paper_equipment_error(); }
+		! in_array( $input['temporary'], array( 'permanent', 'temporary' ), true ) || ( isset( $input['effects'] ) && ! is_array( $input['effects'] ) ) ||
+		( isset( $input['outcome_mode'] ) && ! in_array( $input['outcome_mode'], array( 'simple', 'ranges' ), true ) ) ) { return ps_pen_paper_equipment_error(); }
 	$rule = array( 'condition' => $input['condition'], 'expression' => $input['expression'], 'attribute' => $input['attribute'], 'threshold' => (int) $input['threshold'],
 		'failure' => $input['failure'], 'effects' => array(), 'temporary' => 'temporary' === $input['temporary'], 'rounds' => (int) $input['rounds'] );
 	$rules = ps_pen_paper_get_rules( $scope->ID );
 	$fields = ps_pen_paper_item_effect_fields( $rules );
-	foreach ( $input['effects'] as $id => $delta ) {
+	foreach ( $input['effects'] ?? array() as $id => $delta ) {
 		if ( ! isset( $fields[ $id ] ) || ! is_string( $delta ) || ! preg_match( '/^-?\d{1,7}$/D', $delta ) ) { return ps_pen_paper_equipment_error(); }
 		if ( 0 !== (int) $delta ) { $rule['effects'][ $id ] = (int) $delta; }
 	}
+	if ( isset( $input['outcome_mode'] ) && 'ranges' === $input['outcome_mode'] ) {
+		if ( 'test' !== $rule['condition'] || ! isset( $input['outcomes'] ) || ! is_array( $input['outcomes'] ) ) { return ps_pen_paper_equipment_error(); }
+		$rule['outcomes'] = array();
+		foreach ( $input['outcomes'] as $row ) {
+			if ( is_array( $row ) && isset( $row['min'], $row['max'], $row['label'], $row['texts'] ) &&
+				'' === $row['min'] && '' === $row['max'] && '' === $row['label'] && is_string( $row['texts'] ) && '' === trim( $row['texts'] ) &&
+				is_array( $row['effects'] ?? array() ) &&
+				( $row['consume'] ?? 'yes' ) === 'yes' && ( $row['temporary'] ?? 'permanent' ) === 'permanent' && ( $row['rounds'] ?? '0' ) === '0' &&
+				empty( array_filter( $row['effects'] ?? array(), static function ( $value ) { return '0' !== $value; } ) ) ) { continue; }
+			if ( ! is_array( $row ) || ! isset( $row['min'], $row['max'], $row['label'], $row['consume'], $row['temporary'], $row['rounds'], $row['texts'] ) ||
+				! is_string( $row['min'] ) || ! is_string( $row['max'] ) || ! preg_match( '/^-?\d{1,7}$/D', $row['min'] ) ||
+				! preg_match( '/^-?\d{1,7}$/D', $row['max'] ) || ! is_string( $row['label'] ) ||
+				! in_array( $row['consume'], array( 'yes', 'no' ), true ) || ( isset( $row['effects'] ) && ! is_array( $row['effects'] ) ) ||
+				! in_array( $row['temporary'], array( 'permanent', 'temporary' ), true ) || ! is_string( $row['rounds'] ) ||
+				! preg_match( '/^\d{1,4}$/D', $row['rounds'] ) || ! is_string( $row['texts'] ) ) { return ps_pen_paper_equipment_error(); }
+			$outcome = array( 'min' => (int) $row['min'], 'max' => (int) $row['max'], 'label' => sanitize_text_field( $row['label'] ),
+				'consume' => 'yes' === $row['consume'], 'effects' => array(), 'temporary' => 'temporary' === $row['temporary'],
+				'rounds' => 'temporary' === $row['temporary'] ? (int) $row['rounds'] : 0,
+				'texts' => array_values( array_filter( array_map( 'trim', explode( "\n", str_replace( "\r", '', sanitize_textarea_field( $row['texts'] ) ) ) ), 'strlen' ) ) );
+			foreach ( $row['effects'] ?? array() as $id => $delta ) {
+				if ( ! isset( $fields[ $id ] ) || ! is_string( $delta ) || ! preg_match( '/^-?\d{1,7}$/D', $delta ) ) { return ps_pen_paper_equipment_error(); }
+				if ( 0 !== (int) $delta ) { $outcome['effects'][ $id ] = (int) $delta; }
+			}
+			$rule['outcomes'][] = $outcome;
+		}
+		usort( $rule['outcomes'], static function ( $a, $b ) { return $a['min'] <=> $b['min']; } );
+		$rule['threshold'] = 0; $rule['failure'] = 'keep'; $rule['effects'] = array();
+		$rule['temporary'] = false; $rule['rounds'] = 0;
+	}
 	if ( 'test' !== $rule['condition'] ) { $rule['expression'] = ''; $rule['attribute'] = ''; $rule['threshold'] = 0; $rule['failure'] = 'keep'; }
 	if ( ! $rule['temporary'] ) { $rule['rounds'] = 0; }
-	if ( ! ps_pen_paper_validate_item_use_rule( $rule ) || ( '' !== $rule['attribute'] && ( ! isset( $fields[ $rule['attribute'] ] ) || 'resource' === $fields[ $rule['attribute'] ]['type'] ) ) ) { return ps_pen_paper_equipment_error(); }
 	if ( '' !== $rule['expression'] ) {
 		$parsed = ps_pen_paper_parse_dice( $rule['expression'], $rules['dice'] );
 		if ( is_wp_error( $parsed ) ) { return $parsed; }
 		$rule['expression'] = $parsed['expression'];
+	}
+	if ( ! ps_pen_paper_validate_item_use_for_rules( $rule, $rules ) ) {
+		return isset( $rule['outcomes'] )
+			? new WP_Error( 'invalid_item_outcomes', __( 'Die Wirkungen oder Ergebnisbereiche sind ungültig. Bereiche müssen lückenlos und ohne Überschneidung alle möglichen Ergebnisse abdecken.', 'ps-pen-paper' ) )
+			: ps_pen_paper_equipment_error();
 	}
 	return $rule;
 }
@@ -165,8 +295,11 @@ function ps_pen_paper_validate_item_uses( $uses ) {
 		}
 	}
 	foreach ( $uses['receipts'] as $uuid => $receipt ) {
+		$keys = array( 'context', 'outcome', 'total', 'threshold', 'round', 'actor_id' );
+		if ( is_array( $receipt ) && array_key_exists( 'roll', $receipt ) ) { $keys[] = 'roll'; }
+		if ( is_array( $receipt ) && array_key_exists( 'result', $receipt ) ) { $keys[] = 'result'; }
 		if ( ! is_string( $uuid ) || ! wp_is_uuid( $uuid ) || ! is_array( $receipt ) ||
-			array_keys( $receipt ) !== ( array_key_exists( 'roll', $receipt ) ? array( 'context', 'outcome', 'total', 'threshold', 'round', 'actor_id', 'roll' ) : array( 'context', 'outcome', 'total', 'threshold', 'round', 'actor_id' ) ) ||
+			array_keys( $receipt ) !== $keys ||
 			! in_array( $receipt['context'], array( 'game', 'profile' ), true ) ||
 			! in_array( $receipt['outcome'], array( 'applied', 'failed', 'consumed_failed', 'rejected' ), true ) ||
 			( null !== $receipt['total'] && ! is_int( $receipt['total'] ) ) ||
@@ -174,6 +307,17 @@ function ps_pen_paper_validate_item_uses( $uses ) {
 			! is_int( $receipt['round'] ) || $receipt['round'] < 0 ||
 			! is_int( $receipt['actor_id'] ) || $receipt['actor_id'] < 1 ||
 			( isset( $receipt['roll'] ) && ! ps_pen_paper_validate_item_use_roll( $receipt['roll'] ) ) ) { return false; }
+		if ( array_key_exists( 'result', $receipt ) ) {
+			$result = $receipt['result'];
+			if ( ! is_array( $result ) || array_keys( $result ) !== array( 'instance_id', 'name', 'label', 'min', 'max', 'consume', 'text' ) ||
+				! is_string( $result['instance_id'] ) || ! wp_is_uuid( $result['instance_id'] ) ||
+				! is_string( $result['name'] ) || strlen( $result['name'] ) > 200 ||
+				! is_string( $result['label'] ) || '' === $result['label'] || strlen( $result['label'] ) > 200 ||
+				! is_int( $result['min'] ) || ! is_int( $result['max'] ) ||
+				( 'rejected' !== $receipt['outcome'] && ( ! is_int( $receipt['total'] ) || $receipt['total'] < $result['min'] || $receipt['total'] > $result['max'] ) ) ||
+				( 'rejected' === $receipt['outcome'] && null !== $receipt['total'] ) ||
+				! is_bool( $result['consume'] ) || ! is_string( $result['text'] ) || strlen( $result['text'] ) > 2000 ) { return false; }
+		}
 	}
 	return true;
 }
@@ -390,6 +534,10 @@ function ps_pen_paper_use_item_locked( $campaign, $character_id, $operation, $in
 		$pending = $uses['pending'][ $uuid ] ?? null;
 		if ( 'review_item_use' === $operation && $is_gm && $pending ) { $context = $pending['context']; }
 		$reject_request = 'review_item_use' === $operation && $is_gm && 'reject' === ( $input['decision'] ?? null );
+		if ( ! $reject_request ) {
+			$requirement = ps_pen_paper_check_item_requirement( $campaign, $character, $item );
+			if ( is_wp_error( $requirement ) ) { return $requirement; }
+		}
 		$permission = ps_pen_paper_item_action_permission( $campaign, $context, 'use', array( $item ), $character_id );
 		if ( is_wp_error( $permission ) ) {
 			if ( ! $reject_request ) { return $permission; }
@@ -415,10 +563,30 @@ function ps_pen_paper_use_item_locked( $campaign, $character_id, $operation, $in
 			return ps_pen_paper_write_item_use_event( $campaign, $character, $before, $after );
 		}
 		if ( count( $uses['receipts'] ) >= 1000 || count( $uses['effects'] ) >= 1000 ) { return ps_pen_paper_equipment_error( 'item_use_history_full' ); }
+		if ( isset( $rule['outcomes'] ) && ! $rejected ) {
+			$effective = ps_pen_paper_character_state( $campaign, $character );
+			if ( is_wp_error( $effective ) ) { return $effective; }
+			$fields = ps_pen_paper_item_effect_fields( ps_pen_paper_get_rules( $campaign->ID ) );
+			foreach ( $rule['outcomes'] as $outcome ) {
+				foreach ( $outcome['effects'] as $id => $delta ) {
+					$field = $fields[ $id ];
+					$resource = 'resource' === $field['type'];
+					$values = array( $effective['active']['values'][ $id ] );
+					if ( ! $outcome['temporary'] || $resource ) { $values[] = $resolved['active']['values'][ $id ]; }
+					foreach ( $values as $value ) {
+						$current = $resource ? $value['current'] : $value;
+						$max = $resource ? min( $field['max'], $value['maximum'] ) : $field['max'];
+						if ( ! is_int( $current ) || $current + $delta < $field['min'] || $current + $delta > $max ) {
+							return new WP_Error( 'item_outcome_range', __( 'Mindestens eine mögliche Gegenstandswirkung überschreitet die erlaubten Wertgrenzen. Es wurde nicht gewürfelt und nichts verändert.', 'ps-pen-paper' ) );
+						}
+					}
+				}
+			}
+		}
 		$total = null;
 		$rolled = null;
 		$passed = ! $rejected;
-		if ( 'test' === $condition && ! $rejected ) {
+		if ( ( 'test' === $condition || ( 'profile' === $context && isset( $rule['outcomes'] ) ) ) && ! $rejected ) {
 			$total = 0;
 			if ( '' !== $rule['expression'] ) {
 				$parsed = ps_pen_paper_parse_dice( $rule['expression'], ps_pen_paper_get_rules( $campaign->ID )['dice'] );
@@ -435,14 +603,35 @@ function ps_pen_paper_use_item_locked( $campaign, $character_id, $operation, $in
 			}
 			$passed = $total >= $rule['threshold'];
 		}
-		$consume = $passed || ( ! $rejected && 'consume' === $rule['failure'] );
-		$uses['receipts'][ $uuid ] = array( 'context' => $context, 'outcome' => $rejected ? 'rejected' : ( $passed ? 'applied' : ( $consume ? 'consumed_failed' : 'failed' ) ),
+		$attempt_id = $uuid;
+		$result = null;
+		if ( isset( $rule['outcomes'] ) && $rejected ) {
+			$attempt_id = wp_generate_uuid4();
+			$consume = false;
+			$result = array( 'instance_id' => $uuid, 'name' => $item['name'], 'label' => __( 'Abgelehnt', 'ps-pen-paper' ),
+				'min' => 0, 'max' => 0, 'consume' => false, 'text' => '' );
+		} elseif ( isset( $rule['outcomes'] ) ) {
+			$matched = null;
+			foreach ( $rule['outcomes'] as $outcome ) { if ( $total >= $outcome['min'] && $total <= $outcome['max'] ) { $matched = $outcome; break; } }
+			if ( null === $matched ) { return ps_pen_paper_equipment_error( 'item_rule_changed' ); }
+			$attempt_id = wp_generate_uuid4();
+			$passed = true;
+			$consume = $matched['consume'];
+			$rule['effects'] = $matched['effects']; $rule['temporary'] = $matched['temporary']; $rule['rounds'] = $matched['rounds'];
+			$text = $matched['texts'] ? $matched['texts'][ wp_rand( 0, count( $matched['texts'] ) - 1 ) ] : '';
+			$result = array( 'instance_id' => $uuid, 'name' => $item['name'], 'label' => $matched['label'],
+				'min' => $matched['min'], 'max' => $matched['max'], 'consume' => $consume, 'text' => $text );
+		} else {
+			$consume = $passed || ( ! $rejected && 'consume' === $rule['failure'] );
+		}
+		$uses['receipts'][ $attempt_id ] = array( 'context' => $context, 'outcome' => $rejected ? 'rejected' : ( $passed ? 'applied' : ( $consume ? 'consumed_failed' : 'failed' ) ),
 			'total' => $total, 'threshold' => $rule['threshold'], 'round' => $round['round'], 'actor_id' => get_current_user_id(), 'roll' => $rolled );
+		if ( null !== $result ) { $uses['receipts'][ $attempt_id ]['result'] = $result; }
 		unset( $uses['pending'][ $uuid ] );
 		if ( $consume ) {
 			foreach ( array( 'active', 'pending' ) as $key ) { if ( null !== $after[ $key ] ) { unset( $after[ $key ]['items'][ $uuid ] ); } }
 		}
-		if ( $passed ) {
+		if ( $passed && $rule['effects'] ) {
 			$native = $rule['temporary'] ? ps_pen_paper_item_resource_deltas( $campaign, $rule['effects'] ) : $rule['effects'];
 			if ( $native ) {
 				$saved = ps_pen_paper_write_permanent_item_effect( $campaign, $character, $native );
@@ -451,7 +640,7 @@ function ps_pen_paper_use_item_locked( $campaign, $character_id, $operation, $in
 			$fields = ps_pen_paper_item_effect_fields( ps_pen_paper_get_rules( $campaign->ID ) );
 			$types = array();
 			foreach ( $rule['effects'] as $id => $delta ) { $types[ $id ] = $fields[ $id ]['type']; }
-			$uses['effects'][ $uuid ] = array( 'name' => $item['name'], 'deltas' => $rule['effects'], 'types' => $types, 'temporary' => $rule['temporary'],
+			$uses['effects'][ $attempt_id ] = array( 'name' => $item['name'], 'deltas' => $rule['effects'], 'types' => $types, 'temporary' => $rule['temporary'],
 				'expires' => 'pspp_campaign' === $campaign->post_type && $rule['temporary'] && $rule['rounds'] ? $round['round'] + $rule['rounds'] : 0, 'ended' => false );
 		}
 	}

@@ -31,6 +31,7 @@ require_once __DIR__ . '/includes/maps.php';
 require_once __DIR__ . '/includes/maps-ui.php';
 require_once __DIR__ . '/includes/folio.php';
 require_once __DIR__ . '/includes/folio-ui.php';
+require_once __DIR__ . '/includes/catalogue-ui.php';
 require_once __DIR__ . '/includes/npcs.php';
 require_once __DIR__ . '/includes/npcs-ui.php';
 require_once __DIR__ . '/includes/wiki.php';

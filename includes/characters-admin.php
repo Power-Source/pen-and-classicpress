@@ -64,6 +64,24 @@ function ps_pen_paper_render_character_form( $campaign, $rules, $character = nul
 		<input type="hidden" name="character_id" value="<?php echo esc_attr( $character ? $character->ID : 0 ); ?>">
 		<input type="hidden" name="character_revision" value="<?php echo esc_attr( $state['revision'] ); ?>">
 		<input type="hidden" name="character_rules_revision" value="<?php echo esc_attr( $rules['revision'] ); ?>">
+		<?php if ( ! $character && $requesting ) :
+			$templates = ps_pen_paper_playable_templates( $campaign );
+			if ( is_wp_error( $templates ) ) : ?><p role="alert"><?php echo esc_html( $templates->get_error_message() ); ?></p>
+			<?php elseif ( $templates ) : ?>
+				<label><?php esc_html_e( 'Spielbare Vorlage aus dem Bestiarium (optional)', 'ps-pen-paper' ); ?>
+					<select name="character[bestiary_template]"><option value=""><?php esc_html_e( 'Ohne Vorlage', 'ps-pen-paper' ); ?></option>
+					<?php foreach ( $templates as $template_id => $template ) : ?>
+						<option value="<?php echo esc_attr( $template_id . ':' . $template['revision'] ); ?>"><?php echo esc_html( $template['name'] ); ?></option>
+					<?php endforeach; ?></select>
+				</label>
+				<p><?php esc_html_e( 'Die vorgegebenen Startwerte der gewählten Vorlage werden beim Speichern übernommen. Dein Charakter bleibt ein eigenständiger Spielstand.', 'ps-pen-paper' ); ?></p>
+				<?php foreach ( $templates as $template ) : ?><details><summary><?php echo esc_html( $template['name'] ); ?></summary>
+					<?php if ( $template['asset_id'] ) : $image = ps_pen_paper_private_image_data( $campaign, $template['asset_id'] ); ?>
+						<?php if ( is_wp_error( $image ) ) : ?><p role="alert"><?php echo esc_html( $image->get_error_message() ); ?></p>
+						<?php else : ?><img class="pspp-item-image" src="<?php echo esc_attr( $image ); ?>" alt=""><?php endif; ?>
+					<?php endif; ?><p class="pspp-multiline"><?php echo esc_html( $template['description'] ); ?></p></details><?php endforeach; ?>
+			<?php endif;
+		endif; ?>
 		<?php if ( ! $character && $is_gm && ! $profile_request ) : ?>
 			<p><label for="pspp-character-owner"><?php esc_html_e( 'Besitzer', 'ps-pen-paper' ); ?></label>
 				<select id="pspp-character-owner" name="owner_id" required>

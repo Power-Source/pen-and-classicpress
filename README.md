@@ -769,6 +769,20 @@ Vorlagenänderungen verändern ausgegebene Gegenstände nicht.
 Ein Charakter besitzt zunächst höchstens 100 einzelne Exemplare.
 Ein Exemplar darf genau einen passenden Slot belegen. Slotauswahl, Besitz
 und Freigabepolitik werden auf dem Server geprüft.
+Optional kann die Vorlage einen Mindestwert eines Zahlen- oder Attributfelds
+für Anlegen und Verbrauch verlangen. Geprüft wird der wirksame Charakterwert;
+beim Ausrüstungswechsel zählen Boni abgelegter und neu angelegter Gegenstände
+nicht. Bereits ausgegebene Exemplare behalten ihre eigene Voraussetzung.
+
+Die Universumsleitung kann geschützte Bilder mit frei konfigurierbaren
+Schlagwörtern in der Universumsgalerie verwalten. Bilder mit dem festgelegten
+Avatar-Schlagwort stehen als Porträtauswahl bereit; bereits ausgewählte
+Charakterbilder bleiben beim Entfernen eines Galeriebilds erhalten. Mit dem
+optionalen Gegenstands-Schlagwort können passende Bilder in
+Universumsgegenstandsvorlagen als geschützte Kopie ausgewählt werden.
+Optional reserviert das Universum Galerieavatare exklusiv je Charakter,
+einschließlich offener Anträge. Alte Bilder ohne Herkunftskennung müssen vor
+der Aktivierung erneut ausgewählt, hochgeladen oder entfernt werden.
 
 Verbrauchsgüter erhalten statt einer Slotbelegung eine ausdrückliche
 Nutzungsregel: sofort, Leitungsfreigabe, bestandene Probe oder eine echte

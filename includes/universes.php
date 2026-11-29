@@ -220,6 +220,15 @@ function ps_pen_paper_save_universe_link_locked( $campaign_id, $universe_id, $re
 			'kind' => 'universe_linked', 'visibility' => 'gm', 'recipient_id' => 0, 'fields' => array(), 'rules_revision' => 0,
 		), false );
 		if ( is_wp_error( $link_event ) ) { return $link_event; }
+		if ( $universe_id ) {
+			$policy = ps_pen_paper_character_policy( $universe_id );
+			if ( is_wp_error( $policy ) ) { return $policy; }
+			if ( ps_pen_paper_gallery_settings( $policy )['exclusive_portraits'] ) {
+				clean_post_cache( $campaign_id );
+				$portraits = ps_pen_paper_validate_portrait_reservations( $universe_id );
+				if ( is_wp_error( $portraits ) ) { return $portraits; }
+			}
+		}
 		if ( isset( $preview['before']['rules_base'] ) && 'local' === $economy_mode &&
 			'local' !== ( $preview['before']['economy_mode'] ?? 'universe' ) ) {
 			$economy = ps_pen_paper_initialize_campaign_economy( $campaign_id, $universe_id );

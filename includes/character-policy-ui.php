@@ -26,7 +26,7 @@ function ps_pen_paper_handle_character_policy_action( $operation ) {
 		$file = $_FILES['portrait_preset'] ?? null;
 		if ( ! is_array( $file ) || ! isset( $file['error'], $file['tmp_name'] ) || UPLOAD_ERR_OK !== $file['error'] ||
 			! is_string( $file['tmp_name'] ) || ! is_uploaded_file( $file['tmp_name'] ) ) { ps_pen_paper_fail( __( 'Das Bild wurde nicht vollständig hochgeladen.', 'ps-pen-paper' ) ); }
-		$result = ps_pen_paper_add_portrait_preset( $id, ps_pen_paper_posted_text( 'preset_name' ), $file['tmp_name'], ps_pen_paper_posted_text( 'policy_revision' ) );
+		$result = ps_pen_paper_add_portrait_preset( $id, ps_pen_paper_posted_text( 'preset_name' ), $file['tmp_name'], ps_pen_paper_posted_text( 'policy_revision' ), ps_pen_paper_posted_text( 'preset_tags' ) );
 	} elseif ( 'select_portrait_preset' === $operation ) {
 		$result = ps_pen_paper_save_portrait( ps_pen_paper_get_character_scope( $id ), ps_pen_paper_posted_id( 'character_id' ),
 			ps_pen_paper_posted_text( 'portrait_revision' ), 'preset', ps_pen_paper_posted_id( 'portrait_asset_id' ) );
@@ -70,6 +70,7 @@ function ps_pen_paper_render_character_policy( $universe, $page_id = 0 ) {
 	if ( ! ps_pen_paper_can_manage_universe( $universe ) ) { return; }
 	$policy = ps_pen_paper_character_policy( $universe->ID );
 	if ( is_wp_error( $policy ) ) { echo '<p role="alert">' . esc_html( $policy->get_error_message() ) . '</p>'; return; }
+	$gallery = ps_pen_paper_gallery_settings( $policy );
 	echo '<h3>' . esc_html__( 'Charaktererstellung, Einladungen & Porträts', 'ps-pen-paper' ) . '</h3>';
 	ps_pen_paper_form_start( 'save_character_policy', 'pspp_campaign_' . $universe->ID, $universe->ID, $page_id );
 	?>
@@ -93,23 +94,50 @@ function ps_pen_paper_render_character_policy( $universe, $page_id = 0 ) {
 				<option value="allowed" <?php selected( $policy['custom_portraits'], true ); ?>><?php esc_html_e( 'Erlaubt', 'ps-pen-paper' ); ?></option>
 			</select></label></p>
 		<p><?php esc_html_e( 'Die Spielleitung kann weiterhin Bilder verwalten. Bereits gespeicherte Porträts und offene Bildfreigaben bleiben erhalten.', 'ps-pen-paper' ); ?></p>
+		<p><label><?php esc_html_e( 'Neue Gegenstände durch Kampagnenleitungen', 'ps-pen-paper' ); ?>
+			<select name="policy[item_creation]">
+				<option value="approval" <?php selected( $policy['item_creation'] ?? 'approval', 'approval' ); ?>><?php esc_html_e( 'Vorschlag mit Freigabe der Universumsleitung', 'ps-pen-paper' ); ?></option>
+				<option value="direct" <?php selected( $policy['item_creation'] ?? 'approval', 'direct' ); ?>><?php esc_html_e( 'Direkt im Universumskatalog anlegen', 'ps-pen-paper' ); ?></option>
+			</select></label></p>
+		<fieldset><legend><?php esc_html_e( 'Universumsgalerie und Schlagwörter', 'ps-pen-paper' ); ?></legend>
+		<p><label><?php esc_html_e( 'Erlaubte Schlagwörter (durch Komma getrennt)', 'ps-pen-paper' ); ?>
+			<input name="policy[gallery][tags]" value="<?php echo esc_attr( implode( ', ', $gallery['tags'] ) ); ?>" required></label></p>
+		<p><?php esc_html_e( 'Diese Schlagwörter stehen auch zur Kennzeichnung und Filterung im Gegenstandskatalog und Bestiarium zur Verfügung.', 'ps-pen-paper' ); ?></p>
+		<p><label><?php esc_html_e( 'Schlagwort für auswählbare Avatare', 'ps-pen-paper' ); ?>
+			<input name="policy[gallery][avatar_tag]" value="<?php echo esc_attr( $gallery['avatar_tag'] ); ?>" maxlength="80" required></label></p>
+		<p><label><?php esc_html_e( 'Schlagwort für auswählbare Gegenstandsgrafiken (optional)', 'ps-pen-paper' ); ?>
+			<input name="policy[gallery][item_tag]" value="<?php echo esc_attr( $gallery['item_tag'] ); ?>" maxlength="80"></label></p>
+		<p><label><?php esc_html_e( 'Galerieavatare exklusiv vergeben', 'ps-pen-paper' ); ?>
+			<select name="policy[gallery][exclusive_portraits]">
+				<option value="0" <?php selected( $gallery['exclusive_portraits'], false ); ?>><?php esc_html_e( 'Nein', 'ps-pen-paper' ); ?></option>
+				<option value="1" <?php selected( $gallery['exclusive_portraits'], true ); ?>><?php esc_html_e( 'Ja, je Charakter einmal', 'ps-pen-paper' ); ?></option>
+			</select></label></p>
+		<p><?php esc_html_e( 'Aktive und zur Freigabe beantragte Galerieavatare sind reserviert. Bei älteren Bildern ohne Herkunftskennung muss das Porträt zunächst erneut ausgewählt, hochgeladen oder entfernt werden; bestehende Bilder werden nicht verändert.', 'ps-pen-paper' ); ?></p>
+		<p><?php esc_html_e( 'Verwende nur konfigurierte Schlagwörter. Entferne ein Schlagwort erst von allen Bildern, bevor du es aus den Einstellungen entfernst. Bisherige Porträtvorlagen ohne Schlagwörter bleiben auswählbar.', 'ps-pen-paper' ); ?></p>
 		<?php foreach ( $policy['presets'] as $index => $preset ) : ?>
-			<p><label><?php esc_html_e( 'Porträtname', 'ps-pen-paper' ); ?>
+			<?php $image = ps_pen_paper_private_image_data( $universe, $preset['asset_id'] ); ?>
+			<?php if ( is_wp_error( $image ) ) : ?><p role="alert"><?php echo esc_html( $image->get_error_message() ); ?></p>
+			<?php else : ?><span class="pspp-portrait"><img src="<?php echo esc_attr( $image ); ?>" alt=""></span><?php endif; ?>
+			<p><label><?php esc_html_e( 'Bildname', 'ps-pen-paper' ); ?>
 				<input name="<?php echo esc_attr( 'policy[presets][' . $index . '][name]' ); ?>" value="<?php echo esc_attr( $preset['name'] ); ?>" maxlength="200" required></label>
+				<label><?php esc_html_e( 'Schlagwörter', 'ps-pen-paper' ); ?>
+					<input name="<?php echo esc_attr( 'policy[presets][' . $index . '][tags]' ); ?>" value="<?php echo esc_attr( implode( ', ', $preset['tags'] ?? array( $gallery['avatar_tag'] ) ) ); ?>"></label>
 				<input type="hidden" name="<?php echo esc_attr( 'policy[presets][' . $index . '][asset_id]' ); ?>" value="<?php echo esc_attr( $preset['asset_id'] ); ?>">
 				<label><input type="checkbox" name="<?php echo esc_attr( 'policy[presets][' . $index . '][remove]' ); ?>" value="confirmed">
-					<?php esc_html_e( 'Aus Auswahl entfernen (gespeicherte Charakterbilder bleiben erhalten)', 'ps-pen-paper' ); ?></label>
+					<?php esc_html_e( 'Aus Galerie entfernen (gespeicherte Charakterbilder bleiben erhalten)', 'ps-pen-paper' ); ?></label>
 			</p>
 		<?php endforeach; ?>
+		</fieldset>
 		<input type="hidden" name="policy_complete" value="complete">
 		<?php submit_button( __( 'Charaktervorgaben speichern', 'ps-pen-paper' ) ); ?>
 	</form>
 	<p><?php esc_html_e( 'Frei benannte Auswahlfelder richtest du in der Charaktervorlage als kurze Textfelder mit optional erlaubten Werten ein. Eine Änderung bestehender Felder erfordert die ausdrückliche Datenmigration.', 'ps-pen-paper' ); ?></p>
 	<?php ps_pen_paper_form_start( 'upload_portrait_preset', 'pspp_campaign_' . $universe->ID, $universe->ID, $page_id, true ); ?>
 		<input type="hidden" name="policy_revision" value="<?php echo esc_attr( $policy['revision'] ); ?>">
-		<p><label><?php esc_html_e( 'Neues Auswahlporträt: Name', 'ps-pen-paper' ); ?> <input name="preset_name" maxlength="200" required></label></p>
+		<p><label><?php esc_html_e( 'Neues Galeriebild: Name', 'ps-pen-paper' ); ?> <input name="preset_name" maxlength="200" required></label></p>
+		<p><label><?php esc_html_e( 'Schlagwörter (durch Komma getrennt)', 'ps-pen-paper' ); ?> <input name="preset_tags" value="<?php echo esc_attr( $gallery['avatar_tag'] ); ?>"></label></p>
 		<p><label><?php esc_html_e( 'Privates Bild (PNG/JPEG/WebP, bis 2 MiB)', 'ps-pen-paper' ); ?> <input type="file" name="portrait_preset" accept="image/png,image/jpeg,image/webp" required></label></p>
-		<?php submit_button( __( 'Geschütztes Auswahlporträt hinzufügen', 'ps-pen-paper' ) ); ?>
+		<?php submit_button( __( 'Geschütztes Galeriebild hinzufügen', 'ps-pen-paper' ) ); ?>
 	</form>
 	<?php ps_pen_paper_render_member_invitation_form( $universe, $page_id ); ?>
 	<?php
@@ -221,22 +249,35 @@ function ps_pen_paper_render_portrait_presets( $scope, $character, $page_id = 0,
 			echo '<button type="submit">' . esc_html( $label ) . '</button></form>';
 		}
 	}
-	if ( ! $policy['presets'] ) { echo '<p>' . esc_html__( 'Die Universumsleitung hat noch keine Auswahlporträts hinterlegt.', 'ps-pen-paper' ) . '</p>'; return; }
+	$presets = ps_pen_paper_portrait_presets( $policy );
+	if ( ! $presets ) { echo '<p>' . esc_html__( 'Die Universumsleitung hat noch keine Auswahlporträts hinterlegt.', 'ps-pen-paper' ) . '</p>'; return; }
+	$reservations = array(); $identity = null;
+	if ( ps_pen_paper_gallery_settings( $policy )['exclusive_portraits'] ) {
+		$reservations = ps_pen_paper_portrait_reservations( (int) $universe->ID );
+		$identity = is_wp_error( $reservations ) ? $reservations : ps_pen_paper_portrait_reservation_identity( $character, (int) $universe->ID, $state, $reservations );
+		if ( is_wp_error( $identity ) ) { echo '<p role="alert">' . esc_html( $identity->get_error_message() ) . '</p>'; return; }
+	}
 	ps_pen_paper_form_start( 'select_portrait_preset', 'pspp_campaign_' . $scope->ID, $scope->ID, $page_id );
 	?>
 		<input type="hidden" name="character_id" value="<?php echo esc_attr( $character->ID ); ?>">
 		<input type="hidden" name="portrait_revision" value="<?php echo esc_attr( $state['revision'] ); ?>">
 		<fieldset><legend><?php esc_html_e( 'Geschütztes Auswahlporträt', 'ps-pen-paper' ); ?></legend>
-		<?php foreach ( $policy['presets'] as $preset ) :
+		<?php foreach ( $presets as $preset ) :
 			$image = ps_pen_paper_private_image_data( $universe, $preset['asset_id'] );
 			if ( is_wp_error( $image ) ) {
 				echo '<p role="alert">' . esc_html( $preset['name'] . ': ' . $image->get_error_message() ) . '</p>';
 				continue;
 			}
+			$key = get_post_meta( $preset['asset_id'], '_pspp_gallery_key', true );
+			if ( '' !== $key && ( ! is_string( $key ) || ! wp_is_uuid( $key ) ) ) {
+				echo '<p role="alert">' . esc_html__( 'Die Herkunft eines Galeriebildes ist beschädigt.', 'ps-pen-paper' ) . '</p>';
+				continue;
+			}
+			$occupied = $identity && '' !== $key && ! ps_pen_paper_portrait_reservation_available( $key, $identity, $reservations );
 			?>
-			<label><input type="radio" name="portrait_asset_id" value="<?php echo esc_attr( $preset['asset_id'] ); ?>" required>
+			<label><input type="radio" name="portrait_asset_id" value="<?php echo esc_attr( $preset['asset_id'] ); ?>" <?php disabled( $occupied ); ?> required>
 				<span class="pspp-portrait"><img src="<?php echo esc_attr( $image ); ?>" alt=""></span>
-				<?php echo esc_html( $preset['name'] ); ?></label>
+				<?php echo esc_html( $preset['name'] ); ?><?php if ( $occupied ) { echo ' · ' . esc_html__( 'Bereits vergeben', 'ps-pen-paper' ); } ?></label>
 		<?php endforeach; ?>
 		</fieldset>
 		<p><?php esc_html_e( 'Die Auswahl wird geschützt als eigenes Bild eingefroren. Spätere Vorlagenänderungen ersetzen dein Bild nicht.', 'ps-pen-paper' ); ?></p>

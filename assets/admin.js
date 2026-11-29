@@ -2,6 +2,141 @@
 'use strict';
 
 const psppDirtyForms = new Set();
+document.querySelectorAll('[data-item-outcomes]').forEach((editor) => {
+	const rows = editor.querySelector('[data-item-outcome-rows]');
+	const template = editor.querySelector('[data-item-outcome-template]');
+	editor.querySelector('[data-item-outcome-add]').hidden = false;
+	rows.querySelectorAll('[data-item-outcome-remove]').forEach((button) => { button.hidden = false; });
+	let next = rows.querySelectorAll('[data-item-outcome]').length;
+	const add = editor.querySelector('[data-item-outcome-add]');
+	const updateAdd = () => { add.disabled = rows.querySelectorAll('[data-item-outcome]').length >= 20; };
+	updateAdd();
+	add.addEventListener('click', () => {
+		if (rows.querySelectorAll('[data-item-outcome]').length >= 20) return;
+		const fragment = template.content.cloneNode(true);
+		fragment.querySelectorAll('[name]').forEach((field) => {
+			field.name = field.name.replace('__INDEX__', String(next));
+		});
+		fragment.querySelector('[data-item-outcome-remove]').hidden = false;
+		next++;
+		rows.append(fragment);
+		updateAdd();
+	});
+	rows.addEventListener('click', (event) => {
+		const button = event.target.closest('[data-item-outcome-remove]');
+		if (button) { button.closest('[data-item-outcome]').remove(); updateAdd(); }
+	});
+});
+document.querySelectorAll('[data-universe-tabs]').forEach((workspace) => {
+	const navigation = workspace.querySelector('nav');
+	const tabs = Array.from(navigation.querySelectorAll('[data-universe-tab]'));
+	const panels = Array.from(workspace.querySelectorAll('[data-universe-panel]'));
+	navigation.setAttribute('role', 'tablist');
+	tabs.forEach((tab) => {
+		tab.setAttribute('role', 'tab');
+		tab.setAttribute('aria-controls', tab.hash.slice(1));
+	});
+	panels.forEach((panel) => {
+		panel.setAttribute('role', 'tabpanel');
+		const tab = tabs.find((entry) => entry.dataset.universeTab === panel.dataset.universePanel);
+		panel.setAttribute('aria-labelledby', tab.id);
+		if (!panel.id) panel.id = tab.hash.slice(1) + '-panel';
+		tab.setAttribute('aria-controls', panel.id);
+	});
+	const select = (tab, focus) => {
+		tabs.forEach((entry) => {
+			const active = entry === tab;
+			entry.setAttribute('aria-selected', String(active));
+			entry.tabIndex = active ? 0 : -1;
+		});
+		panels.forEach((panel) => { panel.hidden = panel.dataset.universePanel !== tab.dataset.universeTab; });
+		if (focus) tab.focus();
+	};
+	const followHash = () => {
+		const target = document.getElementById(window.location.hash.slice(1));
+		const panel = target && workspace.contains(target) ? target.closest('[data-universe-panel]') : null;
+		if (panel) select(tabs.find((tab) => tab.dataset.universeTab === panel.dataset.universePanel), false);
+	};
+	select(tabs[0], false);
+	followHash();
+	window.addEventListener('hashchange', followHash);
+	tabs.forEach((tab, index) => {
+		tab.addEventListener('click', () => select(tab, false));
+		tab.addEventListener('keydown', (event) => {
+			let next;
+			if (event.key === 'ArrowRight') next = (index + 1) % tabs.length;
+			else if (event.key === 'ArrowLeft') next = (index + tabs.length - 1) % tabs.length;
+			else if (event.key === 'Home') next = 0;
+			else if (event.key === 'End') next = tabs.length - 1;
+			else return;
+			event.preventDefault();
+			select(tabs[next], true);
+		});
+	});
+});
+document.querySelectorAll('[data-item-gallery]').forEach((select) => {
+	const form = select.closest('form');
+	const tagsInput = form.querySelector('[name="equipment[tags]"]');
+	const slots = form.querySelectorAll('[data-gallery-slot-kind]');
+	const configured = JSON.parse(select.dataset.galleryTags);
+	const empty = form.querySelector('[data-item-gallery-empty]');
+	const update = () => {
+		const itemTags = tagsInput.value.split(',').map((tag) => tag.trim()).filter(Boolean);
+		const slotTags = Array.from(slots).filter((slot) => slot.checked)
+			.flatMap((slot) => [slot.value, slot.dataset.gallerySlotKind])
+			.filter((tag) => tag !== select.dataset.galleryItemTag && configured.includes(tag));
+		let matches = 0;
+		let selectedMatches = true;
+		Array.from(select.options).slice(1).forEach((option) => {
+			const tags = JSON.parse(option.dataset.galleryImageTags);
+			const match = itemTags.every((tag) => tags.includes(tag)) &&
+				(!slotTags.length || slotTags.some((tag) => tags.includes(tag)));
+			if (match) matches++;
+			if (option.selected) selectedMatches = match;
+			option.hidden = !match && !option.selected;
+			option.disabled = !match && !option.selected;
+		});
+		select.setCustomValidity(selectedMatches ? '' : select.dataset.galleryMismatch);
+		empty.hidden = matches > 0;
+	};
+	tagsInput.addEventListener('input', update);
+	slots.forEach((slot) => slot.addEventListener('change', update));
+	select.addEventListener('change', update);
+	update();
+});
+document.querySelectorAll('[data-catalogue-gallery]').forEach((gallery) => {
+	const search = gallery.querySelector('[data-catalogue-search]');
+	const tag = gallery.querySelector('[data-catalogue-tag]');
+	const kind = gallery.querySelector('[data-catalogue-kind]');
+	const update = () => {
+		const query = search.value.trim().toLocaleLowerCase();
+		gallery.querySelectorAll('[data-catalogue-entry]').forEach((entry) => {
+			const tags = JSON.parse(entry.dataset.catalogueTags);
+			entry.hidden = !entry.dataset.catalogueSearchText.toLocaleLowerCase().includes(query) ||
+				(tag.value !== '' && !tags.includes(tag.value)) ||
+				(kind.value !== '' && entry.dataset.catalogueKindValue !== kind.value);
+		});
+	};
+	[search, tag, kind].forEach((control) => control.addEventListener('input', update));
+});
+document.querySelectorAll('[data-pspp-popup]').forEach((details) => {
+	if (typeof HTMLDialogElement === 'undefined' || typeof HTMLDialogElement.prototype.showModal !== 'function') return;
+	const summary = details.querySelector('summary');
+	const content = details.querySelector('[data-pspp-popup-content]');
+	const button = document.createElement('button');
+	const dialog = document.createElement('dialog');
+	const close = document.createElement('button');
+	button.type = close.type = 'button';
+	button.textContent = summary.textContent;
+	close.textContent = details.dataset.closeLabel;
+	dialog.className = 'pspp-catalogue-dialog';
+	dialog.setAttribute('aria-label', summary.textContent);
+	dialog.append(close, content);
+	details.replaceWith(button, dialog);
+	button.addEventListener('click', () => dialog.showModal());
+	close.addEventListener('click', () => dialog.close());
+	dialog.addEventListener('close', () => button.focus());
+});
 document.querySelectorAll('[data-pspp-form]').forEach((form) => {
 	if (form.hasAttribute('data-pspp-download')) return;
 	form.addEventListener('input', () => psppDirtyForms.add(form));

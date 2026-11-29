@@ -240,6 +240,7 @@ function ps_pen_paper_inheritance_preserves_content_rules( $before, $after ) {
 
 function ps_pen_paper_inheritance_item_compatible( $item, $rules ) {
 	if ( ! ps_pen_paper_validate_item( $item ) ) { return false; }
+	if ( isset( $item['requirement'] ) && ! ps_pen_paper_item_requirement_matches_rules( $item['requirement'], $rules ) ) { return false; }
 	$fields = array_column( $rules['fields'], null, 'id' );
 	foreach ( $item['bonuses'] as $id => $bonus ) {
 		if ( ! isset( $fields[ $id ] ) || ! in_array( $fields[ $id ]['type'], array( 'attribute', 'number' ), true ) ||

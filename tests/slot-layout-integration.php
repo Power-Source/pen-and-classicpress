@@ -27,6 +27,21 @@ try {
 	$check( is_int( $character_id ), 'Character fixture failed.' ); $character = get_post( $character_id );
 	$defaults = ps_pen_paper_default_equipment_slots();
 	$check( 6 === count( $defaults ) && 3 === count( array_filter( $defaults, function ( $slot ) { return 'left' === $slot['side']; } ) ), 'Defaults are not six / three per side.' );
+	$initial_rows = array();
+	foreach ( $defaults as $slot_id => $slot ) { $initial_rows[ $slot_id ] = array( 'label' => $slot['label'], 'kind' => $slot['kind'], 'side' => $slot['side'] ); }
+	$initial_rows['kopf']['remove'] = 'remove';
+	$initial_input = array( 'slot_rows' => $initial_rows, 'new_slot' => array( 'id' => '', 'label' => 'Ring', 'kind' => 'ring', 'side' => 'left' ), 'rarities' => '' );
+	$check( is_wp_error( ps_pen_paper_save_equipment_schema( $campaign, $initial_input, '0' ) ), 'Incomplete new slot silently ignored.' );
+	$initial_input['new_slot']['id'] = 'ring';
+	$check( true === ps_pen_paper_save_equipment_schema( $campaign, $initial_input, '0' ) &&
+		! isset( ps_pen_paper_equipment_schema( $campaign )['slots']['kopf'] ) &&
+		'ring' === ps_pen_paper_equipment_schema( $campaign )['slots']['ring']['kind'], 'Initial defaults could not be removed or extended.' );
+	$initial_schema = ps_pen_paper_equipment_schema( $campaign );
+	$empty_input = array( 'slot_rows' => array(), 'remove_slots' => array_keys( $initial_schema['slots'] ), 'rarities' => '', 'slot_visibility_complete' => 'complete' );
+	$check( true === ps_pen_paper_save_equipment_schema( $campaign, $empty_input, '1' ), 'Removing every slot failed.' );
+	unset( $empty_input['slot_rows'], $empty_input['remove_slots'] );
+	$check( true === ps_pen_paper_save_equipment_schema( $campaign, $empty_input, '2' ) &&
+		array() === ps_pen_paper_equipment_schema( $campaign )['slots'], 'An empty slot configuration could not be saved.' );
 	$schema = array( 'revision' => 1, 'slots' => array( 'kopf' => array( 'label' => 'Kopf', 'kind' => 'hat', 'hidden' => false ), 'hand' => array( 'label' => 'Hand', 'kind' => 'hat' ) ), 'rarities' => array( 'normal' => array( 'label' => 'Normal', 'color' => '#718096' ) ) );
 	$check( ! is_wp_error( ps_pen_paper_validate_equipment_schema( $schema ) ), 'Legacy slots rejected.' );
 	update_post_meta( $id, '_pspp_equipment_schema', $schema );

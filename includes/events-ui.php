@@ -125,7 +125,7 @@ function ps_pen_paper_render_event_details( $event, $scope = null ) {
 						$scope = $record ? ps_pen_paper_get_character_scope( $record->post_parent ) : null;
 					}
 					if ( ! $scope ) { echo '<p role="alert">' . esc_html__( 'Der Figurenverlauf ist nicht verfügbar.', 'ps-pen-paper' ) . '</p>'; }
-					elseif ( $event[ $key ]['npc'] ) { ps_pen_paper_render_npc_card( $scope, $event[ $key ] ); }
+					elseif ( $event[ $key ]['npc'] ) { ps_pen_paper_render_npc_card( $scope, $event[ $key ], null, true ); }
 					else { echo '<p>' . esc_html__( 'Noch keine Figur vorhanden.', 'ps-pen-paper' ) . '</p>'; }
 					?>
 				<?php elseif ( in_array( $event['kind'], array( 'currency_saved', 'wallet_saved' ), true ) ) : ?>

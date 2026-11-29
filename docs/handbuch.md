@@ -1200,6 +1200,63 @@ Für diese Mappenabbildungen wurden keine Spielwerte oder Berechtigungen geände
 
 Diese Gestaltung funktioniert **auch ohne PS Community**.
 
+Die Universumsleitung verwaltet unter **Charaktervorgaben, Einladungen und
+Porträts** eine geschützte Galerie. Dort werden erlaubte Schlagwörter und
+das Avatar-Schlagwort festgelegt. Beim Hochladen oder Bearbeiten erhält jedes
+Bild einen Namen und beliebig viele der erlaubten Schlagwörter. Bilder mit dem
+Avatar-Schlagwort erscheinen in der Porträtauswahl. Ein gewähltes Porträt
+wird als eigene geschützte Kopie gespeichert; spätere Änderungen an der
+Galerie überschreiben es nicht. Neu gewählte Galerieporträts behalten eine
+Herkunftskennung, auch in Charakterkopien und vollständigen Sicherungen.
+Optional kann die Universumsleitung Galerieavatare exklusiv vergeben. Aktive
+Porträts und offene Anträge reservieren das jeweilige Bild; zusammengehörige
+Basis- und Kampagnenbögen zählen als ein Charakter. Andere Charaktere sehen
+belegte Bilder deaktiviert. Ablehnung und Wechsel geben Bilder erst frei, wenn
+kein zugehöriger aktiver Stand oder Antrag mehr darauf verweist.
+
+Bei älteren Porträts ohne Kennung wird die Herkunft nicht nachträglich geraten.
+Vor Aktivierung der exklusiven Vergabe müssen solche Bilder erneut ausgewählt,
+hochgeladen oder entfernt werden; bestehende Bilder werden nicht überschrieben.
+Sind Bilder bereits mehrfach vergeben, muss die Vergabe ebenfalls zuerst geklärt
+werden. Eigene Uploads sind von der Galerieexklusivität ausgenommen.
+
+Ein optionales Gegenstands-Schlagwort gibt
+Bilder zur Auswahl in Universumsgegenstandsvorlagen frei. Auch dort wird das
+Bild als geschützte Kopie gespeichert. Bei der Auswahl werden Bilder nach
+allen am Gegenstand eingetragenen Schlagwörtern gefiltert. Sind Slots gewählt
+und entsprechen deren Kennungen oder Typen erlaubten Schlagwörtern, muss das
+Bild zusätzlich mindestens eines dieser Slot-Schlagwörter besitzen. Ohne
+passendes konfiguriertes Slot-Schlagwort entfällt dieser zusätzliche Filter.
+Die Auswahl ordnet kein Bild selbstständig zu und verändert keine Spielwerte.
+Ein bereits gewähltes, nicht mehr passendes Bild muss abgewählt oder durch
+ein passendes ersetzt werden.
+
+Die erlaubten Schlagwörter gelten auch für Gegenstände und Bestiariumseinträge.
+Beide Kataloge bieten Suche und Filter; Details und Bearbeitung lassen sich
+über die jeweilige Karte öffnen. Entfernte Schlagwörter bleiben an bestehenden
+Einträgen erhalten und filterbar, können aber neuen Einträgen nicht mehr
+zugewiesen werden. Die Universumsansicht hat dafür eigene Bereiche
+**Itemkatalog** und **Bestiarium** neben **Übersicht & Einstellungen**.
+
+![Gegenstandsgalerie eines Testuniversums mit Suche und Filtern](images/39-universum-itemgalerie.png)
+
+![Bestiarium mit Filtermöglichkeiten und einer Figur im Testuniversum](images/40-universum-bestiarium.png)
+
+Die Universumsleitung öffnet **Figuren und Vorlagen verwalten** und legt über
+**Neue Universumsvorlage** einen NPC, Gegner oder eine spielbare Vorlage an.
+Beschreibung, freie Eigenschaften und numerische Werte sind unabhängig vom
+Charakterregelwerk; Geheimnisse bleiben der Spielleitung vorbehalten. Optional
+kann eine Beutetabelle zugeordnet und ein geschütztes Bild hochgeladen werden.
+Die Karte öffnet die Details und das Bearbeitungsformular.
+
+![Bestiariumskarte mit privaten Details und Bearbeitungsformular](images/41-bestiarium-popup.png)
+
+Spielbare Bestiariumsvorlagen können Startwerte für Zahlen- und Attributfelder
+vorgeben. Bei der Auswahl für einen neuen Charakter werden diese Werte
+übernommen; der Charakter bleibt danach unabhängig. Verteilungs- und
+Fortschrittsfelder sind davon ausgenommen. Nicht mehr zum Regelwerk passende
+Vorlagenwerte bleiben erhalten, bis sie ausdrücklich entfernt werden.
+
 1. Den eigenen Charakter über **Mein Bogen → Bogen bearbeiten** beziehungsweise
    die Charakterverwaltung öffnen.
 2. Unter **Charakterporträt** ein PNG-, JPEG- oder WebP-Bild auswählen.
@@ -1332,22 +1389,21 @@ Im Spielbereich **Gegenstände → Slots und Seltenheitsstufen konfigurieren**
 öffnen. Derselbe Katalog ist in der Backend-Kampagnenverwaltung und für
 Universumsleitungen beim jeweiligen Universum erreichbar.
 
-Die Vorgabe zeigt **Kopf, Beine und Füße** links sowie **Brust, Arme und Hände**
-rechts vom Charakterbild. Namen lassen sich direkt ändern; Slots können
+Die sechs Vorschläge zeigen **Kopf, Beine und Füße** links sowie **Brust, Arme
+und Hände** rechts vom Charakterbild. Sie sind nicht verpflichtend und können
+schon vor dem ersten Speichern entfernt werden. Namen lassen sich direkt ändern; Slots können
 ausgeblendet, einer Seite zugewiesen oder mit einem privaten Bild versehen werden.
 Ausblenden verändert weder die bestehende Belegung noch ihre Boni.
 
-Zusätzliche Slots können über die erweiterte Eingabe angelegt werden.
-Beispiel für deren Zeilenformat:
+Unter **Eigenen Slot hinzufügen** Kennung, sichtbaren Namen und passenden
+Gegenstandstyp eintragen, eine Seite wählen und die Ausrüstungsvorlage
+speichern. Zum Beispiel: Kennung `ring`, Bezeichnung `Ring`, Typ `ring`.
+Danach können weitere Slots hinzugefügt werden. Kennungen und Typen verwenden
+kleine lateinische Buchstaben, Ziffern, Unterstrich oder Bindestrich.
 
-```text
-kopf | Kopf | kopfbedeckung
-arme | Arme | armschutz
-brust | Brust | oberbekleidung
-```
+![Eingabe für einen selbst definierten Ausrüstungsslot](images/42-eigener-slot.png)
 
-Die drei Teile sind **stabile Kennung | sichtbarer Name | passender
-Gegenstandstyp**. Eine Kopfbedeckung passt nur in einen entsprechend
+Eine Kopfbedeckung passt nur in einen entsprechend
 konfigurierten Slot. Eine konkrete Instanz darf nicht gleichzeitig mehrere
 Slots belegen. Bestehende Slottypen werden nicht still umgedeutet.
 **Entfernen** benötigt eine ausdrückliche Bestätigung: Belegung und betroffene
@@ -1374,18 +1430,34 @@ ihre Slots selbst fest, auch wenn sie Universumsgegenstände verwenden.
 3. Freie Eigenschaften als `Bezeichnung | Wert` ergänzen.
 4. Optional ausdrücklich ganzzahlige Boni auf Zahlen- oder Attributfelder
    setzen. Ressourcen und Textfelder sind keine Bonusziele.
-5. Optional eine geschützte Grafik hochladen und die Vorlage speichern.
+5. Optional eine passende Grafik aus der Universumsgalerie wählen oder eine
+   eigene geschützte Grafik hochladen und die Vorlage speichern.
 6. Den gewünschten Charakter öffnen und **Ein Exemplar ausgeben: …** wählen.
    Erst diese Aktion erzeugt Besitz; eine Katalogvorlage allein liegt
    noch in keinem Inventar.
 
+Ausrüstungsboni gelten nur, solange das Exemplar angelegt ist; beim Ablegen
+entfällt der Bonus. Ein Gegenstand im Inventar allein verändert keine Werte.
+
 ![Tatsächlich angelegte Nebelhafen-Vorlagen mit freien Seltenheiten und geschützter Grafik](images/19-gegenstandskatalog.png)
 
-Zugeordnete Kampagnen können Universumsvorlagen und eigene Ergänzungen
-verwenden. Standalone-Kampagnen verwenden ihren eigenen Katalog.
+Neue Gegenstände werden im zugeordneten Universum angelegt oder vorgeschlagen;
+die Universumsleitung entscheidet in den Charaktervorgaben, ob Vorschläge
+freigegeben werden müssen. Bereits vorhandene lokale Kampagnenvorlagen bleiben
+sichtbar und verwendbar. Ohne zugeordnetes Universum können keine neuen
+Gegenstandsvorlagen angelegt werden.
 Vorlagenänderungen gelten nur für spätere Ausgaben, nicht für bereits
 ausgegebene Exemplare. Ein Charakter besitzt zunächst höchstens 100
 einzelne Exemplare; Stapelmengen und eine Entzugs-/Löschoberfläche fehlen.
+
+Unter **Wertvoraussetzung zum Anlegen oder Verwenden** kann die Leitung
+ein Zahlen- oder Attributfeld und einen Mindestwert festlegen, etwa Stufe 5.
+Das Exemplar darf vorher im Inventar liegen. Beim Anlegen, Verbrauch und
+einer Freigabe wird der wirksame Charakterwert erneut geprüft. Bei einem
+Ausrüstungswechsel zählen Boni abgelegter und neu angelegter Gegenstände
+nicht für diese Prüfung. Sinkt der Wert später, wird vorhandene Ausrüstung
+nicht automatisch abgelegt. Die Voraussetzung gehört zum ausgegebenen
+Exemplar und ändert sich nicht nachträglich mit der Vorlage.
 
 ### Verbrauchsgüter und Gegenstandswirkungen
 
@@ -1401,10 +1473,29 @@ Im Charaktertab **Inventar** zeigt jedes Exemplar seine Voraussetzung und
 Wirkung. **Gezeigte Folgen bestätigen / Gegenstand verwenden** verarbeitet
 genau dieses Exemplar. Unzulässige Werte,
 fehlende Rechte oder veraltete Stände verhindern den gesamten Vorgang.
-Eine Probe wird pro Exemplar einmal aufgelöst; auch ein Fehlschlag oder eine
-Ablehnung wird gespeichert und darf nicht durch Wiederholen ersetzt werden.
-Bei erfolgreichem Verbrauch verschwindet das Exemplar aus dem Inventar,
-während der Nachweis erhalten bleibt.
+Bei einer einfachen Zielwertprobe wird nur ein Versuch pro Exemplar
+aufgelöst; auch ein Fehlschlag oder eine Ablehnung wird gespeichert und darf nicht durch
+Wiederholen ersetzt werden. Bei erfolgreichem Verbrauch verschwindet das
+Exemplar aus dem Inventar, während der Nachweis erhalten bleibt.
+
+Für eine Probe kann die Spielleitung stattdessen **Ergebnisbereiche und
+Erzähltexte → Eigene Ergebnisbereiche** wählen. Jeder Bereich enthält
+einschließliche Unter- und Obergrenzen, einen Namen, eigene Werteänderungen,
+deren Dauer und die Entscheidung, ob das Exemplar verbraucht wird. Ohne
+Verbrauch bleibt es erneut verwendbar. Bis zu 20 Textvarianten können jeweils
+in einer eigenen Zeile eingegeben werden; eine wird zufällig gewählt. Mit
+JavaScript lassen sich bis zu 20 Bereiche hinzufügen; ohne JavaScript stehen
+bei einem neuen Gegenstand drei leere Bereiche bereit.
+Bereiche müssen lückenlos und ohne Überschneidungen alle möglichen Summen
+aus Würfeln und gegebenenfalls Attribut abdecken.
+Vor dem Würfeln werden alle möglichen Wirkungen auf die aktuellen Wertgrenzen
+geprüft; ist eine davon unzulässig, wird die Aktion ohne Wurf abgelehnt.
+
+Beispiel für W20: `1–5` Misserfolg ohne Heilung, `6–12` Teilerfolg mit
+2 Lebenspunkten, `13–20` Erfolg mit 5 Lebenspunkten. Verbrauch und Texte
+werden für jeden Bereich getrennt festgelegt. Ergebnis, Wirkung und gewählter
+Text erscheinen im Inventar und bleiben im privaten Protokoll gespeichert.
+Ausgegebene Exemplare behalten ihre bei der Ausgabe gespeicherte Regel.
 
 Temporäre Zahlenänderungen sind additive Effekte. Ressourcenänderungen werden
 am tatsächlichen Charakterstand gebucht, damit sie anschließend ausgegeben
@@ -1432,7 +1523,9 @@ bei einem gemeinsamen Basisbogen zählen auch dessen aktive Kampagnensitzungen.
 
 Slots und einzelne Exemplare können weitere Einschränkungen erhalten.
 Ein Verbot hat Vorrang; Freigabeauflagen bleiben wirksam. Erlaubter
-Profilverbrauch benötigt keine Probe und kein Rundenaussetzen.
+Profilverbrauch benötigt kein Rundenaussetzen; einfache Zielwertproben
+entfallen. Proben mit Ergebnisbereichen werden dagegen auch im Profil
+gewürfelt, bei Freigabepflicht nach der Zustimmung.
 Die erforderliche Zustimmung folgt den Profilregeln, nicht der ausschließlich
 für das Spiel eingestellten Voraussetzung. Bereits offene Spielanträge lassen
 sich durch einen Profilaufruf nicht in sofortigen Verbrauch umwandeln.
@@ -1667,9 +1760,9 @@ wird die Figurenänderung nicht übernommen.
 
 Die Demo enthält **Tessa Wolkensteg – Hafenlotsin** und die optionale
 **Zollwache an Dock 3**. Beide sind Dock 3 zugeordnet und bleiben privat.
-Es wird kein Kampf gestartet. Seit 0.18.0 ist eine lokale Beutetabelle
-optional verknüpfbar. Die Verknüpfung wird nicht in Universumsvorlagen
-übernommen. Für bestätigte Universumsvorlagen kann seit 0.19.0 ein separater
+Es wird kein Kampf gestartet. Eine Beutetabelle ist optional verknüpfbar.
+Kampagneneigene Tabellen werden nicht in Universumsvorlagen übernommen.
+Für bestätigte Universumsvorlagen kann seit 0.19.0 ein separater
 öffentlicher Wiki-Artikel vorbereitet werden.
 
 ## 18. Beutetabellen und bestätigte Vergabe
@@ -1738,10 +1831,18 @@ zuständige Universumsrecht. Veraltete Empfänger-/Guthabenstände werden nicht
 
 ### Verknüpfung, Sichtbarkeit und Grenzen
 
-Im Gegner-/NPC-Editor kann eine Kampagnen- oder Universumstabelle ausgewählt werden.
-Der Link öffnet die Tabelle für die Spielleitung; er startet keinen Wurf und
-keine automatische Auszahlung. Universumsvorlagen und daraus erstellte
-Kampagnenkopien übernehmen diese lokale Tabellenreferenz nicht.
+Im Gegner-/NPC-Editor können Universumsvorlagen eine Universumstabelle und
+Kampagnenfiguren eine Kampagnen- oder Universumstabelle verknüpfen. Der Link
+öffnet die Tabelle für die Spielleitung; er startet keinen Wurf und keine
+automatische Auszahlung. Die Referenz auf eine Universumstabelle bleibt bei der
+Übernahme zwischen Universum und Kampagne erhalten. Eine kampagneneigene
+Tabelle wird beim Vorschlag an das Universum nicht übernommen. Die Verknüpfung
+verweist auf die aktuelle Tabelle; spätere Tabellenänderungen wirken sich daher
+auf zukünftige Würfe aus.
+Für die Wiederherstellung einer Kampagnenfigur mit Universumstabelle ist ein
+vollständiger Export einschließlich Universum nötig. Ein lokaler Export enthält
+die Tabelle nicht und weist bei der Wiederherstellung auf die fehlende
+Abhängigkeit hin.
 
 Tabellen, Chancen, private Anlässe und Vorschläge sehen nur Spielleitungen.
 Charakterbesitzer sehen ihre erhaltenen Gegenstände und Guthabenbuchungen,

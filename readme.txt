@@ -5,7 +5,7 @@ Requires at least: 4.9
 Requires CP: 2.7
 WordPress: 7.1.4
 ClassicPress: 2.7.4
-Stable tag: 1.0.0
+Stable tag: 1.0.1
 Requires PHP: 8.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -14,7 +14,7 @@ Ein universeller Pen-and-Paper-Baukasten für WordPress und ClassicPress. Spiell
 
 == Description ==
 
-**Beta-Version 1.0.0:** PS Pen & Desktop befindet sich in der Beta. Das Plugin ist für Tests und Rückmeldungen gedacht. Vor dem Einsatz mit wichtigen Spielständen bitte eine Sicherung anlegen.
+**Beta-Version 1.0.1:** PS Pen & Desktop befindet sich in der Beta. Das Plugin ist für Tests und Rückmeldungen gedacht. Vor dem Einsatz mit wichtigen Spielständen bitte eine Sicherung anlegen.
 
 PS Pen & Desktop gibt Spielleitungen Werkzeuge an die Hand, um eigene Pen-and-Paper-Welten und Kampagnen auf WordPress oder ClassicPress zu verwalten. Es schreibt weder ein bestimmtes Regelwerk noch eine Geschichte vor.
 
@@ -57,9 +57,22 @@ Nein. Grundlegende Kampagnen-, Regel-, Würfel- und Abenteuerfunktionen arbeiten
 
 = Ist das Plugin bereits für produktive Spielstände vorgesehen? =
 
-Die Version 1.0.0 ist eine Beta. Vor dem Testen und vor Änderungen an wichtigen Spielständen wird eine aktuelle Sicherung empfohlen.
+Die Version 1.0.1 ist eine Beta. Vor dem Testen und vor Änderungen an wichtigen Spielständen wird eine aktuelle Sicherung empfohlen.
 
 == Changelog ==
+
+= 1.0.1 =
+* Plugin in PS Pen & Desktop umbenannt; bestehende technische Kennungen und Shortcodes bleiben erhalten.
+* Universumsansicht um eigene Bereiche für Einstellungen, Itemkatalog und Bestiarium ergänzt.
+* Geschützte Universumsgalerie mit konfigurierbaren Schlagwörtern und optional exklusiv vergebenen Avataren eingeführt.
+* Galeriebilder für Gegenstände nach Item- und Slot-Schlagwörtern filterbar gemacht; ausgewählte Bilder werden geschützt kopiert.
+* Zentralen Universums-Itemkatalog mit Suche, Filtern und Detail- und Bearbeitungsdialogen ergänzt. Kampagnenleitungen können Gegenstände je nach Universumseinstellung direkt anlegen oder zur Freigabe vorschlagen.
+* Frei konfigurierbare Ausrüstungsslots, Slotbeschränkungen und Wertvoraussetzungen für Gegenstände erweitert.
+* Bestiarium als Galerie mit Suche und Filtern, Details und Bearbeitung sowie spielbaren Vorlagen und optionalen Beutetabellen ausgebaut.
+* Gegenstandsaktionen um konfigurierbare Würfelergebnisbereiche, unterschiedliche Wirkungen und Verbrauchsregeln sowie zufällige Erzähltexte erweitert. Erhaltene Gegenstände bleiben erneut verwendbar; Ergebnis und Text werden protokolliert.
+* Gegenstandsproben mit Ergebnisbereichen auch für erlaubte Profilaktionen und nach erforderlicher Freigabe aktiviert.
+* Sicherungen und Wiederherstellung um neue Galerie-, Avatar-, Gegenstands- und Bestiariumsdaten ergänzt.
+* Handbuch mit Abbildungen und Integrationstests für Kataloge, Ausrüstung, Gegenstandswirkungen und Universumsgalerie erweitert.
 
 = 1.0.0 (Beta) =
 * Erste Beta-Version des universellen Pen-and-Paper-Baukastens.

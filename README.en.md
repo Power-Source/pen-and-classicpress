@@ -2,7 +2,7 @@
 
 [Deutsch](README.md) | **English**
 
-[![Version](https://img.shields.io/badge/Version-1.0.0-2271b1?style=flat-square)](readme.txt)
+[![Version](https://img.shields.io/badge/Version-1.0.1-2271b1?style=flat-square)](readme.txt)
 ![PHP](https://img.shields.io/badge/PHP-8.0%2B-777bb4?style=flat-square&logo=php&logoColor=white)
 ![WordPress](https://img.shields.io/badge/WordPress-up%20to%207.1.4-21759b?style=flat-square&logo=wordpress&logoColor=white)
 ![ClassicPress](https://img.shields.io/badge/ClassicPress-2.7.4-03768e?style=flat-square)
@@ -12,7 +12,7 @@ PS Pen & Desktop is a system-independent toolkit for creating and running
 pen-and-paper campaigns on WordPress and ClassicPress. It provides the tools;
 game masters create their own worlds, rules, characters, and adventures.
 
-> **Beta 1.0.0:** This release is intended for testing and feedback. Back up
+> **Beta 1.0.1:** This release is intended for testing and feedback. Back up
 > important game data before testing. Features and workflows may change.
 
 ## Documentation and demo
@@ -175,6 +175,33 @@ interface is not included.
 - See the [roadmap](ROADMAP.md) for known open work and platform validation.
 
 ## Changelog
+
+### 1.0.1
+
+- Renamed the plugin to PS Pen & Desktop while preserving technical identifiers
+  and shortcodes.
+- Added dedicated universe sections for settings, the item catalogue, and the
+  bestiary.
+- Added a protected universe image gallery with configurable tags and optional
+  exclusive avatar assignments.
+- Added item and slot tag filters for gallery images; selected images are
+  stored as protected copies.
+- Added a central universe item catalogue with search, filters, and detail and
+  editing dialogs. Campaign managers can create items directly or submit them
+  for approval, depending on universe settings.
+- Extended configurable equipment slots, slot restrictions, and item value
+  requirements.
+- Expanded the bestiary with a searchable, filterable gallery, detail and
+  editing dialogs, playable templates, and optional loot tables.
+- Added configurable dice-result ranges for item actions, with outcome-specific
+  effects, consumption and randomly selected narrative text. Retained items
+  remain reusable, and results and text are recorded.
+- Enabled result-range rolls for permitted profile actions, including after
+  required approval.
+- Extended backups and restoration for new gallery, avatar, item, and bestiary
+  data.
+- Expanded the illustrated handbook and integration tests for catalogues,
+  equipment, item effects, and the universe gallery.
 
 ### 1.0.0 (Beta)
 

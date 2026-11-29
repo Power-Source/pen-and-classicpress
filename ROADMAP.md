@@ -1,8 +1,8 @@
-# Roadmap: PS Pen & Paper
+# Roadmap: PS Pen & Desktop
 
 ## Vision
 
-PS Pen & Paper wird ein universeller Baukasten für Pen-and-Paper-Rollenspiele
+PS Pen & Desktop wird ein universeller Baukasten für Pen-and-Paper-Rollenspiele
 auf WordPress und ClassicPress. Die Bedienung und Darstellung orientieren sich
 an einem Rollenspiel-Videospiel: Welt wählen, Figur erstellen, Einladung annehmen
 und spielen. Spielleiter erschaffen eigene Universen, Kampagnen, Regeln,
@@ -1159,7 +1159,7 @@ Rundenteilnehmer.
 
 **Grundlage seit 0.14.0, Währung und Bindung seit 0.16.0, Handel seit 0.20.0:**
 
-- Ein eigener Profil-Tab „Pen & Paper“ bündelt die eigenen Charaktere mit
+- Ein eigener Profil-Tab „Pen & Desktop“ bündelt die eigenen Charaktere mit
   Figurenwahl und Universumswahl für neue Charaktere. Charakterbearbeitung verwendet
   weiterhin dieselben Besitzerrechte und Freigaben wie der Spielbereich.
 - Profilbesucher und Freunde erhalten nicht automatisch Zugriff auf Bögen,

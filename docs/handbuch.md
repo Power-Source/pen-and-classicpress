@@ -1,4 +1,4 @@
-# PS Pen & Paper – Pluginhandbuch
+# PS Pen & Desktop – Pluginhandbuch
 
 Stand: Version 1.0.0 (Beta) · 17. November 2026.
 
@@ -69,7 +69,7 @@ einbetten. Seit 0.19.0 ergänzt PS Wiki ein ausdrücklich freigegebenes
 1. Plugin auf der gewünschten Website aktivieren. In einem Netzwerk auf die
    richtige Unterwebsite achten.
 2. Eine normale Seite anlegen und genau einmal `[ps_pen_paper]` einfügen.
-3. Optional die Seitenvorlage **„PS Pen & Paper – Spielbereich“** auswählen,
+3. Optional die Seitenvorlage **„PS Pen & Desktop – Spielbereich“** auswählen,
    wenn kein Theme-Layout verwendet werden soll.
 4. Die Seite veröffentlichen und angemeldet öffnen.
 5. Bei Seiten-Caches oder CDNs die Seite **einschließlich ihrer
@@ -249,7 +249,7 @@ werden nicht automatisch als Nachrichten übertragen.
 
 ## 3. Kampagnen und Mitglieder
 
-Unter **Pen & Paper → Kampagnen** im Backend oder unter **Kampagnen**
+Unter **Pen & Desktop → Kampagnen** im Backend oder unter **Kampagnen**
 im Frontend-Spielbereich:
 
 1. Als Website-Administrator eine Kampagne erstellen oder einem Benutzer die
@@ -283,7 +283,7 @@ Frühere Mitgliedschaftsänderungen werden nicht nachträglich eingetragen.
 
 ### Übersichtliche Verwaltungsbereiche
 
-Im Backend unter **Pen & Paper** und im Frontend nach dem Wechsel zu **Spielleitung**:
+Im Backend unter **Pen & Desktop** und im Frontend nach dem Wechsel zu **Spielleitung**:
 
 - **Übersicht:** Orientierung und Erklärung des Einstiegs.
 - **Universen:** Welten, Regelvorlagen und Basisbögen verwalten; Kampagnen zuordnen.
@@ -1297,7 +1297,7 @@ Profilseite mit `[cpc-activity-page]` anlegen und in Community zuordnen,
 falls noch keine vorhanden ist. Bei aktiviertem Permalinkmodus muss die
 zugehörige Community-Profiladresse erreichbar sein.
 
-Im **eigenen** Profil **Pen & Paper** öffnen. **Meine Charaktere** bietet die
+Im **eigenen** Profil **Pen & Desktop** öffnen. **Meine Charaktere** bietet die
 Auswahl eigener Bögen, einschließlich noch nicht freigegebener Figuren.
 Unter **Charakter erstellen** ein verfügbares Universum wählen und **Weiter**
 anklicken. Die dort geltenden Vorgaben und das Charakterlimit bestimmen, ob

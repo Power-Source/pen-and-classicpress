@@ -102,7 +102,7 @@ function ps_pen_paper_render_table( $campaign, $page_id, $character_id ) {
 	?>
 	<div class="pspp-table" data-table-initial-view="<?php echo $character_id ? 'sheet' : 'play'; ?>" data-table-endpoint="<?php echo esc_url( rest_url( 'ps-pen-paper/v1/campaigns/' . $campaign->ID . '/table' ) ); ?>" data-table-epoch="<?php echo esc_attr( $epoch ); ?>" data-table-nonce="<?php echo esc_attr( wp_create_nonce( 'wp_rest' ) ); ?>" data-table-user="<?php echo esc_attr( get_current_user_id() ); ?>" data-table-labels="<?php echo esc_attr( wp_json_encode( $labels ) ); ?>">
 		<header class="pspp-table-header">
-			<div><span class="pspp-eyebrow"><?php echo esc_html( $is_gm ? __( 'PS Pen & Paper / Spielleitung', 'ps-pen-paper' ) : __( 'PS Pen & Paper / Spieltisch', 'ps-pen-paper' ) ); ?></span>
+			<div><span class="pspp-eyebrow"><?php echo esc_html( $is_gm ? __( 'PS Pen & Desktop / Spielleitung', 'ps-pen-paper' ) : __( 'PS Pen & Desktop / Spieltisch', 'ps-pen-paper' ) ); ?></span>
 				<h2><?php echo esc_html( $round ? get_post_field( 'post_title', $round['source_id'] ) . ' · ' . $campaign->post_title : $campaign->post_title ); ?></h2>
 				<?php if ( $round ) : ?><p><?php echo esc_html( ps_pen_paper_play_modes()[ $round['mode'] ] . ' · ' . ps_pen_paper_play_statuses()[ $round['status'] ] ); ?></p><?php endif; ?>
 			</div>

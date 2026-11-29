@@ -27,7 +27,7 @@ function ps_pen_paper_community_url( $campaign_id = 0, $character_id = 0, $unive
 function ps_pen_paper_community_tabs( $tabs, $user_id, $viewer_id ) {
 	if ( ps_pen_paper_community_available() && ps_pen_paper_can_access_site() &&
 		(int) $user_id === get_current_user_id() && (int) $viewer_id === get_current_user_id() ) {
-		$tabs['pspp'] = array( 'label' => __( 'Pen & Paper', 'ps-pen-paper' ), 'icon' => 'id-alt', 'priority' => 45 );
+		$tabs['pspp'] = array( 'label' => __( 'Pen & Desktop', 'ps-pen-paper' ), 'icon' => 'id-alt', 'priority' => 45 );
 	}
 	return $tabs;
 }

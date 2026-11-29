@@ -1,4 +1,4 @@
-# PS Pen & Paper
+# PS Pen & Desktop
 
 **Deutsch** | [English](README.en.md)
 
@@ -8,7 +8,7 @@
 ![ClassicPress](https://img.shields.io/badge/ClassicPress-2.7.4-03768e?style=flat-square)
 [![Lizenz](https://img.shields.io/badge/Lizenz-GPL--2.0--or--later-2ea44f?style=flat-square)](https://www.gnu.org/licenses/gpl-2.0.html)
 
-PS Pen & Paper entsteht als systemunabhängiger Baukasten für Pen-and-Paper-
+PS Pen & Desktop entsteht als systemunabhängiger Baukasten für Pen-and-Paper-
 Kampagnen auf WordPress und ClassicPress.
 
 ## Handbuch und Demorunde
@@ -92,7 +92,7 @@ UI-Tests bestehen. Eine vollständige Plattform- und Variantenmatrix bleibt
 eine getrennte Abnahme; Details stehen in der Roadmap.
 
 Das Plugin kann über die Plugin-Verwaltung aktiviert werden. Angemeldete
-Website-Mitglieder finden ihre Kampagnen unter „Pen & Paper“ im Backend. Es
+Website-Mitglieder finden ihre Kampagnen unter „Pen & Desktop“ im Backend. Es
 verwendet private Inhalte und Metadaten der jeweiligen Website, aber keine
 eigenen Tabellen. Eine Würfelmechanik mit geschütztem Ereignisprotokoll ist vorhanden;
 Ein erster digitaler Spieltisch und eine optionale PS-Chat-Anbindung sind vorhanden;
@@ -375,7 +375,7 @@ damit Backend-Weiterleitungen anderer Plugins Spieleraktionen nicht abfangen.
 Nonce-, Mitgliedschafts- und Bearbeitungsprüfungen bleiben dabei unverändert.
 
 Der Shortcode verwendet normalerweise das Layout der Seite. Optional steht
-die Seitenvorlage **„PS Pen & Paper – Spielbereich“** zur Verfügung. Sie
+die Seitenvorlage **„PS Pen & Desktop – Spielbereich“** zur Verfügung. Sie
 benötigt kein eingerichtetes Theme-Layout und wird nur für die gewählte Seite
 verwendet. Eine Seite wird nicht automatisch angelegt.
 
@@ -727,7 +727,7 @@ in der Datenbank. Historische Bilder bleiben bis zur Löschung ihres Ursprungs
 erhalten; kleine Dateien und Datenbanksicherungen sind wichtig.
 
 Mit aktivem **PS Community** und geladenen Profil-Tab-Schnittstellen erscheint
-im **eigenen** Profil der Tab **Pen & Paper**. In der lokalen Community-Version
+im **eigenen** Profil der Tab **Pen & Desktop**. In der lokalen Community-Version
 benötigt das die Module Profil und Aktivität sowie eine veröffentlichte,
 in Community zugeordnete Profilseite. Dort wählt der Besitzer sein Universum,
 erstellt seinen Charakter und öffnet eigene Universums- oder Kampagnenbögen

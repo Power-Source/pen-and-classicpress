@@ -6,8 +6,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 function ps_pen_paper_register_admin_menu() {
 	add_menu_page(
-		__( 'PS Pen & Paper', 'ps-pen-paper' ),
-		__( 'Pen & Paper', 'ps-pen-paper' ),
+		__( 'PS Pen & Desktop', 'ps-pen-paper' ),
+		__( 'Pen & Desktop', 'ps-pen-paper' ),
 		'read',
 		'ps-pen-paper',
 		'ps_pen_paper_render_admin_page',
@@ -463,8 +463,8 @@ function ps_pen_paper_render_admin_page() {
 	}
 	?>
 	<div class="wrap pspp-admin">
-		<h1><?php esc_html_e( 'PS Pen & Paper', 'ps-pen-paper' ); ?></h1>
-		<p><?php esc_html_e( 'Frontend-Spielbereich: Veröffentliche eine Seite mit [ps_pen_paper]. Optional steht die Seitenvorlage „PS Pen & Paper – Spielbereich“ ohne Theme-Layout zur Verfügung.', 'ps-pen-paper' ); ?></p>
+		<h1><?php esc_html_e( 'PS Pen & Desktop', 'ps-pen-paper' ); ?></h1>
+		<p><?php esc_html_e( 'Frontend-Spielbereich: Veröffentliche eine Seite mit [ps_pen_paper]. Optional steht die Seitenvorlage „PS Pen & Desktop – Spielbereich“ ohne Theme-Layout zur Verfügung.', 'ps-pen-paper' ); ?></p>
 		<?php ps_pen_paper_render_notice(); ?>
 		<?php ps_pen_paper_render_dashboard_navigation(); ?>
 		<?php if ( $campaign ) : ?>

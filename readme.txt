@@ -1,4 +1,4 @@
-=== PS Pen & Paper ===
+=== PS Pen & Desktop ===
 Contributors: PSOURCE
 Tags: pen-and-paper, roleplaying, classicpress, wordpress, psource
 Requires at least: 4.9
@@ -14,9 +14,9 @@ Ein universeller Pen-and-Paper-Baukasten für WordPress und ClassicPress. Spiell
 
 == Description ==
 
-**Beta-Version 1.0.0:** PS Pen & Paper befindet sich in der Beta. Das Plugin ist für Tests und Rückmeldungen gedacht. Vor dem Einsatz mit wichtigen Spielständen bitte eine Sicherung anlegen.
+**Beta-Version 1.0.0:** PS Pen & Desktop befindet sich in der Beta. Das Plugin ist für Tests und Rückmeldungen gedacht. Vor dem Einsatz mit wichtigen Spielständen bitte eine Sicherung anlegen.
 
-PS Pen & Paper gibt Spielleitungen Werkzeuge an die Hand, um eigene Pen-and-Paper-Welten und Kampagnen auf WordPress oder ClassicPress zu verwalten. Es schreibt weder ein bestimmtes Regelwerk noch eine Geschichte vor.
+PS Pen & Desktop gibt Spielleitungen Werkzeuge an die Hand, um eigene Pen-and-Paper-Welten und Kampagnen auf WordPress oder ClassicPress zu verwalten. Es schreibt weder ein bestimmtes Regelwerk noch eine Geschichte vor.
 
 Funktionen umfassen:
 
@@ -39,7 +39,7 @@ Automatische Kämpfe sind nicht enthalten. Das Plugin ist ein Baukasten und lief
 == Installation ==
 
 1. Das Plugin-Verzeichnis `pen-and-classicpress` in das Verzeichnis `/wp-content/plugins/` hochladen oder das Plugin-ZIP über die Plugin-Verwaltung installieren.
-2. PS Pen & Paper in der Plugin-Verwaltung aktivieren.
+2. PS Pen & Desktop in der Plugin-Verwaltung aktivieren.
 3. Eine Seite mit dem Shortcode `[ps_pen_paper]` als Spielbereich veröffentlichen.
 4. Berechtigungen, Universen und Kampagnen in der Plugin-Verwaltung einrichten.
 

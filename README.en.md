@@ -1,4 +1,4 @@
-# PS Pen & Paper
+# PS Pen & Desktop
 
 [Deutsch](README.md) | **English**
 
@@ -8,7 +8,7 @@
 ![ClassicPress](https://img.shields.io/badge/ClassicPress-2.7.4-03768e?style=flat-square)
 [![License](https://img.shields.io/badge/License-GPL--2.0--or--later-2ea44f?style=flat-square)](https://www.gnu.org/licenses/gpl-2.0.html)
 
-PS Pen & Paper is a system-independent toolkit for creating and running
+PS Pen & Desktop is a system-independent toolkit for creating and running
 pen-and-paper campaigns on WordPress and ClassicPress. It provides the tools;
 game masters create their own worlds, rules, characters, and adventures.
 
@@ -115,7 +115,7 @@ WordPress runs.
 
 1. Upload the `pen-and-classicpress` directory to `/wp-content/plugins/`, or
    install the plugin ZIP through the WordPress/ClassicPress admin area.
-2. Activate **PS Pen & Paper**.
+2. Activate **PS Pen & Desktop**.
 3. Publish a page containing `[ps_pen_paper]` to create the game area.
 4. Grant campaign-creation permissions, create a universe, and configure its
    rules before creating campaigns.
@@ -123,7 +123,7 @@ WordPress runs.
    need them.
 
 The plugin uses the current theme's page layout by default. A separate
-**PS Pen & Paper – Game Area** page template is also available. The plugin does
+**PS Pen & Desktop – Game Area** page template is also available. The plugin does
 not create a page automatically.
 
 ## Requirements and compatibility

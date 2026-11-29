@@ -25,7 +25,7 @@ function ps_pen_paper_is_frontend_page() {
 }
 
 function ps_pen_paper_page_templates( $templates ) {
-	$templates['pspp-game'] = __( 'PS Pen & Paper – Spielbereich', 'ps-pen-paper' );
+	$templates['pspp-game'] = __( 'PS Pen & Desktop – Spielbereich', 'ps-pen-paper' );
 	return $templates;
 }
 

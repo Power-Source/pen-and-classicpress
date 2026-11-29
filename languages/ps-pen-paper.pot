@@ -1,15 +1,15 @@
 # Copyright (C) 2026 PSOURCE
-# This file is distributed under the same license as the PS Pen & Paper plugin.
+# This file is distributed under the same license as the PS Pen & Desktop plugin.
 msgid ""
 msgstr ""
-"Project-Id-Version: PS Pen & Paper 1.0.0\n"
+"Project-Id-Version: PS Pen & Desktop 1.0.0\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/ps-pen-paper\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-11-29T17:33:44+00:00\n"
+"POT-Creation-Date: 2026-11-29T18:07:11+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ps-pen-paper\n"
@@ -18,7 +18,7 @@ msgstr ""
 #: ps-pen-paper.php
 #: includes/admin.php:9
 #: includes/admin.php:466
-msgid "PS Pen & Paper"
+msgid "PS Pen & Desktop"
 msgstr ""
 
 #. Description of the plugin
@@ -315,7 +315,7 @@ msgstr ""
 
 #: includes/admin.php:10
 #: includes/community.php:30
-msgid "Pen & Paper"
+msgid "Pen & Desktop"
 msgstr ""
 
 #: includes/admin.php:79
@@ -547,7 +547,7 @@ msgid "Du darfst diese Kampagne nicht ansehen."
 msgstr ""
 
 #: includes/admin.php:467
-msgid "Frontend-Spielbereich: Veröffentliche eine Seite mit [ps_pen_paper]. Optional steht die Seitenvorlage „PS Pen & Paper – Spielbereich“ ohne Theme-Layout zur Verfügung."
+msgid "Frontend-Spielbereich: Veröffentliche eine Seite mit [ps_pen_paper]. Optional steht die Seitenvorlage „PS Pen & Desktop – Spielbereich“ ohne Theme-Layout zur Verfügung."
 msgstr ""
 
 #: includes/admin.php:471
@@ -6189,7 +6189,7 @@ msgid "Diese Handouts sind für dich nicht verfügbar."
 msgstr ""
 
 #: includes/frontend.php:28
-msgid "PS Pen & Paper – Spielbereich"
+msgid "PS Pen & Desktop – Spielbereich"
 msgstr ""
 
 #: includes/frontend.php:78
@@ -9580,11 +9580,11 @@ msgid "Neue Nachrichten"
 msgstr ""
 
 #: includes/table-ui.php:105
-msgid "PS Pen & Paper / Spielleitung"
+msgid "PS Pen & Desktop / Spielleitung"
 msgstr ""
 
 #: includes/table-ui.php:105
-msgid "PS Pen & Paper / Spieltisch"
+msgid "PS Pen & Desktop / Spieltisch"
 msgstr ""
 
 #: includes/table-ui.php:109

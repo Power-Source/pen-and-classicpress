@@ -1,6 +1,6 @@
 <?php
 /**
- * Plugin Name: PS Pen & Paper
+ * Plugin Name: PS Pen & Desktop
  * Description: Ein universeller Baukasten für Pen-and-Paper-Kampagnen.
  * Version: 1.0.0
  * Author: PSOURCE

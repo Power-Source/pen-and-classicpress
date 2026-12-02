@@ -17,7 +17,7 @@ $check = function ( $condition, $message, $result = null ) {
 };
 $fixture_success = function ( $result, $message ) use ( $check ) { $check( true === $result, $message, $result ); };
 try {
-	foreach ( array( 'gm', 'player', 'outsider' ) as $role ) {
+	foreach ( array( 'gm', 'player', 'outsider', 'witness', 'member' ) as $role ) {
 		$id = wp_insert_user( array( 'user_login' => 'pspp-use-' . wp_generate_password( 12, false ), 'user_pass' => wp_generate_password( 40 ), 'role' => 'subscriber' ) );
 		$check( is_int( $id ), 'User fixture failed.', $id ); $users[ $role ] = $id;
 	}
@@ -26,6 +26,8 @@ try {
 	$check( is_int( $campaign_id ), 'Campaign fixture failed.', $campaign_id );
 	add_post_meta( $campaign_id, '_pspp_gm', (string) $users['gm'] );
 	add_post_meta( $campaign_id, '_pspp_player', (string) $users['player'] );
+	add_post_meta( $campaign_id, '_pspp_player', (string) $users['witness'] );
+	add_post_meta( $campaign_id, '_pspp_player', (string) $users['member'] );
 	$campaign = ps_pen_paper_get_campaign( $campaign_id );
 	$rules = ps_pen_paper_save_rules( $campaign_id, array( 'name' => 'Use rules', 'description' => '', 'dice' => array( '6' ), 'fields' => array(
 		array( 'id' => '', 'label' => 'Attribute', 'type' => 'attribute', 'description' => '', 'min' => '0', 'max' => '10', 'start' => '5' ),
@@ -33,10 +35,41 @@ try {
 	) ), '0' );
 	$check( ! is_wp_error( $rules ), 'Rules fixture failed.', $rules );
 	$attribute = $rules['fields'][0]['id']; $resource = $rules['fields'][1]['id'];
-	$rules['character_mode'] = 'direct'; update_post_meta( $campaign_id, '_pspp_rules', $rules );
+	$rules['character_mode'] = 'direct'; $rules['roll_visibilities'] = array( 'group', 'private', 'gm' ); update_post_meta( $campaign_id, '_pspp_rules', $rules );
 	$character_id = ps_pen_paper_save_character( $campaign_id, 0, $users['player'], array( 'name' => 'Use hero', 'values' => array( $attribute => '5', $resource => array( 'current' => '3', 'maximum' => '10' ) ) ), '0', '1' );
 	$check( is_int( $character_id ), 'Character fixture failed.', $character_id );
 	$character = get_post( $character_id );
+	$roll = ps_pen_paper_evaluate_dice( ps_pen_paper_parse_dice( 'W6', array( '6' ) ) );
+	$roll_result = array( 'steps' => array( array( 'roll' => $roll ) ) );
+	$roll_ids = array();
+	wp_set_current_user( $users['player'] );
+	foreach ( array( 'group', 'private', 'gm' ) as $visibility ) {
+		$check( true === ps_pen_paper_write_physics_roll_event_locked( $campaign, array( 'roll_visibility' => $visibility ), $roll_result, $users['witness'], $roll_ids ), 'Could not record physics roll.' );
+	}
+	$check( 3 === count( $roll_ids ), 'Physics rolls were not written.' );
+	$restricted_rules = $rules; $restricted_rules['roll_visibilities'] = array( 'private', 'gm' );
+	update_post_meta( $campaign_id, '_pspp_rules', $restricted_rules );
+	$check( is_wp_error( ps_pen_paper_write_physics_roll_event_locked( $campaign, array( 'roll_visibility' => 'group' ), $roll_result, $users['witness'], $roll_ids ) ) &&
+		3 === count( $roll_ids ), 'A disallowed physics roll visibility was published.' );
+	update_post_meta( $campaign_id, '_pspp_rules', $rules );
+	$check( ! is_wp_error( ps_pen_paper_get_event( $campaign, $roll_ids[1] ) ) && is_wp_error( ps_pen_paper_get_event( $campaign, $roll_ids[2] ) ), 'Roller access is incorrect.' );
+	wp_set_current_user( $users['witness'] );
+	$check( ! is_wp_error( ps_pen_paper_get_event( $campaign, $roll_ids[0] ) ) && ! is_wp_error( ps_pen_paper_get_event( $campaign, $roll_ids[1] ) ) &&
+		is_wp_error( ps_pen_paper_get_event( $campaign, $roll_ids[2] ) ), 'Target owner access is incorrect.' );
+	wp_set_current_user( $users['member'] );
+	$check( ! is_wp_error( ps_pen_paper_get_event( $campaign, $roll_ids[0] ) ) && is_wp_error( ps_pen_paper_get_event( $campaign, $roll_ids[1] ) ) &&
+		is_wp_error( ps_pen_paper_get_event( $campaign, $roll_ids[2] ) ), 'Uninvolved group member read a hidden roll.' );
+	wp_set_current_user( $users['player'] );
+	$check( ! is_wp_error( ps_pen_paper_get_events( $campaign ) ), 'Private physics roll broke the player journal.' );
+	wp_set_current_user( $users['outsider'] );
+	$check( is_wp_error( ps_pen_paper_get_event( $campaign, $roll_ids[0] ) ), 'Outsider read a group roll.' );
+	wp_set_current_user( $users['gm'] );
+	$check( ! is_wp_error( ps_pen_paper_get_event( $campaign, $roll_ids[2] ) ), 'Game master cannot read a GM-only roll.' );
+	$roll_event = get_post_meta( $roll_ids[0], '_pspp_event', true );
+	$check( ps_pen_paper_prepare_import_validate_event( $roll_event, array( 'parent_id' => $campaign_id ), array( 'records' => array( $campaign_id => array( 'type' => 'pspp_campaign' ) ) ) ), 'Physics roll was rejected by import validation.' );
+	$roll_event['physics_rolls'][0]['secret'] = 'hidden';
+	$check( ! ps_pen_paper_valid_physics_roll_event( $roll_event ), 'Unexpected data accepted in published physics roll.' );
+	foreach ( $roll_ids as $roll_id ) { wp_delete_post( $roll_id, true ); }
 	$grant = function ( $condition, $effects, $temporary = false, $rounds = 0, $threshold = 0, $failure = 'keep', $outside = 'inherit', $expression = '', $outcomes = null, $experience_field = null ) use ( $campaign, $character_id, $attribute, $check ) {
 		$uuid = wp_generate_uuid4();
 		$item = array( 'name' => 'Native consumable', 'description' => '', 'kind' => 'configured_item', 'rarity' => 'normal', 'rarity_label' => 'Normal', 'color' => '#718096',
@@ -536,7 +569,7 @@ try {
 		'condition' => array( 'operator' => 'always', 'value' => 0 ), 'effects' => array(
 			array( 'role' => 'actor', 'field' => $attribute, 'operator' => 'add', 'source' => 'constant', 'amount' => 1 ),
 			array( 'role' => 'actor', 'field' => $resource, 'operator' => 'subtract', 'source' => 'constant', 'amount' => 1 ),
-		), 'active' => true );
+		), 'active' => true, 'roll_visibility' => 'gm' );
 	$check( true === ps_pen_paper_save_universe_physics_formula( $world_id, '', $formula, '1' ), 'Could not save item physics formula.' );
 	$doc = ps_pen_paper_universe_document( $world_id ); $formula_id = key( $doc['physics_formulas'] );
 	$physics_item = $resource_item; $physics_item['name'] = 'Physiktrank';
@@ -575,6 +608,26 @@ try {
 	$physics_receipt = ps_pen_paper_gear_state( $physics_character_id )['uses']['receipts'][ $physics_uuid ] ?? null;
 	$check( true === $success && 6 === $physics_after['active']['values'][ $attribute ] && 2 === $physics_after['active']['values'][ $resource ]['current'] &&
 		isset( $physics_receipt['physics']['result']['steps'][0]['roll'] ) && 2 === count( $physics_receipt['physics']['effects'] ), 'Item physics did not save its roll and ordered effects.', $success );
+	ob_start();
+	ps_pen_paper_render_item_effects( $world, $physics_character, ps_pen_paper_gear_state( $physics_character_id ), 0, 'profile' );
+	$player_output = ob_get_clean();
+	$check( false !== strpos( $player_output, 'Wurf und Rechenweg sind verborgen' ) && false === strpos( $player_output, 'Regel: Gegenstandsauslöser' ), 'GM-only physics details leaked in the item receipt.' );
+	$reaction = array( 'name' => 'Wache', 'total' => 3, 'success' => true, 'text' => '', 'physics' => $physics_receipt['physics'] );
+	$hidden_reaction = ps_pen_paper_adventure_reaction_label( $reaction, $world, $users['player'] );
+	$check( false !== strpos( $hidden_reaction, 'Wurf und Rechenweg verborgen' ) &&
+		false === strpos( $hidden_reaction, 'Gegenstandsauslöser =' ) &&
+		false !== strpos( $hidden_reaction, ': 5 → 6' ), 'GM-only NPC physics leaked its result or hid its character effect.' );
+	$reaction['physics']['formula']['roll_visibility'] = 'private';
+	$check( false !== strpos( ps_pen_paper_adventure_reaction_label( $reaction, $world, $users['player'] ), 'Gegenstandsauslöser =' ), 'Private reaction hidden from its owner.' );
+	$reaction['physics']['formula']['roll_visibility'] = 'group';
+	wp_set_current_user( $users['witness'] );
+	$check( false !== strpos( ps_pen_paper_adventure_reaction_label( $reaction, $campaign, $users['player'] ), 'Gegenstandsauslöser =' ), 'Group reaction hidden from another member.' );
+	$reaction['physics']['formula']['roll_visibility'] = 'private';
+	$check( false !== strpos( ps_pen_paper_adventure_reaction_label( $reaction, $campaign, $users['player'] ), 'Wurf und Rechenweg verborgen' ), 'Private reaction leaked to another member.' );
+	wp_set_current_user( $users['gm'] );
+	$reaction['physics']['formula']['roll_visibility'] = 'gm';
+	$check( false !== strpos( ps_pen_paper_adventure_reaction_label( $reaction, $world, $users['player'] ), 'Gegenstandsauslöser =' ), 'GM cannot see hidden reaction physics.' );
+	wp_set_current_user( $users['player'] );
 	$valid_import = ps_pen_paper_prepare_import_validate_known( '_pspp_gear', ps_pen_paper_gear_state( $physics_character_id ), array( 'parent_id' => $world_id ), array() );
 	$check( true === $valid_import, 'Physics item receipt failed import validation.', $valid_import );
 	$check( is_wp_error( $scoped_use( $world, $physics_character, $physics_uuid ) ) &&
@@ -692,7 +745,9 @@ try {
 		array( 'operator' => 'multiply', 'type' => 'constant', 'value' => 2 ),
 	);
 	$level_formula['effects'] = array( array( 'role' => 'actor', 'field' => $attribute, 'operator' => 'add' ) );
+	unset( $level_formula['roll_visibility'] );
 	$level_formula['trigger'] = 'item_use';
+	$level_formula['roll_visibility'] = 'gm';
 	$document = ps_pen_paper_universe_document( $world_id );
 	$check( true === ps_pen_paper_save_universe_physics_formula( $world_id, '', $level_formula, (string) $document['revision'] ), 'Could not save reusable item-level formula.' );
 	$document = ps_pen_paper_universe_document( $world_id );

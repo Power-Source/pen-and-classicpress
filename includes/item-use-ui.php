@@ -101,7 +101,7 @@ function ps_pen_paper_render_item_use_rule_form( $scope, $item ) {
 	echo '<p>' . esc_html__( 'Nur native Zahlen, Attribute und aktuelle Ressourcenwerte; keine Skripte. Feldgrenzen, Maximum und Fortschrittsregeln gelten unverändert. Bei der einfachen Probe ist nur ein Versuch pro Exemplar erlaubt. Bei Ergebnisbereichen bleiben nicht verbrauchte Gegenstände erneut verwendbar.', 'ps-pen-paper' ) . '</p></fieldset>';
 }
 
-function ps_pen_paper_render_item_use_summary( $campaign, $rule, $context = 'game', $permission = 'allow' ) {
+function ps_pen_paper_render_item_use_summary( $campaign, $rule, $context = 'game', $permission = 'allow', $owner_id = 0 ) {
 	$labels = array( 'immediate' => __( 'Sofort', 'ps-pen-paper' ), 'approval' => __( 'SL-Freigabe', 'ps-pen-paper' ), 'test' => __( 'Probe', 'ps-pen-paper' ), 'round' => __( 'Eine Spielrunde aussetzen', 'ps-pen-paper' ) );
 	$fields = ps_pen_paper_item_use_effect_fields( ps_pen_paper_get_rules( $campaign->ID ) );
 	$condition = 'profile' === $context ? ( 'approval' === $permission ? 'approval' : 'immediate' ) : $rule['condition'];
@@ -109,19 +109,26 @@ function ps_pen_paper_render_item_use_summary( $campaign, $rule, $context = 'gam
 	if ( isset( $rule['physics'] ) ) {
 		echo '<p>' . esc_html( sprintf( __( 'Universumsphysik: %s. Bei erfolgreicher Verwendung wird die gespeicherte Regel ausgeführt; Würfel und Wirkungen werden protokolliert.', 'ps-pen-paper' ), $rule['physics']['formula']['name'] ) ) . '</p>';
 		$formula = $rule['physics']['formula'];
-		echo '<ul>';
-		foreach ( $formula['terms'] as $term ) {
-			$value = 'actor_field' === $term['type'] ? ( $fields[ $term['value'] ]['label'] ?? $term['value'] ) : $term['value'];
-			if ( isset( $term['slot'] ) ) { $value = $term['slot'] . ' · ' . $value; }
-			echo '<li>' . esc_html( ( 'add' === $term['operator'] ? '+ ' : '− ' ) . $value ) . '</li>';
+		$details_visible = ps_pen_paper_physics_details_visible( $campaign, $formula, $owner_id );
+		if ( $details_visible ) {
+			echo '<ul>';
+			foreach ( $formula['terms'] as $term ) {
+				$value = 'actor_field' === $term['type'] ? ( $fields[ $term['value'] ]['label'] ?? $term['value'] ) : $term['value'];
+				if ( isset( $term['slot'] ) ) { $value = $term['slot'] . ' · ' . $value; }
+				$operators = array( 'add' => '+ ', 'subtract' => '− ', 'multiply' => '× ' );
+				echo '<li>' . esc_html( $operators[ $term['operator'] ] . $value ) . '</li>';
+			}
+			echo '</ul>';
+		} else {
+			echo '<p>' . esc_html__( 'Der Rechenweg ist verborgen.', 'ps-pen-paper' ) . '</p>';
 		}
-		echo '</ul><ul>';
+		echo '<ul>';
 		foreach ( $formula['effects'] as $effect ) {
 			$amount = isset( $effect['amount'] ) ? (string) $effect['amount'] : __( 'Formelergebnis', 'ps-pen-paper' );
 			echo '<li>' . esc_html( ( $fields[ $effect['field'] ]['label'] ?? $effect['field'] ) . ': ' . ( 'add' === $effect['operator'] ? '+ ' : '− ' ) . $amount ) . '</li>';
 		}
 		echo '</ul>';
-		if ( 'always' !== $formula['condition']['operator'] ) {
+		if ( $details_visible && 'always' !== $formula['condition']['operator'] ) {
 			echo '<p>' . esc_html( __( 'Wirkung nur bei Ergebnis', 'ps-pen-paper' ) . ' ' . ( 'gte' === $formula['condition']['operator'] ? '≥' : '≤' ) . ' ' . $formula['condition']['value'] ) . '</p>';
 		}
 	}
@@ -161,7 +168,7 @@ function ps_pen_paper_render_item_use_actions( $campaign, $character, $uuid, $ge
 	$request = $uses['pending'][ $uuid ] ?? null;
 	$action_context = $request ? $request['context'] : $context;
 	$permission = ps_pen_paper_item_action_permission( $campaign, $action_context, 'use', array( $item ), (int) $character->ID );
-	ps_pen_paper_render_item_use_summary( $campaign, $item['use_rule'], $action_context, is_wp_error( $permission ) ? 'approval' : $permission );
+	ps_pen_paper_render_item_use_summary( $campaign, $item['use_rule'], $action_context, is_wp_error( $permission ) ? 'approval' : $permission, (int) $character->post_author );
 	if ( is_wp_error( $permission ) ) {
 		echo '<p>' . esc_html( $permission->get_error_message() ) . '</p>';
 		if ( 'profile' === $context || ! ps_pen_paper_management_view( $page_id ) || ! $request || 'approval' !== $request['condition'] || ! ps_pen_paper_can_manage_character_scope( $campaign ) ) { return; }
@@ -194,7 +201,15 @@ function ps_pen_paper_render_item_effects( $campaign, $character, $gear, $page_i
 		foreach ( array_reverse( $results, true ) as $id => $receipt ) {
 			if ( isset( $receipt['physics'] ) ) {
 				echo '<li><strong>' . esc_html__( 'Universumsphysik', 'ps-pen-paper' ) . '</strong>';
-				ps_pen_paper_render_event_details( array( 'kind' => 'physics_executed', 'physics' => $receipt['physics'] ) );
+				if ( ps_pen_paper_physics_details_visible( $campaign, $receipt['physics']['formula'], $character->post_author ) ) {
+					ps_pen_paper_render_event_details( array( 'kind' => 'physics_executed', 'physics' => $receipt['physics'] ) );
+				} else {
+					echo '<p>' . esc_html__( 'Wurf und Rechenweg sind verborgen.', 'ps-pen-paper' ) . '</p><ul>';
+					foreach ( $receipt['physics']['effects'] as $effect ) {
+						echo '<li>' . esc_html( sprintf( __( '%1$s – %2$s: %3$d → %4$d', 'ps-pen-paper' ), $effect['name'], $effect['field'], $effect['before'], $effect['after'] ) ) . '</li>';
+					}
+					echo '</ul>';
+				}
 				echo '</li>';
 				continue;
 			}

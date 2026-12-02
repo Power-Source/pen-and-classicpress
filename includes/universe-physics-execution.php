@@ -6,6 +6,64 @@ function ps_pen_paper_physics_conflict() {
 	return new WP_Error( 'physics_conflict', __( 'Die Vorschau ist abgelaufen oder ein beteiligter Stand wurde geändert. Bitte berechne sie erneut. Es wurde nichts übernommen.', 'ps-pen-paper' ) );
 }
 
+function ps_pen_paper_physics_details_visible( $scope, $formula, $owner_id ) {
+	$visibility = $formula['roll_visibility'] ?? null;
+	if ( null === $visibility || 'group' === $visibility ) { return true; }
+	if ( $scope && ps_pen_paper_can_manage_character_scope( $scope ) ) { return true; }
+	return 'private' === $visibility && get_current_user_id() === (int) $owner_id;
+}
+
+function ps_pen_paper_valid_physics_roll_event( $event ) {
+	$keys = array( 'version', 'kind', 'visibility', 'recipient_id', 'actor_name', 'object_id', 'before', 'after', 'fields', 'rules_revision', 'physics_rolls' );
+	if ( isset( $event['id'] ) ) { $keys[] = 'id'; }
+	if ( array_keys( $event ) !== $keys || ! in_array( $event['visibility'] ?? null, array( 'group', 'private', 'gm' ), true ) ||
+		! is_int( $event['recipient_id'] ?? null ) ||
+		( 'private' === $event['visibility'] ? $event['recipient_id'] < 1 : 0 !== $event['recipient_id'] ) ||
+		array( 'revision' => 0 ) !== ( $event['before'] ?? null ) || array( 'revision' => 0 ) !== ( $event['after'] ?? null ) ||
+		array() !== ( $event['fields'] ?? null ) || ! isset( $event['physics_rolls'] ) || ! is_array( $event['physics_rolls'] ) ||
+		! $event['physics_rolls'] || count( $event['physics_rolls'] ) > 20 || array_values( $event['physics_rolls'] ) !== $event['physics_rolls'] ) { return false; }
+	$dice_count = 0;
+	foreach ( $event['physics_rolls'] as $roll ) {
+		if ( ! is_array( $roll ) || array( 'expression', 'modifier', 'total', 'groups' ) !== array_keys( $roll ) ||
+			! is_string( $roll['expression'] ) || ! is_array( $roll['groups'] ) || array_values( $roll['groups'] ) !== $roll['groups'] ) { return false; }
+		foreach ( $roll['groups'] as $group ) {
+			if ( ! is_array( $group ) || array( 'sides', 'rolls' ) !== array_keys( $group ) ||
+				! is_array( $group['rolls'] ) || array_values( $group['rolls'] ) !== $group['rolls'] ) { return false; }
+		}
+		$parsed = ps_pen_paper_parse_dice( $roll['expression'], array( '4', '6', '8', '10', '12', '20', '100' ) );
+		if ( is_wp_error( $parsed ) || ! ps_pen_paper_valid_loot_roll( $roll, $parsed ) ) { return false; }
+		foreach ( $parsed['groups'] as $group ) { $dice_count += $group['count']; }
+		if ( $dice_count > 100 ) { return false; }
+	}
+	return true;
+}
+
+// Called inside the physics transaction; only dice, not character or NPC sources, are published.
+function ps_pen_paper_write_physics_roll_event_locked( $scope, $formula, $result, $owner_id, &$event_ids ) {
+	if ( ! isset( $formula['roll_visibility'] ) ) { return true; }
+	$rolls = array();
+	foreach ( $result['steps'] as $step ) { if ( null !== $step['roll'] ) { $rolls[] = $step['roll']; } }
+	if ( ! $rolls ) { return true; }
+	$visibility = $formula['roll_visibility'];
+	$rules = ps_pen_paper_get_rules( $scope->ID );
+	if ( ! in_array( $visibility, ps_pen_paper_allowed_roll_visibilities( $rules ), true ) ) {
+		return new WP_Error( 'physics_visibility_forbidden', __( 'Die Sichtbarkeit dieses Physikwurfs ist im aktuellen Regelwerk nicht erlaubt. Es wurde nichts übernommen.', 'ps-pen-paper' ) );
+	}
+	$recipient = 'private' === $visibility ? (int) $owner_id : 0;
+	$event = array( 'version' => 1, 'kind' => 'physics_roll', 'visibility' => $visibility, 'recipient_id' => $recipient,
+		'actor_name' => wp_get_current_user()->display_name, 'object_id' => (int) $scope->ID,
+		'before' => array( 'revision' => 0 ), 'after' => array( 'revision' => 0 ), 'fields' => array(),
+		'rules_revision' => $rules['revision'], 'physics_rolls' => $rolls );
+	if ( ! ps_pen_paper_valid_physics_roll_event( $event ) ) { return ps_pen_paper_physics_conflict(); }
+	$record = ps_pen_paper_insert_record( 'pspp_event', (int) $scope->ID, array(
+		'_pspp_event' => $event, '_pspp_visibility' => $visibility, '_pspp_recipient' => (string) $recipient,
+		'_pspp_actor' => (string) get_current_user_id(),
+	) );
+	if ( is_wp_error( $record ) ) { return $record; }
+	$event_ids[] = $record;
+	return true;
+}
+
 function ps_pen_paper_physics_shared_sources( $universe_id, $character_ids ) {
 	global $wpdb;
 	$aliases = array();
@@ -260,6 +318,11 @@ function ps_pen_paper_execute_universe_physics_preview( $universe_id, $token ) {
 			if ( $preview['item_sources'] ) { $event['physics']['item_sources'] = $preview['item_sources']; }
 			if ( $preview['npc_sources'] ) { $event['physics']['npc_sources'] = $preview['npc_sources']; }
 			if ( ! ps_pen_paper_valid_physics_execution_event( $event ) ) { return ps_pen_paper_physics_conflict(); }
+			$recipient_character = ps_pen_paper_get_character( $scope, $preview['participants']['target'] ?? 0 );
+			if ( ! $recipient_character ) { $recipient_character = ps_pen_paper_get_character( $scope, $preview['participants']['actor'] ?? 0 ); }
+			$owner_id = $recipient_character ? (int) $recipient_character->post_author : get_current_user_id();
+			$roll_event = ps_pen_paper_write_physics_roll_event_locked( $scope, $preview['formula'], $preview['result'], $owner_id, $event_ids );
+			if ( is_wp_error( $roll_event ) ) { return $roll_event; }
 			$written = ps_pen_paper_write_physics_states_locked( $scope, $universe, $preview['states'], $effects, $preview['participants'], $preview['shared_bases'], $token, $event_ids );
 			if ( is_wp_error( $written ) ) { return $written; }
 			foreach ( $aliases as $id => $alias ) {

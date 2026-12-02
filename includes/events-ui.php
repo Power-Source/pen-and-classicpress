@@ -32,6 +32,16 @@ function ps_pen_paper_render_rule_snapshot( $rules ) {
 }
 
 function ps_pen_paper_render_event_details( $event, $scope = null ) {
+	if ( 'physics_roll' === $event['kind'] ) {
+		echo '<ul>';
+		foreach ( $event['physics_rolls'] as $roll ) {
+			echo '<li>' . esc_html( $roll['expression'] . ' = ' . $roll['total'] ) . '<ul>';
+			foreach ( $roll['groups'] as $group ) { echo '<li>' . esc_html( 'W' . $group['sides'] . ': ' . implode( ', ', $group['rolls'] ) ) . '</li>'; }
+			echo '</ul></li>';
+		}
+		echo '</ul>';
+		return;
+	}
 	if ( 'physics_executed' === $event['kind'] ) {
 		$physics = $event['physics'];
 		echo '<p>' . esc_html( sprintf( __( 'Regel: %1$s · Ergebnis: %2$d', 'ps-pen-paper' ), $physics['formula']['name'], $physics['result']['total'] ) ) . '</p><ol>';
@@ -135,7 +145,7 @@ function ps_pen_paper_render_event_details( $event, $scope = null ) {
 						if ( isset( $step['conditions'] ) ) { echo '<p>' . esc_html( ps_pen_paper_adventure_conditions_label( $step['conditions'] ) ) . '</p>'; }
 						if ( array_key_exists( 'resource_cost', $step ) ) { echo '<p>' . esc_html( $step['resource_cost'] ? ps_pen_paper_adventure_cost_label( $step['resource_cost'] ) : __( 'Bei Misserfolg keine Kosten', 'ps-pen-paper' ) ) . '</p>'; }
 						if ( array_key_exists( 'reward', $step ) ) { echo '<p>' . esc_html( ps_pen_paper_adventure_reward_history_label( $run['snapshot'], $step ) ) . '</p>'; }
-						if ( isset( $step['reaction'] ) ) { echo '<p>' . esc_html( ps_pen_paper_adventure_reaction_label( $step['reaction'] ) ) . '</p>'; }
+						if ( isset( $step['reaction'] ) ) { echo '<p>' . esc_html( ps_pen_paper_adventure_reaction_label( $step['reaction'], $scope, $run['owner_id'] ) ) . '</p>'; }
 					}
 					}
 					?>
@@ -282,8 +292,8 @@ function ps_pen_paper_render_journal( $campaign, $page_id = 0 ) {
 							$snapshot = array( 'name' => $event['after']['snapshot']['title'] );
 						} elseif ( 'adventure_group' === $event['kind'] ) {
 							$snapshot = array( 'name' => $event['after']['title'] );
-						} elseif ( 'physics_executed' === $event['kind'] ) {
-							$snapshot = array( 'name' => $event['physics']['formula']['name'] );
+						} elseif ( in_array( $event['kind'], array( 'physics_executed', 'physics_roll' ), true ) ) {
+							$snapshot = array( 'name' => 'physics_executed' === $event['kind'] ? $event['physics']['formula']['name'] : __( 'Würfelergebnisse', 'ps-pen-paper' ) );
 						} elseif ( 'character_context' === $event['kind'] ) {
 							$snapshot = $event['effective_after'];
 						} elseif ( in_array( $event['kind'], array( 'wiki_configured', 'wiki_prepared', 'wiki_published' ), true ) ) {
@@ -316,7 +326,7 @@ function ps_pen_paper_render_journal( $campaign, $page_id = 0 ) {
 							$snapshot = $event['after']['active'] ? $event['after']['active'] : ( $event['after']['pending'] ? $event['after']['pending'] : $event['before']['pending'] );
 						}
 						?>
-						<p><?php echo esc_html( $snapshot['name'] . ( 'physics_executed' === $event['kind'] ? '' : ' · ' . sprintf( __( 'Revision %1$d → %2$d', 'ps-pen-paper' ), $event['before']['revision'], $event['after']['revision'] ) ) ); ?></p>
+						<p><?php echo esc_html( $snapshot['name'] . ( in_array( $event['kind'], array( 'physics_executed', 'physics_roll' ), true ) ? '' : ' · ' . sprintf( __( 'Revision %1$d → %2$d', 'ps-pen-paper' ), $event['before']['revision'], $event['after']['revision'] ) ) ); ?></p>
 						<details><summary><?php esc_html_e( 'Änderung ansehen: Vorher / Nachher', 'ps-pen-paper' ); ?></summary><?php ps_pen_paper_render_event_details( $event, $campaign ); ?></details>
 					<?php endif; ?>
 				</li>

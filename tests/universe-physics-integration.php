@@ -110,6 +110,7 @@ try {
 	$executable = $sourced; $executable['name'] = 'Würfelwirkung';
 	$executable['terms'] = array( array( 'operator' => 'add', 'type' => 'dice', 'value' => 'W6' ) );
 	$executable['condition'] = array( 'operator' => 'always', 'value' => 0 );
+	$executable['roll_visibility'] = 'private';
 	$executable['effects'] = array(
 		array( 'role' => 'actor', 'field' => $attribute, 'operator' => 'add' ),
 		array( 'role' => 'target', 'field' => $attribute, 'operator' => 'add', 'source' => 'constant', 'amount' => 2 ),
@@ -155,6 +156,10 @@ try {
 	$check( ! is_wp_error( $events ), 'Formula save broke the event journal.' );
 	$executions = array_values( array_filter( $events['events'], static function ( $event ) { return 'physics_executed' === $event['kind']; } ) );
 	$check( 1 === count( $executions ) && $executions[0]['physics']['result'] === $action_preview['result'], 'Execution did not retain the confirmed roll.' );
+	$roll_events = array_values( array_filter( $events['events'], static function ( $event ) { return 'physics_roll' === $event['kind']; } ) );
+	$check( 1 === count( $roll_events ) && 'private' === $roll_events[0]['visibility'] &&
+		$users['other'] === $roll_events[0]['recipient_id'] && array( $action_preview['result']['steps'][0]['roll'] ) === $roll_events[0]['physics_rolls'],
+		'Private execution did not publish the confirmed dice to the target owner.' );
 	$forged = $executions[0]; $forged['physics']['result']['steps'][0]['roll']['total']++;
 	$check( ! ps_pen_paper_valid_physics_execution_event( $forged ), 'Tampered dice history was accepted.' );
 

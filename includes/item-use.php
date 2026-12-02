@@ -686,6 +686,8 @@ function ps_pen_paper_execute_automatic_physics_locked( $scope, $character, $raw
 		) );
 		if ( is_wp_error( $record ) ) { return $record; }
 		$event_ids[] = $record;
+		$roll_event = ps_pen_paper_write_physics_roll_event_locked( $scope, $formula, $result, (int) $character->post_author, $event_ids );
+		if ( is_wp_error( $roll_event ) ) { return $roll_event; }
 		return $physics;
 	} finally {
 		foreach ( $event_ids as $id ) { clean_post_cache( $id ); }

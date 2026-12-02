@@ -28,7 +28,7 @@ noch nicht verfügbar.
 ## Eine Formel erstellen
 
 1. **Neuer Formelentwurf** öffnen, einen Namen und bei Bedarf den
-   universumsweiten Auslöser wählen.
+   universumsweiten Auslöser und die Sichtbarkeit der Physikwürfe wählen.
 2. Für jeden Rechenschritt Plus, Minus oder Mal und die Art auswählen:
    **Zahl**, **Variable**, **Würfel**, einen Figurenwert oder eine
    Gegenstandseigenschaft aus der Ausrüstung der handelnden oder betroffenen
@@ -50,6 +50,21 @@ Erfolg und Misserfolg wählen. Zusätzlich bestimmt die Ergebnisbedingung der
 Formel, ob ihre Wirkungen eintreten. Der Auslöser allein verändert bestehende
 Abenteuer und Gegenstände nicht: Die Regelfassung muss dem jeweiligen Inhalt
 ausdrücklich zugeordnet und die Regel aktiviert sein.
+
+Für Würfe kann pro Regel **Gruppe**, **privat** oder **nur Spielleitung**
+gewählt werden. Die Sichtbarkeit muss bei der Ausführung im jeweiligen
+Universums- beziehungsweise Kampagnenregelwerk erlaubt sein; andernfalls wird
+die gesamte Aktion mit einer Fehlermeldung abgebrochen. Im Kampagnenprotokoll sehen bei privaten Würfen die ausführende
+Person, die betroffene Figurenbesitzerin beziehungsweise der Figurenbesitzer
+und die Spielleitung die Würfelergebnisse. Bei manuellen Regeln mit mehreren
+Figuren gilt die gewählte Zielfigur als betroffen, sonst die handelnde Figur.
+Das vollständige interne Physikprotokoll bleibt der Leitung vorbehalten;
+der zusätzliche Würfelbeleg enthält keine Figuren- oder Gegenstandsquellen.
+In Gegenstands- und Abenteuerbelegen werden verborgene Würfelergebnisse und
+Rechenwege ausgeblendet. Eingetretene Figurenänderungen bleiben sichtbar und
+können deshalb Rückschlüsse ermöglichen. Auf Universumsebene ist das Protokoll
+weiterhin nur für die Universumsleitung zugänglich.
+Ältere Regeln ohne diese Einstellung behalten ihre bisherige Darstellung.
 
 Die Formel wird von oben nach unten berechnet, ohne Punkt-vor-Strich-Regel:
 `Plus 2`, `Mal 3`, `Plus 1` ergibt 7. Es sind höchstens 20
@@ -118,7 +133,8 @@ im Editor kann eine neuere Fassung ausdrücklich gewählt werden. Eine
 SL-Freigabe oder eine ausgesetzte Runde wird weiterhin vor der Ausführung
 abgewartet. Bei erlaubter Profilverwendung gelten die vorhandenen Profilregeln.
 Bei erfolgreicher Verwendung werden Rechenweg, Würfel und Wirkungen im
-Gegenstandsergebnis und im Leitungsprotokoll gespeichert. Ist die
+Gegenstandsergebnis und im Leitungsprotokoll gespeichert; ihre Anzeige folgt
+der gewählten Würfelsichtbarkeit. Ist die
 Ergebnisbedingung der Physikregel nicht erfüllt, wird der Gegenstand dennoch
 verbraucht, aber keine Physikwirkung angewendet.
 

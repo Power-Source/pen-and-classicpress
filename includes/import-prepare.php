@@ -506,13 +506,19 @@ function ps_pen_paper_prepare_import_validate_event( $event, $record, $parsed ) 
 	if ( ! is_array( $event ) || ! isset( $event['version'], $event['kind'], $event['visibility'], $event['recipient_id'],
 		$event['actor_name'], $event['object_id'], $event['before'], $event['after'], $event['fields'], $event['rules_revision'] ) ||
 		1 !== $event['version'] || ! is_string( $event['kind'] ) || ! isset( ps_pen_paper_event_labels()[ $event['kind'] ] ) ||
-		! in_array( $event['visibility'], array( 'group', 'owner', 'gm' ), true ) ||
+		! in_array( $event['visibility'], array( 'group', 'owner', 'gm', 'private' ), true ) ||
+		( 'private' === $event['visibility'] && 'physics_roll' !== $event['kind'] ) ||
 		! is_int( $event['recipient_id'] ) || $event['recipient_id'] < 0 ||
 		! is_string( $event['actor_name'] ) || ! is_int( $event['object_id'] ) || $event['object_id'] < 1 ||
 		! is_array( $event['before'] ) || ! is_array( $event['after'] ) || ! is_array( $event['fields'] ) ||
 		! is_int( $event['rules_revision'] ) || $event['rules_revision'] < 0 ) { return false; }
 	$kind = $event['kind'];
 	if ( isset( $event['physics_execution_id'] ) && ( 'character_saved' !== $kind || ! is_string( $event['physics_execution_id'] ) || ! wp_is_uuid( $event['physics_execution_id'] ) ) ) { return false; }
+	if ( 'physics_roll' === $kind ) {
+		$scope = $parsed['records'][ $record['parent_id'] ] ?? null;
+		return $scope && in_array( $scope['type'], array( 'pspp_universe', 'pspp_campaign' ), true ) &&
+			$event['object_id'] === $record['parent_id'] && ps_pen_paper_valid_physics_roll_event( $event );
+	}
 	if ( 'physics_executed' === $kind ) {
 		$scope = $parsed['records'][ $record['parent_id'] ] ?? null;
 		return $scope && in_array( $scope['type'], array( 'pspp_universe', 'pspp_campaign' ), true ) && $event['object_id'] === $record['parent_id'] &&
@@ -1502,7 +1508,7 @@ function ps_pen_paper_prepare_import( $parsed, $options, $id_map, $archive_unkno
 				if ( $document_key !== $entry['key'] ) { continue; }
 				if ( 0 === $entry['value']['recipient_id'] &&
 					( ( '_pspp_roll' === $document_key && 'private' === $entry['value']['visibility'] ) ||
-						( '_pspp_event' === $document_key && 'owner' === $entry['value']['visibility'] ) ) ) {
+						( '_pspp_event' === $document_key && in_array( $entry['value']['visibility'], array( 'owner', 'private' ), true ) ) ) ) {
 					$entry['value']['visibility'] = 'gm';
 				}
 				$visibility = $entry['value']['visibility'];

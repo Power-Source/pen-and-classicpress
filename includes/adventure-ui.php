@@ -539,7 +539,7 @@ function ps_pen_paper_render_adventure_run( $campaign, $character, $page_id, $ru
 			}
 			if ( array_key_exists( 'reward', $entry ) ) { $detail .= ' · ' . ps_pen_paper_adventure_reward_history_label( $snapshot, $entry ); }
 			if ( $entry['roll'] ) { $detail .= ' · ' . $entry['roll']['total'] . ' / ' . $entry['roll']['threshold'] . ' · ' . ( $entry['roll']['success'] ? __( 'Erfolg', 'ps-pen-paper' ) : __( 'Misserfolg', 'ps-pen-paper' ) ); }
-			if ( isset( $entry['reaction'] ) ) { $detail .= ' · ' . ps_pen_paper_adventure_reaction_label( $entry['reaction'] ); }
+			if ( isset( $entry['reaction'] ) ) { $detail .= ' · ' . ps_pen_paper_adventure_reaction_label( $entry['reaction'], $campaign, $run['owner_id'] ); }
 			echo '<li>' . esc_html( $detail ) . '</li>';
 		}
 		echo '</ol>';

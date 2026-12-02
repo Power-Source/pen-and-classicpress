@@ -168,12 +168,14 @@ function ps_pen_paper_valid_adventure_reaction_result( $reaction, $result, $snap
 	return ! is_wp_error( $expected ) && $expected === $result;
 }
 
-function ps_pen_paper_adventure_reaction_label( $result ) {
+function ps_pen_paper_adventure_reaction_label( $result, $scope = null, $owner_id = 0 ) {
 	/* translators: 1: NPC name, 2: reaction total, 3: outcome. */
 	$label = sprintf( __( '%1$s reagiert: %2$d · %3$s', 'ps-pen-paper' ), $result['name'], $result['total'],
 		$result['success'] ? __( 'Erfolg', 'ps-pen-paper' ) : __( 'Misserfolg', 'ps-pen-paper' ) );
 	if ( isset( $result['physics'] ) ) {
-		$label .= ' · ' . sprintf( __( 'Universumsphysik: %1$s = %2$d', 'ps-pen-paper' ), $result['physics']['formula']['name'], $result['physics']['result']['total'] );
+		if ( ps_pen_paper_physics_details_visible( $scope, $result['physics']['formula'], $owner_id ) ) {
+			$label .= ' · ' . sprintf( __( 'Universumsphysik: %1$s = %2$d', 'ps-pen-paper' ), $result['physics']['formula']['name'], $result['physics']['result']['total'] );
+		} else { $label .= ' · ' . __( 'Universumsphysik: Wurf und Rechenweg verborgen', 'ps-pen-paper' ); }
 		foreach ( $result['physics']['effects'] as $effect ) { $label .= ' · ' . sprintf( __( '%1$s: %2$d → %3$d', 'ps-pen-paper' ), $effect['field'], $effect['before'], $effect['after'] ); }
 	}
 	return '' === $result['text'] ? $label : $label . ' · ' . $result['text'];

@@ -39,15 +39,15 @@ function ps_pen_paper_enqueue_admin_assets( $hook ) {
 		return;
 	}
 	$url = plugin_dir_url( dirname( __DIR__ ) . '/ps-pen-paper.php' );
-	wp_enqueue_style( 'ps-pen-paper-admin', $url . 'assets/admin.css', array(), '0.7.0' );
+	wp_enqueue_style( 'ps-pen-paper-admin', $url . 'assets/admin.css', array(), '0.7.1' );
 	wp_enqueue_style( 'ps-pen-paper-game', $url . 'assets/frontend.css', array(), '0.29.6' );
-	wp_enqueue_script( 'ps-pen-paper-admin', $url . 'assets/admin.js', array(), '1.0.21', true );
+	wp_enqueue_script( 'ps-pen-paper-admin', $url . 'assets/admin.js', array(), '1.0.25', true );
 	wp_enqueue_script( 'ps-pen-paper-style', $url . 'assets/styles.js', array(), '0.7.0', true );
 	wp_enqueue_script( 'ps-pen-paper-dice', $url . 'assets/dice.js', array( 'ps-pen-paper-admin' ), '0.7.0', true );
 	wp_enqueue_style( 'ps-pen-paper-maps', $url . 'assets/maps.css', array( 'ps-pen-paper-game' ), '0.15.0' );
 	wp_enqueue_script( 'ps-pen-paper-maps', $url . 'assets/maps.js', array(), '0.29.2', true );
 	wp_enqueue_style( 'ps-pen-paper-folio', $url . 'assets/folio.css', array( 'ps-pen-paper-game' ), '0.17.0' );
-	wp_enqueue_style( 'ps-pen-paper-equipment', $url . 'assets/equipment.css', array( 'ps-pen-paper-game' ), '1.0.14' );
+	wp_enqueue_style( 'ps-pen-paper-equipment', $url . 'assets/equipment.css', array( 'ps-pen-paper-game' ), '1.0.17' );
 	wp_enqueue_script( 'ps-pen-paper-character', $url . 'assets/character.js', array(), '0.1.0', true );
 }
 
@@ -59,7 +59,7 @@ function ps_pen_paper_render_universe_admin_page() {
 		ps_pen_paper_fail( __( 'Dieses Universum ist für dich nicht verfügbar.', 'ps-pen-paper' ) );
 	}
 	?>
-	<div class="wrap pspp-admin">
+	<div class="wrap pspp-admin pspp-universe-admin">
 		<h1><?php esc_html_e( 'PS Pen & Desktop', 'ps-pen-paper' ); ?></h1>
 		<?php ps_pen_paper_render_notice(); ?>
 		<div class="pspp-game"><?php ps_pen_paper_render_universe_characters( $universe, 0 ); ?></div>
@@ -142,7 +142,7 @@ function ps_pen_paper_handle_admin_action() {
 		wp_safe_redirect( ps_pen_paper_game_url( $page_id ) ); exit;
 	}
 	if ( 'save_universe_style' === $operation ) { ps_pen_paper_handle_universe_style_action(); }
-	if ( in_array( $operation, array( 'save_physics_formula', 'preview_physics_formula', 'execute_physics_formula' ), true ) ) { ps_pen_paper_handle_universe_physics_action( $operation, $page_id, $scope_id ); }
+	if ( in_array( $operation, array( 'save_physics_event_tags', 'save_physics_trigger', 'save_physics_formula', 'preview_physics_formula', 'execute_physics_formula' ), true ) ) { ps_pen_paper_handle_universe_physics_action( $operation, $page_id, $scope_id ); }
 	if ( in_array( $operation, array( 'preview_campaign_physics', 'execute_campaign_physics' ), true ) ) { ps_pen_paper_handle_campaign_physics_action( $operation, $page_id, $scope_id ); }
 	if ( in_array( $operation, array( 'save_condition_policy', 'reset_condition_policy', 'change_character_condition' ), true ) ) { ps_pen_paper_handle_condition_action( $operation, $page_id, $scope_id ); }
 	if ( in_array( $operation, array( 'profile_create_character', 'save_character_policy', 'member_invitation', 'upload_portrait_preset', 'select_portrait_preset', 'profile_portrait' ), true ) ) {

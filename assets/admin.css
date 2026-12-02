@@ -3,6 +3,10 @@
 	overflow-wrap: anywhere;
 }
 
+.pspp-admin.pspp-universe-admin {
+	max-width: none;
+}
+
 .pspp-admin *,
 .pspp-admin *::before,
 .pspp-admin *::after {

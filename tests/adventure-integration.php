@@ -464,6 +464,12 @@ try {
 		'effects' => array( array( 'role' => 'actor', 'field' => $base_resource, 'operator' => 'add', 'source' => 'constant', 'amount' => 1 ) ),
 		'active' => true, 'trigger' => 'npc_success' );
 	$physics_document = ps_pen_paper_universe_document( $cost_universe_id );
+	$npc_trigger_id = 'a10a0001-0000-4000-8000-000000000003';
+	$npc_trigger = array( 'name' => 'Erfolgreiche Aktion', 'event' => 'npc_success', 'tags' => array( 'Aktion', 'NPC', 'Erfolg' ),
+		'property' => '', 'operator' => 'gte', 'value' => 2 );
+	$check( true === ps_pen_paper_save_physics_trigger( $cost_universe_id, $npc_trigger_id, $npc_trigger, (string) $physics_document['revision'] ), 'Could not save NPC trigger.' );
+	$physics_document = ps_pen_paper_universe_document( $cost_universe_id );
+	$formula['trigger_definition'] = array( 'id' => $npc_trigger_id, 'definition' => $npc_trigger );
 	$check( true === ps_pen_paper_save_universe_physics_formula( $cost_universe_id, '', $formula, (string) $physics_document['revision'] ), 'Reaction formula fixture failed.' );
 	$physics_document = ps_pen_paper_universe_document( $cost_universe_id );
 	end( $physics_document['physics_formulas'] ); $formula_id = key( $physics_document['physics_formulas'] );

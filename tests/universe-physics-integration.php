@@ -31,6 +31,12 @@ try {
 		array( 'operator' => 'subtract', 'type' => 'constant', 'value' => '2' ),
 	) );
 	$formula = ps_pen_paper_universe_physics_prepare_formula( $input );
+	$described_input = $input; $described_input['description'] = "Ein Angriff\nmit Wurf.";
+	$described = ps_pen_paper_universe_physics_prepare_formula( $described_input );
+	$check( ! is_wp_error( $described ) && "Ein Angriff\nmit Wurf." === $described['description'] &&
+		ps_pen_paper_universe_physics_valid_formula( $described ), 'Physics description was not retained.' );
+	$described_input['description'] = '   ';
+	$check( is_wp_error( ps_pen_paper_universe_physics_prepare_formula( $described_input ) ), 'Blank physics description accepted.' );
 	$check( ! is_wp_error( $formula ) && true === ps_pen_paper_save_universe_physics_formula( $universe_id, '', $formula, '1' ), 'Could not save formula.' );
 	$document = ps_pen_paper_universe_document( $universe_id );
 	$check( 2 === $document['revision'] && 1 === count( $document['physics_formulas'] ) &&
@@ -523,6 +529,62 @@ try {
 	$check( is_wp_error( ps_pen_paper_execute_universe_physics_preview( $universe_id, $action_token ) ) &&
 		$npc_preview['states'][ $character ] === ps_pen_paper_raw_character_state( $character ), 'Stale bestiary source was executed.' );
 	delete_transient( 'pspp_physics_preview_' . $action_token ); $action_token = '';
+	$document = ps_pen_paper_universe_document( $universe_id );
+	$revision = (string) $document['revision'];
+	$tags = ps_pen_paper_physics_event_tag_defaults();
+	$tags['item_use'] = array( 'Aktivieren', 'Trank' );
+	$tags['npc_success'][] = 'Gelungen';
+	wp_set_current_user( $users['other'] );
+	$check( is_wp_error( ps_pen_paper_save_physics_event_tags( $universe_id, $tags, $revision ) ), 'Unauthorized event tag edit accepted.' );
+	wp_set_current_user( $users['owner'] );
+	$invalid_tags = $tags; $invalid_tags['item_use'][] = 'Trank';
+	$check( is_wp_error( ps_pen_paper_save_physics_event_tags( $universe_id, $invalid_tags, $revision ) ) &&
+		true === ps_pen_paper_save_physics_event_tags( $universe_id, $tags, $revision ) &&
+		is_wp_error( ps_pen_paper_save_physics_event_tags( $universe_id, $tags, $revision ) ), 'Event tag validation, save or revision check failed.' );
+	$document = ps_pen_paper_universe_document( $universe_id );
+	$trigger_id = array_key_first( ps_pen_paper_physics_trigger_defaults() );
+	$trigger = ps_pen_paper_physics_triggers( $document )[ $trigger_id ]; $trigger['tags'] = array( 'Trank' );
+	$check( true === ps_pen_paper_save_physics_trigger( $universe_id, $trigger_id, $trigger, (string) $document['revision'] ), 'Could not save tag-based trigger.' );
+	$document = ps_pen_paper_universe_document( $universe_id );
+	$tagged = $item_formula; $tagged['active'] = false; $tagged['trigger'] = 'item_use';
+	$tagged['trigger_definition'] = array( 'id' => $trigger_id, 'definition' => $trigger, 'event_tags' => $tags );
+	$tagged['description'] = 'Gegenstand mit Ereignis-Tags.';
+	$check( true === ps_pen_paper_save_universe_physics_formula( $universe_id, '', $tagged, (string) $document['revision'] ) &&
+		true === ps_pen_paper_physics_trigger_matches( $tagged, array(), array() ), 'Configured event tag was not captured or matched.' );
+	$document = ps_pen_paper_universe_document( $universe_id ); end( $document['physics_formulas'] ); $tagged_id = key( $document['physics_formulas'] );
+	$changed_tags = $tags; $changed_tags['item_use'] = array( 'Andere Aktion' );
+	$check( true === ps_pen_paper_save_physics_event_tags( $universe_id, $changed_tags, (string) $document['revision'] ), 'Could not update event tags.' );
+	$document = ps_pen_paper_universe_document( $universe_id );
+	$updated = $tagged; $updated['trigger_definition']['event_tags'] = $changed_tags;
+	$legacy = $tagged; unset( $legacy['trigger_definition']['event_tags'] ); $legacy['trigger_definition']['definition']['tags'] = array( 'Benutzen' );
+	$invalid = $tagged; $invalid['trigger_definition']['event_tags'] = null;
+	$check( true === ps_pen_paper_physics_trigger_matches( $document['physics_formulas'][ $tagged_id ], array(), array() ) &&
+		false === ps_pen_paper_physics_trigger_matches( $updated, array(), array() ) &&
+		true === ps_pen_paper_physics_trigger_matches( $legacy, array(), array() ) &&
+		! ps_pen_paper_universe_physics_valid_formula( $invalid ) &&
+		is_wp_error( ps_pen_paper_save_universe_physics_formula( $universe_id, '', $tagged, (string) $document['revision'] ) ),
+		'Event tag snapshots, legacy defaults or stale selection failed.' );
+	$npc_trigger = $trigger; $npc_trigger['event'] = 'npc_decision'; $npc_trigger['tags'] = array( 'Gelungen' );
+	$npc_tagged = $tagged; $npc_tagged['trigger'] = 'npc_decision'; $npc_tagged['trigger_definition']['definition'] = $npc_trigger;
+	$check( true === ps_pen_paper_physics_trigger_matches( $npc_tagged, array(), array(), 4, true ) &&
+		false === ps_pen_paper_physics_trigger_matches( $npc_tagged, array(), array(), 4, false ), 'NPC outcome tags did not match correctly.' );
+	$check( $universe_id === ps_pen_paper_save_universe( $universe_id, array( 'name' => 'Renamed', 'description' => '' ), (string) $document['revision'] ) &&
+		$changed_tags === ps_pen_paper_universe_document( $universe_id )['physics_event_tags'], 'Universe edit removed event tags.' );
+	$document = ps_pen_paper_universe_document( $universe_id );
+	$original_post = $_POST;
+	$_POST = wp_slash( array( 'physics_formula_complete' => 'complete', 'physics_formula' => array(
+		'name' => 'Ereignisregel', 'description' => ' ', 'terms' => array( array( 'operator' => 'add', 'type' => 'constant', 'value' => '1' ) ),
+		'condition' => array( 'operator' => 'always', 'value' => '0' ),
+		'effects' => array( array( 'role' => 'actor', 'field' => $attribute, 'operator' => 'add', 'source' => 'constant', 'amount' => '1' ) ),
+		'status' => 'draft', 'trigger' => $trigger_id, 'roll_visibility' => 'gm',
+	) ) );
+	$check( is_wp_error( ps_pen_paper_save_posted_physics_formula( $universe_id, (string) $document['revision'], '' ) ), 'Posted blank description accepted.' );
+	$_POST['physics_formula']['description'] = 'Beschreibt die Regel.';
+	$check( true === ps_pen_paper_save_posted_physics_formula( $universe_id, (string) $document['revision'], '' ), 'Posted rule with description and trigger failed.' );
+	$_POST = $original_post;
+	$document = ps_pen_paper_universe_document( $universe_id ); end( $document['physics_formulas'] ); $posted = current( $document['physics_formulas'] );
+	$check( 'Beschreibt die Regel.' === $posted['description'] && $changed_tags === $posted['trigger_definition']['event_tags'] &&
+		'gm' === $posted['roll_visibility'], 'Posted rule lost description, event tags or visibility.' );
 	$item_archive = ps_pen_paper_export_campaign( $campaign_id, 'complete' );
 	$check( ! is_wp_error( $item_archive ) && ! is_wp_error( ps_pen_paper_parse_import( wp_json_encode( $item_archive, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES ) ) ),
 		'Item- and bestiary-sourced executions could not be exported and parsed.' );

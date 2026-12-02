@@ -813,6 +813,46 @@ try {
 	$check( true !== ps_pen_paper_prepare_import_validate_known( '_pspp_gear', $tampered, array( 'parent_id' => $world_id ), array() ),
 		'Import accepted a receipt identifying a different used item.' );
 	wp_set_current_user( $users['gm'] );
+	$trigger_id = 'a10a0001-0000-4000-8000-000000000001';
+	$trigger = array( 'name' => 'Stufe beim Benutzen', 'event' => 'item_use', 'tags' => array( 'Aktion', 'Benutzen' ),
+		'property' => 'Stufe', 'operator' => 'gte', 'value' => 2 );
+	$document = ps_pen_paper_universe_document( $world_id );
+	$check( true === ps_pen_paper_save_physics_trigger( $world_id, $trigger_id, $trigger, (string) $document['revision'] ) &&
+		is_wp_error( ps_pen_paper_save_physics_trigger( $world_id, $trigger_id, $trigger, (string) $document['revision'] ) ), 'Trigger save or stale revision check failed.' );
+	$document = ps_pen_paper_universe_document( $world_id );
+	$tagged_formula = $level_formula;
+	$tagged_formula['name'] = 'Bedingter Gegenstand';
+	$tagged_formula['effects'] = array( array( 'role' => 'actor', 'field' => $attribute, 'operator' => 'add', 'source' => 'constant', 'amount' => 1 ) );
+	unset( $tagged_formula['roll_visibility'] );
+	$tagged_formula['trigger_definition'] = array( 'id' => $trigger_id, 'definition' => $trigger );
+	$tagged_formula['roll_visibility'] = 'gm';
+	$check( true === ps_pen_paper_save_universe_physics_formula( $world_id, '', $tagged_formula, (string) $document['revision'] ), 'Could not save formula with reusable trigger.' );
+	$document = ps_pen_paper_universe_document( $world_id );
+	$tagged_formula_id = array_key_last( $document['physics_formulas'] );
+	$tagged_item = $physics_item; $tagged_item['use']['physics_formula'] = $tagged_formula_id;
+	$tagged_item['name'] = 'Trigger level one'; $tagged_item['properties'] = 'Stufe | 1';
+	$tagged_one = ps_pen_paper_save_item( $world, 0, $tagged_item, '0' );
+	$tagged_item['name'] = 'Trigger level two'; $tagged_item['properties'] = 'Stufe | 2';
+	$tagged_two = ps_pen_paper_save_item( $world, 0, $tagged_item, '0' );
+	$tagged_item['name'] = 'Trigger missing level'; $tagged_item['properties'] = '';
+	$tagged_missing = ps_pen_paper_save_item( $world, 0, $tagged_item, '0' );
+	$check( is_int( $tagged_one ) && is_int( $tagged_two ) && is_int( $tagged_missing ), 'Trigger item fixtures failed.' );
+	$tagged_one_uuid = $issue( $world, $level_character, $tagged_one );
+	$tagged_two_uuid = $issue( $world, $level_character, $tagged_two );
+	$tagged_missing_uuid = $issue( $world, $level_character, $tagged_missing );
+	$trigger['value'] = 3;
+	$check( true === ps_pen_paper_save_physics_trigger( $world_id, $trigger_id, $trigger, (string) $document['revision'] ), 'Could not edit trigger.' );
+	wp_set_current_user( $users['player'] );
+	$before_missing = ps_pen_paper_gear_state( $level_character_id );
+	$check( is_wp_error( $scoped_use( $world, $level_character, $tagged_missing_uuid ) ) && $before_missing === ps_pen_paper_gear_state( $level_character_id ), 'Missing trigger property did not roll back.' );
+	$check( true === $scoped_use( $world, $level_character, $tagged_one_uuid ) &&
+		true === ( ps_pen_paper_gear_state( $level_character_id )['uses']['receipts'][ $tagged_one_uuid ]['physics_skipped'] ?? null ) &&
+		7 === ps_pen_paper_raw_character_state( $level_character_id )['active']['values'][ $attribute ], 'Unmatched trigger did not skip physics.' );
+	$check( true === $scoped_use( $world, $level_character, $tagged_two_uuid ) &&
+		8 === ps_pen_paper_raw_character_state( $level_character_id )['active']['values'][ $attribute ], 'Edited trigger unexpectedly changed an issued snapshot.' );
+	$tagged_gear = ps_pen_paper_gear_state( $level_character_id );
+	$check( true === ps_pen_paper_prepare_import_validate_known( '_pspp_gear', $tagged_gear, array( 'parent_id' => $world_id ), array() ), 'Trigger receipts rejected by import validation.' );
+	wp_set_current_user( $users['gm'] );
 	$world_events = ps_pen_paper_get_events( $world );
 	$check( ! is_wp_error( $world_events ), 'Universe item-use journal failed native validation.', $world_events );
 	$campaign_events = ps_pen_paper_get_events( $campaign );

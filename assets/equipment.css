@@ -123,3 +123,15 @@
 .pspp-physics-steps[hidden], .pspp-physics-controls[hidden], [data-physics-step][hidden] { display: none; }
 [data-physics-term][hidden], [data-physics-effect][hidden] { display: none; }
 .pspp-physics-steps [aria-current="step"] { font-weight: 700; outline: 2px solid currentColor; outline-offset: 2px; }
+.pspp-trigger-workspace, .pspp-physics-workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(12rem, 18rem); gap: 1rem; margin-block: 1rem; }
+.pspp-trigger-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: .75rem; }
+.pspp-trigger-fields label { display: flex; flex-direction: column; min-width: 0; }
+.pspp-trigger-palette { border: 1px solid var(--pspp-border, #64748b); border-radius: .4rem; padding: .75rem; }
+.pspp-trigger-palette .button { margin-bottom: .35rem; }
+[data-physics-rule][hidden] { display: none; }
+.pspp-physics-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; }
+.pspp-physics-toolbar label { flex: 1 1 14rem; }
+.pspp-physics-templates { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .75rem; }
+.pspp-physics-required-error { color: #b32d2e; display: block; }
+.pspp-physics-required-error[hidden] { display: none; }
+@media (max-width: 700px) { .pspp-trigger-workspace, .pspp-physics-workspace { grid-template-columns: 1fr; } }

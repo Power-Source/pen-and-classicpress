@@ -118,6 +118,7 @@ add_action( 'before_delete_post', 'ps_pen_paper_delete_campaign_assets', 10, 2 )
 add_action( 'admin_menu', 'ps_pen_paper_register_admin_menu' );
 add_action( 'admin_enqueue_scripts', 'ps_pen_paper_enqueue_admin_assets' );
 add_action( 'admin_post_ps_pen_paper', 'ps_pen_paper_handle_admin_action' );
+add_action( 'wp_ajax_pspp_save_universe_physics', 'ps_pen_paper_ajax_save_universe_physics' );
 add_action( 'template_redirect', 'ps_pen_paper_prepare_frontend', 0 );
 add_action( 'template_redirect', 'ps_pen_paper_handle_frontend_action', 5 );
 add_action( 'wp_enqueue_scripts', 'ps_pen_paper_enqueue_frontend' );

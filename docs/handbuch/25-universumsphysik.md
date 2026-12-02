@@ -14,20 +14,60 @@ eine gespeicherte Regel auslösen. Vorbereitete NPC-Reaktionen in Solo- und
 Gruppenabenteuern können eine dafür freigegebene Universumsregel auslösen.
 Selbstständige NPC-Routinen und weitere automatische Auslöser fehlen noch.
 
-Der Editor führt mit **Weiter** durch Auslöser, Berechnung, Bedingung,
-Wirkungen und Freigabe. Bereits erreichte Schritte sind über die Leiste
-erneut erreichbar. Für einen Rechenschritt zuerst den Baustein wählen und mit
+Die Übersicht **Vorhandene Physiken** zeigt gespeicherte Regeln und bietet
+eine Suche und einen Statusfilter. Über **Neue Physikregel hinzufügen**
+öffnest du den Makro-Editor. Im Makro-Editor stehen Auslöser, Berechnung, Bedingung,
+Wirkungen und Freigabe untereinander. Für einen Rechenschritt zuerst den Baustein wählen und mit
 **+ Rechenschritt hinzufügen** ergänzen. Weitere Figurenwirkungen erscheinen
 mit **+ Figurenwirkung hinzufügen**. Hinzugefügte Schritte und Wirkungen
 können wieder entfernt werden. Ohne JavaScript erscheint
 das gesamte Formular mit zusätzlichen leeren Zeilen. Die
 Auswahl enthält derzeit nur tatsächlich angeschlossene Auslöser; etwa ein
 automatischer Rettungswurf oder frei definierbare Engine-Ereignisse sind
-noch nicht verfügbar.
+noch nicht verfügbar. Prozentwirkungen, frei verknüpfbare Zustände und
+Textausgaben mit Auswahl durch die Spielleitung sind ebenfalls noch nicht
+verfügbar.
+
+Die rechte Leiste **Berechnungsbausteine** bietet die numerischen
+Charakterfelder nach Typ und die im Universum erlaubten Würfel an. Ein Klick
+fügt einen Rechenschritt ein; bei Figurenwerten kann vorher zwischen
+handelnder und betroffener Figur gewählt werden. Das ersetzt keine
+universelle Tag-Engine: Weitere Kategorien sind dort noch nicht verbunden.
+
+## Auslöser verwalten
+
+Unter **Auslöser und Basis-Tags verwalten** stehen bearbeitbare Vorlagen für
+Gegenstandsgebrauch und NPC-Reaktionen bereit. Eigene Auslöser können dieselben
+Ereignisse mit Tags und einem optionalen Zahlenvergleich kombinieren. Alle
+eingetragenen Tags müssen zutreffen: Neben den Ereignis-Tags werden die
+Schlagwörter des verwendeten Gegenstands beziehungsweise der NPC-Vorlage
+berücksichtigt. Die Tag-Leiste fügt vorhandene Begriffe per Klick ein;
+eigene Begriffe können direkt eingetragen werden.
+
+Unter **Basis-Tags der Ereignisse bearbeiten** lassen sich die Tags der
+angeschlossenen Ereignisse ergänzen, ändern oder entfernen. Bei einer
+NPC-Reaktion kommen die Tags für Erfolg beziehungsweise Misserfolg zu den
+Tags der Reaktion hinzu. Änderungen gelten für neu ausgewählte
+Auslöserfassungen; vorhandene Regelfassungen behalten ihre bisherigen
+Ereignis-Tags. Ältere Fassungen ohne eigene Tagliste verwenden weiterhin
+die ursprünglichen Basis-Tags.
+
+Beim Gegenstandsgebrauch vergleicht der Auslöser eine benannte ganzzahlige
+Eigenschaft des verwendeten Gegenstands. Bei NPC-Reaktionen vergleicht er
+das Reaktionsergebnis. Fehlt ein benötigter Gegenstandswert, wird die
+gesamte Aktion abgebrochen. Trifft eine Tag- oder Wertbedingung nicht zu,
+bleibt die Physikwirkung aus; ein verwendeter Gegenstand wird dennoch
+verbraucht.
+
+Eine Regel speichert die gewählte Auslöserfassung. Bearbeitungen an einer
+Auslöservorlage ändern bestehende Regel- und Inhaltssnapshots nicht
+nachträglich. Um eine neue Fassung zu verwenden, wähle den Auslöser erneut
+in der Regel und ordne anschließend die aktualisierte Regel dem Gegenstand
+oder der NPC-Reaktion zu.
 
 ## Eine Formel erstellen
 
-1. **Neuer Formelentwurf** öffnen, einen Namen und bei Bedarf den
+1. **Neue Physikregel hinzufügen** öffnen, Namen und Beschreibung eingeben und bei Bedarf den
    universumsweiten Auslöser und die Sichtbarkeit der Physikwürfe wählen.
 2. Für jeden Rechenschritt Plus, Minus oder Mal und die Art auswählen:
    **Zahl**, **Variable**, **Würfel**, einen Figurenwert oder eine
@@ -42,6 +82,12 @@ noch nicht verfügbar.
    Leere Zahl-, Variablen- und Würfelschritte werden nicht gespeichert.
 4. **Regel speichern** wählen. Über **Formel bearbeiten** können
    weitere Schritte ergänzt oder bestehende verändert werden.
+
+Fehlende Pflichtangaben werden direkt am Feld angezeigt. Wenn das Speichern
+serverseitig abgelehnt wird, zeigt der Editor mit JavaScript die Fehlermeldung
+in einem Dialog und behält die Eingaben. Ohne JavaScript erscheint die
+reguläre Fehlerseite. Bei einer unterbrochenen Verbindung vor einem erneuten
+Versuch prüfen, ob die Regel bereits gespeichert wurde.
 
 Mit **Universumsweiter Auslöser** legt die Universumsleitung fest, ob eine
 zugeordnete Regel beim Gegenstandsverbrauch oder bei einer NPC-Reaktion

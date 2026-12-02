@@ -194,11 +194,15 @@ function ps_pen_paper_render_item_use_actions( $campaign, $character, $uuid, $ge
 }
 
 function ps_pen_paper_render_item_effects( $campaign, $character, $gear, $page_id, $context = 'game' ) {
-	$results = array_filter( $gear['uses']['receipts'] ?? array(), static function ( $receipt ) { return isset( $receipt['result'] ) || isset( $receipt['physics'] ); } );
+	$results = array_filter( $gear['uses']['receipts'] ?? array(), static function ( $receipt ) { return isset( $receipt['result'] ) || isset( $receipt['physics'] ) || isset( $receipt['physics_skipped'] ); } );
 	if ( $results ) {
 		echo '<details class="pspp-fold" open><summary>' . esc_html__( 'Ergebnisse von Gegenstandsaktionen', 'ps-pen-paper' ) . '</summary><ul>';
 		$fields = ps_pen_paper_item_effect_fields( ps_pen_paper_get_rules( $campaign->ID ) );
 		foreach ( array_reverse( $results, true ) as $id => $receipt ) {
+			if ( ! empty( $receipt['physics_skipped'] ) ) {
+				echo '<li>' . esc_html__( 'Universumsphysik: Auslöserbedingungen nicht erfüllt; keine Physikwirkung.', 'ps-pen-paper' ) . '</li>';
+				continue;
+			}
 			if ( isset( $receipt['physics'] ) ) {
 				echo '<li><strong>' . esc_html__( 'Universumsphysik', 'ps-pen-paper' ) . '</strong>';
 				if ( ps_pen_paper_physics_details_visible( $campaign, $receipt['physics']['formula'], $character->post_author ) ) {

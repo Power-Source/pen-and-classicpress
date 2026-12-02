@@ -56,7 +56,9 @@ function ps_pen_paper_universe_document( $id ) {
 		! is_string( $document['name'] ) || '' === $document['name'] || ! is_string( $document['description'] ) ||
 		( array_key_exists( 'introduction', $document ) && ( ! is_string( $document['introduction'] ) || strlen( $document['introduction'] ) > 20000 ) ) ||
 		( array_key_exists( 'chapters', $document ) && ! ps_pen_paper_valid_universe_chapters( $document['chapters'] ) ) ||
-		( array_key_exists( 'physics_formulas', $document ) && ! ps_pen_paper_universe_physics_valid_formulas( $document['physics_formulas'] ) ) ) {
+		( array_key_exists( 'physics_formulas', $document ) && ! ps_pen_paper_universe_physics_valid_formulas( $document['physics_formulas'] ) ) ||
+		( array_key_exists( 'physics_triggers', $document ) && ! ps_pen_paper_valid_physics_triggers( $document['physics_triggers'] ) ) ||
+		( array_key_exists( 'physics_event_tags', $document ) && ! ps_pen_paper_valid_physics_event_tags( $document['physics_event_tags'] ) ) ) {
 		return new WP_Error( 'invalid_universe', __( 'Das Universum ist unvollständig. Bitte informiere den Administrator.', 'ps-pen-paper' ) );
 	}
 	return $document;
@@ -86,6 +88,8 @@ function ps_pen_paper_save_universe( $id, $input, $revision ) {
 	}
 	if ( isset( $before['chapters'] ) ) { $after['chapters'] = $before['chapters']; }
 	if ( isset( $before['physics_formulas'] ) ) { $after['physics_formulas'] = $before['physics_formulas']; }
+	if ( isset( $before['physics_triggers'] ) ) { $after['physics_triggers'] = $before['physics_triggers']; }
+	if ( isset( $before['physics_event_tags'] ) ) { $after['physics_event_tags'] = $before['physics_event_tags']; }
 	$creating = ! $id;
 	if ( $creating ) {
 		$id = wp_insert_post( array( 'post_type' => 'pspp_universe', 'post_status' => 'draft', 'post_author' => get_current_user_id(), 'post_title' => 'PS Pen & Paper Universe' ), true );

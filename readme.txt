@@ -71,6 +71,8 @@ Die Version 1.0.1 ist eine Beta. Vor dem Testen und vor Änderungen an wichtigen
 * Responsive Universumsnavigation mit Symbolen und zugänglichen Beschriftungen ergänzt; auf schmalen Bildschirmen öffnet ein Menü die kompakten Symbole.
 * Universumskapitel mit Schlagwörtern angelegt und Kampagnen organisatorisch zugeordnet, ohne deren Inhalte oder Mitgliedschaften zu verändern.
 * Bestiariumsvorlagen können in der Kampagne vorgeschlagen oder direkt veröffentlicht werden; die Freigabe ist unabhängig von der Itemfreigabe einstellbar.
+* Universumsphysik mit bearbeitbaren Ereignis-Tags und Auslöservorlagen, Tag- und Wertvergleichen sowie einer Makroübersicht ergänzt. Zahlenfelder und erlaubte Würfel lassen sich als Rechenschritte auswählen; die allgemeine Tag-Engine ist noch nicht vollständig.
+* Physikübersicht um Suche, Statusfilter, Vorlagenbeschreibungen und Pflichtbeschreibung für bearbeitete Regeln erweitert; ältere Regeln bleiben lesbar. Fehlgeschlagene Speichervorgänge werden im Editor angezeigt.
 
 = 1.0.1 =
 * Plugin in PS Pen & Desktop umbenannt; bestehende technische Kennungen und Shortcodes bleiben erhalten.

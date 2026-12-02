@@ -27,7 +27,8 @@ function ps_pen_paper_valid_adventure_reaction( $reaction ) {
 	$keys = array( 'npc', 'expression', 'threshold', 'when', 'success_text', 'failure_text', 'effects' );
 	if ( is_array( $reaction ) && array_key_exists( 'physics', $reaction ) ) { $keys[] = 'physics'; }
 	if ( ! is_array( $reaction ) || $keys !== array_keys( $reaction ) ||
-		! is_array( $reaction['npc'] ) || array( 'name', 'kind', 'value' ) !== array_keys( $reaction['npc'] ) ||
+		! is_array( $reaction['npc'] ) || ! in_array( array_keys( $reaction['npc'] ), array( array( 'name', 'kind', 'value' ), array( 'name', 'kind', 'value', 'tags' ) ), true ) ||
+		( isset( $reaction['npc']['tags'] ) && ! ps_pen_paper_valid_gallery_tags( $reaction['npc']['tags'] ) ) ||
 		! is_string( $reaction['npc']['name'] ) || '' === trim( $reaction['npc']['name'] ) || strlen( $reaction['npc']['name'] ) > 200 ||
 		! is_string( $reaction['npc']['kind'] ) || ! isset( ps_pen_paper_npc_kinds()[ $reaction['npc']['kind'] ] ) ||
 		! is_string( $reaction['expression'] ) || strlen( $reaction['expression'] ) > 200 ||
@@ -45,6 +46,7 @@ function ps_pen_paper_valid_adventure_reaction( $reaction ) {
 		if ( is_wp_error( $parsed ) || $parsed['expression'] !== $reaction['expression'] ) { return false; }
 	}
 	if ( isset( $reaction['physics'] ) && ! ps_pen_paper_valid_reaction_physics( $reaction['physics'], $reaction['npc'] ) ) { return false; }
+	if ( isset( $reaction['physics']['formula']['trigger_definition'] ) && ! array_key_exists( 'tags', $reaction['npc'] ) ) { return false; }
 	if ( array_key_exists( 'physics', $reaction ) && null === $reaction['physics'] ) { return false; }
 	return true;
 }
@@ -93,6 +95,7 @@ function ps_pen_paper_prepare_adventure_reaction( $campaign, $input, $states, $r
 		$document = ps_pen_paper_universe_document( (int) $universe->ID );
 		if ( is_wp_error( $document ) ) { return $document; }
 		$formula = $document['physics_formulas'][ $physics_id ] ?? null;
+		if ( isset( $formula['trigger_definition'] ) ) { $reaction['npc']['tags'] = $npc['npc']['tags'] ?? array(); }
 		$trigger = is_array( $formula ) ? ( $formula['trigger'] ?? '' ) : '';
 		$reaction['physics'] = array( 'formula_id' => $physics_id, 'formula' => $formula,
 			'npc_revision' => (int) $npc['revision'], 'when' => 0 === strpos( $trigger, 'npc_' ) ? substr( $trigger, 4 ) : '' );
@@ -149,6 +152,10 @@ function ps_pen_paper_valid_adventure_reaction_result( $reaction, $result, $snap
 	if ( isset( $reaction['physics'] ) ) {
 		$binding = $reaction['physics'];
 		$triggered = 'decision' === $binding['when'] || ( 'success' === $binding['when'] ? $expected['success'] : ! $expected['success'] );
+		if ( $triggered ) {
+			$triggered = ps_pen_paper_physics_trigger_matches( $binding['formula'], $reaction['npc']['tags'] ?? array(), array(), $expected['total'], $expected['success'] );
+			if ( is_wp_error( $triggered ) ) { return false; }
+		}
 		$physics = $result['physics'];
 		if ( ! $triggered ) { if ( null !== $physics ) { return false; } }
 		else {

@@ -186,7 +186,9 @@ erhalten und werden beim Bearbeiten angezeigt; eine Umbenennung löst sie.
 Ein neu gespeicherter Gegenstand erhält außerdem ein stabiles Eintrags-Tag,
 das auch bei einer Umbenennung und in neu ausgegebenen Exemplaren erhalten
 bleibt. Ältere Vorlagen erhalten das Tag beim erneuten Speichern; bereits
-ausgegebene alte Exemplare werden nicht verändert.
+ausgegebene alte Exemplare werden nicht verändert. Für Eintragsfilter kann
+die Physik deren Tag anhand einer eindeutig belegten Vorlagenherkunft
+ermitteln; mehrdeutige oder fehlende Herkunft wird nicht geraten.
 
 Die Universumsleitung verwaltet Gegenstandskategorien unter **Einstellungen →
 Galerie & Schlagwörter**. Im Gegenstandseditor lassen sich mehrere Kategorien

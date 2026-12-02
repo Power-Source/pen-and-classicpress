@@ -20,7 +20,12 @@ eine Suche und einen Statusfilter. Über **Neue Physikregel hinzufügen**
 Wirkungen und Freigabe untereinander. Für einen Rechenschritt zuerst den Baustein wählen und mit
 **+ Rechenschritt hinzufügen** ergänzen. Weitere Figurenwirkungen erscheinen
 mit **+ Figurenwirkung hinzufügen**. Hinzugefügte Schritte und Wirkungen
-können wieder entfernt werden. Ohne JavaScript erscheint
+können wieder entfernt werden. Jeder ausgefüllte Rechenschritt und jede
+Wirkung kann einen Kommentar erhalten. Kommentare dienen der Dokumentation,
+werden mit der Regelfassung gespeichert und exportiert und beeinflussen die
+Berechnung nicht. Sie können auch in gespeicherten Regelfassungen und Belegen
+enthalten sein; vertrauliche Informationen gehören nicht hinein.
+Ohne JavaScript erscheint
 das gesamte Formular mit zusätzlichen leeren Zeilen. Die
 Auswahl enthält derzeit nur tatsächlich angeschlossene Auslöser; etwa ein
 automatischer Rettungswurf oder frei definierbare Engine-Ereignisse sind
@@ -34,6 +39,45 @@ handelnder und betroffener Figur gewählt werden. Im Tab **Rechenschritte** steh
 Geteilt durch als unveränderliche technische Rechenzeichen bereit. Ein Klick
 fügt einen Schritt mit dem gewählten Rechenzeichen ein; anschließend wird sein
 Wert oder seine Quelle gewählt. Das ersetzt keine universelle Tag-Engine.
+
+## Text und Bausteine bearbeiten
+
+Im Makro-Editor öffnet **Texteditor öffnen** eine JSON-Darstellung desselben
+Entwurfs. Namen, Einstellungen, Berechnung, Bedingung, Wirkungen und die
+Kommentare zu Rechenschritten und Wirkungen lassen sich dort ändern.
+Alle Werte einschließlich Zahlen stehen in Anführungszeichen. Ein
+mehrzeiliger Kommentar verwendet im Text `\n` für Zeilenumbrüche; im
+Bausteinformular erscheint er wieder als normaler mehrzeiliger Text.
+
+Während du einen Auswahlwert zwischen Anführungszeichen eingibst, erscheinen
+passende Vorschläge aus den vorhandenen Auslösern, Figurenfeldern, Slots und
+Systemauswahlen. Ein Klick fügt die technische Kennung ein. Das Prüfprotokoll
+meldet Syntaxfehler, doppelte oder unbekannte Schlüssel, unbekannte Auswahlen
+und verschiedene unzulässige Kombinationen. Frei eingegebene Variablen- und
+Eigenschaftsnamen werden nicht gegen einen vollständigen Universumskatalog
+geprüft; die benötigte Quelle muss bei der Ausführung tatsächlich vorhanden
+sein.
+
+Mit **Text in Bausteine übernehmen** werden gültige Textänderungen in das
+Formular übertragen. Änderungen im Formular aktualisieren den Text. Solange
+Textänderungen noch nicht übernommen sind, sind die Bausteine gesperrt;
+**Text aus Bausteinen neu laden** verwirft diese Änderungen nach Rückfrage.
+Beim Speichern wird offener Text zuerst übernommen und die Regel anschließend
+wie bisher serverseitig geprüft. Weder der Texteditor noch das Speichern
+führen die Regel aus. Der Text ist ein begrenztes Datenformat, kein
+ausführbarer PHP- oder JavaScript-Code.
+
+## Einfache Regelvorlagen
+
+Die Vorlagen **Heilen** und **Angriff** öffnen einen bearbeitbaren Entwurf
+mit einer Addition beziehungsweise Subtraktion um zunächst einen Punkt.
+Wähle das passende Figurenfeld selbst und passe bei Bedarf Ziel, Wert,
+Berechnung und Auslöser an. Speichern und Aktivieren erfolgen ausdrücklich.
+Für automatische Gegenstands- oder NPC-Auslöser muss die Wirkung auf die
+handelnde Figur eingestellt und die Regel dem Inhalt zugeordnet werden.
+Die Vorlagen verändern keine Gegenstände oder Bestiariumseinträge und legen
+keine Zustände wie bewusstlos, tot oder defekt an. Feldgrenzen gelten weiterhin;
+ein Wert wird nicht automatisch auf sein Maximum begrenzt.
 
 ## Auslöser verwalten
 
@@ -96,19 +140,24 @@ steht, kann nicht als zweiter Eintrag mit derselben Identität angeboten werden.
 
 Ältere Vorlagen erhalten ihr Tag beim nächsten Speichern; bereits ausgegebene
 Exemplare und ältere vorbereitete Reaktionen werden nicht nachträglich
-verändert. Wenn eine Regel mit Eintragsfilter auf einen alten Stand ohne Tag
-trifft, wird die Aktion mit einer Fehlermeldung abgebrochen. In diesem Fall
-die Vorlage speichern und einen neuen Stand ausgeben beziehungsweise die
-Reaktion erneut vorbereiten. Die Auswahl beschränkt nur den ausdrücklich
-zugeordneten Gegenstandsgebrauch oder die NPC-Reaktion; sie aktiviert keine
-universelle Ereignisautomatik.
+verändert. Bei einem Gegenstandsexemplar ohne Tag versucht die Ausführung,
+seine Vorlage anhand der gespeicherten Herkunft eindeutig zu finden. Auch
+Herkunftskennungen aus einer Wiederherstellung werden berücksichtigt. Das
+gefundene Tag wird für die Prüfung und den Beleg verwendet. Fehlt die Vorlage
+oder ihr Tag, oder ist die Herkunft mehrdeutig, wird die Aktion mit einer
+Fehlermeldung abgebrochen. Ältere NPC-Reaktionen enthalten teilweise keine
+eindeutige Herkunft; sie müssen in diesem Fall erneut vorbereitet werden.
+Die Auswahl beschränkt nur den ausdrücklich zugeordneten Gegenstandsgebrauch
+oder die NPC-Reaktion; sie aktiviert keine universelle Ereignisautomatik.
 
 Beim Gegenstandsgebrauch vergleicht der Auslöser eine benannte ganzzahlige
 Eigenschaft des verwendeten Gegenstands. Bei NPC-Reaktionen vergleicht er
 das Reaktionsergebnis. Fehlt ein benötigter Gegenstandswert, wird die
 gesamte Aktion abgebrochen. Trifft eine Tag- oder Wertbedingung nicht zu,
 bleibt die Physikwirkung aus; ein verwendeter Gegenstand wird dennoch
-verbraucht.
+verbraucht. Neue Belege halten bei einer ausgelassenen Physikwirkung die
+geprüfte Regelfassung und den Filterkontext für die Validierung fest; ältere
+Belege bleiben lesbar.
 
 Eine Regel speichert die gewählte Auslöserfassung. Bearbeitungen an einer
 Auslöservorlage ändern bestehende Regel- und Inhaltssnapshots nicht

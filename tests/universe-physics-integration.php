@@ -630,9 +630,9 @@ try {
 	$document = ps_pen_paper_universe_document( $universe_id );
 	$original_post = $_POST;
 	$_POST = wp_slash( array( 'physics_formula_complete' => 'complete', 'physics_formula' => array(
-		'name' => 'Ereignisregel', 'description' => ' ', 'terms' => array( array( 'operator' => 'add', 'type' => 'constant', 'value' => '1' ) ),
+		'name' => 'Ereignisregel', 'description' => ' ', 'terms' => array( array( 'operator' => 'add', 'type' => 'constant', 'value' => '1', 'comment' => "Begründung\nzum Schritt" ) ),
 		'condition' => array( 'operator' => 'always', 'value' => '0' ),
-		'effects' => array( array( 'role' => 'actor', 'field' => $attribute, 'operator' => 'add', 'source' => 'constant', 'amount' => '1' ) ),
+		'effects' => array( array( 'role' => 'actor', 'field' => $attribute, 'operator' => 'add', 'source' => 'constant', 'amount' => '1', 'comment' => '<script>Wirkung</script>' ) ),
 		'status' => 'draft', 'trigger' => $trigger_id, 'roll_visibility' => 'gm',
 	) ) );
 	$check( is_wp_error( ps_pen_paper_save_posted_physics_formula( $universe_id, (string) $document['revision'], '' ) ), 'Posted blank description accepted.' );
@@ -641,7 +641,18 @@ try {
 	$_POST = $original_post;
 	$document = ps_pen_paper_universe_document( $universe_id ); end( $document['physics_formulas'] ); $posted = current( $document['physics_formulas'] );
 	$check( 'Beschreibt die Regel.' === $posted['description'] && $changed_tags === $posted['trigger_definition']['event_tags'] &&
-		'gm' === $posted['roll_visibility'], 'Posted rule lost description, event tags or visibility.' );
+		'gm' === $posted['roll_visibility'] && array( 'terms' => array( "Begründung\nzum Schritt" ), 'effects' => array( '<script>Wirkung</script>' ) ) === $posted['editor_comments'] &&
+		ps_pen_paper_universe_physics_valid_formula( $posted ), 'Posted rule lost description, comments, event tags or visibility.' );
+	$active_commented = $posted; $active_commented['active'] = true;
+	$check( ps_pen_paper_valid_item_physics( array( 'formula_id' => key( $document['physics_formulas'] ), 'formula' => $active_commented ) ),
+		'Comments invalidated an automatic item binding.' );
+	$check( ps_pen_paper_prepare_import_validate_known( '_pspp_universe', $document, array( 'parent_id' => 0 ), array() ), 'Comments were not importable.' );
+	$posted_id = key( $document['physics_formulas'] );
+	ob_start();
+	ps_pen_paper_render_universe_physics_formula_form( ps_pen_paper_get_universe( $universe_id ), 0, $document, $posted_id, $posted );
+	$comment_form = ob_get_clean();
+	$check( false !== strpos( $comment_form, "Begründung\nzum Schritt" ) && false !== strpos( $comment_form, '&lt;script&gt;Wirkung&lt;/script&gt;' ) &&
+		false === strpos( $comment_form, '<script>Wirkung</script>' ), 'Stored comments were not safely rendered for editing.' );
 	$item_archive = ps_pen_paper_export_campaign( $campaign_id, 'complete' );
 	$check( ! is_wp_error( $item_archive ) && ! is_wp_error( ps_pen_paper_parse_import( wp_json_encode( $item_archive, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES ) ) ),
 		'Item- and bestiary-sourced executions could not be exported and parsed.' );
@@ -758,6 +769,49 @@ try {
 	$archive = ps_pen_paper_export_campaign( $campaign_id, 'complete' );
 	$check( ! is_wp_error( $archive ) && ! is_wp_error( ps_pen_paper_parse_import( wp_json_encode( $archive, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES ) ) ),
 		'Percent formula or receipt could not be exported and parsed.' );
+	$original_get = $_GET; $original_post = $_POST;
+	foreach ( array( 'heal' => 1, 'attack' => -1 ) as $template => $change ) {
+		$document = ps_pen_paper_universe_document( $universe_id );
+		$before = ps_pen_paper_raw_character_state( $target_character );
+		$_GET['pspp_physics_template'] = $template;
+		ob_start();
+		ps_pen_paper_render_universe_physics( $universe, 0, $document );
+		$html = ob_get_clean();
+		$check( $document === ps_pen_paper_universe_document( $universe_id ) && $before === ps_pen_paper_raw_character_state( $target_character ),
+			'Opening a starter template changed saved data.' );
+		$dom = new DOMDocument(); $previous_errors = libxml_use_internal_errors( true );
+		$dom->loadHTML( '<?xml encoding="UTF-8">' . $html );
+		libxml_clear_errors(); libxml_use_internal_errors( $previous_errors );
+		$xpath = new DOMXPath( $dom );
+		$form = $xpath->query( '//fieldset[@data-physics-preset-effect]/ancestor::form' )->item( 0 );
+		$check( $form && 1 === $xpath->query( './/select[@name="physics_formula[effects][0][field]" and @required]', $form )->length,
+			'Starter template did not request an explicit effect field.' );
+		$pairs = array();
+		foreach ( $xpath->query( './/input[@name] | .//textarea[@name] | .//select[@name]', $form ) as $control ) {
+			$name = $control->getAttribute( 'name' );
+			if ( 'select' === $control->tagName ) {
+				$selected = $xpath->query( './/option[@selected]', $control )->item( 0 );
+				if ( ! $selected ) { $selected = $xpath->query( './/option', $control )->item( 0 ); }
+				$value = $selected ? $selected->getAttribute( 'value' ) : '';
+			} else { $value = 'textarea' === $control->tagName ? $control->textContent : $control->getAttribute( 'value' ); }
+			if ( 'physics_formula[effects][0][field]' === $name ) { $value = $resource; }
+			if ( 'physics_formula[status]' === $name ) { $value = 'active'; }
+			$pairs[] = rawurlencode( $name ) . '=' . rawurlencode( $value );
+		}
+		parse_str( implode( '&', $pairs ), $_POST ); $_POST = wp_slash( $_POST );
+		$check( true === ps_pen_paper_save_posted_physics_formula( $universe_id, (string) $document['revision'], '' ),
+			'Starter template could not be saved as an active rule.' );
+		$document = ps_pen_paper_universe_document( $universe_id ); end( $document['physics_formulas'] ); $starter_id = key( $document['physics_formulas'] );
+		$preview = ps_pen_paper_create_universe_physics_preview( $universe_id, (string) $document['revision'], $starter_id,
+			array(), array( 'target' => $target_character ), ps_pen_paper_scope_epoch( $universe_id ) );
+		$action_token = wp_generate_uuid4();
+		$check( ! is_wp_error( $preview ) && set_transient( 'pspp_physics_preview_' . $action_token, $preview, 300 ) &&
+			true === ps_pen_paper_execute_universe_physics_preview( $universe_id, $action_token ) &&
+			$before['active']['values'][ $resource ]['current'] + $change === ps_pen_paper_raw_character_state( $target_character )['active']['values'][ $resource ]['current'],
+			'Starter rule did not apply its expected effect.' );
+		delete_transient( 'pspp_physics_preview_' . $action_token ); $action_token = '';
+	}
+	$_GET = $original_get; $_POST = $original_post;
 } finally {
 	wp_set_current_user( $original_user );
 	if ( is_string( $action_token ) && '' !== $action_token ) { delete_transient( 'pspp_physics_preview_' . $action_token ); }

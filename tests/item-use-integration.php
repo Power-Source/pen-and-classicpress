@@ -877,6 +877,9 @@ try {
 		8 === ps_pen_paper_raw_character_state( $level_character_id )['active']['values'][ $attribute ], 'Edited trigger unexpectedly changed an issued snapshot.' );
 	$tagged_gear = ps_pen_paper_gear_state( $level_character_id );
 	$check( true === ps_pen_paper_prepare_import_validate_known( '_pspp_gear', $tagged_gear, array( 'parent_id' => $world_id ), array() ), 'Trigger receipts rejected by import validation.' );
+	$forged_value = $tagged_gear;
+	$forged_value['uses']['receipts'][ $tagged_one_uuid ]['physics_filter']['properties']['Stufe'] = '2';
+	$check( ! ps_pen_paper_validate_item_uses( $forged_value['uses'] ), 'A skipped receipt accepted a matching property value.' );
 	wp_set_current_user( $users['gm'] );
 	$entry_tag = ps_pen_paper_get_item( $world, $tagged_two )['item']['entry_tag'];
 	$identity_formula = $tagged_formula;
@@ -897,6 +900,19 @@ try {
 		$entry_tag === ps_pen_paper_get_item( $world, $tagged_two )['item']['entry_tag'], 'Renaming changed the selected item identity.' );
 	$identity_other = $issue( $world, $level_character, $tagged_one, '2' );
 	$identity_selected = $issue( $world, $level_character, $tagged_two, '2' );
+	$legacy_gear = ps_pen_paper_gear_state( $level_character_id );
+	unset( $legacy_gear['active']['items'][ $identity_other ]['item']['entry_tag'],
+		$legacy_gear['active']['items'][ $identity_selected ]['item']['entry_tag'] );
+	$legacy_instance = $legacy_gear['active']['items'][ $identity_selected ];
+	$check( $entry_tag === ps_pen_paper_legacy_item_entry_tag( $world, $world, $legacy_instance ), 'Legacy item origin did not resolve its entry identity.' );
+	$legacy_instance['source_id'] = 999999999;
+	$check( is_wp_error( ps_pen_paper_legacy_item_entry_tag( $world, $world, $legacy_instance ) ), 'Missing legacy item origin was guessed.' );
+	update_post_meta( $tagged_two, '_pspp_item_origin', array( 'aliases' => array( 999999999 ) ) );
+	$check( $entry_tag === ps_pen_paper_legacy_item_entry_tag( $world, $world, $legacy_instance ), 'Imported legacy item alias was not resolved.' );
+	update_post_meta( $tagged_one, '_pspp_item_origin', array( 'aliases' => array( 999999999 ) ) );
+	$check( is_wp_error( ps_pen_paper_legacy_item_entry_tag( $world, $world, $legacy_instance ) ), 'Ambiguous legacy item origin was accepted.' );
+	delete_post_meta( $tagged_one, '_pspp_item_origin' ); delete_post_meta( $tagged_two, '_pspp_item_origin' );
+	update_post_meta( $level_character_id, '_pspp_gear', $legacy_gear );
 	wp_set_current_user( $users['player'] );
 	$check( true === $scoped_use( $world, $level_character, $identity_other ) &&
 		true === ( ps_pen_paper_gear_state( $level_character_id )['uses']['receipts'][ $identity_other ]['physics_skipped'] ?? null ) &&
@@ -904,10 +920,18 @@ try {
 	$identity_gear = ps_pen_paper_gear_state( $level_character_id );
 	$check( isset( $identity_gear['uses']['receipts'][ $identity_selected ]['physics'] ) &&
 		$entry_tag === $identity_gear['uses']['receipts'][ $identity_selected ]['entry_tag'] &&
+		isset( $identity_gear['uses']['receipts'][ $identity_other ]['physics_filter'] ) &&
 		true === ps_pen_paper_prepare_import_validate_known( '_pspp_gear', $identity_gear, array( 'parent_id' => $world_id ), array() ),
 		'Identity-selected item execution was not recorded or importable.' );
 	$forged_identity = $identity_gear; $forged_identity['uses']['receipts'][ $identity_selected ]['entry_tag'] = wp_generate_uuid4();
 	$check( ! ps_pen_paper_validate_item_uses( $forged_identity['uses'] ), 'Identity-selected receipt accepted a different item tag.' );
+	$forged_skip = $identity_gear;
+	$forged_skip['uses']['receipts'][ $identity_other ]['entry_tag'] = $entry_tag;
+	$forged_skip['uses']['receipts'][ $identity_other ]['physics_filter']['entry_tag'] = $entry_tag;
+	$check( ! ps_pen_paper_validate_item_uses( $forged_skip['uses'] ), 'A skipped receipt accepted context that matches its trigger.' );
+	$legacy_skip = $identity_gear;
+	unset( $legacy_skip['uses']['receipts'][ $identity_other ]['physics_filter'] );
+	$check( ps_pen_paper_validate_item_uses( $legacy_skip['uses'] ), 'Existing skipped receipts without filter evidence became invalid.' );
 	wp_set_current_user( $users['gm'] );
 	$percent_formula = $level_formula; $percent_formula['name'] = 'Prozenttrank';
 	$percent_formula['terms'] = array( array( 'operator' => 'add', 'type' => 'constant', 'value' => 25 ) );

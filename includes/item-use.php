@@ -75,6 +75,50 @@ function ps_pen_paper_valid_item_physics( $physics ) {
 	return true;
 }
 
+function ps_pen_paper_valid_skipped_item_physics( $filter ) {
+	if ( ! is_array( $filter ) || array( 'binding', 'tags', 'properties', 'kind', 'categories', 'entry_tag' ) !== array_keys( $filter ) ||
+		! ps_pen_paper_valid_item_physics( $filter['binding'] ) || ! ps_pen_paper_valid_gallery_tags( $filter['tags'] ) ||
+		! ps_pen_paper_valid_gallery_tags( $filter['categories'] ) || ! is_array( $filter['properties'] ) || count( $filter['properties'] ) > 30 ||
+		! is_string( $filter['kind'] ) || ! preg_match( '/^[a-z][a-z0-9_-]{0,39}$/D', $filter['kind'] ) ||
+		( null !== $filter['entry_tag'] && ( ! is_string( $filter['entry_tag'] ) || ! wp_is_uuid( $filter['entry_tag'] ) ) ) ) { return false; }
+	foreach ( $filter['properties'] as $label => $value ) {
+		if ( ! is_string( $label ) || '' === trim( $label ) || strlen( $label ) > 200 || ! is_string( $value ) || strlen( $value ) > 1000 ) { return false; }
+	}
+	return false === ps_pen_paper_physics_matches_game_event( 'item_use', $filter['binding']['formula'], $filter['tags'],
+		$filter['properties'], null, null, $filter['kind'], $filter['categories'], $filter['entry_tag'] );
+}
+
+// Older inventory snapshots retain source IDs; imported templates retain their historical aliases.
+function ps_pen_paper_legacy_item_entry_tag( $scope, $universe, $instance ) {
+	if ( ! ps_pen_paper_valid_item_instance( $instance ) ||
+		! in_array( $instance['scope_id'], array( (int) $scope->ID, (int) $universe->ID ), true ) ) {
+		return ps_pen_paper_universe_physics_calculation_error();
+	}
+	global $wpdb;
+	$posts = get_posts( array( 'post_type' => 'pspp_item', 'post_status' => 'private', 'post_parent' => $instance['scope_id'], 'posts_per_page' => -1, 'cache_results' => false ) );
+	if ( $wpdb->last_error ) {
+		return new WP_Error( 'physics_item_origin_unavailable', __( 'Die Herkunft des Gegenstands konnte nicht sicher geprüft werden. Es wurde nichts verändert.', 'ps-pen-paper' ) );
+	}
+	$matches = array();
+	foreach ( $posts as $post ) {
+		wp_cache_delete( $post->ID, 'post_meta' );
+		$origin = get_post_meta( $post->ID, '_pspp_item_origin', true );
+		if ( '' !== $origin && ! ps_pen_paper_valid_item_origin( $origin ) ) {
+			return new WP_Error( 'physics_item_origin_unavailable', __( 'Eine Gegenstandsherkunft ist beschädigt. Es wurde nichts verändert.', 'ps-pen-paper' ) );
+		}
+		if ( (int) $post->ID !== $instance['source_id'] && ( '' === $origin || ! in_array( $instance['source_id'], $origin['aliases'], true ) ) ) { continue; }
+		$state = get_post_meta( $post->ID, '_pspp_item', true );
+		if ( ! ps_pen_paper_valid_item_state( $state ) || $state['revision'] < $instance['revision'] ) {
+			return new WP_Error( 'physics_item_origin_unavailable', __( 'Die Gegenstandsherkunft ist nicht mehr zuverlässig verfügbar. Es wurde nichts verändert.', 'ps-pen-paper' ) );
+		}
+		$matches[] = $state['item']['entry_tag'] ?? null;
+	}
+	if ( 1 !== count( $matches ) || ! is_string( $matches[0] ) || ! wp_is_uuid( $matches[0] ) ) {
+		return new WP_Error( 'physics_item_origin_unavailable', __( 'Das ältere Gegenstandsexemplar hat keine eindeutig zuordenbare Vorlage mit Eintrags-Tag. Bitte prüfe seine Herkunft; es wurde nichts verändert.', 'ps-pen-paper' ) );
+	}
+	return $matches[0];
+}
+
 function ps_pen_paper_validate_item_use_rule( $rule ) {
 	$keys = array( 'condition', 'expression', 'attribute', 'threshold', 'failure', 'effects', 'temporary', 'rounds' );
 	if ( is_array( $rule ) && array_key_exists( 'outcomes', $rule ) ) { $keys[] = 'outcomes'; }
@@ -409,6 +453,7 @@ function ps_pen_paper_validate_item_uses( $uses ) {
 		if ( is_array( $receipt ) && array_key_exists( 'physics', $receipt ) ) { $keys[] = 'physics'; }
 		if ( is_array( $receipt ) && array_key_exists( 'physics_skipped', $receipt ) ) { $keys[] = 'physics_skipped'; }
 		if ( is_array( $receipt ) && array_key_exists( 'entry_tag', $receipt ) ) { $keys[] = 'entry_tag'; }
+		if ( is_array( $receipt ) && array_key_exists( 'physics_filter', $receipt ) ) { $keys[] = 'physics_filter'; }
 		if ( ! is_string( $uuid ) || ! wp_is_uuid( $uuid ) || ! is_array( $receipt ) ||
 			array_keys( $receipt ) !== $keys ||
 			! in_array( $receipt['context'], array( 'game', 'profile' ), true ) ||
@@ -421,6 +466,10 @@ function ps_pen_paper_validate_item_uses( $uses ) {
 		if ( array_key_exists( 'entry_tag', $receipt ) && ( ! is_string( $receipt['entry_tag'] ) || ! wp_is_uuid( $receipt['entry_tag'] ) ||
 			( ! isset( $receipt['physics'] ) && ! isset( $receipt['physics_skipped'] ) ) ) ) { return false; }
 		if ( isset( $receipt['physics_skipped'] ) && ( true !== $receipt['physics_skipped'] || 'applied' !== $receipt['outcome'] || isset( $receipt['physics'] ) ) ) { return false; }
+		if ( array_key_exists( 'physics_filter', $receipt ) && ( ! isset( $receipt['physics_skipped'] ) ||
+			! ps_pen_paper_valid_skipped_item_physics( $receipt['physics_filter'] ) ||
+			( isset( $receipt['entry_tag'] ) && $receipt['entry_tag'] !== $receipt['physics_filter']['entry_tag'] ) ||
+			( isset( $receipt['physics_filter']['binding']['formula']['trigger_definition']['definition']['entry_tag'] ) && ! isset( $receipt['entry_tag'] ) ) ) ) { return false; }
 		if ( array_key_exists( 'physics', $receipt ) && ( 'applied' !== $receipt['outcome'] || ! is_array( $receipt['physics'] ) ||
 			! ps_pen_paper_valid_item_physics( array( 'formula_id' => $receipt['physics']['formula_id'] ?? null, 'formula' => $receipt['physics']['formula'] ?? null ) ) ||
 			! ps_pen_paper_valid_physics_execution_event( array( 'visibility' => 'gm', 'recipient_id' => 0,
@@ -889,7 +938,12 @@ function ps_pen_paper_use_item_locked( $campaign, $character_id, $operation, $in
 			'total' => $total, 'threshold' => $rule['threshold'], 'round' => $round['round'], 'actor_id' => get_current_user_id(), 'roll' => $rolled );
 		if ( null !== $result ) { $uses['receipts'][ $attempt_id ]['result'] = $result; }
 		if ( $passed && isset( $rule['physics'] ) ) {
-			$matches = ps_pen_paper_physics_matches_game_event( 'item_use', $rule['physics']['formula'], $item['tags'] ?? array(), $item['properties'], null, null, $item['kind'], $item['categories'] ?? array(), $item['entry_tag'] ?? null );
+			$entry_tag = $item['entry_tag'] ?? null;
+			if ( null === $entry_tag && isset( $rule['physics']['formula']['trigger_definition']['definition']['entry_tag'] ) ) {
+				$entry_tag = ps_pen_paper_legacy_item_entry_tag( $campaign, $physics_context['universe'], $before['active']['items'][ $uuid ] );
+				if ( is_wp_error( $entry_tag ) ) { return $entry_tag; }
+			}
+			$matches = ps_pen_paper_physics_matches_game_event( 'item_use', $rule['physics']['formula'], $item['tags'] ?? array(), $item['properties'], null, null, $item['kind'], $item['categories'] ?? array(), $entry_tag );
 			if ( is_wp_error( $matches ) ) { return $matches; }
 			if ( $matches ) {
 				$physics = ps_pen_paper_execute_automatic_physics_locked( $campaign, $character, $raw, $before, $rule['physics'], $physics_context, null, $uuid );
@@ -897,7 +951,13 @@ function ps_pen_paper_use_item_locked( $campaign, $character_id, $operation, $in
 				$uses['receipts'][ $attempt_id ]['physics'] = $physics;
 			} else { $uses['receipts'][ $attempt_id ]['physics_skipped'] = true; }
 			if ( isset( $rule['physics']['formula']['trigger_definition']['definition']['entry_tag'] ) ) {
-				$uses['receipts'][ $attempt_id ]['entry_tag'] = $item['entry_tag'];
+				$uses['receipts'][ $attempt_id ]['entry_tag'] = $entry_tag;
+			}
+			if ( ! $matches ) {
+				$uses['receipts'][ $attempt_id ]['physics_filter'] = array(
+					'binding' => $rule['physics'], 'tags' => $item['tags'] ?? array(), 'properties' => $item['properties'],
+					'kind' => $item['kind'], 'categories' => $item['categories'] ?? array(), 'entry_tag' => $entry_tag,
+				);
 			}
 		}
 		unset( $uses['pending'][ $uuid ] );

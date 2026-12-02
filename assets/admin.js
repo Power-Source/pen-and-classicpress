@@ -149,12 +149,12 @@ document.querySelectorAll('[data-physics-wizard]').forEach((wizard) => {
 	].forEach(({ kind, step, selector, limit, occupied }) => {
 		const button = step.querySelector(`[data-physics-add="${kind}"]`);
 		const rows = Array.from(step.querySelectorAll(selector));
-		const blank = rows.find((row) => !occupied(row));
+		const blank = rows.find((row) => !occupied(row) && !row.hasAttribute('data-physics-preset-effect'));
 		const template = blank ? blank.cloneNode(true) : null;
 		const hasContent = rows.some(occupied);
 		rows.forEach((row, index) => {
 			row.querySelector('[data-physics-remove]').hidden = false;
-			if (occupied(row) || (kind === 'term' && !hasContent && index === 0)) return;
+			if (occupied(row) || row.hasAttribute('data-physics-preset-effect') || (kind === 'term' && !hasContent && index === 0)) return;
 			row.hidden = true;
 		});
 		const choice = step.querySelector('[data-physics-add-choice]');
@@ -188,7 +188,10 @@ document.querySelectorAll('[data-physics-wizard]').forEach((wizard) => {
 			const remove = event.target.closest('[data-physics-remove]');
 			if (!remove) return;
 			const row = remove.closest(selector);
+			row.querySelectorAll('[required]').forEach((input) => { input.required = false; });
+			row.removeAttribute('data-physics-preset-effect');
 			row.querySelectorAll('input').forEach((input) => { input.value = input.name.endsWith('[amount]') ? '0' : ''; });
+			row.querySelectorAll('textarea').forEach((input) => { input.value = ''; });
 			row.querySelectorAll('select').forEach((input) => { input.selectedIndex = 0; });
 			if (kind === 'term') row.querySelector('[data-physics-type]').dispatchEvent(new Event('change', { bubbles: true }));
 			else row.querySelector('[name$="[operator]"]').dispatchEvent(new Event('change', { bubbles: true }));

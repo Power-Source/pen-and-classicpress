@@ -116,6 +116,11 @@
 .pspp-physics-controls { flex-wrap: wrap; }
 .pspp-physics-controls button, [data-physics-add] { min-height: 44px; }
 [data-physics-wizard] { min-width: 0; }
+.pspp-physics-code { border: 1px solid var(--pspp-border, #64748b); border-radius: .4rem; margin-block: 1rem; padding: .75rem; }
+.pspp-physics-code[hidden] { display: none; }
+.pspp-physics-code summary { cursor: pointer; font-weight: 700; }
+.pspp-physics-code textarea { box-sizing: border-box; display: block; width: 100%; font-family: monospace; line-height: 1.5; tab-size: 2; }
+.pspp-physics-code [data-physics-code-suggestions] { display: flex; flex-wrap: wrap; gap: .35rem; margin-block: .5rem; }
 [data-physics-term], [data-physics-effect] { display: flex; flex-wrap: wrap; gap: .5rem 1rem; margin-block: .75rem; padding: .75rem; border: 1px solid var(--pspp-border, #64748b); border-radius: .4rem; }
 [data-physics-term] label, [data-physics-effect] label { display: flex; flex: 1 1 12rem; flex-direction: column; min-width: 0; }
 [data-physics-term] input, [data-physics-term] select, [data-physics-effect] input, [data-physics-effect] select { box-sizing: border-box; max-width: 100%; }

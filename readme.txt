@@ -73,8 +73,12 @@ Die Version 1.0.1 ist eine Beta. Vor dem Testen und vor Änderungen an wichtigen
 * Bestiariumsvorlagen können in der Kampagne vorgeschlagen oder direkt veröffentlicht werden; die Freigabe ist unabhängig von der Itemfreigabe einstellbar.
 * Universumsphysik mit bearbeitbaren Ereignis-Tags und Auslöservorlagen, Tag- und Wertvergleichen sowie einer Makroübersicht ergänzt. Zahlenfelder und erlaubte Würfel lassen sich als Rechenschritte auswählen; die allgemeine Tag-Engine ist noch nicht vollständig.
 * Physikübersicht um Suche, Statusfilter, Vorlagenbeschreibungen und Pflichtbeschreibung für bearbeitete Regeln erweitert; ältere Regeln bleiben lesbar. Fehlgeschlagene Speichervorgänge werden im Editor angezeigt.
+* Physikregeln können zusätzlich als strukturierter Text bearbeitet werden; Auswahlvorschläge, Prüfungen und Kommentare ergänzen die bestehenden Bausteine. Die Verarbeitung bleibt auf die bereits angeschlossenen Regeltypen beschränkt.
+* Bearbeitbare Startentwürfe für Heilung und Angriff ergänzen einfache Figurenwirkungen; das betroffene Feld wird ausdrücklich gewählt.
 * Prozentuale Figurenwirkungen mit wählbarem Bezugswert und Rundung ergänzt. Fehlermeldungen für Auslöser und Basis-Tags erscheinen im Dialog und markieren erkannte Feldfehler.
 * Auslöser können alle erforderlichen, mindestens eines von alternativen und ausgeschlossene Tags gleichzeitig prüfen; bestehende Auslöserfassungen bleiben gültig.
+* Eintragsfilter für Gegenstände und Bestiariumsreaktionen verwenden stabile Vorlagen-Tags. Ältere Gegenstandsexemplare können ihre Identität bei eindeutiger Herkunft zur Laufzeit auflösen; mehrdeutige Zuordnungen werden abgelehnt.
+* Neue Belege für ausgelassene Gegenstandsphysik enthalten die geprüfte Regelfassung und den Filterkontext. Ältere Belege bleiben lesbar.
 
 = 1.0.1 =
 * Plugin in PS Pen & Desktop umbenannt; bestehende technische Kennungen und Shortcodes bleiben erhalten.

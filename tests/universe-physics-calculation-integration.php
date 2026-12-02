@@ -72,6 +72,29 @@ $invalid_input = array( 'name' => 'Division', 'terms' => array(
 $invalid_division = ps_pen_paper_universe_physics_prepare_formula( $invalid_input );
 $check( is_wp_error( $invalid_division ) && 'physics_formula[terms][0][value]' === $invalid_division->get_error_data()['field'], 'Zero divisor was not marked at its field.' );
 
+$commented_input = array( 'name' => 'Dokumentiert', 'terms' => array(
+	array( 'operator' => 'add', 'type' => 'constant', 'value' => '5', 'comment' => "  Wenn x < 5\n<script>nur Text</script>\n" ),
+	array( 'operator' => 'add', 'type' => 'constant', 'value' => '' ),
+	array( 'operator' => 'subtract', 'type' => 'constant', 'value' => '2', 'comment' => 'Abzug' ),
+), 'condition' => array( 'operator' => 'always', 'value' => '0' ), 'effects' => array(
+	array( 'role' => 'actor', 'field' => wp_generate_uuid4(), 'operator' => 'add', 'comment' => 'Wirkung' ),
+) );
+$commented = ps_pen_paper_universe_physics_prepare_formula( $commented_input );
+$check( ! is_wp_error( $commented ) && array( 'terms' => array( "  Wenn x < 5\n<script>nur Text</script>\n", 'Abzug' ), 'effects' => array( 'Wirkung' ) ) === $commented['editor_comments'] &&
+	3 === ps_pen_paper_universe_physics_calculate( $commented['terms'], array(), array( '6' ) )['total'], 'Comments did not follow nonempty steps or affected calculation.' );
+$malformed_comments = $commented; $malformed_comments['editor_comments']['terms'][] = 'Unexpected';
+$check( ! ps_pen_paper_universe_physics_valid_formula( $malformed_comments ), 'Misaligned comments were accepted.' );
+$malformed_comments = $commented; $malformed_comments['editor_comments']['effects'] = null;
+$check( ! ps_pen_paper_universe_physics_valid_formula( $malformed_comments ), 'Malformed comments were accepted.' );
+$commented_input['terms'][1]['comment'] = 'Ohne Schritt';
+$check( is_wp_error( ps_pen_paper_universe_physics_prepare_formula( $commented_input ) ), 'Comment on an empty step was silently discarded.' );
+$commented_input['terms'][1]['comment'] = '';
+$commented_input['effects'][0]['field'] = '';
+$check( is_wp_error( ps_pen_paper_universe_physics_prepare_formula( $commented_input ) ), 'Comment on an empty effect was silently discarded.' );
+$commented_input['effects'][0]['field'] = wp_generate_uuid4();
+$commented_input['terms'][0]['comment'] = str_repeat( 'x', 2001 );
+$check( is_wp_error( ps_pen_paper_universe_physics_prepare_formula( $commented_input ) ), 'Oversized comment was accepted.' );
+
 $entry_tag = wp_generate_uuid4();
 $input = array( 'name' => 'Einzelner Gegenstand', 'event' => 'item_use', 'tags' => '', 'property' => '', 'operator' => 'any', 'value' => '0',
 	'any_tags' => '', 'exclude_tags' => '', 'kind' => '', 'categories' => '', 'entry_tag' => $entry_tag );

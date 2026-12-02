@@ -103,12 +103,30 @@ const psppInitPhysicsTerm = (term) => {
 	type.addEventListener('change', update);
 	update();
 };
+const psppInitPhysicsEffect = (effect) => {
+	const operator = effect.querySelector('[name$="[operator]"]');
+	const update = () => {
+		effect.querySelectorAll('[data-physics-percent]').forEach((label) => {
+			label.hidden = !['percent_add', 'percent_subtract'].includes(operator.value);
+		});
+	};
+	operator.addEventListener('change', update);
+	update();
+};
 document.querySelectorAll('[data-physics-term]').forEach(psppInitPhysicsTerm);
+document.querySelectorAll('[data-physics-effect]').forEach(psppInitPhysicsEffect);
 document.querySelectorAll('[data-physics-wizard]').forEach((wizard) => {
 	const steps = Array.from(wizard.querySelectorAll('[data-physics-step]'));
 	const error = wizard.querySelector('[data-physics-error]');
 	const form = wizard.closest('form');
 	let current = 0;
+	let invalidField = null;
+	const clearWizardField = () => {
+		if (invalidField) invalidField.removeAttribute('aria-invalid');
+		invalidField = null;
+	};
+	form.addEventListener('input', (event) => { if (event.target === invalidField) clearWizardField(); });
+	form.addEventListener('change', (event) => { if (event.target === invalidField) clearWizardField(); });
 	wizard.querySelectorAll('[data-physics-required]').forEach((input) => {
 		const hint = document.getElementById(input.getAttribute('aria-describedby'));
 		const showError = () => {
@@ -151,6 +169,7 @@ document.querySelectorAll('[data-physics-wizard]').forEach((wizard) => {
 				row.querySelector('[data-physics-remove]').hidden = false;
 				(choice || button).before(row);
 				if (kind === 'term') psppInitPhysicsTerm(row);
+				else psppInitPhysicsEffect(row);
 			}
 			if (row) {
 				row.hidden = false;
@@ -169,6 +188,7 @@ document.querySelectorAll('[data-physics-wizard]').forEach((wizard) => {
 			row.querySelectorAll('input').forEach((input) => { input.value = input.name.endsWith('[amount]') ? '0' : ''; });
 			row.querySelectorAll('select').forEach((input) => { input.selectedIndex = 0; });
 			if (kind === 'term') row.querySelector('[data-physics-type]').dispatchEvent(new Event('change', { bubbles: true }));
+			else row.querySelector('[name$="[operator]"]').dispatchEvent(new Event('change', { bubbles: true }));
 			row.hidden = true;
 			(choice || button).before(row);
 			step.querySelectorAll(selector).forEach((item, index) => {
@@ -214,7 +234,13 @@ document.querySelectorAll('[data-physics-wizard]').forEach((wizard) => {
 		const fail = (message, input) => {
 			error.textContent = message;
 			error.hidden = false;
-			if (input) input.focus();
+			if (input) {
+				if (input.matches('input, select, textarea')) {
+					invalidField = input;
+					input.setAttribute('aria-invalid', 'true');
+				}
+				input.focus();
+			}
 			return false;
 		};
 		for (const input of steps[current].querySelectorAll('input, select, textarea')) {
@@ -245,9 +271,9 @@ document.querySelectorAll('[data-physics-wizard]').forEach((wizard) => {
 				const field = type === 'actor_field' || type === 'target_field';
 				const item = type === 'actor_item' || type === 'target_item';
 				if (!field && !item && type !== 'npc_value' && type !== 'used_item' && value === '') continue;
-				if ((field && !reference) || (item && (!value || !slot)) || ((type === 'npc_value' || type === 'used_item') && !value)) {
-					return fail(wizard.dataset.termsError);
-				}
+				if (field && !reference) return fail(wizard.dataset.fieldError, term.querySelector('[name$="[reference]"]'));
+				if (item && !slot) return fail(wizard.dataset.slotError, term.querySelector('[name$="[slot]"]'));
+				if ((item || type === 'npc_value' || type === 'used_item') && !value) return fail(wizard.dataset.propertyError, valueInput);
 				if (type === 'constant' && (!/^-?(0|[1-9][0-9]{0,6})$/.test(value) || Math.abs(Number(value)) > 1000000)) {
 					return fail(wizard.dataset.numberError, valueInput);
 				}
@@ -262,51 +288,87 @@ document.querySelectorAll('[data-physics-wizard]').forEach((wizard) => {
 				}
 				used++;
 			}
-			if (!used) return fail(wizard.dataset.termsError);
+			if (!used) return fail(wizard.dataset.termsError, steps[current].querySelector('[data-physics-term]:not([hidden]) [name$="[value]"]'));
 		}
 		if (current === 4) {
 			const hasEffect = Array.from(steps[3].querySelectorAll('[name$="[field]"]')).some((field) => field.value);
 			const trigger = steps[0].querySelector('[name="physics_formula[trigger]"]').value;
 			const condition = steps[2].querySelector('[name="physics_formula[condition][operator]"]').value;
 			const status = steps[4].querySelector('[name="physics_formula[status]"]').value;
-			if (!hasEffect && (trigger || condition !== 'always' || status === 'active')) return fail(wizard.dataset.effectsError);
+			if (!hasEffect && (trigger || condition !== 'always' || status === 'active')) {
+				return fail(wizard.dataset.effectsError, steps[3].querySelector('[data-physics-effect]:not([hidden]) [name$="[field]"]') || steps[3].querySelector('[data-physics-add="effect"]'));
+			}
 		}
 		return true;
 	};
 	form.addEventListener('submit', (event) => {
+		clearWizardField();
 		error.hidden = true;
 		for (current = 0; current < steps.length; current++) {
 			if (!validate()) { event.preventDefault(); break; }
 		}
 	});
-	const dialog = wizard.querySelector('[data-physics-error-dialog]');
-	const serverError = wizard.querySelector('[data-physics-server-error]');
+});
+document.querySelectorAll('[data-physics-ajax-url]').forEach((editor, index) => {
+	const form = editor.closest('form');
+	const dialog = editor.querySelector('[data-physics-error-dialog]');
+	const serverError = editor.querySelector('[data-physics-server-error]');
+	const error = editor.querySelector('[data-physics-error]');
+	const button = editor.querySelector('[data-physics-save]');
+	let markedField = null;
+	let fieldHint = null;
+	const clearFieldError = () => {
+		if (!markedField) return;
+		markedField.removeAttribute('aria-invalid');
+		const described = (markedField.getAttribute('aria-describedby') || '').split(/\s+/).filter((id) => id && id !== fieldHint.id);
+		if (described.length) markedField.setAttribute('aria-describedby', described.join(' '));
+		else markedField.removeAttribute('aria-describedby');
+		fieldHint.remove();
+		markedField = null;
+		fieldHint = null;
+	};
 	dialog.querySelector('[data-physics-error-close]').addEventListener('click', () => dialog.close());
+	dialog.addEventListener('close', () => { if (markedField) markedField.focus(); });
+	form.addEventListener('input', (event) => { if (event.target === markedField) clearFieldError(); });
+	form.addEventListener('change', (event) => { if (event.target === markedField) clearFieldError(); });
 	form.addEventListener('submit', async (event) => {
 		if (event.defaultPrevented) return;
 		event.preventDefault();
 		const others = Array.from(psppDirtyForms).filter((entry) => entry !== form);
 		if (others.length && !window.confirm(others[0].dataset.unsavedMessage)) return;
+		clearFieldError();
+		error.hidden = true;
 		const payload = new FormData(form);
 		payload.set('action', 'pspp_save_universe_physics');
-		const button = wizard.querySelector('[data-physics-save]');
 		button.disabled = true;
 		form.inert = true;
 		let data;
 		try {
-			const response = await fetch(wizard.dataset.physicsAjaxUrl, { method: 'POST', credentials: 'same-origin', body: payload });
+			const response = await fetch(editor.dataset.physicsAjaxUrl, { method: 'POST', credentials: 'same-origin', body: payload });
 			data = await response.json();
 		} catch (error) {
-			data = { success: false, data: { message: wizard.dataset.physicsNetworkError } };
+			data = { success: false, data: { message: editor.dataset.physicsNetworkError } };
 		}
 		form.inert = false;
 		button.disabled = false;
 		if (data && data.success === true && data.data && typeof data.data.redirect === 'string') {
 			psppDirtyForms.delete(form);
-			window.location.assign(data.data.redirect);
+			if (new URL(data.data.redirect, window.location.href).href === window.location.href) window.location.reload();
+			else window.location.assign(data.data.redirect);
 			return;
 		}
-		serverError.textContent = data && data.data && typeof data.data.message === 'string' ? data.data.message : wizard.dataset.physicsNetworkError;
+		serverError.textContent = data && data.data && typeof data.data.message === 'string' ? data.data.message : editor.dataset.physicsNetworkError;
+		const field = data && data.data && typeof data.data.field === 'string' ? form.elements.namedItem(data.data.field) : null;
+		if (field instanceof HTMLElement) {
+			markedField = field;
+			fieldHint = document.createElement('small');
+			fieldHint.id = `pspp-physics-server-hint-${index}`;
+			fieldHint.className = 'pspp-physics-required-error';
+			fieldHint.textContent = serverError.textContent;
+			field.insertAdjacentElement('afterend', fieldHint);
+			field.setAttribute('aria-describedby', [field.getAttribute('aria-describedby'), fieldHint.id].filter(Boolean).join(' '));
+			field.setAttribute('aria-invalid', 'true');
+		}
 		if (typeof dialog.showModal === 'function') dialog.showModal();
 		else { error.textContent = serverError.textContent; error.hidden = false; error.focus(); }
 	});
@@ -328,7 +390,9 @@ document.querySelectorAll('[data-physics-search]').forEach((input) => {
 document.querySelectorAll('[data-physics-tag]').forEach((button) => {
 	button.hidden = false;
 	button.addEventListener('click', () => {
-		const input = button.closest('form').querySelector('[name="physics_trigger[tags]"]');
+		const form = button.closest('form');
+		const target = form.querySelector('[data-physics-tag-target]').value;
+		const input = form.elements.namedItem(`physics_trigger[${target}]`);
 		const tags = input.value.split(',').map((tag) => tag.trim()).filter(Boolean);
 		if (!tags.includes(button.dataset.physicsTag)) tags.push(button.dataset.physicsTag);
 		input.value = tags.join(', ');

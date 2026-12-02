@@ -815,7 +815,8 @@ try {
 	wp_set_current_user( $users['gm'] );
 	$trigger_id = 'a10a0001-0000-4000-8000-000000000001';
 	$trigger = array( 'name' => 'Stufe beim Benutzen', 'event' => 'item_use', 'tags' => array( 'Aktion', 'Benutzen' ),
-		'property' => 'Stufe', 'operator' => 'gte', 'value' => 2 );
+		'property' => 'Stufe', 'operator' => 'gte', 'value' => 2,
+		'any_tags' => array( 'Benutzen', 'Kampf' ), 'exclude_tags' => array( 'Gesperrt' ) );
 	$document = ps_pen_paper_universe_document( $world_id );
 	$check( true === ps_pen_paper_save_physics_trigger( $world_id, $trigger_id, $trigger, (string) $document['revision'] ) &&
 		is_wp_error( ps_pen_paper_save_physics_trigger( $world_id, $trigger_id, $trigger, (string) $document['revision'] ) ), 'Trigger save or stale revision check failed.' );
@@ -852,6 +853,27 @@ try {
 		8 === ps_pen_paper_raw_character_state( $level_character_id )['active']['values'][ $attribute ], 'Edited trigger unexpectedly changed an issued snapshot.' );
 	$tagged_gear = ps_pen_paper_gear_state( $level_character_id );
 	$check( true === ps_pen_paper_prepare_import_validate_known( '_pspp_gear', $tagged_gear, array( 'parent_id' => $world_id ), array() ), 'Trigger receipts rejected by import validation.' );
+	wp_set_current_user( $users['gm'] );
+	$percent_formula = $level_formula; $percent_formula['name'] = 'Prozenttrank';
+	$percent_formula['terms'] = array( array( 'operator' => 'add', 'type' => 'constant', 'value' => 25 ) );
+	$percent_formula['effects'] = array( array( 'role' => 'actor', 'field' => $attribute, 'operator' => 'percent_add', 'basis' => 'current', 'rounding' => 'down' ) );
+	$document = ps_pen_paper_universe_document( $world_id );
+	$check( true === ps_pen_paper_save_universe_physics_formula( $world_id, '', $percent_formula, (string) $document['revision'] ), 'Could not save percent item formula.' );
+	$document = ps_pen_paper_universe_document( $world_id ); $percent_id = array_key_last( $document['physics_formulas'] );
+	$percent_item = $physics_item; $percent_item['name'] = 'Prozenttrank'; $percent_item['use']['physics_formula'] = $percent_id;
+	$percent_item_id = ps_pen_paper_save_item( $world, 0, $percent_item, '0' );
+	$check( is_int( $percent_item_id ), 'Could not save percent item.' );
+	$percent_first = $issue( $world, $level_character, $percent_item_id );
+	$percent_overflow = $issue( $world, $level_character, $percent_item_id );
+	wp_set_current_user( $users['player'] );
+	$check( true === $scoped_use( $world, $level_character, $percent_first ) &&
+		10 === ps_pen_paper_raw_character_state( $level_character_id )['active']['values'][ $attribute ], 'Percent item did not update its actor.' );
+	$percent_gear = ps_pen_paper_gear_state( $level_character_id ); $percent_before = ps_pen_paper_raw_character_state( $level_character_id );
+	$check( 8 === $percent_gear['uses']['receipts'][ $percent_first ]['physics']['effects'][0]['basis_value'] &&
+		true === ps_pen_paper_prepare_import_validate_known( '_pspp_gear', $percent_gear, array( 'parent_id' => $world_id ), array() ) &&
+		is_wp_error( $scoped_use( $world, $level_character, $percent_overflow ) ) &&
+		$percent_gear === ps_pen_paper_gear_state( $level_character_id ) && $percent_before === ps_pen_paper_raw_character_state( $level_character_id ),
+		'Percent item receipt or out-of-bounds rollback failed.' );
 	wp_set_current_user( $users['gm'] );
 	$world_events = ps_pen_paper_get_events( $world );
 	$check( ! is_wp_error( $world_events ), 'Universe item-use journal failed native validation.', $world_events );

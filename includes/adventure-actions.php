@@ -171,11 +171,8 @@ function ps_pen_paper_execute_adventure_edge( $campaign, $character, $snapshot, 
 		if ( is_wp_error( $entry['reaction'] ) ) { return $entry['reaction']; }
 		if ( null !== $entry['reaction'] && isset( $edge['reaction']['physics'] ) ) {
 			$binding = $edge['reaction']['physics'];
-			$triggered = 'decision' === $binding['when'] || ( 'success' === $binding['when'] ? $entry['reaction']['success'] : ! $entry['reaction']['success'] );
-			if ( $triggered ) {
-				$triggered = ps_pen_paper_physics_trigger_matches( $binding['formula'], $edge['reaction']['npc']['tags'] ?? array(), array(), $entry['reaction']['total'], $entry['reaction']['success'] );
-				if ( is_wp_error( $triggered ) ) { return $triggered; }
-			}
+			$triggered = ps_pen_paper_physics_matches_game_event( 'npc_decision', $binding['formula'], $edge['reaction']['npc']['tags'] ?? array(), array(), $entry['reaction']['total'], $entry['reaction']['success'] );
+			if ( is_wp_error( $triggered ) ) { return $triggered; }
 			$entry['reaction']['physics'] = null;
 			if ( $triggered ) {
 				$context = ps_pen_paper_adventure_physics_context( $campaign, (int) $character['post']->ID );

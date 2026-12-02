@@ -125,7 +125,9 @@ function ps_pen_paper_render_item_use_summary( $campaign, $rule, $context = 'gam
 		echo '<ul>';
 		foreach ( $formula['effects'] as $effect ) {
 			$amount = isset( $effect['amount'] ) ? (string) $effect['amount'] : __( 'Formelergebnis', 'ps-pen-paper' );
-			echo '<li>' . esc_html( ( $fields[ $effect['field'] ]['label'] ?? $effect['field'] ) . ': ' . ( 'add' === $effect['operator'] ? '+ ' : '− ' ) . $amount ) . '</li>';
+			$plus = in_array( $effect['operator'], array( 'add', 'percent_add' ), true );
+			$percent = isset( $effect['basis'] ) ? ( ' · % ' . ( 'current' === $effect['basis'] ? __( 'des aktuellen Werts', 'ps-pen-paper' ) : __( 'des Maximalwerts', 'ps-pen-paper' ) ) ) : '';
+			echo '<li>' . esc_html( ( $fields[ $effect['field'] ]['label'] ?? $effect['field'] ) . ': ' . ( $plus ? '+ ' : '− ' ) . $amount . $percent ) . '</li>';
 		}
 		echo '</ul>';
 		if ( $details_visible && 'always' !== $formula['condition']['operator'] ) {

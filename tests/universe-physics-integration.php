@@ -568,6 +568,43 @@ try {
 	$npc_tagged = $tagged; $npc_tagged['trigger'] = 'npc_decision'; $npc_tagged['trigger_definition']['definition'] = $npc_trigger;
 	$check( true === ps_pen_paper_physics_trigger_matches( $npc_tagged, array(), array(), 4, true ) &&
 		false === ps_pen_paper_physics_trigger_matches( $npc_tagged, array(), array(), 4, false ), 'NPC outcome tags did not match correctly.' );
+	$npc_tagged['trigger_definition']['definition']['any_tags'] = array( 'Gelungen', 'Kritisch' );
+	$npc_tagged['trigger_definition']['definition']['exclude_tags'] = array( 'Blockiert' );
+	$check( true === ps_pen_paper_physics_trigger_matches( $npc_tagged, array(), array(), 4, true ) &&
+		false === ps_pen_paper_physics_trigger_matches( $npc_tagged, array( 'Blockiert' ), array(), 4, true ) &&
+		false === ps_pen_paper_physics_trigger_matches( $npc_tagged, array(), array(), 4, false ), 'NPC outcome and excluded tags did not combine correctly.' );
+	$check( true === ps_pen_paper_physics_matches_game_event( 'item_use', $tagged, array(), array() ) &&
+		false === ps_pen_paper_physics_matches_game_event( 'npc_decision', $tagged, array(), array(), 4, true ) &&
+		false === ps_pen_paper_physics_matches_game_event( 'item_use', $npc_tagged, array(), array() ) &&
+		true === ps_pen_paper_physics_matches_game_event( 'npc_decision', $npc_tagged, array(), array(), 4, true ) &&
+		is_wp_error( ps_pen_paper_physics_matches_game_event( 'round', $tagged, array(), array() ) ) &&
+		is_wp_error( ps_pen_paper_physics_matches_game_event( 'npc_decision', $npc_tagged, array(), array(), 4 ) ),
+		'Game event routing did not check event identity or context.' );
+	$npc_success = $npc_tagged; $npc_success['trigger'] = 'npc_success'; $npc_success['trigger_definition']['definition']['event'] = 'npc_success';
+	$check( true === ps_pen_paper_physics_matches_game_event( 'npc_decision', $npc_success, array(), array(), 4, true ) &&
+		false === ps_pen_paper_physics_matches_game_event( 'npc_decision', $npc_success, array(), array(), 4, false ),
+		'NPC outcome event was routed incorrectly.' );
+	$npc_failure = $npc_tagged; $npc_failure['trigger'] = 'npc_failure'; $npc_failure['trigger_definition']['definition']['event'] = 'npc_failure';
+	$npc_failure['trigger_definition']['definition']['tags'] = array( 'Misserfolg' );
+	$npc_failure['trigger_definition']['definition']['any_tags'] = array();
+	$check( true === ps_pen_paper_physics_matches_game_event( 'npc_decision', $npc_failure, array(), array(), 4, false ) &&
+		false === ps_pen_paper_physics_matches_game_event( 'npc_decision', $npc_failure, array(), array(), 4, true ),
+		'NPC failure event was routed incorrectly.' );
+	$legacy_item = $tagged; unset( $legacy_item['trigger'], $legacy_item['trigger_definition'] );
+	$check( true === ps_pen_paper_physics_matches_game_event( 'item_use', $legacy_item, array(), array() ) &&
+		false === ps_pen_paper_physics_matches_game_event( 'npc_decision', $legacy_item, array(), array(), 4, true ),
+		'Legacy item binding did not retain its event behavior.' );
+	$combined = $tagged;
+	$combined['trigger_definition']['definition']['any_tags'] = array( 'Trank', 'Elixier' );
+	$combined['trigger_definition']['definition']['exclude_tags'] = array( 'Gesperrt' );
+	$check( ps_pen_paper_universe_physics_valid_formula( $combined ) &&
+		true === ps_pen_paper_physics_trigger_matches( $combined, array(), array() ) &&
+		false === ps_pen_paper_physics_trigger_matches( $combined, array( 'Gesperrt' ), array() ), 'Combined required, alternative and excluded tags did not match.' );
+	$combined['trigger_definition']['definition']['any_tags'] = array( 'Waffe', 'Zauber' );
+	$check( false === ps_pen_paper_physics_trigger_matches( $combined, array(), array() ) &&
+		true === ps_pen_paper_physics_trigger_matches( $combined, array( 'Waffe' ), array() ), 'Alternative tags did not require a match.' );
+	$combined['trigger_definition']['definition']['exclude_tags'] = array( 'Gesperrt', 'Gesperrt' );
+	$check( ! ps_pen_paper_universe_physics_valid_formula( $combined ), 'Duplicate excluded tags accepted.' );
 	$check( $universe_id === ps_pen_paper_save_universe( $universe_id, array( 'name' => 'Renamed', 'description' => '' ), (string) $document['revision'] ) &&
 		$changed_tags === ps_pen_paper_universe_document( $universe_id )['physics_event_tags'], 'Universe edit removed event tags.' );
 	$document = ps_pen_paper_universe_document( $universe_id );
@@ -588,6 +625,108 @@ try {
 	$item_archive = ps_pen_paper_export_campaign( $campaign_id, 'complete' );
 	$check( ! is_wp_error( $item_archive ) && ! is_wp_error( ps_pen_paper_parse_import( wp_json_encode( $item_archive, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES ) ) ),
 		'Item- and bestiary-sourced executions could not be exported and parsed.' );
+	$document = ps_pen_paper_universe_document( $universe_id );
+	$revision = (string) $document['revision'];
+	$original_post = $_POST;
+	$_POST = array( 'physics_event_tags' => array_map( static function ( $list ) { return implode( ', ', $list ); }, $changed_tags ) );
+	$_POST['physics_event_tags']['item_use'] = 'Doppelt, Doppelt';
+	$error = ps_pen_paper_save_posted_physics_configuration( 'save_physics_event_tags', $universe_id, $revision );
+	$check( is_wp_error( $error ) && 'physics_event_tags[item_use]' === $error->get_error_data()['field'] &&
+		false !== strpos( $error->get_error_message(), 'Doppelt' ), 'Duplicate event tags were not identified.' );
+	$_POST['physics_event_tags']['item_use'] = 'Neuer Tag';
+	$check( true === ps_pen_paper_save_posted_physics_configuration( 'save_physics_event_tags', $universe_id, $revision ) &&
+		is_wp_error( ps_pen_paper_save_posted_physics_configuration( 'save_physics_event_tags', $universe_id, $revision ) ), 'Posted event tags or revision conflict failed.' );
+	$document = ps_pen_paper_universe_document( $universe_id );
+	$revision = (string) $document['revision'];
+	$_POST = array( 'physics_trigger_id' => '', 'physics_trigger' => array( 'name' => '', 'event' => 'item_use', 'tags' => 'Neuer Tag',
+		'property' => '', 'operator' => 'any', 'value' => '0' ) );
+	$check( is_wp_error( ps_pen_paper_save_posted_physics_configuration( 'save_physics_trigger', $universe_id, $revision ) ), 'Invalid posted trigger accepted.' );
+	$_POST['physics_trigger']['name'] = 'Neuer Auslöser';
+	$_POST['physics_trigger']['any_tags'] = 'Trank, Elixier';
+	$_POST['physics_trigger']['exclude_tags'] = 'Gesperrt';
+	$_POST['physics_trigger']['operator'] = 'eq';
+	$error = ps_pen_paper_save_posted_physics_configuration( 'save_physics_trigger', $universe_id, $revision );
+	$check( is_wp_error( $error ) && 'physics_trigger[property]' === $error->get_error_data()['field'], 'Missing trigger property was not identified.' );
+	$_POST['physics_trigger']['operator'] = 'any';
+	$check( true === ps_pen_paper_save_posted_physics_configuration( 'save_physics_trigger', $universe_id, $revision ) &&
+		is_wp_error( ps_pen_paper_save_posted_physics_configuration( 'save_physics_trigger', $universe_id, $revision ) ) &&
+		is_wp_error( ps_pen_paper_save_posted_physics_configuration( 'unexpected', $universe_id, $revision ) ), 'Posted trigger, conflict or operation validation failed.' );
+	$document = ps_pen_paper_universe_document( $universe_id ); $posted_trigger = end( $document['physics_triggers'] );
+	$posted_trigger_id = key( $document['physics_triggers'] );
+	$check( array( 'Trank', 'Elixier' ) === $posted_trigger['any_tags'] && array( 'Gesperrt' ) === $posted_trigger['exclude_tags'],
+		'Posted alternative and excluded tags were not stored.' );
+	$combined_snapshot = $tagged;
+	$combined_snapshot['trigger_definition'] = array( 'id' => $posted_trigger_id, 'definition' => $posted_trigger, 'event_tags' => $document['physics_event_tags'] );
+	$check( true === ps_pen_paper_save_universe_physics_formula( $universe_id, '', $combined_snapshot, (string) $document['revision'] ),
+		'Combined trigger snapshot could not be saved.' );
+	$document = ps_pen_paper_universe_document( $universe_id );
+	$check( ps_pen_paper_prepare_import_validate_known( '_pspp_universe', $document, array( 'parent_id' => 0 ), array() ) &&
+		true === ps_pen_paper_physics_trigger_matches( $combined_snapshot, array( 'Trank' ), array() ) &&
+		false === ps_pen_paper_physics_trigger_matches( $combined_snapshot, array( 'Trank', 'Gesperrt' ), array() ),
+		'Combined trigger snapshot did not survive validation or matching.' );
+	$_POST = $original_post;
+	$percent_input = array( 'name' => 'Prozentprobe', 'terms' => array( array( 'operator' => 'add', 'type' => 'constant', 'value' => '25' ) ),
+		'condition' => array( 'operator' => 'always', 'value' => '0' ), 'effects' => array(
+			array( 'role' => 'actor', 'field' => $resource, 'operator' => 'percent_subtract', 'source' => 'result', 'amount' => '0', 'basis' => 'maximum', 'rounding' => 'down' ),
+			array( 'role' => 'actor', 'field' => $resource, 'operator' => 'percent_add', 'source' => 'constant', 'amount' => '50', 'basis' => 'current', 'rounding' => 'up' ),
+			array( 'role' => 'actor', 'field' => $resource, 'operator' => 'percent_subtract', 'source' => 'constant', 'amount' => '100', 'basis' => 'current', 'rounding' => 'nearest' ),
+		), 'status' => 'active' );
+	$percent_formula = ps_pen_paper_universe_physics_prepare_formula( $percent_input );
+	$check( ! is_wp_error( $percent_formula ) && ps_pen_paper_universe_physics_valid_formula( $percent_formula ), 'Percent formula preparation failed.' );
+	$ordinary_input = $percent_input; $ordinary_input['effects'] = array( $ordinary_input['effects'][0] ); $ordinary_input['effects'][0]['operator'] = 'add';
+	$ordinary_formula = ps_pen_paper_universe_physics_prepare_formula( $ordinary_input );
+	$check( ! is_wp_error( $ordinary_formula ) && array( 'role', 'field', 'operator' ) === array_keys( $ordinary_formula['effects'][0] ),
+		'Ordinary posted effects retained percent-only fields.' );
+	$rounding_effect = $percent_formula['effects'][0]; $rounding_effect['basis'] = 'current';
+	$rounding_effect['rounding'] = 'down';
+	$check( 3 === ps_pen_paper_physics_effect_after( $rounding_effect, 5, 25, 5 ), 'Negative percentage did not round down.' );
+	$rounding_effect['rounding'] = 'up';
+	$check( 4 === ps_pen_paper_physics_effect_after( $rounding_effect, 5, 25, 5 ), 'Negative percentage did not round up.' );
+	$rounding_effect['rounding'] = 'nearest';
+	$check( 4 === ps_pen_paper_physics_effect_after( $rounding_effect, 5, 25, 5 ) &&
+		2 === ps_pen_paper_physics_effect_after( $rounding_effect, 5, 50, 5 ), 'Percentage rounding to nearest failed.' );
+	$invalid_percent = $percent_formula; $invalid_percent['effects'][0]['basis'] = null;
+	$check( ! ps_pen_paper_universe_physics_valid_formula( $invalid_percent ), 'Invalid percent basis accepted.' );
+	$percent_owner = wp_insert_user( array( 'user_login' => 'pspp-percent-' . wp_generate_password( 12, false ), 'user_pass' => wp_generate_password( 40 ), 'role' => 'subscriber' ) );
+	$check( ! is_wp_error( $percent_owner ), 'Percent user fixture failed.' ); $users['percent'] = $percent_owner;
+	$percent_character = ps_pen_paper_save_character( $universe_id, 0, $percent_owner, array( 'name' => 'Percent hero', 'values' => array(
+		$attribute => '5', $resource => array( 'current' => '7', 'maximum' => '20' ),
+	) ), '0', '1' );
+	$check( is_int( $percent_character ), 'Percent character fixture failed: ' . ( is_wp_error( $percent_character ) ? $percent_character->get_error_message() : 'unknown error' ) );
+	$document = ps_pen_paper_universe_document( $universe_id );
+	$check( true === ps_pen_paper_save_universe_physics_formula( $universe_id, '', $percent_formula, (string) $document['revision'] ), 'Percent formula could not be saved.' );
+	$document = ps_pen_paper_universe_document( $universe_id ); end( $document['physics_formulas'] ); $percent_id = key( $document['physics_formulas'] );
+	$condition_id = wp_generate_uuid4();
+	$policy = ps_pen_paper_condition_policy_document( $universe_id );
+	$policy_revision = (string) $policy['revision']; $policy['revision']++;
+	$policy['definitions'][ $condition_id ] = array( 'id' => $condition_id, 'label' => 'Gesperrt', 'description' => 'Keine Energie mehr.',
+		'block_actions' => true, 'block_join' => false, 'modifiers' => array(), 'threshold' => array( 'resource' => $resource, 'maximum' => 0 ) );
+	$check( true === ps_pen_paper_save_condition_policy( $universe, $policy, $policy_revision ) &&
+		true === ps_pen_paper_require_character_conditions( $universe, $percent_character ), 'Percent threshold fixture failed.' );
+	$preview = ps_pen_paper_create_universe_physics_preview( $universe_id, (string) $document['revision'], $percent_id, array(),
+		array( 'actor' => $percent_character ), ps_pen_paper_scope_epoch( $universe_id ) );
+	$check( ! is_wp_error( $preview ) && 2 === $preview['effects']['steps'][0]['after'] && 3 === $preview['effects']['steps'][1]['after'] &&
+		0 === $preview['effects']['steps'][2]['after'] && 20 === $preview['effects']['steps'][0]['basis_value'],
+		'Percent simulation did not use configured bases and rounding.' );
+	$action_token = wp_generate_uuid4();
+	$check( set_transient( 'pspp_physics_preview_' . $action_token, $preview, 300 ) &&
+		true === ps_pen_paper_execute_universe_physics_preview( $universe_id, $action_token ) &&
+		0 === ps_pen_paper_raw_character_state( $percent_character )['active']['values'][ $resource ]['current'] &&
+		is_wp_error( ps_pen_paper_execute_universe_physics_preview( $universe_id, $action_token ) ), 'Percent execution or replay protection failed.' );
+	$blocked = ps_pen_paper_require_character_conditions( $universe, $percent_character );
+	$check( is_wp_error( $blocked ) && 'character_condition_blocked' === $blocked->get_error_code(),
+		'Zero resource did not apply the configured action-blocking threshold.' );
+	$events = ps_pen_paper_get_events( $universe );
+	$check( ! is_wp_error( $events ), 'Percent execution invalidated the event journal.' );
+	$percent_events = array_values( array_filter( $events['events'], static function ( $event ) use ( $percent_id ) {
+		return 'physics_executed' === $event['kind'] && $percent_id === $event['physics']['formula_id'];
+	} ) );
+	$check( 1 === count( $percent_events ) && ps_pen_paper_valid_physics_execution_event( $percent_events[0] ), 'Percent execution receipt invalid.' );
+	$forged = $percent_events[0]; $forged['physics']['effects'][1]['basis_value']++;
+	$check( ! ps_pen_paper_valid_physics_execution_event( $forged ), 'Tampered current-value basis was accepted.' );
+	$archive = ps_pen_paper_export_campaign( $campaign_id, 'complete' );
+	$check( ! is_wp_error( $archive ) && ! is_wp_error( ps_pen_paper_parse_import( wp_json_encode( $archive, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES ) ) ),
+		'Percent formula or receipt could not be exported and parsed.' );
 } finally {
 	wp_set_current_user( $original_user );
 	if ( is_string( $action_token ) && '' !== $action_token ) { delete_transient( 'pspp_physics_preview_' . $action_token ); }

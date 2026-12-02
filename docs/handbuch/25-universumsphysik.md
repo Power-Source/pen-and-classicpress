@@ -24,9 +24,8 @@ können wieder entfernt werden. Ohne JavaScript erscheint
 das gesamte Formular mit zusätzlichen leeren Zeilen. Die
 Auswahl enthält derzeit nur tatsächlich angeschlossene Auslöser; etwa ein
 automatischer Rettungswurf oder frei definierbare Engine-Ereignisse sind
-noch nicht verfügbar. Prozentwirkungen, frei verknüpfbare Zustände und
-Textausgaben mit Auswahl durch die Spielleitung sind ebenfalls noch nicht
-verfügbar.
+noch nicht verfügbar. Frei verknüpfbare Zustände und Textausgaben mit
+Auswahl durch die Spielleitung sind ebenfalls noch nicht verfügbar.
 
 Die rechte Leiste **Berechnungsbausteine** bietet die numerischen
 Charakterfelder nach Typ und die im Universum erlaubten Würfel an. Ein Klick
@@ -38,10 +37,14 @@ universelle Tag-Engine: Weitere Kategorien sind dort noch nicht verbunden.
 
 Unter **Auslöser und Basis-Tags verwalten** stehen bearbeitbare Vorlagen für
 Gegenstandsgebrauch und NPC-Reaktionen bereit. Eigene Auslöser können dieselben
-Ereignisse mit Tags und einem optionalen Zahlenvergleich kombinieren. Alle
-eingetragenen Tags müssen zutreffen: Neben den Ereignis-Tags werden die
+Ereignisse mit Tags und einem optionalen Zahlenvergleich kombinieren. Die
+Liste **Alle Tags** verlangt jeden eingetragenen Begriff; bei **Mindestens
+eines dieser Tags** genügt einer der Begriffe, und **Keines dieser Tags**
+schließt Treffer aus. Die drei Listen gelten gleichzeitig; leere Listen
+schränken nicht ein. Neben den Ereignis-Tags werden die
 Schlagwörter des verwendeten Gegenstands beziehungsweise der NPC-Vorlage
-berücksichtigt. Die Tag-Leiste fügt vorhandene Begriffe per Klick ein;
+berücksichtigt. In der Tag-Leiste wählst du zuerst die Zielliste; ein Klick
+fügt den vorhandenen Begriff dort ein;
 eigene Begriffe können direkt eingetragen werden.
 
 Unter **Basis-Tags der Ereignisse bearbeiten** lassen sich die Tags der
@@ -51,6 +54,16 @@ Tags der Reaktion hinzu. Änderungen gelten für neu ausgewählte
 Auslöserfassungen; vorhandene Regelfassungen behalten ihre bisherigen
 Ereignis-Tags. Ältere Fassungen ohne eigene Tagliste verwenden weiterhin
 die ursprünglichen Basis-Tags.
+
+Die Ereignisauswahl und Rechenzeichen besitzen feste technische Kennungen,
+die das Plugin serverseitig auswertet. Die bearbeitbaren Ereignis-Tags und
+Universumsschlagwörter sind dagegen Filterbegriffe: Ein frei eingetragenes
+Tag erzeugt keine neue Pluginfunktion. Ereignisse für Runde oder Zug sind
+noch nicht allgemein als Physikauslöser angeschlossen.
+Beim Gegenstandsgebrauch und bei NPC-Reaktionen prüft die Spielmechanik vor
+der Tagprüfung auch die feste Ereigniskennung. Eine NPC-Reaktion kann dabei
+eine allgemeine Reaktionsregel oder eine zum tatsächlichen Ergebnis passende
+Erfolgs- beziehungsweise Misserfolgsregel auslösen.
 
 Beim Gegenstandsgebrauch vergleicht der Auslöser eine benannte ganzzahlige
 Eigenschaft des verwendeten Gegenstands. Bei NPC-Reaktionen vergleicht er
@@ -83,11 +96,28 @@ oder der NPC-Reaktion zu.
 4. **Regel speichern** wählen. Über **Formel bearbeiten** können
    weitere Schritte ergänzt oder bestehende verändert werden.
 
+   Bei einer Figurenwirkung können Werte auch prozentual addiert oder abgezogen
+   werden. Pro Wirkung wählst du den aktuellen Wert unmittelbar vor dieser
+   Wirkung oder den Maximalwert als Grundlage. Bei Ressourcen ist der
+   Maximalwert das Maximum der Figur; bei anderen Zahlenfeldern die obere
+   Feldgrenze. Mehrere Wirkungen werden der Reihe nach berechnet. Die
+   prozentuale **Änderung** wird wahlweise abgerundet, aufgerundet oder zur
+   nächsten ganzen Zahl gerundet; halbe Werte werden dabei von null weg
+   gerundet. Beispiel: 25 Prozent von 5 abziehen ergibt eine Änderung von
+   −1,25; abgerundet sind das −2, aufgerundet −1. Bei 100 Prozent Abzug vom
+   aktuellen Wert wird dieser null, sofern die Feldgrenzen das zulassen.
+   Diese Wirkungen ändern den gespeicherten Wert dauerhaft; sie legen selbst
+   keinen Zustand an. Eine bereits konfigurierte Zustandsschwelle kann auf
+   den neuen Ressourcenwert reagieren und beispielsweise Aktionen sperren.
+
 Fehlende Pflichtangaben werden direkt am Feld angezeigt. Wenn das Speichern
 serverseitig abgelehnt wird, zeigt der Editor mit JavaScript die Fehlermeldung
 in einem Dialog und behält die Eingaben. Ohne JavaScript erscheint die
 reguläre Fehlerseite. Bei einer unterbrochenen Verbindung vor einem erneuten
-Versuch prüfen, ob die Regel bereits gespeichert wurde.
+Versuch prüfen, ob die Regel bereits gespeichert wurde. Dasselbe gilt beim
+Speichern von Auslösern und Basis-Tags. Erkannte Feldfehler, etwa ein
+doppeltes Tag oder eine fehlende Gegenstandseigenschaft, werden zusätzlich
+am betreffenden Feld mit einem Korrekturhinweis markiert.
 
 Mit **Universumsweiter Auslöser** legt die Universumsleitung fest, ob eine
 zugeordnete Regel beim Gegenstandsverbrauch oder bei einer NPC-Reaktion

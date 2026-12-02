@@ -134,4 +134,5 @@
 .pspp-physics-templates { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .75rem; }
 .pspp-physics-required-error { color: #b32d2e; display: block; }
 .pspp-physics-required-error[hidden] { display: none; }
+[data-physics-ajax-url] [aria-invalid="true"] { border: 2px solid #b32d2e; }
 @media (max-width: 700px) { .pspp-trigger-workspace, .pspp-physics-workspace { grid-template-columns: 1fr; } }

@@ -169,12 +169,18 @@ function ps_pen_paper_valid_physics_execution_event( $event ) {
 	if ( $total !== $data['result']['total'] || count( $data['effects'] ) !== ( $met ? count( $data['formula']['effects'] ) : 0 ) ) { return false; }
 	foreach ( $data['effects'] as $index => $step ) {
 		$effect = $data['formula']['effects'][ $index ];
-		if ( ! is_array( $step ) || array( 'role', 'field_id', 'name', 'field', 'before', 'after' ) !== array_keys( $step ) ||
+		$percent = isset( $effect['basis'] );
+		$keys = array( 'role', 'field_id', 'name', 'field', 'before', 'after' );
+		if ( $percent ) { $keys[] = 'basis_value'; }
+		if ( ! is_array( $step ) || $keys !== array_keys( $step ) ||
 			$step['role'] !== $effect['role'] || $step['field_id'] !== $effect['field'] ||
 			! is_string( $step['name'] ) || ! is_string( $step['field'] ) ||
 			strlen( $step['name'] ) > 1000 || strlen( $step['field'] ) > 1000 ||
-			! is_int( $step['before'] ) || ! is_int( $step['after'] ) ||
-			$step['after'] !== $step['before'] + ( 'add' === $effect['operator'] ? ( $effect['amount'] ?? $total ) : -( $effect['amount'] ?? $total ) ) ) { return false; }
+			! is_int( $step['before'] ) || ! is_int( $step['after'] ) ) { return false; }
+		if ( $percent && ( ! is_int( $step['basis_value'] ) || abs( $step['basis_value'] ) > 1000000 ||
+			( 'current' === $effect['basis'] && $step['basis_value'] !== $step['before'] ) ) ) { return false; }
+		$expected = ps_pen_paper_physics_effect_after( $effect, $step['before'], $total, $percent ? $step['basis_value'] : null );
+		if ( is_wp_error( $expected ) || $step['after'] !== $expected ) { return false; }
 	}
 	return true;
 }

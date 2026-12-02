@@ -2,6 +2,16 @@
 'use strict';
 
 const psppDirtyForms = new Set();
+const openRuleAnchor = () => {
+	if (!['#pspp-rules-fields', '#pspp-rules-progression'].includes(window.location.hash)) return;
+	const target = document.getElementById(window.location.hash.slice(1));
+	for (let parent = target && target.parentElement; parent; parent = parent.parentElement) {
+		if (parent.tagName === 'DETAILS') parent.open = true;
+	}
+	if (target) window.requestAnimationFrame(() => target.scrollIntoView());
+};
+openRuleAnchor();
+window.addEventListener('hashchange', openRuleAnchor);
 document.querySelectorAll('[data-item-outcomes]').forEach((editor) => {
 	const rows = editor.querySelector('[data-item-outcome-rows]');
 	const template = editor.querySelector('[data-item-outcome-template]');
@@ -350,7 +360,14 @@ document.querySelectorAll('[data-condition-editor]').forEach((editor) => {
 		if (list.children.length >= maxRows) return;
 		list.insertAdjacentHTML('beforeend', template.innerHTML.replace(/__INDEX__/g, String(next++)));
 		psppDirtyForms.add(editor.closest('form'));
-		list.lastElementChild.querySelector('select').focus();
+		const row = list.lastElementChild;
+		if (row.matches('[data-condition-definition]')) {
+			row.open = true;
+			initializeConditionDefinition(row);
+			row.querySelector('input:not([type="hidden"])').focus();
+		} else {
+			row.querySelector('select').focus();
+		}
 		update();
 	});
 	list.addEventListener('click', (event) => {
@@ -363,6 +380,38 @@ document.querySelectorAll('[data-condition-editor]').forEach((editor) => {
 	});
 	update();
 });
+function initializeConditionDefinition(row) {
+	const resource = row.querySelector('[data-condition-resource]');
+	const threshold = row.querySelector('[data-condition-threshold]');
+	const helper = row.querySelector('[data-condition-modifier-helper]');
+	const field = row.querySelector('[data-condition-modifier-field]');
+	const amount = row.querySelector('[data-condition-modifier-amount]');
+	const text = row.querySelector('textarea[name$="[modifiers]"]');
+	const status = row.querySelector('[data-condition-modifier-status]');
+	const updateThreshold = () => { threshold.hidden = !resource.value; };
+	resource.addEventListener('change', updateThreshold);
+	updateThreshold();
+	helper.hidden = false;
+	row.querySelector('[data-condition-modifier-add]').addEventListener('click', () => {
+		const value = amount.value.trim();
+		if (!field.value || !/^-?\d+$/.test(value) || Number(value) < -1000000 || Number(value) > 1000000) {
+			status.textContent = helper.dataset.invalidMessage;
+			return;
+		}
+		const label = field.selectedOptions[0].textContent;
+		const uniqueLabel = !label.includes('|') && Array.from(field.options).filter((option) => option.value && option.textContent === label).length === 1;
+		const keys = text.value.split(/\r?\n/).map((line) => line.split('|')[0].trim());
+		if (keys.includes(field.value) || (uniqueLabel && keys.includes(label))) {
+			status.textContent = helper.dataset.duplicateMessage;
+			return;
+		}
+		text.value = (text.value.trim() ? text.value.trimEnd() + '\n' : '') + (uniqueLabel ? label : field.value) + ' | ' + value;
+		text.dispatchEvent(new Event('input', { bubbles: true }));
+		status.textContent = '';
+		amount.value = '';
+	});
+}
+document.querySelectorAll('[data-condition-definition]').forEach(initializeConditionDefinition);
 window.addEventListener('beforeunload', (event) => {
 	if (psppDirtyForms.size) {
 		event.preventDefault();

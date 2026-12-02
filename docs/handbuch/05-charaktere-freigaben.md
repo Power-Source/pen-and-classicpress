@@ -39,18 +39,27 @@ und können zusätzliche lokale Zahlenauflagen besitzen; siehe [Abschnitt 3](03-
 
 ### Verletzung, Gefangenschaft, Tod und andere Charakterfolgen
 
-Unter **Universen → Universum öffnen → Einstellungen → Charaktervorgaben,
-Einladungen und Porträts → Charakterzustände, Verletzung und Tod selbst regeln**
+Unter **Universen → Universum öffnen → Einstellungen → Charaktere & Zustände →
+Charakterzustände, Verletzung und Tod selbst regeln**
 bestimmt die Universumsleitung die Regeln ihrer Welt. Es sind keine Zustände
 und insbesondere keine Todesregel vorgegeben.
+
+Vorhandene Zustände stehen als aufklappbare Karten bereit. Mit **Neuen Zustand
+hinzufügen** öffnet sich ein leerer Editor. Die Berechtigungen und die
+Abenteuerautomatik befinden sich getrennt oberhalb der Zustandskarten; der
+Speicherknopf übernimmt weiterhin alle Änderungen gemeinsam.
+Die Links **Basiswerte und Ressourcen bearbeiten** und **Erfahrung und Stufen
+bearbeiten** führen direkt zu den entsprechenden Abschnitten des gemeinsamen
+Universumsregelwerks.
 
 Für jeden frei benannten Zustand lassen sich festlegen:
 
 - Beschreibung der Folgen und verbleibenden Möglichkeiten.
 - Normale Spielaktionen sperren und/oder neue Rundenbeitritte verhindern.
 - Zahlenwerte und Attribute verändern, ohne Grundwerte zu überschreiben.
-  Schreibweise pro Zeile: `Mut | -2`. Gleichnamige Felder lassen sich mit ihrer
-  Feld-ID unterscheiden.
+  Mit JavaScript lassen sich Feld und Änderung auswählen und hinzufügen.
+  Alternativ gilt die Schreibweise pro Zeile: `Mut | -2`. Gleichnamige Felder
+  lassen sich mit ihrer Feld-ID unterscheiden.
 - Optional zusätzlich wirksam werden, **solange** eine bestimmte Ressource
   höchstens den gewählten Grenzwert hat. Erholung beendet diese automatische
   Wirkung wieder. **Null Punkte bedeuten ohne solche Regel nichts Zusätzliches.**

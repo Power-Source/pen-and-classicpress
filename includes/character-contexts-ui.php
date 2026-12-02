@@ -324,7 +324,12 @@ function ps_pen_paper_render_universe_characters( $universe, $page_id ) {
 		<?php ps_pen_paper_render_character_policy( $universe, $page_id, true ); ?>
 		<div id="pspp-settings-conditions" data-settings-extra="characters">
 			<?php ps_pen_paper_render_condition_policy( $universe, $page_id ); ?>
-			<p><?php esc_html_e( 'Regelwerk und Basisbögen werden im eigenen Universumsbereich verwaltet.', 'ps-pen-paper' ); ?> <a href="<?php echo esc_url( ps_pen_paper_universe_url( $universe->ID, $page_id, 0, 'rules' ) . '#pspp-universe-rules' ); ?>"><?php esc_html_e( 'Zum Regelwerk', 'ps-pen-paper' ); ?></a></p>
+			<h4><?php esc_html_e( 'Basiswerte und Fortschritt', 'ps-pen-paper' ); ?></h4>
+			<p><?php esc_html_e( 'Basiswerte, Ressourcen und Stufen werden im gemeinsamen Regelwerk eingerichtet und gespeichert.', 'ps-pen-paper' ); ?></p>
+			<ul>
+				<li><a href="<?php echo esc_url( ps_pen_paper_universe_url( $universe->ID, $page_id, 0, 'rules' ) . '#pspp-rules-fields' ); ?>"><?php esc_html_e( 'Basiswerte und Ressourcen bearbeiten', 'ps-pen-paper' ); ?></a></li>
+				<li><a href="<?php echo esc_url( ps_pen_paper_universe_url( $universe->ID, $page_id, 0, 'rules' ) . '#pspp-rules-progression' ); ?>"><?php esc_html_e( 'Erfahrung und Stufen bearbeiten', 'ps-pen-paper' ); ?></a></li>
+			</ul>
 		</div>
 		<div data-settings-extra="access">
 			<p><?php esc_html_e( 'Slots, Seltenheiten und Gegenstandsaktionen werden im Itemkatalog eingerichtet.', 'ps-pen-paper' ); ?> <a href="<?php echo esc_url( ps_pen_paper_universe_url( $universe->ID, $page_id, 0, 'items' ) . '#pspp-equipment' ); ?>"><?php esc_html_e( 'Zum Itemkatalog', 'ps-pen-paper' ); ?></a></p>

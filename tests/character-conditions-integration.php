@@ -60,6 +60,10 @@ try {
 	$dom = new DOMDocument(); $old_errors = libxml_use_internal_errors( true );
 	$dom->loadHTML( '<?xml encoding="UTF-8">' . $editor ); libxml_clear_errors(); libxml_use_internal_errors( $old_errors );
 	$xpath = new DOMXPath( $dom ); $encoded = array();
+	$check( 5 === $xpath->query( '//details[@data-condition-definition][not(ancestor::template)]' )->length, 'Saved conditions and new condition editor were not rendered as cards' );
+	$check( 5 === $xpath->query( '//details[@data-condition-definition][not(ancestor::template)]//div[@data-condition-modifier-helper]' )->length &&
+		5 === $xpath->query( '//details[@data-condition-definition][not(ancestor::template)]//*[@data-condition-threshold]' )->length, 'Condition cards lack modifier or threshold controls' );
+	$check( 1 === $xpath->query( '//details[@data-pspp-popup]//a[contains(@href, "05-charaktere-freigaben.md")]' )->length, 'Condition handbook help missing' );
 	foreach ( $xpath->query( '//form[input[@name="pspp_operation" and @value="save_condition_policy"]]//*[self::input or self::textarea or self::select][not(ancestor::template)]' ) as $control ) {
 		$name = $control->getAttribute( 'name' );
 		if ( '' === $name || ( 'checkbox' === $control->getAttribute( 'type' ) && ! $control->hasAttribute( 'checked' ) ) ) { continue; }

@@ -88,7 +88,9 @@ function ps_pen_paper_handle_condition_action( $operation, $page_id, $scope_id )
 function ps_pen_paper_render_condition_row( $index, $definition, $rules ) {
 	$prefix = 'condition_policy[definitions][' . $index . ']';
 	?>
-	<fieldset data-condition-row><legend><?php echo esc_html( $definition['label'] ?? __( 'Neuer Charakterzustand', 'ps-pen-paper' ) ); ?></legend>
+	<details class="pspp-condition-card" data-condition-row data-condition-definition>
+		<summary><?php echo esc_html( $definition ? $definition['label'] . ' – ' . __( 'Bearbeiten', 'ps-pen-paper' ) : __( 'Neuen Zustand hinzufügen', 'ps-pen-paper' ) ); ?></summary>
+	<fieldset><legend class="screen-reader-text"><?php echo esc_html( $definition['label'] ?? __( 'Neuer Charakterzustand', 'ps-pen-paper' ) ); ?></legend>
 		<input type="hidden" name="<?php echo esc_attr( $prefix ); ?>[id]" value="<?php echo esc_attr( $definition['id'] ?? '' ); ?>">
 		<label><?php esc_html_e( 'Zustandsname', 'ps-pen-paper' ); ?><input name="<?php echo esc_attr( $prefix ); ?>[label]" maxlength="120" value="<?php echo esc_attr( $definition['label'] ?? '' ); ?>"></label>
 		<label><?php esc_html_e( 'Folgen und verbleibende Möglichkeiten', 'ps-pen-paper' ); ?><textarea name="<?php echo esc_attr( $prefix ); ?>[description]" maxlength="2000"><?php echo esc_textarea( $definition['description'] ?? '' ); ?></textarea></label>
@@ -96,12 +98,24 @@ function ps_pen_paper_render_condition_row( $index, $definition, $rules ) {
 			<label><input type="checkbox" name="<?php echo esc_attr( $prefix . '[' . $key . ']' ); ?>" value="1" <?php checked( ! empty( $definition[ $key ] ) ); ?>><?php echo esc_html( $label ); ?></label>
 		<?php endforeach; ?>
 		<label><?php esc_html_e( 'Optionale Wertänderungen: je Zeile Feldname | Änderung', 'ps-pen-paper' ); ?><textarea name="<?php echo esc_attr( $prefix ); ?>[modifiers]" placeholder="<?php esc_attr_e( 'Beispiel: Mut | -2', 'ps-pen-paper' ); ?>"><?php echo esc_textarea( $definition ? ps_pen_paper_condition_modifiers_text( $definition, $rules ) : '' ); ?></textarea></label>
-		<label><?php esc_html_e( 'Zusätzlich automatisch wirksam, solange diese Ressource den Grenzwert nicht überschreitet', 'ps-pen-paper' ); ?><select name="<?php echo esc_attr( $prefix ); ?>[resource]"><option value=""><?php esc_html_e( 'Keine automatische Ressourcenregel', 'ps-pen-paper' ); ?></option>
+		<div data-condition-modifier-helper hidden
+			data-invalid-message="<?php esc_attr_e( 'Bitte ein Feld und eine ganzzahlige Änderung zwischen -1000000 und 1000000 wählen.', 'ps-pen-paper' ); ?>"
+			data-duplicate-message="<?php esc_attr_e( 'Für dieses Feld ist bereits eine Änderung eingetragen. Bitte bearbeite sie direkt.', 'ps-pen-paper' ); ?>">
+			<label><?php esc_html_e( 'Wert auswählen', 'ps-pen-paper' ); ?><select data-condition-modifier-field>
+				<option value=""><?php esc_html_e( 'Feld wählen', 'ps-pen-paper' ); ?></option>
+				<?php foreach ( $rules['fields'] as $field ) : if ( ! in_array( $field['type'], array( 'attribute', 'number' ), true ) ) { continue; } ?><option value="<?php echo esc_attr( $field['id'] ); ?>"><?php echo esc_html( $field['label'] ); ?></option><?php endforeach; ?>
+			</select></label>
+			<label><?php esc_html_e( 'Änderung', 'ps-pen-paper' ); ?><input type="number" min="-1000000" max="1000000" step="1" data-condition-modifier-amount></label>
+			<button type="button" data-condition-modifier-add><?php esc_html_e( 'Wertänderung hinzufügen', 'ps-pen-paper' ); ?></button>
+			<p role="status" aria-live="polite" data-condition-modifier-status></p>
+		</div>
+		<label><?php esc_html_e( 'Zusätzlich automatisch wirksam, solange diese Ressource den Grenzwert nicht überschreitet', 'ps-pen-paper' ); ?><select name="<?php echo esc_attr( $prefix ); ?>[resource]" data-condition-resource><option value=""><?php esc_html_e( 'Keine automatische Ressourcenregel', 'ps-pen-paper' ); ?></option>
 			<?php foreach ( $rules['fields'] as $field ) : if ( 'resource' !== $field['type'] ) { continue; } ?><option value="<?php echo esc_attr( $field['id'] ); ?>" <?php selected( $definition['threshold']['resource'] ?? '', $field['id'] ); ?>><?php echo esc_html( $field['label'] ); ?></option><?php endforeach; ?>
 		</select></label>
-		<label><?php esc_html_e( 'Ressourcengrenzwert', 'ps-pen-paper' ); ?><input type="number" name="<?php echo esc_attr( $prefix ); ?>[maximum]" min="-1000000" max="1000000" value="<?php echo esc_attr( $definition['threshold']['maximum'] ?? 0 ); ?>"></label>
+		<label data-condition-threshold><?php esc_html_e( 'Ressourcengrenzwert', 'ps-pen-paper' ); ?><input type="number" name="<?php echo esc_attr( $prefix ); ?>[maximum]" min="-1000000" max="1000000" value="<?php echo esc_attr( $definition['threshold']['maximum'] ?? 0 ); ?>"></label>
 		<?php if ( $definition ) : ?><label><input type="checkbox" name="<?php echo esc_attr( $prefix ); ?>[remove]" value="1"><?php esc_html_e( 'Vorlage entfernen; gespeicherte Charakterfolgen bleiben erhalten', 'ps-pen-paper' ); ?></label><?php endif; ?>
-	</fieldset>
+		<?php if ( ! $definition ) : ?><button type="button" data-remove-condition hidden><?php esc_html_e( 'Neuen Zustand verwerfen', 'ps-pen-paper' ); ?></button><?php endif; ?>
+	</fieldset></details>
 	<?php
 }
 
@@ -132,20 +146,29 @@ function ps_pen_paper_render_condition_policy( $scope, $page_id, $open = false )
 	</details>
 	<?php return; endif; ?>
 	<?php if ( $local ) : ?><p><?php esc_html_e( 'Die Universumsleitung erlaubt kampagneneigene Zustandsvorlagen. Ihre Befugnisse und Automatikfreigaben bleiben die Obergrenze; bestehende Runden behalten ihren vorbereiteten Stand.', 'ps-pen-paper' ); ?></p><?php endif; ?>
+	<?php ps_pen_paper_catalogue_popup_start( __( 'Hilfe zu Charakterzuständen', 'ps-pen-paper' ), ps_pen_paper_universe_toolbar_icon( 'help' ) ); ?>
+		<?php $help = ps_pen_paper_handbook_html( '05-charaktere-freigaben.md' ); ?>
+		<?php if ( is_wp_error( $help ) ) : ?><p role="alert"><?php echo esc_html( $help->get_error_message() ); ?></p><?php else : ?>
+			<p><a href="<?php echo esc_url( ps_pen_paper_handbook_url( '05-charaktere-freigaben.md' ) ); ?>"><?php esc_html_e( 'Handbuchseite öffnen', 'ps-pen-paper' ); ?></a></p><div class="pspp-handbook"><?php echo $help; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Handbuch-HTML wird bereits gefiltert. ?></div>
+		<?php endif; ?>
+	</div></details>
 	<?php ps_pen_paper_form_start( 'save_condition_policy', 'pspp_campaign_' . $scope->ID, $scope->ID, $page_id ); ?>
 		<input type="hidden" name="condition_revision" value="<?php echo esc_attr( $document['revision'] ); ?>">
+		<details class="pspp-fold"><summary><?php esc_html_e( 'Berechtigungen und Abenteuerautomatik', 'ps-pen-paper' ); ?></summary>
 		<?php foreach ( array( 'campaign_local' => __( 'Kampagnenleitungen dürfen lokale Charakterfolgen setzen und aufheben', 'ps-pen-paper' ),
 			'campaign_universe' => __( 'Kampagnenleitungen dürfen dauerhafte Folgen am Universumscharakter setzen und aufheben', 'ps-pen-paper' ),
 			'automatic' => __( 'Vorbereitete Abenteuer dürfen Rettungsausnahmen und automatische Folgen innerhalb dieser Befugnisse ausführen', 'ps-pen-paper' ) ) as $key => $label ) : ?>
 			<label><input type="checkbox" name="condition_policy[<?php echo esc_attr( $key ); ?>]" value="1" <?php checked( $policy[ $key ] ); ?>><?php echo esc_html( $label ); ?></label>
 		<?php endforeach; ?>
 		<p><?php esc_html_e( 'Die Universumsleitung kann gespeicherte Folgen immer korrigieren. Neue Runden behalten den beim Anlegen vorbereiteten Vorlagenstand; ein Widerruf von Befugnissen gilt weiterhin sofort. Für neue Runden müssen nicht mehr passende automatische Folgen vor ihrer Anwendung neu veröffentlicht werden. Gespeicherte Folgen behalten ihre Wirkung bis zur ausdrücklichen Aufhebung. Ressourcenregeln wirken dagegen nur solange der Grenzwert erreicht ist und enden bei Erholung automatisch.', 'ps-pen-paper' ); ?></p>
+		</details>
 		<p><?php esc_html_e( 'Wertänderungen gelten zusätzlich zu Grundwerten und Ausrüstung, ohne Grundwerte zu überschreiben. Nur Zahlenfelder und Attribute sind zulässig; bei gleichnamigen Feldern verwende die Feld-ID aus dem Regelwerk.', 'ps-pen-paper' ); ?></p>
+		<h4><?php esc_html_e( 'Zustandsvorlagen', 'ps-pen-paper' ); ?></h4>
 		<div data-condition-editor data-max-rows="30" data-next-index="<?php echo esc_attr( count( $policy['definitions'] ) + 1 ); ?>"><div data-condition-rows>
 			<?php foreach ( array_values( $policy['definitions'] ) as $index => $definition ) { ps_pen_paper_render_condition_row( $index, $definition, $rules ); } ?>
 			<?php if ( count( $policy['definitions'] ) < 30 ) { ps_pen_paper_render_condition_row( count( $policy['definitions'] ), null, $rules ); } ?>
 		</div><template data-condition-template><?php ps_pen_paper_render_condition_row( '__INDEX__', null, $rules ); ?></template>
-		<button type="button" data-add-condition hidden><?php esc_html_e( 'Weiterer Charakterzustand', 'ps-pen-paper' ); ?></button></div>
+		<button type="button" data-add-condition hidden><?php esc_html_e( 'Weiteren Zustand hinzufügen', 'ps-pen-paper' ); ?></button></div>
 		<input type="hidden" name="conditions_complete" value="complete">
 		<button type="submit"><?php esc_html_e( 'Zustandsregeln speichern', 'ps-pen-paper' ); ?></button>
 	</form></details>

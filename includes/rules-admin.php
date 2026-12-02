@@ -239,7 +239,7 @@ function ps_pen_paper_render_rules( $campaign, $can_manage, $page_id = 0 ) {
 						<?php endforeach; ?>
 						<p class="description"><?php esc_html_e( 'Ohne Auswahl ist Würfeln deaktiviert. „Gruppe“ meint nur Kampagnenmitglieder. Bei verdeckten Proben sehen Spieler auch ihr eigenes Ergebnis nicht. Änderungen gelten nur für neue Würfe; ältere Würfe behalten ihre Sichtbarkeit. Aktuelle Spielleiter und Administratoren dürfen alle Würfe lesen.', 'ps-pen-paper' ); ?></p>
 					</fieldset>
-					<fieldset>
+					<fieldset id="pspp-rules-progression">
 						<legend><strong><?php esc_html_e( 'Optionale Erfahrung und Stufen', 'ps-pen-paper' ); ?></strong></legend>
 						<p><label for="pspp-progression-mode"><?php esc_html_e( 'Stufenberechnung', 'ps-pen-paper' ); ?></label>
 							<select id="pspp-progression-mode" name="rules[progression_mode]">
@@ -263,7 +263,7 @@ function ps_pen_paper_render_rules( $campaign, $can_manage, $page_id = 0 ) {
 							?></textarea></p>
 						<p class="description"><?php esc_html_e( 'Beispiel bei Erfahrungsminimum 0: „0 : 1“, „100 : 2“, „300 : 3“. Speichere die beiden Felder zuerst. Erfahrung und Stufen müssen aufsteigend sein und innerhalb der Feldgrenzen liegen. Das Stufenfeld wird automatisch aus dem jeweiligen Erfahrungsstand berechnet, auch im Antrag; keine Klassen oder Attributboni werden vergeben. Änderungen an vorhandenen Bögen benötigen eine bestätigte Vorschau. Beim Ausschalten bleiben erreichte Werte erhalten.', 'ps-pen-paper' ); ?></p>
 					</fieldset>
-					<h3><?php esc_html_e( 'Charakterfelder', 'ps-pen-paper' ); ?></h3>
+					<h3 id="pspp-rules-fields"><?php esc_html_e( 'Charakterfelder', 'ps-pen-paper' ); ?></h3>
 					<p><?php esc_html_e( 'Bis zu 30 frei benennbare Felder. Auswahlfelder enthalten je eine Option pro Zeile. Strukturänderungen an verwendeten Bögen benötigen vor dem Speichern eine Vorschau und eine ausdrückliche Lösung für jeden Konflikt.', 'ps-pen-paper' ); ?></p>
 					<fieldset>
 						<legend><strong><?php esc_html_e( 'Optionale Attribut-Punkteverteilung', 'ps-pen-paper' ); ?></strong></legend>

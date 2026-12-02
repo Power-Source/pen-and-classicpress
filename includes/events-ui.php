@@ -48,7 +48,7 @@ function ps_pen_paper_render_event_details( $event, $scope = null ) {
 		$item_sources = array_column( $physics['item_sources'] ?? array(), null, 'term_index' );
 		$npc_sources = array_column( $physics['npc_sources'] ?? array(), null, 'term_index' );
 		foreach ( $physics['result']['steps'] as $index => $step ) {
-			$operator = array( 'add' => '+', 'subtract' => '−', 'multiply' => '×' );
+			$operator = array( 'add' => '+', 'subtract' => '−', 'multiply' => '×', 'divide' => '÷' );
 			$label = $operator[ $step['term']['operator'] ] . ' ' . $step['term']['value'] . ' = ' . $step['value'];
 			if ( isset( $item_sources[ $index ] ) ) { $label .= ' (' . $item_sources[ $index ]['name'] . ( isset( $step['term']['slot'] ) ? ' · ' . $step['term']['slot'] : '' ) . ')'; }
 			if ( isset( $npc_sources[ $index ] ) ) { $label .= ' (' . $npc_sources[ $index ]['name'] . ')'; }

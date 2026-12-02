@@ -93,11 +93,12 @@ try {
 		'gallery' => array( 'tags' => 'portrait', 'avatar_tag' => 'portrait' ),
 		'catalogue_categories' => array( 'npc' => 'NPC, Monster', 'item' => 'Waffen, Anwendbar' ) );
 	$second['categories_complete'] = 'complete'; $second['categories'] = array( 'NPC' );
+	$removed_tag_npc = $second; $removed_tag_npc['name'] = 'Removed tag NPC';
 	$check( true === ps_pen_paper_save_character_policy( $universe->ID, $policy, '0' ) &&
 		$second_id === ps_pen_paper_save_npc( $universe, $second_id, $second, '1' ) &&
 		ps_pen_paper_get_npc( $universe, $second_id )['npc']['tags'] === array( 'avatar' ) &&
 		ps_pen_paper_get_npc( $universe, $second_id )['npc']['categories'] === array( 'NPC' ) &&
-		is_wp_error( ps_pen_paper_save_npc( $universe, 0, $second, '0' ) ), 'Removed NPC tag was lost or accepted on a new figure.' );
+		is_wp_error( ps_pen_paper_save_npc( $universe, 0, $removed_tag_npc, '0' ) ), 'Removed NPC tag was lost or accepted on a new figure.' );
 	$bad_category = $second; $bad_category['categories'] = array( 'Unbekannt' );
 	$check( is_wp_error( ps_pen_paper_save_npc( $universe, $second_id, $bad_category, '2' ) ), 'Unconfigured NPC category accepted.' );
 	$changed_policy = ps_pen_paper_character_policy( $universe->ID );

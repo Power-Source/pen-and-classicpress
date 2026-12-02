@@ -115,7 +115,7 @@ function ps_pen_paper_render_item_use_summary( $campaign, $rule, $context = 'gam
 			foreach ( $formula['terms'] as $term ) {
 				$value = 'actor_field' === $term['type'] ? ( $fields[ $term['value'] ]['label'] ?? $term['value'] ) : $term['value'];
 				if ( isset( $term['slot'] ) ) { $value = $term['slot'] . ' · ' . $value; }
-				$operators = array( 'add' => '+ ', 'subtract' => '− ', 'multiply' => '× ' );
+				$operators = array( 'add' => '+ ', 'subtract' => '− ', 'multiply' => '× ', 'divide' => '÷ ' );
 				echo '<li>' . esc_html( $operators[ $term['operator'] ] . $value ) . '</li>';
 			}
 			echo '</ul>';

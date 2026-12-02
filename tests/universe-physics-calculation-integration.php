@@ -40,4 +40,36 @@ $check( is_wp_error( ps_pen_paper_universe_physics_calculate( array(
 	array( 'operator' => 'multiply', 'type' => 'constant', 'value' => 2 ),
 ), array(), array( '6' ) ) ), 'Out-of-bounds product was accepted.' );
 
+foreach ( array(
+	array( 5, 2, 'down', 2 ), array( 5, 2, 'up', 3 ), array( 5, 2, 'nearest', 3 ),
+	array( -5, 2, 'down', -3 ), array( -5, 2, 'up', -2 ), array( -5, 2, 'nearest', -3 ),
+	array( 5, -2, 'down', -3 ), array( -5, -2, 'up', 3 ), array( 4, 2, 'nearest', 2 ),
+) as $case ) {
+	list( $numerator, $divisor, $rounding, $expected ) = $case;
+	$division = ps_pen_paper_universe_physics_calculate( array(
+		array( 'operator' => 'add', 'type' => 'constant', 'value' => $numerator ),
+		array( 'operator' => 'divide', 'type' => 'constant', 'value' => $divisor, 'rounding' => $rounding ),
+	), array(), array( '6' ) );
+	$check( ! is_wp_error( $division ) && $expected === $division['total'] && $expected === $division['steps'][1]['total'], 'Division or rounding failed.' );
+}
+$zero = ps_pen_paper_universe_physics_calculate( array(
+	array( 'operator' => 'add', 'type' => 'constant', 'value' => 5 ),
+	array( 'operator' => 'divide', 'type' => 'variable', 'value' => 'divisor', 'rounding' => 'down' ),
+), array( 'divisor' => 0 ), array( '6' ) );
+$check( is_wp_error( $zero ) && 'physics_division_by_zero' === $zero->get_error_code(), 'Division by zero did not produce an explicit error.' );
+$check( ! ps_pen_paper_physics_valid_term_shape( array( 'operator' => 'divide', 'type' => 'constant', 'value' => 2 ) ) &&
+	! ps_pen_paper_physics_valid_term_shape( array( 'operator' => 'divide', 'type' => 'constant', 'value' => 2, 'rounding' => 'other' ) ),
+	'Division accepted missing or invalid rounding.' );
+$posted = ps_pen_paper_universe_physics_prepare_formula( array( 'name' => 'Division', 'terms' => array(
+	array( 'operator' => 'add', 'type' => 'constant', 'value' => '5', 'rounding' => 'nearest' ),
+	array( 'operator' => 'divide', 'type' => 'constant', 'value' => '2', 'rounding' => 'down' ),
+) ) );
+$check( ! is_wp_error( $posted ) && ! isset( $posted['terms'][0]['rounding'] ) && 'down' === $posted['terms'][1]['rounding'] &&
+	2 === ps_pen_paper_universe_physics_calculate( $posted['terms'], array(), array( '6' ) )['total'], 'Posted division was not preserved.' );
+$invalid_input = array( 'name' => 'Division', 'terms' => array(
+	array( 'operator' => 'divide', 'type' => 'constant', 'value' => '0', 'rounding' => 'down' ),
+) );
+$invalid_division = ps_pen_paper_universe_physics_prepare_formula( $invalid_input );
+$check( is_wp_error( $invalid_division ) && 'physics_formula[terms][0][value]' === $invalid_division->get_error_data()['field'], 'Zero divisor was not marked at its field.' );
+
 WP_CLI::success( 'Universe physics calculation validates terms, resolves values and records dice and steps without changing game state.' );

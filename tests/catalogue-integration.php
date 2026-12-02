@@ -4,7 +4,7 @@ if ( ! defined( 'WP_CLI' ) || ! WP_CLI ) { exit( "Run this test with WP-CLI.\n" 
 require_once dirname( __DIR__ ) . '/ps-pen-paper.php';
 require_once ABSPATH . 'wp-admin/includes/user.php';
 if ( is_multisite() ) { require_once ABSPATH . 'wp-admin/includes/ms.php'; }
-foreach ( array( 'campaign', 'universe', 'character', 'item', 'asset', 'event' ) as $type ) { call_user_func( 'ps_pen_paper_register_' . $type . '_type' ); }
+foreach ( array( 'campaign', 'universe', 'character', 'item', 'npc', 'asset', 'event' ) as $type ) { call_user_func( 'ps_pen_paper_register_' . $type . '_type' ); }
 define( 'CPC_CORE_PLUGINS', 'core-profile,core-activity' );
 require_once dirname( __DIR__, 2 ) . '/ps-community/activity/cpc_profile_tabs.php';
 $original_user = get_current_user_id(); $users = array(); $scopes = array();
@@ -49,12 +49,16 @@ try {
 	$check( isset( $catalogue[ $legacy ] ) && $catalogue[ $legacy ]['scope_id'] === $campaign_id, 'Existing campaign item became inaccessible.' );
 	$item = $catalogue[ $proposal ]['item']; $schema = ps_pen_paper_equipment_schema( $universe );
 	$check( ps_pen_paper_item_fits_slot( $item, 'left', $schema['slots']['left'] ) && ! ps_pen_paper_item_fits_slot( $item, 'right', $schema['slots']['right'] ), 'Explicit slot restriction failed.' );
-	$bad = $input; $bad['tags'] = 'unknown';
+	$bad = $input; $bad['name'] = 'Unknown tags'; $bad['tags'] = 'unknown';
 	$check( is_wp_error( ps_pen_paper_submit_catalogue_item( $campaign, $bad ) ), 'Unconfigured tag accepted.' );
 	wp_set_current_user( $users['owner'] ); $policy['item_creation'] = 'direct';
 	$check( true === ps_pen_paper_save_character_policy( $world, $policy, '1' ), 'Direct creation policy failed.' );
 	wp_set_current_user( $users['gm'] );
-	$direct = ps_pen_paper_submit_catalogue_item( $campaign, $input );
+	$duplicate = ps_pen_paper_submit_catalogue_item( $campaign, $input );
+	$check( is_wp_error( $duplicate ) && 'catalogue_name_duplicate' === $duplicate->get_error_code() &&
+		'equipment[name]' === $duplicate->get_error_data()['field'], 'Duplicate item name was not identified.' );
+	$direct_input = $input; $direct_input['name'] = 'Direct glove';
+	$direct = ps_pen_paper_submit_catalogue_item( $campaign, $direct_input );
 	$check( is_int( $direct ) && isset( ps_pen_paper_item_catalogue( $campaign )[ $direct ] ), 'Delegated direct creation failed.' );
 	wp_set_current_user( $users['owner'] );
 	$rules = ps_pen_paper_save_rules( $world, array( 'name' => 'Catalogue rules', 'description' => '', 'dice' => array( '6' ), 'fields' => array(
@@ -64,6 +68,29 @@ try {
 	$field = $rules['fields'][0]['id'];
 	$bonus_input = $input; $bonus_input['name'] = 'Courage glove'; $bonus_input['bonuses'] = array( $field => '2' );
 	$bonus_item = ps_pen_paper_save_item( $universe, 0, $bonus_input, '0' );
+	$npc_input = array( 'kind' => 'enemy', 'name' => 'Courage glove', 'description' => '', 'secret' => '', 'scene_id' => '0', 'properties' => '', 'values' => '' );
+	$collision = ps_pen_paper_save_npc( $universe, 0, $npc_input, '0' );
+	$check( is_wp_error( $collision ) && 'catalogue_name_duplicate' === $collision->get_error_code() &&
+		'npc[name]' === $collision->get_error_data()['field'], 'Cross-catalogue NPC name collision was not identified.' );
+	$npc_input['name'] = 'Keeper';
+	$npc = ps_pen_paper_save_npc( $universe, 0, $npc_input, '0' );
+	$collision_input = $input; $collision_input['name'] = 'keeper';
+	$collision = ps_pen_paper_save_item( $universe, 0, $collision_input, '0' );
+	$check( is_int( $npc ) && is_wp_error( $collision ) && 'catalogue_name_duplicate' === $collision->get_error_code(), 'Item name ignored NPC or case collision.' );
+	$legacy_npc = wp_insert_post( array( 'post_type' => 'pspp_npc', 'post_status' => 'private', 'post_parent' => $world ), true );
+	$check( is_int( $legacy_npc ) && add_post_meta( $legacy_npc, '_pspp_npc', get_post_meta( $npc, '_pspp_npc', true ) ), 'Legacy duplicate fixture failed.' );
+	$check( '' !== ps_pen_paper_catalogue_existing_name_warning( $universe, 'Keeper' ), 'Existing duplicate was not shown as a conflict.' );
+	ob_start(); ps_pen_paper_render_npc_editor( $universe, 0, $npc, ps_pen_paper_get_npc( $universe, $npc ) ); $conflict_editor = ob_get_clean();
+	$check( false !== strpos( $conflict_editor, 'Dieser bestehende Name hat keine eindeutige Kennung' ) &&
+		false !== strpos( $conflict_editor, 'data-physics-ajax-action="pspp_save_catalogue"' ), 'Legacy conflict or AJAX editor was not rendered.' );
+	$npc_input['description'] = 'Existing entry remains editable';
+	$check( $npc === ps_pen_paper_save_npc( $universe, $npc, $npc_input, '1' ), 'Unchanged legacy duplicate could not be edited.' );
+	$npc_input['name'] = 'Courage glove';
+	$rename_collision = ps_pen_paper_save_npc( $universe, $npc, $npc_input, '2' );
+	$check( is_wp_error( $rename_collision ) && 'catalogue_name_duplicate' === $rename_collision->get_error_code(), 'Renaming to an existing item was accepted.' );
+	$npc_input['name'] = 'Renamed keeper';
+	$check( $npc === ps_pen_paper_save_npc( $universe, $npc, $npc_input, '2' ) &&
+		'Keeper' === ps_pen_paper_get_npc( $universe, $legacy_npc )['npc']['name'], 'Resolving a legacy duplicate changed or removed the other entry.' );
 	$character_id = ps_pen_paper_save_character( $world, 0, $users['owner'], array( 'name' => 'Test hero', 'values' => array( $field => '5' ) ), '0', '1' );
 	$check( is_int( $bonus_item ) && is_int( $character_id ), 'Bonus item or character creation failed.' );
 	$check( true === ps_pen_paper_save_gear( $universe, $character_id, 'grant_item', array( 'item_id' => (string) $bonus_item, 'item_revision' => '1' ), '0' ), 'Bonus item grant failed.' );
@@ -77,14 +104,15 @@ try {
 	$check( true === ps_pen_paper_save_character_policy( $world, $policy, '2' ), 'Removing configured tag failed.' );
 	$check( $proposal === ps_pen_paper_save_item( $universe, $proposal, $input, '2' ) &&
 		get_post_meta( $proposal, '_pspp_item', true )['item']['tags'] === array( 'armor' ), 'Existing removed tag was lost or prevented editing.' );
-	$check( is_wp_error( ps_pen_paper_save_item( $universe, 0, $input, '0' ) ), 'Removed tag was accepted on a new item.' );
+	$removed_tag = $input; $removed_tag['name'] = 'Removed tag fixture';
+	$check( is_wp_error( ps_pen_paper_save_item( $universe, 0, $removed_tag, '0' ) ), 'Removed tag was accepted on a new item.' );
 	wp_set_current_user( $users['outsider'] );
 	$check( is_wp_error( ps_pen_paper_submit_catalogue_item( $campaign, $input ) ), 'Outsider created a universe item.' );
 	WP_CLI::success( 'Universe item proposals, approval, delegated creation, tags and slot restrictions passed.' );
 } finally {
 	wp_set_current_user( $original_user );
 	foreach ( $scopes as $scope ) {
-		foreach ( get_posts( array( 'post_type' => array( 'pspp_character', 'pspp_item', 'pspp_asset', 'pspp_event' ), 'post_status' => array( 'private', 'draft' ), 'post_parent' => $scope, 'posts_per_page' => -1, 'fields' => 'ids' ) ) as $child ) { wp_delete_post( $child, true ); }
+		foreach ( get_posts( array( 'post_type' => array( 'pspp_character', 'pspp_item', 'pspp_npc', 'pspp_asset', 'pspp_event' ), 'post_status' => array( 'private', 'draft' ), 'post_parent' => $scope, 'posts_per_page' => -1, 'fields' => 'ids' ) ) as $child ) { wp_delete_post( $child, true ); }
 		wp_delete_post( $scope, true );
 	}
 	foreach ( $users as $user ) { is_multisite() ? wpmu_delete_user( $user ) : wp_delete_user( $user ); }

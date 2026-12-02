@@ -31,7 +31,8 @@ getrennte Kategorien für Bestiarium und Gegenstände an, etwa „Monster“ ode
 „Waffen“. Im jeweiligen Editor können mehrere Kategorien gewählt und im
 Katalog gefiltert werden. Entfernte Kategorien bleiben bei bestehenden
 Einträgen erhalten, bis sie ausdrücklich abgewählt werden. Kategorien sind
-noch keine auswählbaren Bedingungen für Regeln oder Abenteuerentscheidungen.
+bei angeschlossenen Physikauslösern für NPC-Reaktionen als Bedingungen
+verwendbar, aber noch nicht allgemein für Abenteuerentscheidungen.
 
 ![Bestiarium mit Filtermöglichkeiten und einer Figur im Testuniversum](../images/40-universum-bestiarium.png)
 
@@ -41,6 +42,12 @@ Beschreibung, freie Eigenschaften und numerische Werte sind unabhängig vom
 Charakterregelwerk; Geheimnisse bleiben der Spielleitung vorbehalten. Optional
 kann eine Beutetabelle zugeordnet und ein geschütztes Bild hochgeladen werden.
 Die Karte öffnet die Details und das Bearbeitungsformular.
+Namen und daraus gebildete Kennungen müssen im Universum über Bestiarium
+und Gegenstände hinweg eindeutig sein. Ähnliche Schreibweisen können
+dieselbe Kennung ergeben. Bereits vorhandene Konflikte bleiben erhalten und
+werden beim Bearbeiten angezeigt; eine Umbenennung löst sie. Ein Konflikt beim
+Speichern wird am Namensfeld angezeigt. Die Namensprüfung ist noch kein
+stabiler Eintrags-Tag.
 
 Eine optionale Stufe gehört zur Figur selbst und kann unabhängig vom
 Charakterfortschritt von 0 bis 1000000 eingestellt werden. Bei einer Übernahme

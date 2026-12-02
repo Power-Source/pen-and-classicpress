@@ -114,7 +114,8 @@ try {
 	$check( is_wp_error( ps_pen_paper_universe_physics_preview_effects( $universe, $sourced, array( 'actor' => $character, 'target' => $target_character ), 2 ) ), 'Unauthorized effect preview accepted.' );
 	wp_set_current_user( $users['owner'] );
 	$executable = $sourced; $executable['name'] = 'Würfelwirkung';
-	$executable['terms'] = array( array( 'operator' => 'add', 'type' => 'dice', 'value' => 'W6' ) );
+	$executable['terms'] = array( array( 'operator' => 'add', 'type' => 'dice', 'value' => 'W6' ),
+		array( 'operator' => 'divide', 'type' => 'constant', 'value' => 1, 'rounding' => 'down' ) );
 	$executable['condition'] = array( 'operator' => 'always', 'value' => 0 );
 	$executable['roll_visibility'] = 'private';
 	$executable['effects'] = array(
@@ -168,6 +169,10 @@ try {
 		'Private execution did not publish the confirmed dice to the target owner.' );
 	$forged = $executions[0]; $forged['physics']['result']['steps'][0]['roll']['total']++;
 	$check( ! ps_pen_paper_valid_physics_execution_event( $forged ), 'Tampered dice history was accepted.' );
+	$division_event = $executions[0];
+	$check( ps_pen_paper_valid_physics_execution_event( $division_event ), 'Division execution receipt was rejected.' );
+	$division_event['physics']['result']['steps'][1]['total']++;
+	$check( ! ps_pen_paper_valid_physics_execution_event( $division_event ), 'Tampered division receipt was accepted.' );
 
 	$stale_preview = ps_pen_paper_create_universe_physics_preview( $universe_id, '5', $executable_id,
 		array(), array( 'actor' => $character, 'target' => $target_character ), ps_pen_paper_scope_epoch( $universe_id ) );
@@ -594,6 +599,21 @@ try {
 	$check( true === ps_pen_paper_physics_matches_game_event( 'item_use', $legacy_item, array(), array() ) &&
 		false === ps_pen_paper_physics_matches_game_event( 'npc_decision', $legacy_item, array(), array(), 4, true ),
 		'Legacy item binding did not retain its event behavior.' );
+	$by_kind = $npc_tagged; $by_kind['trigger_definition']['definition']['kind'] = 'enemy';
+	$check( ps_pen_paper_universe_physics_valid_formula( $by_kind ) &&
+		true === ps_pen_paper_physics_matches_game_event( 'npc_decision', $by_kind, array(), array(), 4, true, 'enemy' ) &&
+		false === ps_pen_paper_physics_matches_game_event( 'npc_decision', $by_kind, array(), array(), 4, true, 'npc' ) &&
+		is_wp_error( ps_pen_paper_physics_matches_game_event( 'npc_decision', $by_kind, array(), array(), 4, true ) ),
+		'Bestiary kind did not match the fixed event context.' );
+	$by_kind['trigger_definition']['definition']['kind'] = 'unknown';
+	$check( ! ps_pen_paper_universe_physics_valid_formula( $by_kind ), 'Unknown bestiary kind was accepted.' );
+	$by_kind['trigger_definition']['definition']['kind'] = 'enemy';
+	$by_kind['trigger_definition']['definition']['categories'] = array( 'Pflanzen', 'Bosse' );
+	$check( ps_pen_paper_universe_physics_valid_formula( $by_kind ) &&
+		true === ps_pen_paper_physics_matches_game_event( 'npc_decision', $by_kind, array(), array(), 4, true, 'enemy', array( 'Pflanzen', 'Bosse', 'Aliens' ) ) &&
+		false === ps_pen_paper_physics_matches_game_event( 'npc_decision', $by_kind, array(), array(), 4, true, 'enemy', array( 'Pflanzen' ) ) &&
+		is_wp_error( ps_pen_paper_physics_matches_game_event( 'npc_decision', $by_kind, array(), array(), 4, true, 'enemy' ) ),
+		'Configured bestiary categories were not matched independently of free tags.' );
 	$combined = $tagged;
 	$combined['trigger_definition']['definition']['any_tags'] = array( 'Trank', 'Elixier' );
 	$combined['trigger_definition']['definition']['exclude_tags'] = array( 'Gesperrt' );
@@ -648,12 +668,20 @@ try {
 	$error = ps_pen_paper_save_posted_physics_configuration( 'save_physics_trigger', $universe_id, $revision );
 	$check( is_wp_error( $error ) && 'physics_trigger[property]' === $error->get_error_data()['field'], 'Missing trigger property was not identified.' );
 	$_POST['physics_trigger']['operator'] = 'any';
+	$_POST['physics_trigger']['kind'] = 'Bad Kind';
+	$error = ps_pen_paper_save_posted_physics_configuration( 'save_physics_trigger', $universe_id, $revision );
+	$check( is_wp_error( $error ) && 'physics_trigger[kind]' === $error->get_error_data()['field'], 'Invalid item kind was not identified.' );
+	$_POST['physics_trigger']['kind'] = 'tool';
+	$_POST['physics_trigger']['categories'] = 'Waffen, Waffen';
+	$error = ps_pen_paper_save_posted_physics_configuration( 'save_physics_trigger', $universe_id, $revision );
+	$check( is_wp_error( $error ) && 'physics_trigger[categories]' === $error->get_error_data()['field'], 'Duplicate categories were not identified.' );
+	$_POST['physics_trigger']['categories'] = 'Waffen';
 	$check( true === ps_pen_paper_save_posted_physics_configuration( 'save_physics_trigger', $universe_id, $revision ) &&
 		is_wp_error( ps_pen_paper_save_posted_physics_configuration( 'save_physics_trigger', $universe_id, $revision ) ) &&
 		is_wp_error( ps_pen_paper_save_posted_physics_configuration( 'unexpected', $universe_id, $revision ) ), 'Posted trigger, conflict or operation validation failed.' );
 	$document = ps_pen_paper_universe_document( $universe_id ); $posted_trigger = end( $document['physics_triggers'] );
 	$posted_trigger_id = key( $document['physics_triggers'] );
-	$check( array( 'Trank', 'Elixier' ) === $posted_trigger['any_tags'] && array( 'Gesperrt' ) === $posted_trigger['exclude_tags'],
+	$check( array( 'Trank', 'Elixier' ) === $posted_trigger['any_tags'] && array( 'Gesperrt' ) === $posted_trigger['exclude_tags'] && 'tool' === $posted_trigger['kind'] && array( 'Waffen' ) === $posted_trigger['categories'],
 		'Posted alternative and excluded tags were not stored.' );
 	$combined_snapshot = $tagged;
 	$combined_snapshot['trigger_definition'] = array( 'id' => $posted_trigger_id, 'definition' => $posted_trigger, 'event_tags' => $document['physics_event_tags'] );
@@ -662,7 +690,10 @@ try {
 	$document = ps_pen_paper_universe_document( $universe_id );
 	$check( ps_pen_paper_prepare_import_validate_known( '_pspp_universe', $document, array( 'parent_id' => 0 ), array() ) &&
 		true === ps_pen_paper_physics_trigger_matches( $combined_snapshot, array( 'Trank' ), array() ) &&
-		false === ps_pen_paper_physics_trigger_matches( $combined_snapshot, array( 'Trank', 'Gesperrt' ), array() ),
+		false === ps_pen_paper_physics_trigger_matches( $combined_snapshot, array( 'Trank', 'Gesperrt' ), array() ) &&
+		true === ps_pen_paper_physics_matches_game_event( 'item_use', $combined_snapshot, array( 'Trank' ), array(), null, null, 'tool', array( 'Waffen' ) ) &&
+		false === ps_pen_paper_physics_matches_game_event( 'item_use', $combined_snapshot, array( 'Trank' ), array(), null, null, 'supply', array( 'Waffen' ) ) &&
+		false === ps_pen_paper_physics_matches_game_event( 'item_use', $combined_snapshot, array( 'Trank' ), array(), null, null, 'tool', array() ),
 		'Combined trigger snapshot did not survive validation or matching.' );
 	$_POST = $original_post;
 	$percent_input = array( 'name' => 'Prozentprobe', 'terms' => array( array( 'operator' => 'add', 'type' => 'constant', 'value' => '25' ) ),

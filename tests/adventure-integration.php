@@ -466,7 +466,7 @@ try {
 	$physics_document = ps_pen_paper_universe_document( $cost_universe_id );
 	$npc_trigger_id = 'a10a0001-0000-4000-8000-000000000003';
 	$npc_trigger = array( 'name' => 'Erfolgreiche Aktion', 'event' => 'npc_success', 'tags' => array( 'Aktion', 'NPC', 'Erfolg' ),
-		'property' => '', 'operator' => 'gte', 'value' => 2 );
+		'property' => '', 'operator' => 'gte', 'value' => 2, 'kind' => 'npc', 'categories' => array( 'Bosse' ) );
 	$check( true === ps_pen_paper_save_physics_trigger( $cost_universe_id, $npc_trigger_id, $npc_trigger, (string) $physics_document['revision'] ), 'Could not save NPC trigger.' );
 	$physics_document = ps_pen_paper_universe_document( $cost_universe_id );
 	$formula['trigger_definition'] = array( 'id' => $npc_trigger_id, 'definition' => $npc_trigger );
@@ -475,8 +475,12 @@ try {
 	end( $physics_document['physics_formulas'] ); $formula_id = key( $physics_document['physics_formulas'] );
 	$physics_scene = ps_pen_paper_save_scene( $physics_campaign, 0, array( 'title' => 'Physics reaction scene', 'text' => '', 'secret' => '', 'grid' => '0' ), '0' );
 	$check( is_int( $physics_scene ) && true === ps_pen_paper_publish_scene( $physics_campaign, $physics_scene, '1', 'confirmed' ), 'Reaction scene fixture failed.' );
+	$check( true === ps_pen_paper_save_character_policy( $cost_universe_id, array( 'max_characters' => '1', 'creation_access' => 'site',
+		'custom_portraits' => 'disabled', 'member_invites' => 'approval', 'catalogue_categories' => array( 'npc' => 'Bosse', 'item' => '' ) ), '0' ),
+		'Reaction category policy fixture failed.' );
 	$physics_npc = ps_pen_paper_save_npc( $physics_campaign, 0, array( 'kind' => 'npc', 'name' => 'Physics keeper', 'description' => '',
-		'secret' => 'PRIVATE_REACTION_VALUE', 'scene_id' => '0', 'properties' => '', 'values' => 'Mut | 2' ), '0' );
+		'secret' => 'PRIVATE_REACTION_VALUE', 'scene_id' => '0', 'properties' => '', 'values' => 'Mut | 2',
+		'categories_complete' => 'complete', 'categories' => array( 'Bosse' ) ), '0' );
 	$physics_adventure = ps_pen_paper_save_adventure( $physics_campaign, 0, 'Physics reaction adventure', (string) $physics_scene, '0' );
 	$physics_edge = array( 'from_scene' => (string) $physics_scene, 'choice' => 'Trigger keeper', 'expression' => '', 'attribute' => '', 'threshold' => '0',
 		'success_scene' => '0', 'failure_scene' => '0', 'cost_resource' => $base_resource, 'cost_amount' => '1', 'cost_timing' => 'attempt',
@@ -517,6 +521,10 @@ try {
 		is_wp_error( ps_pen_paper_advance_adventure_run( $physics_campaign, $physics_run, $edge_id, '1' ) ), 'Reaction physics receipt, cost order or replay failed.' );
 	$forged_physics = $physics_run_after; $forged_physics['history'][0]['reaction']['physics']['result']['steps'][0]['value']++;
 	$check( ! ps_pen_paper_valid_adventure_run( $forged_physics ), 'Forged reaction physics receipt accepted.' );
+	$forged_kind = $physics_run_after; $forged_kind['snapshot']['edges'][0]['reaction']['npc']['kind'] = 'enemy';
+	$check( ! ps_pen_paper_valid_adventure_run( $forged_kind ), 'NPC physics receipt ignored the fixed bestiary kind.' );
+	$forged_category = $physics_run_after; $forged_category['snapshot']['edges'][0]['reaction']['npc']['categories'] = array();
+	$check( ! ps_pen_paper_valid_adventure_run( $forged_category ), 'NPC physics receipt ignored the snapshotted category.' );
 	wp_set_current_user( $users['gm'] );
 	$physics_group = ps_pen_paper_write_adventure_group( $physics_campaign, 0, '0', 'create',
 		array( 'title' => 'Physics group', 'rule' => 'any', 'adventure_id' => $physics_adventure, 'adventure_revision' => '3' ) );
@@ -702,10 +710,17 @@ try {
 	$check( is_wp_error( ps_pen_paper_prepare_adventure_reward( $campaign, $reward_input ) ), 'Reward bypassed missing Community.' );
 	define( 'CPC_CORE_PLUGINS', 'core-profile,core-activity' );
 	require_once dirname( __DIR__, 2 ) . '/ps-community/activity/cpc_profile_tabs.php';
+	$reward_universe_id = ps_pen_paper_save_universe( 0, array( 'name' => 'Adventure catalogue fixture', 'description' => '' ), '0' );
+	$check( is_int( $reward_universe_id ), 'Adventure catalogue universe failed.' );
+	$parents[] = $reward_universe_id;
+	$reward_universe = ps_pen_paper_get_universe( $reward_universe_id );
+	$linked = ps_pen_paper_save_universe_link( $campaign_id, $reward_universe_id, '0', '1', 'confirmed', 'local' );
+	$check( ! is_wp_error( $linked ), 'Adventure catalogue link failed.' . ( is_wp_error( $linked ) ? ' ' . $linked->get_error_message() : '' ) );
 	$check( true === ps_pen_paper_save_currency( $campaign, array( 'name' => 'Reward marks', 'symbol' => 'RM', 'wallet_mode' => 'campaign' ), '0' ) &&
-		true === ps_pen_paper_save_equipment_schema( $campaign, array( 'slots' => '', 'rarities' => 'normal | Normal | #abcdef' ), '0' ), 'Reward currency/schema failed.' );
+		true === ps_pen_paper_save_equipment_schema( $campaign, array( 'slots' => '', 'rarities' => 'normal | Normal | #abcdef' ), '0' ) &&
+		true === ps_pen_paper_save_equipment_schema( $reward_universe, array( 'slots' => '', 'rarities' => 'normal | Normal | #abcdef' ), '0' ), 'Reward currency/schema failed.' );
 	$reward_item_input = array( 'name' => 'Original reward compass', 'description' => '', 'kind' => 'tool', 'rarity' => 'normal', 'properties' => '', 'binding' => 'tradeable' );
-	$reward_item_id = ps_pen_paper_save_item( $campaign, 0, $reward_item_input, '0' );
+	$reward_item_id = ps_pen_paper_save_item( $reward_universe, 0, $reward_item_input, '0' );
 	$check( is_int( $reward_item_id ), 'Reward item failed.' );
 	$reward_input['item_id'] = (string) $reward_item_id; $reward_input['quantity'] = '2';
 	$table_input = array( 'name' => 'Selected reward table', 'die' => '6', 'rows' => array(
@@ -753,7 +768,7 @@ try {
 			true === ps_pen_paper_publish_adventure( $campaign, $reward_adventure_id, '2', 'confirmed' ), 'Reward publication failed.' );
 		if ( 0 === $case_index ) {
 			$reward_item_input['name'] = 'Edited reward compass'; $reward_item_input['binding'] = 'bound';
-			$check( $reward_item_id === ps_pen_paper_save_item( $campaign, $reward_item_id, $reward_item_input, '1' ), 'Reward template edit failed.' );
+			$check( $reward_item_id === ps_pen_paper_save_item( $reward_universe, $reward_item_id, $reward_item_input, '1' ), 'Reward template edit failed.' );
 		}
 		if ( 'table' === $case['kind'] && ! isset( $case['table_id'] ) ) {
 			$table_input['rows'][0]['item_id'] = '0'; $table_input['rows'][0]['quantity'] = '0'; $table_input['rows'][0]['money'] = '0';
@@ -1026,9 +1041,9 @@ try {
 		$check( true === $group_action( 'join', array( 'character_id' => $group_chars['player'] ) ), 'First group join failed.' );
 		wp_set_current_user( $users['other'] );
 		$check( true === $group_action( 'join', array( 'character_id' => $group_chars['other'] ) ), 'Second group join failed.' );
-		$check_world_foundations = function () use ( $check, $users, $campaign, $scenes, $characters ) {
+		$check_world_foundations = function () use ( $check, $users, $campaign, $reward_universe, $scenes, $characters ) {
 		wp_set_current_user( $users['gm'] );
-		$world_key = ps_pen_paper_save_item( $campaign, 0, array( 'name' => 'World prerequisite key', 'description' => '',
+		$world_key = ps_pen_paper_save_item( $reward_universe, 0, array( 'name' => 'World prerequisite key', 'description' => '',
 			'kind' => 'tool', 'rarity' => 'normal', 'properties' => '', 'binding' => 'tradeable' ), '0' );
 		$check( is_int( $world_key ), 'World prerequisite template failed.' );
 		$world_id = ps_pen_paper_save_adventure( $campaign, 0, 'Independent world route', (string) $scenes['START_ORIGINAL'], '0' );
@@ -1233,6 +1248,13 @@ try {
 		add_post_meta( $scope_id, '_pspp_gm', (string) $users['gm'] );
 		foreach ( array( 'player', 'other' ) as $owner ) { add_post_meta( $scope_id, '_pspp_player', (string) $users[ $owner ] ); }
 		$scope = ps_pen_paper_get_campaign( $scope_id );
+		$catalogue_id = ps_pen_paper_save_universe( 0, array( 'name' => 'Scenario catalogue fixture', 'description' => '' ), '0' );
+		$check( is_int( $catalogue_id ), 'Scenario catalogue universe failed.' ); $parents[] = $catalogue_id;
+		$catalogue = ps_pen_paper_get_universe( $catalogue_id );
+		$check( true === ps_pen_paper_save_character_policy( $catalogue_id, array( 'max_characters' => '2', 'creation_access' => 'site',
+			'custom_portraits' => 'disabled', 'member_invites' => 'approval' ), '0' ), 'Scenario character limit fixture failed.' );
+		$linked = ps_pen_paper_save_universe_link( $scope_id, $catalogue_id, '0', '1', 'confirmed', 'local' );
+		$check( ! is_wp_error( $linked ), 'Scenario catalogue link failed.' );
 		$rules = ps_pen_paper_save_rules( $scope_id, array( 'name' => 'Scenario rules', 'description' => '', 'dice' => array( '6' ),
 			'fields' => array( array( 'id' => '', 'label' => 'Stufe', 'type' => 'number', 'description' => '', 'min' => '0', 'max' => '20', 'start' => '2' ) ) ), '0' );
 		$check( ! is_wp_error( $rules ), 'Scenario rules failed.' ); $level = $rules['fields'][0]['id'];
@@ -1251,8 +1273,9 @@ try {
 			'secret' => 'PRIVATE_CHAPTER_SECRET', 'order' => '1', 'chapter_id' => '0', 'scene_id' => '0' ), '0' );
 		$check( is_int( $chapter ), 'Scenario chapter failed.' );
 		$check( true === ps_pen_paper_save_currency( $scope, array( 'name' => 'Scenario gold', 'symbol' => 'SG', 'wallet_mode' => 'campaign' ), '0' ) &&
-			true === ps_pen_paper_save_equipment_schema( $scope, array( 'slots' => '', 'rarities' => 'normal | Normal | #abcdef' ), '0' ), 'Scenario economy failed.' );
-		$item = ps_pen_paper_save_item( $scope, 0, array( 'name' => 'First reward', 'description' => '', 'kind' => 'tool', 'rarity' => 'normal', 'properties' => '', 'binding' => 'tradeable' ), '0' );
+			true === ps_pen_paper_save_equipment_schema( $scope, array( 'slots' => '', 'rarities' => 'normal | Normal | #abcdef' ), '0' ) &&
+			true === ps_pen_paper_save_equipment_schema( $catalogue, array( 'slots' => '', 'rarities' => 'normal | Normal | #abcdef' ), '0' ), 'Scenario economy failed.' );
+		$item = ps_pen_paper_save_item( $catalogue, 0, array( 'name' => 'First reward', 'description' => '', 'kind' => 'tool', 'rarity' => 'normal', 'properties' => '', 'binding' => 'tradeable' ), '0' );
 		$check( is_int( $item ), 'Scenario reward item failed.' );
 		$policy = array( 'chapter_id' => (string) $chapter, 'order' => '1', 'mode' => 'both', 'repeat' => '1', 'rewards' => 'once',
 			'minimum_field' => '', 'minimum_value' => '0', 'prerequisites' => array() );
@@ -1355,7 +1378,8 @@ try {
 		wp_set_current_user( $users['player'] ); $finish( $start( $next ) );
 		wp_set_current_user( $users['gm'] );
 		$copy = ps_pen_paper_save_character( $scope_id, 0, $users['player'], array( 'name' => 'Another figure', 'values' => array( $level => '3' ) ), '0', '1' );
-		$check( is_int( $copy ) && is_wp_error( $start( $next, 'player', $copy ) ), 'Another figure bypassed repeat prohibition.' );
+		$check( is_int( $copy ), 'Another scenario figure failed.' . ( is_wp_error( $copy ) ? ' ' . $copy->get_error_message() : '' ) );
+		$check( is_wp_error( $start( $next, 'player', $copy ) ), 'Another figure bypassed repeat prohibition.' );
 		$another = $finish( $start( $first, 'player', $copy ) );
 		$check( 4 === $another['scenario_attempt'] && null === $another['history'][0]['reward'], 'Another figure received the same first reward again.' );
 		$check( is_wp_error( ps_pen_paper_save_adventure_scenario( $scope, $next, $blocked, '4' ) ), 'Player changed scenario policy.' );
@@ -1410,8 +1434,8 @@ try {
 		ps_pen_paper_sort_scenarios( $sorted );
 		$check( array( 1, 2 ) === array_keys( $sorted ), 'Loose scenarios overrode configured chapter order.' );
 		$records = array(); $map = array(); $archive = array( 'references' => array(), 'warnings' => array() );
-		foreach ( array_merge( array( get_post( $scope_id ) ), get_posts( array( 'post_type' => array( 'pspp_scene', 'pspp_adventure', 'pspp_folio', 'pspp_item' ),
-			'post_status' => 'private', 'post_parent' => $scope_id, 'posts_per_page' => -1 ) ) ) as $post ) {
+		foreach ( array_merge( array( get_post( $scope_id ), get_post( $catalogue_id ) ), get_posts( array( 'post_type' => array( 'pspp_scene', 'pspp_adventure', 'pspp_folio', 'pspp_item' ),
+			'post_status' => 'private', 'post_parent__in' => array( $scope_id, $catalogue_id ), 'posts_per_page' => -1 ) ) ) as $post ) {
 			$records[ $post->ID ] = array( 'id' => $post->ID, 'type' => $post->post_type, 'status' => $post->post_status, 'parent_id' => (int) $post->post_parent );
 			$map[ $post->ID ] = $post->ID + 1000000;
 		}
@@ -1434,7 +1458,7 @@ try {
 } finally {
 	wp_set_current_user( $original_user );
 	$errors = array();
-	$children = $parents ? get_posts( array( 'post_type' => array( 'pspp_character', 'pspp_scene', 'pspp_folio', 'pspp_adventure', 'pspp_adventure_run', 'pspp_adventure_group', 'pspp_item', 'pspp_loot_table', 'pspp_event' ),
+	$children = $parents ? get_posts( array( 'post_type' => array( 'pspp_character', 'pspp_scene', 'pspp_folio', 'pspp_adventure', 'pspp_adventure_run', 'pspp_adventure_group', 'pspp_item', 'pspp_loot_table', 'pspp_npc', 'pspp_event' ),
 		'post_status' => array( 'private', 'draft' ), 'post_parent__in' => $parents, 'posts_per_page' => -1, 'fields' => 'ids' ) ) : array();
 	foreach ( array_merge( $children, $parents ) as $id ) { if ( ! wp_delete_post( $id, true ) ) { $errors[] = 'Cannot remove adventure fixture ' . $id; } }
 	foreach ( $users as $id ) { if ( ! ( is_multisite() ? wpmu_delete_user( $id ) : wp_delete_user( $id ) ) ) { $errors[] = 'Cannot remove fixture account ' . $id; } }

@@ -42,9 +42,11 @@ function ps_pen_paper_handle_npc_action( $operation ) {
 		$result = ps_pen_paper_transfer_npc( $scope, $id, $revision, ps_pen_paper_posted_text( 'npc_confirmation' ), 'offer_npc' === $operation );
 		if ( ! is_wp_error( $result ) && 'copy_npc' === $operation ) { $id = $result; }
 	}
-	if ( is_wp_error( $result ) ) { ps_pen_paper_fail( $result->get_error_message() ); }
+	if ( is_wp_error( $result ) ) { ps_pen_paper_catalogue_ajax_error( $result ); }
 	$notices = array( 'save_npc' => 'npc_saved', 'submit_universe_npc' => 'npc_submitted', 'offer_npc' => 'npc_offered', 'copy_npc' => 'npc_copied', 'approve_npc' => 'npc_approved' );
-	wp_safe_redirect( add_query_arg( 'pspp_notice', $notices[ $operation ], ps_pen_paper_npc_url( $scope, $page_id, $id ) ) );
+	$url = add_query_arg( 'pspp_notice', $notices[ $operation ], ps_pen_paper_npc_url( $scope, $page_id, $id ) );
+	if ( wp_doing_ajax() && 'pspp_save_catalogue' === ps_pen_paper_posted_text( 'action' ) ) { wp_send_json_success( array( 'redirect' => $url ) ); }
+	wp_safe_redirect( $url );
 	exit;
 }
 
@@ -112,8 +114,12 @@ function ps_pen_paper_render_npc_editor( $scope, $page_id, $id, $state, $submiss
 				? __( 'Die Vorlage wird direkt im Universumsbestiarium angelegt. Auch Geheimnisse werden mit der Universumsleitung geteilt.', 'ps-pen-paper' )
 				: __( 'Die Vorlage wird der Universumsleitung zur Freigabe vorgeschlagen. Auch Geheimnisse werden dabei geteilt.', 'ps-pen-paper' ) ); ?></p>
 		<?php endif; ?>
+		<div data-physics-ajax-url="<?php echo esc_url( admin_url( 'admin-ajax.php' ) ); ?>" data-physics-ajax-action="pspp_save_catalogue" data-physics-network-error="<?php esc_attr_e( 'Die Antwort konnte nicht empfangen werden. Prüfe vor einem erneuten Versuch, ob der Eintrag gespeichert wurde.', 'ps-pen-paper' ); ?>">
+		<?php ps_pen_paper_render_physics_save_errors(); ?>
 		<label><?php esc_html_e( 'Figurenart', 'ps-pen-paper' ); ?><select name="npc[kind]"><?php foreach ( ps_pen_paper_npc_kinds() as $key => $label ) : ?><option value="<?php echo esc_attr( $key ); ?>" <?php selected( $npc['kind'], $key ); ?>><?php echo esc_html( $label ); ?></option><?php endforeach; ?></select></label>
 		<label><?php esc_html_e( 'Name der Figur', 'ps-pen-paper' ); ?><input type="text" name="npc[name]" maxlength="200" value="<?php echo esc_attr( $npc['name'] ); ?>" required></label>
+		<?php if ( $universe_scope ) : ?><p><?php esc_html_e( 'Der Name muss im Universumskatalog eindeutig sein, auch gegenüber Gegenständen. Ähnliche Schreibweisen können dieselbe Kennung ergeben.', 'ps-pen-paper' ); ?></p><?php endif; ?>
+		<?php if ( $id && ( $name_warning = ps_pen_paper_catalogue_existing_name_warning( $scope, $npc['name'] ) ) ) : ?><p role="alert"><?php echo esc_html( $name_warning ); ?></p><?php endif; ?>
 		<label><?php esc_html_e( 'Stufe der Figur (optional)', 'ps-pen-paper' ); ?><input type="number" name="npc[level]" min="0" max="1000000" step="1" value="<?php echo esc_attr( $npc['level'] ?? '' ); ?>"></label>
 		<p><?php esc_html_e( 'Die Figurenstufe ist unabhängig vom Charakterfortschritt. Sie verändert nur Werte mit einer unten konfigurierten Stufenentwicklung; Bild und Beute ändern sich nicht automatisch.', 'ps-pen-paper' ); ?></p>
 		<label><?php esc_html_e( 'Beschreibung / Vita', 'ps-pen-paper' ); ?><textarea name="npc[description]" rows="4" maxlength="20000"><?php echo esc_textarea( $npc['description'] ); ?></textarea></label>
@@ -177,7 +183,7 @@ function ps_pen_paper_render_npc_editor( $scope, $page_id, $id, $state, $submiss
 		<p><?php esc_html_e( 'PNG, JPEG oder WebP bis 2 MiB und 3000 × 3000 Pixel. Keine öffentliche Mediathek-URL.', 'ps-pen-paper' ); ?></p>
 		<?php if ( $npc['asset_id'] ) : ?><label class="pspp-check"><input type="checkbox" name="npc[remove_image]" value="1"><?php esc_html_e( 'Figurenbild entfernen (nicht gleichzeitig ein neues hochladen)', 'ps-pen-paper' ); ?></label><?php endif; ?>
 		<input type="hidden" name="npc_complete" value="complete">
-		<button type="submit"><?php esc_html_e( 'Figur speichern', 'ps-pen-paper' ); ?></button>
+		<button type="submit" data-physics-save><?php esc_html_e( 'Figur speichern', 'ps-pen-paper' ); ?></button></div>
 	</form>
 	<?php
 }

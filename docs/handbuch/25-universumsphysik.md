@@ -30,8 +30,10 @@ Auswahl durch die Spielleitung sind ebenfalls noch nicht verfügbar.
 Die rechte Leiste **Berechnungsbausteine** bietet die numerischen
 Charakterfelder nach Typ und die im Universum erlaubten Würfel an. Ein Klick
 fügt einen Rechenschritt ein; bei Figurenwerten kann vorher zwischen
-handelnder und betroffener Figur gewählt werden. Das ersetzt keine
-universelle Tag-Engine: Weitere Kategorien sind dort noch nicht verbunden.
+handelnder und betroffener Figur gewählt werden. Im Tab **Rechenschritte** stehen Plus, Minus, Mal und
+Geteilt durch als unveränderliche technische Rechenzeichen bereit. Ein Klick
+fügt einen Schritt mit dem gewählten Rechenzeichen ein; anschließend wird sein
+Wert oder seine Quelle gewählt. Das ersetzt keine universelle Tag-Engine.
 
 ## Auslöser verwalten
 
@@ -65,6 +67,23 @@ der Tagprüfung auch die feste Ereigniskennung. Eine NPC-Reaktion kann dabei
 eine allgemeine Reaktionsregel oder eine zum tatsächlichen Ergebnis passende
 Erfolgs- beziehungsweise Misserfolgsregel auslösen.
 
+Ein Auslöser kann zusätzlich auf eine **Hauptart** eingeschränkt werden.
+Für Bestiariumsreaktionen stehen die festen Kennungen `npc` (NPC), `enemy`
+(Gegner) und `playable` (spielbare Vorlage) zur Verfügung. Beim
+Gegenstandsgebrauch wird die technische Gegenstandsart geprüft, beispielsweise
+`tool` oder `supply`. Diese Prüfung verwendet die tatsächlich gespeicherte
+Art, nicht einen frei veränderbaren Tag mit gleichem Namen. Ohne Angabe
+gelten weiterhin alle Arten; ältere Auslöser bleiben unverändert.
+
+Zusätzlich können **erforderliche Katalogkategorien** eingetragen werden,
+beispielsweise „Pflanzen“ oder „Bosse“. Alle eingetragenen Kategorien
+müssen dem Gegenstand beziehungsweise Bestiariumseintrag zugewiesen sein.
+Die Kategorien werden unabhängig von den freien Schlagwörtern geprüft und
+können von mehreren Einträgen gemeinsam verwendet werden. Die Tag-Leiste
+zeigt die im Universum konfigurierten Kategorien; zum Einfügen zunächst
+„Erforderliche Katalogkategorien“ als Ziel wählen. Bei vorbereiteten
+NPC-Reaktionen werden die Kategorien mit dem Reaktionsstand eingefroren.
+
 Beim Gegenstandsgebrauch vergleicht der Auslöser eine benannte ganzzahlige
 Eigenschaft des verwendeten Gegenstands. Bei NPC-Reaktionen vergleicht er
 das Reaktionsergebnis. Fehlt ein benötigter Gegenstandswert, wird die
@@ -82,11 +101,15 @@ oder der NPC-Reaktion zu.
 
 1. **Neue Physikregel hinzufügen** öffnen, Namen und Beschreibung eingeben und bei Bedarf den
    universumsweiten Auslöser und die Sichtbarkeit der Physikwürfe wählen.
-2. Für jeden Rechenschritt Plus, Minus oder Mal und die Art auswählen:
+2. Für jeden Rechenschritt Plus, Minus, Mal oder Geteilt durch und die Art auswählen:
    **Zahl**, **Variable**, **Würfel**, einen Figurenwert oder eine
    Gegenstandseigenschaft aus der Ausrüstung der handelnden oder betroffenen
    Figur, eine Eigenschaft des verwendeten Gegenstands oder einen Zahlenwert
    aus dem Bestiarium.
+   Die Rechnung beginnt bei null und führt die Schritte von oben nach unten
+   aus. Für jede Division wird die Rundung einzeln gewählt: abrunden,
+   aufrunden oder zur nächsten ganzen Zahl; halbe Werte werden von null weg
+   gerundet. Division durch null bricht die Berechnung ohne Änderung ab.
 3. Eine ganze Zahl, einen Variablennamen oder einen Würfelausdruck wie `W6`
    eintragen. Für einen Figurenwert stattdessen das Charakterfeld auswählen.
    Für eine Gegenstandseigenschaft den Ausrüstungsslot auswählen und den

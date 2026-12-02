@@ -178,11 +178,19 @@ Gegenstandskatalog **Neuen Universumsgegenstand anlegen oder vorschlagen**.
 Bei erforderlicher Freigabe bleibt der Vorschlag bis zur Bestätigung durch die
 Universumsleitung unverwendbar. Der Itemkatalog benötigt aktives PS Community.
 
+Namen und daraus gebildete Kennungen müssen innerhalb des Universums über
+Gegenstände und Bestiarium hinweg eindeutig sein; ähnliche Schreibweisen
+können dieselbe Kennung ergeben. Bei einem Konflikt zeigt der Editor den
+Fehler am Namen und behält die Eingaben. Bereits vorhandene Konflikte bleiben
+erhalten und werden beim Bearbeiten angezeigt; eine Umbenennung löst sie.
+Diese Namensprüfung ist noch kein stabiler Eintrags-Tag.
+
 Die Universumsleitung verwaltet Gegenstandskategorien unter **Einstellungen →
 Galerie & Schlagwörter**. Im Gegenstandseditor lassen sich mehrere Kategorien
 zuweisen; im Katalog kann danach gefiltert werden. Entfernte Kategorien bleiben
 an bestehenden Vorlagen erhalten, bis sie dort ausdrücklich abgewählt werden.
-Kategorien stehen derzeit noch nicht als Bedingungen zur Verfügung.
+Bei den angeschlossenen Physikauslösern für Gegenstandsgebrauch können
+Kategorien als Bedingung verwendet werden.
 
 ![Gegenstandsgalerie eines Testuniversums mit Suche und Filtern](../images/39-universum-itemgalerie.png)
 

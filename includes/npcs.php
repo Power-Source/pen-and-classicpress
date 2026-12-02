@@ -274,6 +274,8 @@ function ps_pen_paper_save_npc_locked( $scope, $id, $input, $revision, $image_pa
 			'asset_id' => $asset_id ?: ( isset( $input['remove_image'] ) ? 0 : ( $before['npc'] ? $before['npc']['asset_id'] : 0 ) ),
 			'properties' => $properties, 'values' => $values,
 		);
+		$name_check = ps_pen_paper_catalogue_name_available( $scope, $after['npc']['name'], 'npc', $id, $before['npc']['name'] ?? null );
+		if ( is_wp_error( $name_check ) ) { return $name_check; }
 		if ( array_key_exists( 'level', $input ) ) {
 			if ( ! is_string( $input['level'] ) || ( '' !== $input['level'] && ! preg_match( '/^(0|[1-9]\d{0,6})$/D', $input['level'] ) ) ||
 				( '' !== $input['level'] && (int) $input['level'] > 1000000 ) ) { return ps_pen_paper_npc_error(); }
@@ -400,7 +402,11 @@ function ps_pen_paper_transfer_npc( $campaign, $source_id, $revision, $confirmat
 	if ( ! $universe ) { return ps_pen_paper_npc_error(); }
 	$id = 0;
 	$asset_id = 0;
-	$result = ps_pen_paper_npc_transaction( array( $campaign, $universe ), function () use ( $campaign, $universe, $source_id, $revision, $offer, &$id, &$asset_id ) {
+	$lock_ids = array( (int) $campaign->ID, (int) $universe->ID );
+	sort( $lock_ids, SORT_NUMERIC );
+	$result = ps_pen_paper_scope_lock( $lock_ids[0], function () use ( $lock_ids, $campaign, $universe, $source_id, $revision, $offer, &$id, &$asset_id ) {
+		return ps_pen_paper_scope_lock( $lock_ids[1], function () use ( $campaign, $universe, $source_id, $revision, $offer, &$id, &$asset_id ) {
+		return ps_pen_paper_npc_transaction( array( $campaign, $universe ), function () use ( $campaign, $universe, $source_id, $revision, $offer, &$id, &$asset_id ) {
 		$campaign = ps_pen_paper_get_campaign( $campaign->ID );
 		$universe = ps_pen_paper_get_universe( $universe->ID );
 		$link = $campaign ? ps_pen_paper_get_universe_link( $campaign->ID ) : null;
@@ -418,6 +424,8 @@ function ps_pen_paper_transfer_npc( $campaign, $source_id, $revision, $confirmat
 					return new WP_Error( 'npc_already_offered', __( 'Diese Figur wurde bereits ins Universum aufgenommen oder vorgeschlagen. Vorlagen werden nicht automatisch durch spätere Figurenänderungen überschrieben.', 'ps-pen-paper' ) );
 				}
 			}
+			$name_check = ps_pen_paper_catalogue_name_available( $universe, $state['npc']['name'], 'npc', 0 );
+			if ( is_wp_error( $name_check ) ) { return $name_check; }
 		}
 		$after = $state;
 		$after['revision'] = 1;
@@ -440,6 +448,8 @@ function ps_pen_paper_transfer_npc( $campaign, $source_id, $revision, $confirmat
 			$after['npc']['asset_id'] = $asset_id;
 		}
 		return ps_pen_paper_write_npc( $target, $id, ps_pen_paper_npc_default( $target ), $after, $offer ? 'npc_offered' : 'npc_copied' );
+		} );
+		} );
 	} );
 	foreach ( array( $id, $asset_id ) as $record_id ) { if ( is_int( $record_id ) && $record_id ) { clean_post_cache( $record_id ); } }
 	return is_wp_error( $result ) ? $result : $id;

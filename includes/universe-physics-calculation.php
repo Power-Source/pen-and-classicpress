@@ -65,6 +65,12 @@ function ps_pen_paper_valid_physics_trigger( $trigger ) {
 	return is_array( $trigger ) && in_array( array_keys( $trigger ), array(
 		array( 'name', 'event', 'tags', 'property', 'operator', 'value' ),
 		array( 'name', 'event', 'tags', 'property', 'operator', 'value', 'any_tags', 'exclude_tags' ),
+		array( 'name', 'event', 'tags', 'property', 'operator', 'value', 'kind' ),
+		array( 'name', 'event', 'tags', 'property', 'operator', 'value', 'any_tags', 'exclude_tags', 'kind' ),
+		array( 'name', 'event', 'tags', 'property', 'operator', 'value', 'categories' ),
+		array( 'name', 'event', 'tags', 'property', 'operator', 'value', 'kind', 'categories' ),
+		array( 'name', 'event', 'tags', 'property', 'operator', 'value', 'any_tags', 'exclude_tags', 'categories' ),
+		array( 'name', 'event', 'tags', 'property', 'operator', 'value', 'any_tags', 'exclude_tags', 'kind', 'categories' ),
 	), true ) &&
 		is_string( $trigger['name'] ) && '' !== trim( $trigger['name'] ) && strlen( $trigger['name'] ) <= 200 &&
 		sanitize_text_field( $trigger['name'] ) === $trigger['name'] &&
@@ -72,6 +78,10 @@ function ps_pen_paper_valid_physics_trigger( $trigger ) {
 		ps_pen_paper_valid_gallery_tags( $trigger['tags'] ) &&
 		( ! array_key_exists( 'any_tags', $trigger ) || ( ps_pen_paper_valid_gallery_tags( $trigger['any_tags'] ) &&
 			ps_pen_paper_valid_gallery_tags( $trigger['exclude_tags'] ) ) ) && is_string( $trigger['property'] ) &&
+		( ! array_key_exists( 'kind', $trigger ) || ( is_string( $trigger['kind'] ) &&
+			( 'item_use' === $trigger['event'] ? preg_match( '/^[a-z][a-z0-9_-]{0,39}$/D', $trigger['kind'] ) :
+				isset( ps_pen_paper_npc_kinds()[ $trigger['kind'] ] ) ) ) ) &&
+		( ! array_key_exists( 'categories', $trigger ) || ( ! empty( $trigger['categories'] ) && ps_pen_paper_valid_gallery_tags( $trigger['categories'] ) ) ) &&
 		strlen( $trigger['property'] ) <= 200 && trim( $trigger['property'] ) === $trigger['property'] &&
 		sanitize_text_field( $trigger['property'] ) === $trigger['property'] &&
 		in_array( $trigger['operator'], array( 'any', 'eq', 'gte', 'lte' ), true ) &&
@@ -96,6 +106,8 @@ function ps_pen_paper_prepare_physics_trigger( $input ) {
 	if ( ! is_array( $input ) || ! in_array( array_keys( $input ), array(
 		array( 'name', 'event', 'tags', 'property', 'operator', 'value' ),
 		array( 'name', 'event', 'tags', 'property', 'operator', 'value', 'any_tags', 'exclude_tags' ),
+		array( 'name', 'event', 'tags', 'property', 'operator', 'value', 'any_tags', 'exclude_tags', 'kind' ),
+		array( 'name', 'event', 'tags', 'property', 'operator', 'value', 'any_tags', 'exclude_tags', 'kind', 'categories' ),
 	), true ) ) { return ps_pen_paper_universe_physics_calculation_error(); }
 	foreach ( $input as $value ) { if ( ! is_string( $value ) ) { return ps_pen_paper_universe_physics_calculation_error(); } }
 	if ( ! preg_match( '/^-?(0|[1-9][0-9]{0,6})$/D', $input['value'] ) ) { return ps_pen_paper_universe_physics_calculation_error(); }
@@ -107,6 +119,11 @@ function ps_pen_paper_prepare_physics_trigger( $input ) {
 		$any = array_values( array_filter( array_map( 'trim', explode( ',', $input['any_tags'] ) ), 'strlen' ) );
 		$excluded = array_values( array_filter( array_map( 'trim', explode( ',', $input['exclude_tags'] ) ), 'strlen' ) );
 		if ( $any || $excluded ) { $trigger['any_tags'] = $any; $trigger['exclude_tags'] = $excluded; }
+	}
+	if ( isset( $input['kind'] ) && '' !== $input['kind'] ) { $trigger['kind'] = $input['kind']; }
+	if ( isset( $input['categories'] ) ) {
+		$categories = array_values( array_filter( array_map( 'trim', explode( ',', $input['categories'] ) ), 'strlen' ) );
+		if ( $categories ) { $trigger['categories'] = $categories; }
 	}
 	return ps_pen_paper_valid_physics_trigger( $trigger ) ? $trigger : ps_pen_paper_universe_physics_calculation_error();
 }
@@ -154,7 +171,7 @@ function ps_pen_paper_physics_trigger_matches( $formula, $tags, $properties, $re
 	return 'gte' === $trigger['operator'] ? $value >= $trigger['value'] : $value <= $trigger['value'];
 }
 
-function ps_pen_paper_physics_matches_game_event( $event, $formula, $tags, $properties, $reaction_total = null, $success = null ) {
+function ps_pen_paper_physics_matches_game_event( $event, $formula, $tags, $properties, $reaction_total = null, $success = null, $kind = null, $categories = null ) {
 	if ( 'item_use' === $event && null === $reaction_total && null === $success ) {
 		$allowed = array( 'item_use' );
 	} elseif ( 'npc_decision' === $event && is_int( $reaction_total ) && is_bool( $success ) ) {
@@ -169,7 +186,40 @@ function ps_pen_paper_physics_matches_game_event( $event, $formula, $tags, $prop
 	if ( isset( $formula['trigger_definition'] ) && ( $formula['trigger_definition']['definition']['event'] ?? null ) !== $formula['trigger'] ) {
 		return ps_pen_paper_universe_physics_calculation_error();
 	}
+	if ( isset( $formula['trigger_definition']['definition']['kind'] ) ) {
+		if ( ! is_string( $kind ) || '' === $kind ) { return ps_pen_paper_universe_physics_calculation_error(); }
+		if ( $kind !== $formula['trigger_definition']['definition']['kind'] ) { return false; }
+	}
+	if ( isset( $formula['trigger_definition']['definition']['categories'] ) ) {
+		if ( ! ps_pen_paper_valid_gallery_tags( $categories ) ) { return ps_pen_paper_universe_physics_calculation_error(); }
+		if ( array_diff( $formula['trigger_definition']['definition']['categories'], $categories ) ) { return false; }
+	}
 	return ps_pen_paper_physics_trigger_matches( $formula, $tags, $properties, $reaction_total, $success );
+}
+
+function ps_pen_paper_physics_valid_term_shape( $term ) {
+	if ( ! is_array( $term ) || ! isset( $term['operator'], $term['type'], $term['value'] ) ||
+		! in_array( $term['operator'], array( 'add', 'subtract', 'multiply', 'divide' ), true ) ||
+		! in_array( $term['type'], array( 'constant', 'variable', 'dice', 'actor_field', 'target_field', 'actor_item', 'target_item', 'npc_value', 'used_item' ), true ) ) { return false; }
+	$keys = array( 'operator', 'type', 'value' );
+	if ( in_array( $term['type'], array( 'actor_item', 'target_item' ), true ) ) { $keys[] = 'slot'; }
+	if ( 'divide' === $term['operator'] ) { $keys[] = 'rounding'; }
+	return array_keys( $term ) === $keys && ( 'divide' !== $term['operator'] || in_array( $term['rounding'], array( 'down', 'nearest', 'up' ), true ) );
+}
+
+function ps_pen_paper_physics_apply_term( $total, $term, $value ) {
+	if ( 'divide' === $term['operator'] ) {
+		if ( 0 === $value ) { return new WP_Error( 'physics_division_by_zero', __( 'Division durch null ist nicht möglich. Prüfe den Divisor; es wurde nichts verändert.', 'ps-pen-paper' ) ); }
+		$result = intdiv( $total, $value );
+		$remainder = $total % $value;
+		$sign = ( $total < 0 ) !== ( $value < 0 ) ? -1 : 1;
+		if ( 0 !== $remainder && ( ( 'down' === $term['rounding'] && $sign < 0 ) ||
+			( 'up' === $term['rounding'] && $sign > 0 ) ||
+			( 'nearest' === $term['rounding'] && abs( $remainder ) * 2 >= abs( $value ) ) ) ) { $result += $sign; }
+		return $result;
+	}
+	if ( 'multiply' === $term['operator'] ) { return $total * $value; }
+	return $total + ( 'add' === $term['operator'] ? $value : -$value );
 }
 
 function ps_pen_paper_universe_physics_valid_formula( $formula ) {
@@ -200,10 +250,7 @@ function ps_pen_paper_universe_physics_valid_formula( $formula ) {
 		array_values( $formula['terms'] ) !== $formula['terms'] ) { return false; }
 	$dice_count = 0;
 	foreach ( $formula['terms'] as $term ) {
-		if ( ! is_array( $term ) || ! in_array( array_keys( $term ), array( array( 'operator', 'type', 'value' ), array( 'operator', 'type', 'value', 'slot' ) ), true ) ||
-			! in_array( $term['operator'], array( 'add', 'subtract', 'multiply' ), true ) ||
-			! in_array( $term['type'], array( 'constant', 'variable', 'dice', 'actor_field', 'target_field', 'actor_item', 'target_item', 'npc_value', 'used_item' ), true ) ||
-			( in_array( $term['type'], array( 'actor_item', 'target_item' ), true ) !== array_key_exists( 'slot', $term ) ) ) { return false; }
+		if ( ! ps_pen_paper_physics_valid_term_shape( $term ) ) { return false; }
 		if ( 'constant' === $term['type'] ) {
 			if ( ! is_int( $term['value'] ) || abs( $term['value'] ) > 1000000 ) { return false; }
 		} elseif ( in_array( $term['type'], array( 'variable', 'actor_item', 'target_item', 'npc_value', 'used_item' ), true ) ) {
@@ -258,8 +305,8 @@ function ps_pen_paper_universe_physics_prepare_formula( $input ) {
 		! isset( $input['name'], $input['terms'] ) || ! is_string( $input['name'] ) || ! is_array( $input['terms'] ) ||
 		count( $input['terms'] ) > 20 ) { return ps_pen_paper_universe_physics_calculation_error(); }
 	$formula = array( 'name' => sanitize_text_field( $input['name'] ), 'terms' => array() );
-	foreach ( $input['terms'] as $row ) {
-		if ( ! is_array( $row ) || array_diff( array_keys( $row ), array( 'operator', 'type', 'value', 'reference', 'slot' ) ) ||
+	foreach ( $input['terms'] as $index => $row ) {
+		if ( ! is_array( $row ) || array_diff( array_keys( $row ), array( 'operator', 'type', 'value', 'reference', 'slot', 'rounding' ) ) ||
 			! isset( $row['operator'], $row['type'], $row['value'] ) || ! is_string( $row['value'] ) ) {
 			return ps_pen_paper_universe_physics_calculation_error();
 		}
@@ -272,9 +319,13 @@ function ps_pen_paper_universe_physics_prepare_formula( $input ) {
 		if ( 'constant' === $row['type'] ) {
 			if ( ! preg_match( '/^-?(0|[1-9][0-9]{0,6})$/D', $value ) ) { return ps_pen_paper_universe_physics_calculation_error(); }
 			$value = (int) $value;
+			if ( 'divide' === $row['operator'] && 0 === $value ) {
+				return new WP_Error( 'physics_division_by_zero', __( 'Division durch null ist nicht möglich. Trage einen anderen Divisor ein.', 'ps-pen-paper' ), array( 'field' => 'physics_formula[terms][' . $index . '][value]' ) );
+			}
 		}
 		$term = array( 'operator' => $row['operator'], 'type' => $row['type'], 'value' => $value );
 		if ( in_array( $row['type'], array( 'actor_item', 'target_item' ), true ) ) { $term['slot'] = $row['slot'] ?? ''; }
+		if ( 'divide' === $row['operator'] ) { $term['rounding'] = $row['rounding'] ?? null; }
 		$formula['terms'][] = $term;
 	}
 	if ( array_key_exists( 'effects', $input ) || array_key_exists( 'condition', $input ) ) {
@@ -575,10 +626,7 @@ function ps_pen_paper_universe_physics_calculate( $terms, $variables, $allowed_d
 		! is_array( $variables ) || ! is_array( $allowed_dice ) || ! is_array( $field_values ) ) { return ps_pen_paper_universe_physics_calculation_error(); }
 	$prepared = array(); $dice_count = 0;
 	foreach ( $terms as $term ) {
-		if ( ! is_array( $term ) || ! in_array( array_keys( $term ), array( array( 'operator', 'type', 'value' ), array( 'operator', 'type', 'value', 'slot' ) ), true ) ||
-			! in_array( $term['operator'], array( 'add', 'subtract', 'multiply' ), true ) ||
-			! in_array( $term['type'], array( 'constant', 'variable', 'dice', 'actor_field', 'target_field', 'actor_item', 'target_item', 'npc_value', 'used_item' ), true ) ||
-			( in_array( $term['type'], array( 'actor_item', 'target_item' ), true ) !== array_key_exists( 'slot', $term ) ) ) { return ps_pen_paper_universe_physics_calculation_error(); }
+		if ( ! ps_pen_paper_physics_valid_term_shape( $term ) ) { return ps_pen_paper_universe_physics_calculation_error(); }
 		if ( 'constant' === $term['type'] ) {
 			if ( ! is_int( $term['value'] ) || abs( $term['value'] ) > 1000000 ) { return ps_pen_paper_universe_physics_calculation_error(); }
 			$operand = $term['value'];
@@ -606,8 +654,8 @@ function ps_pen_paper_universe_physics_calculate( $terms, $variables, $allowed_d
 			$roll = ps_pen_paper_evaluate_dice( $entry['operand'] );
 			$value = $roll['total'];
 		} else { $value = $entry['operand']; }
-		if ( 'multiply' === $term['operator'] ) { $total *= $value; }
-		else { $total += 'add' === $term['operator'] ? $value : -$value; }
+		$total = ps_pen_paper_physics_apply_term( $total, $term, $value );
+		if ( is_wp_error( $total ) ) { return $total; }
 		if ( abs( $total ) > 1000000 ) { return ps_pen_paper_universe_physics_calculation_error(); }
 		$steps[] = array( 'term' => $term, 'value' => $value, 'roll' => $roll, 'total' => $total );
 	}

@@ -93,14 +93,17 @@ document.querySelectorAll('[data-item-outcomes]').forEach((editor) => {
 });
 const psppInitPhysicsTerm = (term) => {
 	const type = term.querySelector('[data-physics-type]');
+	const operator = term.querySelector('[name$="[operator]"]');
 	const update = () => {
 		const field = type.value === 'actor_field' || type.value === 'target_field';
 		const item = type.value === 'actor_item' || type.value === 'target_item';
 		term.querySelector('[data-physics-value]').hidden = field;
 		term.querySelector('[data-physics-field]').hidden = !field;
 		term.querySelector('[data-physics-slot]').hidden = !item;
+		term.querySelector('[data-physics-division]').hidden = operator.value !== 'divide';
 	};
 	type.addEventListener('change', update);
+	operator.addEventListener('change', update);
 	update();
 };
 const psppInitPhysicsEffect = (effect) => {
@@ -201,7 +204,33 @@ document.querySelectorAll('[data-physics-wizard]').forEach((wizard) => {
 		});
 	});
 	const palette = form.querySelector('[data-physics-palette]');
-	palette.querySelectorAll('[data-physics-palette-field], [data-physics-palette-die]').forEach((button) => {
+	const tablist = palette.querySelector('[data-physics-palette-tabs]');
+	const tabs = Array.from(tablist.querySelectorAll('[role="tab"]'));
+	const panels = Array.from(palette.querySelectorAll('[data-physics-palette-panel]'));
+	const activateTab = (index, focus = false) => {
+		tabs.forEach((tab, i) => {
+			tab.setAttribute('aria-selected', String(i === index));
+			tab.tabIndex = i === index ? 0 : -1;
+			panels[i].hidden = i !== index;
+		});
+		if (focus) tabs[index].focus();
+	};
+	tabs.forEach((tab, index) => {
+		tab.addEventListener('click', () => activateTab(index));
+		tab.addEventListener('keydown', (event) => {
+			let next = index;
+			if (event.key === 'ArrowRight') next = (index + 1) % tabs.length;
+			else if (event.key === 'ArrowLeft') next = (index + tabs.length - 1) % tabs.length;
+			else if (event.key === 'Home') next = 0;
+			else if (event.key === 'End') next = tabs.length - 1;
+			else return;
+			event.preventDefault();
+			activateTab(next, true);
+		});
+	});
+	activateTab(0);
+	tablist.hidden = false;
+	palette.querySelectorAll('[data-physics-palette-field], [data-physics-palette-die], [data-physics-palette-operator]').forEach((button) => {
 		button.hidden = false;
 		button.addEventListener('click', () => {
 			const step = steps[1];
@@ -220,6 +249,17 @@ document.querySelectorAll('[data-physics-wizard]').forEach((wizard) => {
 				row = hidden || rows[rows.length - 1];
 			}
 			const type = row.querySelector('[data-physics-type]');
+			const operator = button.dataset.physicsPaletteOperator;
+			if (operator) {
+				type.value = 'constant';
+				type.dispatchEvent(new Event('change', { bubbles: true }));
+				const select = row.querySelector('[name$="[operator]"]');
+				select.value = operator;
+				select.dispatchEvent(new Event('change', { bubbles: true }));
+				feedback.textContent = '';
+				row.querySelector('[name$="[value]"]').focus();
+				return;
+			}
 			const field = button.dataset.physicsPaletteField;
 			type.value = field ? palette.querySelector('[data-physics-palette-role]').value : 'dice';
 			type.dispatchEvent(new Event('change', { bubbles: true }));
@@ -276,6 +316,9 @@ document.querySelectorAll('[data-physics-wizard]').forEach((wizard) => {
 				if ((item || type === 'npc_value' || type === 'used_item') && !value) return fail(wizard.dataset.propertyError, valueInput);
 				if (type === 'constant' && (!/^-?(0|[1-9][0-9]{0,6})$/.test(value) || Math.abs(Number(value)) > 1000000)) {
 					return fail(wizard.dataset.numberError, valueInput);
+				}
+				if (type === 'constant' && term.querySelector('[name$="[operator]"]').value === 'divide' && Number(value) === 0) {
+					return fail(wizard.dataset.divisionError, valueInput);
 				}
 				if (type === 'dice') {
 					const expression = value.replace(/[ \t]/g, '');
@@ -339,7 +382,7 @@ document.querySelectorAll('[data-physics-ajax-url]').forEach((editor, index) => 
 		clearFieldError();
 		error.hidden = true;
 		const payload = new FormData(form);
-		payload.set('action', 'pspp_save_universe_physics');
+		payload.set('action', editor.dataset.physicsAjaxAction || 'pspp_save_universe_physics');
 		button.disabled = true;
 		form.inert = true;
 		let data;

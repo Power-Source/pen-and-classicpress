@@ -55,7 +55,7 @@ function ps_pen_paper_handle_equipment_action( $operation, $context = 'game' ) {
 	} else {
 		$result = ps_pen_paper_save_gear( $scope, $character_id, $operation, $input, $revision, $context );
 	}
-	if ( is_wp_error( $result ) ) { ps_pen_paper_fail( $result->get_error_message() ); }
+	if ( is_wp_error( $result ) ) { ps_pen_paper_catalogue_ajax_error( $result ); }
 	if ( $character_id ) {
 		$url = $profile_url;
 		if ( ! $url ) { $url = ps_pen_paper_character_url( $id, $character_id, $page_id ); }
@@ -63,6 +63,7 @@ function ps_pen_paper_handle_equipment_action( $operation, $context = 'game' ) {
 		$url = 'pspp_universe' === $scope->post_type ? ps_pen_paper_universe_url( $id, $page_id, 0, 'save_sheet_style' === $operation ? 'settings' : 'items' ) : ( $page_id ? ps_pen_paper_game_url( $page_id, $id ) : ps_pen_paper_admin_url( $id ) );
 		$url .= 'save_sheet_style' === $operation ? '#pspp-settings' : '#pspp-equipment';
 	}
+	if ( wp_doing_ajax() && 'pspp_save_catalogue' === ps_pen_paper_posted_text( 'action' ) ) { wp_send_json_success( array( 'redirect' => $url ) ); }
 	wp_safe_redirect( $url );
 	exit;
 }
@@ -207,8 +208,12 @@ function ps_pen_paper_render_item_form( $scope, $schema, $page_id, $id = 0, $sta
 	?>
 	<details class="pspp-fold" <?php if ( $open ) { echo 'open'; } ?>><summary><?php echo esc_html( $id ? __( 'Gegenstandsvorlage bearbeiten', 'ps-pen-paper' ) : __( 'Neue Gegenstandsvorlage', 'ps-pen-paper' ) ); ?></summary>
 	<?php ps_pen_paper_equipment_form_start( $submit_scope ?: $scope, $submit_scope ? 'submit_catalogue_item' : 'save_item', $state ? $state['revision'] : 0, $page_id, 0, true ); ?>
+		<div data-physics-ajax-url="<?php echo esc_url( admin_url( 'admin-ajax.php' ) ); ?>" data-physics-ajax-action="pspp_save_catalogue" data-physics-network-error="<?php esc_attr_e( 'Die Antwort konnte nicht empfangen werden. Prüfe vor einem erneuten Versuch, ob der Gegenstand gespeichert wurde.', 'ps-pen-paper' ); ?>">
+		<?php ps_pen_paper_render_physics_save_errors(); ?>
 		<input type="hidden" name="item_id" value="<?php echo esc_attr( $id ); ?>">
 		<label><?php esc_html_e( 'Gegenstandsname', 'ps-pen-paper' ); ?><input type="text" name="equipment[name]" maxlength="200" value="<?php echo esc_attr( $item['name'] ); ?>" required></label>
+		<?php if ( 'pspp_universe' === $scope->post_type ) : ?><p><?php esc_html_e( 'Der Name muss im Universumskatalog eindeutig sein, auch gegenüber Bestiariumseinträgen. Ähnliche Schreibweisen können dieselbe Kennung ergeben.', 'ps-pen-paper' ); ?></p><?php endif; ?>
+		<?php if ( $id && ( $name_warning = ps_pen_paper_catalogue_existing_name_warning( $scope, $item['name'] ) ) ) : ?><p role="alert"><?php echo esc_html( $name_warning ); ?></p><?php endif; ?>
 		<label><?php esc_html_e( 'Beschreibung', 'ps-pen-paper' ); ?><textarea name="equipment[description]" rows="4"><?php echo esc_textarea( $item['description'] ); ?></textarea></label>
 		<label><?php esc_html_e( 'Gegenstandstyp / passende Slotart', 'ps-pen-paper' ); ?><input type="text" name="equipment[kind]" pattern="[a-z][a-z0-9_\-]{0,39}" value="<?php echo esc_attr( $item['kind'] ); ?>" required></label>
 		<?php if ( $policy && ! is_wp_error( $policy ) ) : ?>
@@ -272,7 +277,7 @@ function ps_pen_paper_render_item_form( $scope, $schema, $page_id, $id = 0, $sta
 		<?php endforeach; ?></fieldset>
 		<label><?php esc_html_e( 'Gegenstandsgrafik hochladen / ersetzen', 'ps-pen-paper' ); ?><input type="file" name="equipment_image" accept="image/png,image/jpeg,image/webp"></label>
 		<p><?php esc_html_e( 'Geschützte PNG-/JPEG-/WebP-Bilder bis 2 MiB und 3000 × 3000 Pixel. Kleine Grafiken bevorzugen. Änderungen gelten nur für spätere Ausgaben, nicht für vorhandene Exemplare.', 'ps-pen-paper' ); ?></p>
-		<button type="submit"><?php esc_html_e( 'Gegenstandsvorlage speichern', 'ps-pen-paper' ); ?></button>
+		<button type="submit" data-physics-save><?php esc_html_e( 'Gegenstandsvorlage speichern', 'ps-pen-paper' ); ?></button></div>
 	</form></details>
 	<?php
 }

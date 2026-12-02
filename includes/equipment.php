@@ -461,6 +461,8 @@ function ps_pen_paper_save_item_locked( $scope, $id, $input, $revision, $image_p
 		'kind' => $input['kind'], 'rarity' => $input['rarity'], 'rarity_label' => $rarity['label'], 'color' => $rarity['color'], 'binding' => $input['binding'],
 		'asset_id' => $before['item'] ? $before['item']['asset_id'] : 0, 'properties' => array(), 'bonuses' => array(),
 	);
+	$name_check = ps_pen_paper_catalogue_name_available( $scope, $item['name'], 'equipment', $id, $before['item']['name'] ?? null );
+	if ( is_wp_error( $name_check ) ) { return $name_check; }
 	if ( $before['item'] && $item['kind'] !== $before['item']['kind'] ) { return ps_pen_paper_equipment_error( 'stable_item_kind' ); }
 	if ( isset( $input['tags'] ) ) {
 		if ( ! is_string( $input['tags'] ) ) { return ps_pen_paper_equipment_error(); }

@@ -41,7 +41,7 @@ function ps_pen_paper_enqueue_admin_assets( $hook ) {
 	$url = plugin_dir_url( dirname( __DIR__ ) . '/ps-pen-paper.php' );
 	wp_enqueue_style( 'ps-pen-paper-admin', $url . 'assets/admin.css', array(), '0.7.1' );
 	wp_enqueue_style( 'ps-pen-paper-game', $url . 'assets/frontend.css', array(), '0.29.6' );
-	wp_enqueue_script( 'ps-pen-paper-admin', $url . 'assets/admin.js', array(), '1.0.29', true );
+	wp_enqueue_script( 'ps-pen-paper-admin', $url . 'assets/admin.js', array(), '1.0.31', true );
 	wp_enqueue_script( 'ps-pen-paper-style', $url . 'assets/styles.js', array(), '0.7.0', true );
 	wp_enqueue_script( 'ps-pen-paper-dice', $url . 'assets/dice.js', array( 'ps-pen-paper-admin' ), '0.7.0', true );
 	wp_enqueue_style( 'ps-pen-paper-maps', $url . 'assets/maps.css', array( 'ps-pen-paper-game' ), '0.15.0' );
@@ -76,7 +76,30 @@ function ps_pen_paper_admin_url( $campaign_id = 0 ) {
 }
 
 function ps_pen_paper_fail( $message ) {
+	if ( wp_doing_ajax() && 'pspp_save_catalogue' === ps_pen_paper_posted_text( 'action' ) ) {
+		wp_send_json_error( array( 'message' => $message ), 400 );
+	}
 	wp_die( esc_html( $message ) );
+}
+
+function ps_pen_paper_ajax_save_catalogue() {
+	$scope_id = ps_pen_paper_posted_id( 'campaign_id' );
+	$operation = ps_pen_paper_posted_text( 'pspp_operation' );
+	if ( ! in_array( $operation, array( 'save_item', 'submit_catalogue_item', 'save_npc', 'submit_universe_npc' ), true ) ||
+		! wp_verify_nonce( ps_pen_paper_posted_text( '_wpnonce' ), 'pspp_campaign_' . $scope_id ) ) {
+		wp_send_json_error( array( 'message' => __( 'Die Aktion oder Sicherheitsprüfung ist nicht mehr gültig. Bitte lade die Seite neu.', 'ps-pen-paper' ) ), 403 );
+	}
+	ps_pen_paper_handle_admin_action();
+}
+
+function ps_pen_paper_catalogue_ajax_error( $result ) {
+	if ( wp_doing_ajax() && 'pspp_save_catalogue' === ps_pen_paper_posted_text( 'action' ) ) {
+		$error = array( 'message' => $result->get_error_message() );
+		$data = $result->get_error_data();
+		if ( is_array( $data ) && isset( $data['field'] ) && is_string( $data['field'] ) ) { $error['field'] = $data['field']; }
+		wp_send_json_error( $error, 400 );
+	}
+	ps_pen_paper_fail( $result->get_error_message() );
 }
 
 function ps_pen_paper_redirect( $notice, $campaign_id = 0, $page_id = 0, $section = '' ) {

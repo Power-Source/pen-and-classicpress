@@ -159,9 +159,8 @@ function ps_pen_paper_valid_physics_execution_event( $event ) {
 			if ( isset( $sources[ $key ] ) && $sources[ $key ] !== $step['value'] ) { return false; }
 			$sources[ $key ] = $step['value'];
 		}
-		if ( 'multiply' === $term['operator'] ) { $total *= $step['value']; }
-		else { $total += 'add' === $term['operator'] ? $step['value'] : -$step['value']; }
-		if ( abs( $total ) > 1000000 || $step['total'] !== $total ) { return false; }
+		$total = ps_pen_paper_physics_apply_term( $total, $term, $step['value'] );
+		if ( is_wp_error( $total ) || abs( $total ) > 1000000 || $step['total'] !== $total ) { return false; }
 	}
 	$condition = $data['formula']['condition'];
 	$met = 'always' === $condition['operator'] || ( 'gte' === $condition['operator'] && $total >= $condition['value'] ) ||

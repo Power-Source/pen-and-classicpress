@@ -884,7 +884,7 @@ function ps_pen_paper_use_item_locked( $campaign, $character_id, $operation, $in
 			'total' => $total, 'threshold' => $rule['threshold'], 'round' => $round['round'], 'actor_id' => get_current_user_id(), 'roll' => $rolled );
 		if ( null !== $result ) { $uses['receipts'][ $attempt_id ]['result'] = $result; }
 		if ( $passed && isset( $rule['physics'] ) ) {
-			$matches = ps_pen_paper_physics_matches_game_event( 'item_use', $rule['physics']['formula'], $item['tags'] ?? array(), $item['properties'] );
+			$matches = ps_pen_paper_physics_matches_game_event( 'item_use', $rule['physics']['formula'], $item['tags'] ?? array(), $item['properties'], null, null, $item['kind'], $item['categories'] ?? array() );
 			if ( is_wp_error( $matches ) ) { return $matches; }
 			if ( $matches ) {
 				$physics = ps_pen_paper_execute_automatic_physics_locked( $campaign, $character, $raw, $before, $rule['physics'], $physics_context, null, $uuid );

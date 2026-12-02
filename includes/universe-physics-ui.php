@@ -108,8 +108,19 @@ function ps_pen_paper_create_universe_physics_preview( $scope_id, $revision, $id
 		if ( ! is_array( $rules ) || ! isset( $rules['dice'], $rules['fields'] ) || ! is_array( $rules['dice'] ) || ! is_array( $rules['fields'] ) ) {
 			return new WP_Error( 'physics_invalid_rules', __( 'Die Würfelvorgaben oder Charakterfelder des Universums sind nicht verfügbar.', 'ps-pen-paper' ) );
 		}
-		$field_values = ps_pen_paper_universe_physics_resolve_fields( $universe, $formula['terms'], $participants, $campaign );
+		$source_terms = array_values( array_filter( $formula['terms'], static function ( $term ) { return 'used_item' !== $term['type']; } ) );
+		$field_values = $source_terms ? ps_pen_paper_universe_physics_resolve_fields( $universe, $source_terms, $participants, $campaign ) : array();
 		if ( is_wp_error( $field_values ) ) { return $field_values; }
+		foreach ( $formula['terms'] as $index => $term ) {
+			if ( 'used_item' !== $term['type'] ) { continue; }
+			$key = ps_pen_paper_universe_physics_field_key( $term );
+			if ( isset( $field_values[ $key ] ) ) { continue; }
+			$value = $input[ $index ] ?? null;
+			if ( ! is_string( $value ) || ! preg_match( '/^-?(0|[1-9][0-9]{0,6})$/D', $value ) || abs( (int) $value ) > 1000000 ) {
+				return new WP_Error( 'physics_invalid_value', __( 'Bitte gib einen ganzzahligen Beispielwert für die Gegenstandseigenschaft ein.', 'ps-pen-paper' ) );
+			}
+			$field_values[ $key ] = (int) $value;
+		}
 		$result = ps_pen_paper_universe_physics_calculate( $formula['terms'], $variables, $rules['dice'], $field_values );
 		if ( is_wp_error( $result ) ) { return $result; }
 		$effects = ps_pen_paper_universe_physics_preview_effects( $universe, $formula, $participants, $result['total'], $campaign );
@@ -123,6 +134,8 @@ function ps_pen_paper_create_universe_physics_preview( $scope_id, $revision, $id
 					'actor_item' === $term['type'] ? __( 'Handelnde Figur', 'ps-pen-paper' ) : __( 'Betroffene Figur', 'ps-pen-paper' ), $term['slot'], $term['value'] );
 			} elseif ( 'npc_value' === $term['type'] ) {
 				$labels[ $index ] = sprintf( __( 'Bestiarium: %s', 'ps-pen-paper' ), $term['value'] );
+			} elseif ( 'used_item' === $term['type'] ) {
+				$labels[ $index ] = sprintf( __( 'Verwendeter Gegenstand (Beispiel): %s', 'ps-pen-paper' ), $term['value'] );
 			}
 		}
 		$states = array(); $gear_snapshots = array(); $item_sources = array(); $npc_snapshots = array(); $npc_sources = array(); $shared_aliases = array(); $shared_bases = array();
@@ -193,23 +206,46 @@ function ps_pen_paper_render_universe_physics_formula_form( $universe, $page_id,
 	ps_pen_paper_form_start( 'save_physics_formula', 'pspp_campaign_' . $universe->ID, $universe->ID, $page_id );
 	echo '<input type="hidden" name="universe_revision" value="' . esc_attr( $document['revision'] ) . '">';
 	echo '<input type="hidden" name="physics_formula_id" value="' . esc_attr( $id ) . '">';
-	echo '<p><label>' . esc_html__( 'Name', 'ps-pen-paper' ) . ' <input name="physics_formula[name]" maxlength="200" required value="' . esc_attr( $formula['name'] ) . '"></label></p>';
+	echo '<div data-physics-wizard data-step-error="' . esc_attr__( 'Bitte vervollständige zuerst diesen Schritt.', 'ps-pen-paper' ) . '" data-terms-error="' . esc_attr__( 'Bitte ergänze mindestens einen vollständigen Rechenschritt. Figurenwerte benötigen ein Feld; Ausrüstungswerte benötigen Slot und Eigenschaft.', 'ps-pen-paper' ) . '" data-number-error="' . esc_attr__( 'Gib eine ganze Zahl zwischen −1000000 und 1000000 ein.', 'ps-pen-paper' ) . '" data-dice-error="' . esc_attr__( 'Ungültiger Würfelausdruck oder mehr als 100 Würfel. Beispiel: W20 + 2W6 - 1.', 'ps-pen-paper' ) . '" data-effects-error="' . esc_attr__( 'Für diesen Auslöser, diese Bedingung oder eine aktive Regel ist mindestens eine Wirkung erforderlich.', 'ps-pen-paper' ) . '">';
+	echo '<nav class="pspp-physics-steps" aria-label="' . esc_attr__( 'Schritte des Physikeditors', 'ps-pen-paper' ) . '" data-physics-nav hidden>';
+	foreach ( array( __( 'Auslöser', 'ps-pen-paper' ), __( 'Berechnung', 'ps-pen-paper' ), __( 'Bedingung', 'ps-pen-paper' ),
+		__( 'Wirkungen', 'ps-pen-paper' ), __( 'Freigabe', 'ps-pen-paper' ) ) as $index => $label ) {
+		echo '<button type="button" data-physics-step-link="' . esc_attr( $index ) . '">' . esc_html( ( $index + 1 ) . '. ' . $label ) . '</button>';
+	}
+	echo '</nav><p role="alert" data-physics-error hidden></p><section data-physics-step>';
+	echo '<p><label>' . esc_html__( 'Name der Regel', 'ps-pen-paper' ) . ' <input name="physics_formula[name]" maxlength="200" required value="' . esc_attr( $formula['name'] ) . '"></label></p>';
+	echo '<h5>' . esc_html__( '1. Wann wird die Regel ausgelöst?', 'ps-pen-paper' ) . '</h5>';
+	echo '<p>' . esc_html__( 'Hier legt das Universum den Anlass fest. Eine Kampagne oder ein Gegenstand verwendet die Regel erst nach ausdrücklicher Zuordnung; bestehende Spielstände bleiben unverändert.', 'ps-pen-paper' ) . '</p>';
+	echo '<p><label>' . esc_html__( 'Auslöser im Universum', 'ps-pen-paper' ) . ' <select name="physics_formula[trigger]">';
+	foreach ( array( '' => __( 'Keine neue Auslöservorgabe', 'ps-pen-paper' ), 'item_use' => __( 'Bei Gegenstandsverbrauch', 'ps-pen-paper' ),
+		'npc_decision' => __( 'Bei jeder ausgelösten NPC-Reaktion', 'ps-pen-paper' ), 'npc_success' => __( 'Bei erfolgreicher NPC-Reaktion', 'ps-pen-paper' ),
+		'npc_failure' => __( 'Bei gescheiterter NPC-Reaktion', 'ps-pen-paper' ) ) as $key => $label ) {
+		echo '<option value="' . esc_attr( $key ) . '"' . selected( $formula['trigger'] ?? '', $key, false ) . '>' . esc_html( $label ) . '</option>';
+	}
+	echo '</select></label></p>';
+	echo '<p>' . esc_html__( 'Ohne Auslöservorgabe bleiben bisherige Gegenstandszuordnungen möglich. NPC-Reaktionen benötigen ausdrücklich einen der NPC-Auslöser. Manuelle Vorschau und Ausführung sind unabhängig davon möglich.', 'ps-pen-paper' ) . '</p>';
+	echo '</section><section data-physics-step>';
+	echo '<h5>' . esc_html__( '2. Wie wird das Ergebnis berechnet?', 'ps-pen-paper' ) . '</h5>';
+	echo '<p>' . esc_html__( 'Kombiniere Zahlen, Würfel und freigegebene Werte. Die Schritte werden von oben nach unten addiert, abgezogen oder multipliziert; es gilt keine Punkt-vor-Strich-Regel. „Art“ bestimmt die Quelle; bei einem Figurenwert wählst du ein Charakterfeld, bei Ausrüstung einen Slot und Eigenschaftsnamen, beim Bestiarium den Namen des Zahlenwerts.', 'ps-pen-paper' ) . '</p>';
+	echo '<p>' . esc_html__( 'Beispiel: W6 plus Waffenwert minus Schutzwert. Eine Variable ist ein frei einzugebender Testwert; automatische Auslöser unterstützen derzeit keine Variablen oder Werte einer anderen Zielfigur.', 'ps-pen-paper' ) . '</p>';
+	echo '<p>' . esc_html__( 'Für einen Gegenstandsauslöser kann eine Eigenschaft des verwendeten Exemplars, etwa „Stufe“, mit einer Zahl multipliziert werden. In der Vorschau ist diese Eigenschaft nur ein Beispielwert.', 'ps-pen-paper' ) . '</p>';
 	$terms = $formula['terms'];
 	$fields = $rules['fields'];
 	$schema = ps_pen_paper_equipment_schema( $universe );
 	$slots = is_wp_error( $schema ) ? array() : $schema['slots'];
 	if ( is_wp_error( $schema ) ) { echo '<p role="alert">' . esc_html( $schema->get_error_message() ) . '</p>'; }
+	$term_types = array( 'constant' => __( 'Zahl', 'ps-pen-paper' ), 'variable' => __( 'Variable', 'ps-pen-paper' ), 'dice' => __( 'Würfel', 'ps-pen-paper' ), 'actor_field' => __( 'Wert der handelnden Figur', 'ps-pen-paper' ), 'target_field' => __( 'Wert der betroffenen Figur', 'ps-pen-paper' ), 'actor_item' => __( 'Ausrüstung der handelnden Figur', 'ps-pen-paper' ), 'target_item' => __( 'Ausrüstung der betroffenen Figur', 'ps-pen-paper' ), 'used_item' => __( 'Eigenschaft des verwendeten Gegenstands', 'ps-pen-paper' ), 'npc_value' => __( 'Zahlenwert aus dem Bestiarium', 'ps-pen-paper' ) );
 	$blank_count = $terms ? 1 : 4;
 	while ( $blank_count-- > 0 && count( $terms ) < 20 ) { $terms[] = array( 'operator' => 'add', 'type' => 'constant', 'value' => '' ); }
 	foreach ( $terms as $index => $term ) {
 		$prefix = 'physics_formula[terms][' . $index . ']';
 		echo '<fieldset data-physics-term><legend>' . esc_html( sprintf( __( 'Rechenschritt %d', 'ps-pen-paper' ), $index + 1 ) ) . '</legend>';
 		echo '<label>' . esc_html__( 'Rechenzeichen', 'ps-pen-paper' ) . ' <select name="' . esc_attr( $prefix . '[operator]' ) . '">';
-		foreach ( array( 'add' => __( 'Plus', 'ps-pen-paper' ), 'subtract' => __( 'Minus', 'ps-pen-paper' ) ) as $key => $label ) {
+		foreach ( array( 'add' => __( 'Plus', 'ps-pen-paper' ), 'subtract' => __( 'Minus', 'ps-pen-paper' ), 'multiply' => __( 'Mal', 'ps-pen-paper' ) ) as $key => $label ) {
 			echo '<option value="' . esc_attr( $key ) . '"' . selected( $term['operator'], $key, false ) . '>' . esc_html( $label ) . '</option>';
 		}
 		echo '</select></label> <label>' . esc_html__( 'Art', 'ps-pen-paper' ) . ' <select data-physics-type name="' . esc_attr( $prefix . '[type]' ) . '">';
-		foreach ( array( 'constant' => __( 'Zahl', 'ps-pen-paper' ), 'variable' => __( 'Variable', 'ps-pen-paper' ), 'dice' => __( 'Würfel', 'ps-pen-paper' ), 'actor_field' => __( 'Wert der handelnden Figur', 'ps-pen-paper' ), 'target_field' => __( 'Wert der betroffenen Figur', 'ps-pen-paper' ), 'actor_item' => __( 'Ausrüstung der handelnden Figur', 'ps-pen-paper' ), 'target_item' => __( 'Ausrüstung der betroffenen Figur', 'ps-pen-paper' ), 'npc_value' => __( 'Zahlenwert aus dem Bestiarium', 'ps-pen-paper' ) ) as $key => $label ) {
+		foreach ( $term_types as $key => $label ) {
 			echo '<option value="' . esc_attr( $key ) . '"' . selected( $term['type'], $key, false ) . '>' . esc_html( $label ) . '</option>';
 		}
 		$is_field = in_array( $term['type'], array( 'actor_field', 'target_field' ), true );
@@ -228,22 +264,30 @@ function ps_pen_paper_render_universe_physics_formula_form( $universe, $page_id,
 			echo '<option value="' . esc_attr( $slot_id ) . '"' . selected( $chosen_slot, $slot_id, false ) . '>' . esc_html( $slot['label'] ) . '</option>';
 		}
 		if ( '' !== $chosen_slot && ! isset( $slots[ $chosen_slot ] ) ) { echo '<option value="' . esc_attr( $chosen_slot ) . '" selected>' . esc_html__( 'Nicht mehr verfügbarer Slot', 'ps-pen-paper' ) . '</option>'; }
-		echo '</select></label></fieldset>';
+		echo '</select></label> <button type="button" data-physics-remove hidden>' . esc_html__( 'Rechenschritt entfernen', 'ps-pen-paper' ) . '</button></fieldset>';
 	}
-	echo '<p>' . esc_html__( 'Ein leerer Schritt wird nicht gespeichert. Nach dem Speichern kann ein weiterer Schritt ergänzt werden.', 'ps-pen-paper' ) . '</p>';
+	echo '<label data-physics-add-choice hidden>' . esc_html__( 'Baustein auswählen', 'ps-pen-paper' ) . ' <select data-physics-add-type>';
+	foreach ( $term_types as $key => $label ) { echo '<option value="' . esc_attr( $key ) . '">' . esc_html( $label ) . '</option>'; }
+	echo '</select></label> <button type="button" data-physics-add="term" hidden>' . esc_html__( '+ Rechenschritt hinzufügen', 'ps-pen-paper' ) . '</button>';
+	echo '<p>' . esc_html__( 'Leere Rechenschritte werden nicht gespeichert. Es sind höchstens 20 Schritte möglich.', 'ps-pen-paper' ) . '</p>';
+	echo '</section><section data-physics-step>';
 	$condition = $formula['condition'] ?? array( 'operator' => 'always', 'value' => 0 );
-	echo '<h5>' . esc_html__( 'Bedingung und Wirkungen', 'ps-pen-paper' ) . '</h5>';
+	echo '<h5>' . esc_html__( '3. Wann gelten die Wirkungen?', 'ps-pen-paper' ) . '</h5>';
+	echo '<p>' . esc_html__( '„Immer“ führt die Wirkungen unabhängig vom Ergebnis aus. „Mindestens“ und „Höchstens“ vergleichen das Ergebnis mit dem Grenzwert. Ist die Bedingung nicht erfüllt, wird keine Wirkung angewendet.', 'ps-pen-paper' ) . '</p>';
 	echo '<p><label>' . esc_html__( 'Ergebnisbedingung', 'ps-pen-paper' ) . ' <select name="physics_formula[condition][operator]">';
 	foreach ( array( 'always' => __( 'Immer', 'ps-pen-paper' ), 'gte' => __( 'Mindestens', 'ps-pen-paper' ), 'lte' => __( 'Höchstens', 'ps-pen-paper' ) ) as $key => $label ) {
 		echo '<option value="' . esc_attr( $key ) . '"' . selected( $condition['operator'], $key, false ) . '>' . esc_html( $label ) . '</option>';
 	}
 	echo '</select></label> <label>' . esc_html__( 'Grenzwert', 'ps-pen-paper' ) . ' <input type="number" step="1" min="-1000000" max="1000000" name="physics_formula[condition][value]" value="' . esc_attr( $condition['value'] ) . '"></label></p>';
+	echo '</section><section data-physics-step>';
+	echo '<h5>' . esc_html__( '4. Was verändert sich?', 'ps-pen-paper' ) . '</h5>';
+	echo '<p>' . esc_html__( 'Wähle die handelnde oder betroffene Figur und das zu ändernde Charakterfeld. Das Rechenzeichen addiert oder subtrahiert das Formelergebnis oder den fest eingetragenen Wert. Ressourcen ändern ihren aktuellen Wert. Die Wirkungen werden in der gezeigten Reihenfolge angewendet und gemeinsam geprüft.', 'ps-pen-paper' ) . '</p>';
 	$effects = $formula['effects'] ?? array();
 	$blank_count = $effects ? 1 : 3;
 	while ( $blank_count-- > 0 && count( $effects ) < 10 ) { $effects[] = array( 'role' => 'target', 'field' => '', 'operator' => 'subtract' ); }
 	foreach ( $effects as $index => $effect ) {
 		$prefix = 'physics_formula[effects][' . $index . ']';
-		echo '<fieldset><legend>' . esc_html( sprintf( __( 'Wirkung %d', 'ps-pen-paper' ), $index + 1 ) ) . '</legend>';
+		echo '<fieldset data-physics-effect><legend>' . esc_html( sprintf( __( 'Wirkung %d', 'ps-pen-paper' ), $index + 1 ) ) . '</legend>';
 		echo '<label>' . esc_html__( 'Figur', 'ps-pen-paper' ) . ' <select name="' . esc_attr( $prefix . '[role]' ) . '">';
 		foreach ( array( 'actor' => __( 'Handelnde Figur', 'ps-pen-paper' ), 'target' => __( 'Betroffene Figur', 'ps-pen-paper' ) ) as $key => $label ) {
 			echo '<option value="' . esc_attr( $key ) . '"' . selected( $effect['role'], $key, false ) . '>' . esc_html( $label ) . '</option>';
@@ -263,14 +307,19 @@ function ps_pen_paper_render_universe_physics_formula_form( $universe, $page_id,
 		echo '</select></label> <label>' . esc_html__( 'Wert', 'ps-pen-paper' ) . ' <select name="' . esc_attr( $prefix . '[source]' ) . '">';
 		echo '<option value="result"' . selected( $effect['source'] ?? 'result', 'result', false ) . '>' . esc_html__( 'Formelergebnis', 'ps-pen-paper' ) . '</option>';
 		echo '<option value="constant"' . selected( $effect['source'] ?? 'result', 'constant', false ) . '>' . esc_html__( 'Fester Wert', 'ps-pen-paper' ) . '</option></select></label> ';
-		echo '<label>' . esc_html__( 'Fester Wert', 'ps-pen-paper' ) . ' <input type="number" step="1" min="-1000000" max="1000000" name="' . esc_attr( $prefix . '[amount]' ) . '" value="' . esc_attr( $effect['amount'] ?? 0 ) . '"></label></fieldset>';
+		echo '<label>' . esc_html__( 'Fester Wert', 'ps-pen-paper' ) . ' <input type="number" step="1" min="-1000000" max="1000000" name="' . esc_attr( $prefix . '[amount]' ) . '" value="' . esc_attr( $effect['amount'] ?? 0 ) . '"></label> <button type="button" data-physics-remove hidden>' . esc_html__( 'Figurenwirkung entfernen', 'ps-pen-paper' ) . '</button></fieldset>';
 	}
-	echo '<p>' . esc_html__( 'Eine leere Wirkung wird nicht gespeichert. Aktive Regeln werden nur nach einer ausdrücklichen Bestätigung ausgeführt.', 'ps-pen-paper' ) . '</p>';
+	echo '<button type="button" data-physics-add="effect" hidden>' . esc_html__( '+ Figurenwirkung hinzufügen', 'ps-pen-paper' ) . '</button>';
+	echo '<p>' . esc_html__( 'Eine leere Wirkung wird nicht gespeichert. Automatische Auslöser gelten nur, wenn die aktive Regelfassung ausdrücklich einem Gegenstand oder einer NPC-Reaktion zugeordnet wurde.', 'ps-pen-paper' ) . '</p>';
+	echo '</section><section data-physics-step>';
+	echo '<h5>' . esc_html__( '5. Regel freigeben', 'ps-pen-paper' ) . '</h5>';
+	echo '<p>' . esc_html__( 'Ein Entwurf lässt sich testen, aber nicht ausführen oder automatisch zuordnen. Eine aktive Regel kann nach Vorschau bestätigt oder einem passenden Auslöser zugeordnet werden. Speichere zuerst; danach kannst du die gespeicherte Fassung mit Beispielwerten testen.', 'ps-pen-paper' ) . '</p>';
 	echo '<p><label>' . esc_html__( 'Status', 'ps-pen-paper' ) . ' <select name="physics_formula[status]">';
 	echo '<option value="draft"' . selected( ! empty( $formula['active'] ), false, false ) . '>' . esc_html__( 'Entwurf', 'ps-pen-paper' ) . '</option>';
-	echo '<option value="active"' . selected( ! empty( $formula['active'] ), true, false ) . '>' . esc_html__( 'Aktiv für manuelle Ausführung', 'ps-pen-paper' ) . '</option></select></label></p>';
+	echo '<option value="active"' . selected( ! empty( $formula['active'] ), true, false ) . '>' . esc_html__( 'Aktive Regel', 'ps-pen-paper' ) . '</option></select></label></p>';
+	echo '</section><div class="pspp-physics-controls" data-physics-controls hidden><button type="button" data-physics-previous>' . esc_html__( 'Zurück', 'ps-pen-paper' ) . '</button><button type="button" data-physics-next>' . esc_html__( 'Weiter', 'ps-pen-paper' ) . '</button></div>';
 	echo '<input type="hidden" name="physics_formula_complete" value="complete">';
-	echo '<button type="submit">' . esc_html__( 'Formelentwurf speichern', 'ps-pen-paper' ) . '</button></form>';
+	echo '<button type="submit" data-physics-save>' . esc_html__( 'Regel speichern', 'ps-pen-paper' ) . '</button></div></form>';
 }
 
 function ps_pen_paper_render_universe_physics( $universe, $page_id, $document, $campaign = null ) {
@@ -279,7 +328,7 @@ function ps_pen_paper_render_universe_physics( $universe, $page_id, $document, $
 	echo '<h3>' . esc_html__( 'Universumsphysik', 'ps-pen-paper' ) . '</h3>';
 	echo '<p>' . esc_html( $campaign
 		? __( 'Aktive Regeln können nach ausdrücklicher Prüfung auf Kampagnenbögen angewendet werden. Bei gemeinsamen Bögen verändern Zahlenwirkungen die Kampagnenauflage; gemeinsame Ressourcen ändern den Basisbogen und können andere Kampagnen betreffen. Für diesen Bereich benötigst du die Leitung von Kampagne und Universum.', 'ps-pen-paper' )
-		: __( 'Formeln können Werte aus Universumsfiguren, angelegten Gegenständen und Bestiariumsvorlagen verwenden. Aktive Regeln können nach Prüfung ausdrücklich auf Basisbögen angewendet werden. Gegenstandsaktionen und automatische Abläufe sind noch nicht angebunden.', 'ps-pen-paper' ) ) . '</p>';
+		: __( 'Definiere Auslöser, Berechnung, Ergebnisbedingung und Wirkungen für dein Universum. Aktive Regeln können nach Prüfung manuell ausgeführt oder ausdrücklich Gegenständen und vorbereiteten NPC-Reaktionen zugeordnet werden.', 'ps-pen-paper' ) ) . '</p>';
 	if ( isset( $_GET['pspp_physics_saved'] ) && '1' === $_GET['pspp_physics_saved'] ) { echo '<p role="status">' . esc_html__( 'Formelentwurf gespeichert.', 'ps-pen-paper' ) . '</p>'; }
 	if ( isset( $_GET['pspp_physics_executed'] ) && '1' === $_GET['pspp_physics_executed'] ) { echo '<p role="status">' . esc_html__( 'Die Regel wurde ausgeführt und protokolliert.', 'ps-pen-paper' ) . '</p>'; }
 	if ( isset( $_GET['pspp_physics_preview'] ) ) {
@@ -289,9 +338,12 @@ function ps_pen_paper_render_universe_physics( $universe, $page_id, $document, $
 			( $preview['campaign_id'] ?? 0 ) !== $campaign_id ) {
 			echo '<p role="alert">' . esc_html__( 'Die Vorschau ist nicht verfügbar oder abgelaufen. Bitte berechne sie erneut.', 'ps-pen-paper' ) . '</p>';
 		} else {
-			echo '<section class="pspp-card"><h4>' . esc_html( sprintf( __( 'Vorschau: %s', 'ps-pen-paper' ), $preview['name'] ) ) . '</h4><ol>';
+			echo '<details class="pspp-card" data-pspp-popup data-pspp-popup-auto data-close-label="' . esc_attr__( 'Schließen', 'ps-pen-paper' ) . '" open><summary>' . esc_html( sprintf( __( 'Simulation: %s', 'ps-pen-paper' ), $preview['name'] ) ) . '</summary><div data-pspp-popup-content>';
+			echo '<h4>' . esc_html( sprintf( __( 'Simulation: %s', 'ps-pen-paper' ), $preview['name'] ) ) . '</h4>';
+			echo '<p>' . esc_html__( 'Dies ist eine Vorschau der gespeicherten Regelfassung. Die Simulation selbst verändert keinen Spielstand. Die einzelnen Schritte und Würfel zeigen, wie das Ergebnis entsteht.', 'ps-pen-paper' ) . '</p><ol>';
 			foreach ( $preview['result']['steps'] as $index => $step ) {
-				$label = ( 'add' === $step['term']['operator'] ? '+' : '−' ) . ' ' . ( $preview['labels'][ $index ] ?? $step['term']['value'] ) . ' = ' . $step['value'];
+				$operator = array( 'add' => '+', 'subtract' => '−', 'multiply' => '×' );
+				$label = $operator[ $step['term']['operator'] ] . ' ' . ( $preview['labels'][ $index ] ?? $step['term']['value'] ) . ' = ' . $step['value'];
 				if ( $step['roll'] ) {
 					$groups = array();
 					foreach ( $step['roll']['groups'] as $group ) { $groups[] = 'W' . $group['sides'] . ': ' . implode( ', ', $group['rolls'] ); }
@@ -311,7 +363,9 @@ function ps_pen_paper_render_universe_physics( $universe, $page_id, $document, $
 					echo '</ol>';
 				}
 			}
-			if ( ! empty( $preview['formula']['active'] ) && ! empty( $preview['effects']['met'] ) && ! empty( $preview['states'] ) ) {
+			$uses_example_item = in_array( 'used_item', array_column( $preview['formula']['terms'], 'type' ), true );
+			if ( $uses_example_item ) { echo '<p>' . esc_html__( 'Die Gegenstandseigenschaft ist ein Beispielwert. Eine verbindliche Ausführung erfolgt nur bei Verwendung eines zugeordneten Gegenstands.', 'ps-pen-paper' ) . '</p>'; }
+			if ( ! $uses_example_item && ! empty( $preview['formula']['active'] ) && ! empty( $preview['effects']['met'] ) && ! empty( $preview['states'] ) ) {
 				echo '<p>' . esc_html( $campaign ? __( 'Die Bestätigung verändert die angezeigten Kampagnenbögen dauerhaft. Gemeinsame Ressourcen wirken auch auf den Basisbogen und verbundene Kampagnen.', 'ps-pen-paper' ) : __( 'Die Bestätigung verändert die angezeigten Basisbögen dauerhaft. Änderungen gelten auch für verbundene gemeinsame Kampagnenbögen, soweit dort keine eigenen Auflagen gelten.', 'ps-pen-paper' ) ) . '</p>';
 				if ( ! empty( $preview['shared_aliases'] ) ) {
 					echo '<p>' . esc_html( sprintf( _n( '%d gemeinsamer Kampagnenbogen ist verbunden und wird geprüft.', '%d gemeinsame Kampagnenbögen sind verbunden und werden geprüft.', count( $preview['shared_aliases'] ), 'ps-pen-paper' ), count( $preview['shared_aliases'] ) ) ) . '</p>';
@@ -320,13 +374,13 @@ function ps_pen_paper_render_universe_physics( $universe, $page_id, $document, $
 				echo '<input type="hidden" name="physics_preview_token" value="' . esc_attr( $token ) . '">';
 				echo '<button type="submit">' . esc_html__( 'Wirkungen verbindlich ausführen', 'ps-pen-paper' ) . '</button></form>';
 			}
-			echo '</section>';
+			echo '</div></details>';
 		}
 	}
 	$characters = null; $npcs = null;
 	foreach ( $document['physics_formulas'] ?? array() as $id => $formula ) {
 		if ( $campaign && empty( $formula['active'] ) ) { continue; }
-		echo '<section class="pspp-card"><h4>' . esc_html( $formula['name'] ) . '</h4><p>' . esc_html( ! empty( $formula['active'] ) ? __( 'Aktiv für manuelle Ausführung', 'ps-pen-paper' ) : __( 'Entwurf', 'ps-pen-paper' ) ) . '</p><details><summary>' . esc_html__( 'Formel bearbeiten', 'ps-pen-paper' ) . '</summary>';
+		echo '<section class="pspp-card"><details><summary><strong>' . esc_html( $formula['name'] ) . '</strong> · ' . esc_html( ! empty( $formula['active'] ) ? __( 'Aktive Regel', 'ps-pen-paper' ) : __( 'Entwurf', 'ps-pen-paper' ) ) . '</summary><details><summary>' . esc_html__( 'Formel bearbeiten', 'ps-pen-paper' ) . '</summary>';
 		if ( ! $campaign ) { ps_pen_paper_render_universe_physics_formula_form( $universe, $page_id, $document, $id, $formula ); }
 		else { echo '<p>' . esc_html__( 'Regeln werden im Universum bearbeitet.', 'ps-pen-paper' ) . '</p>'; }
 		echo '</details>';
@@ -368,11 +422,12 @@ function ps_pen_paper_render_universe_physics( $universe, $page_id, $document, $
 		}
 		$seen = array();
 		foreach ( $formula['terms'] as $index => $term ) {
-			if ( 'variable' !== $term['type'] || isset( $seen[ $term['value'] ] ) ) { continue; }
-			$seen[ $term['value'] ] = true;
-			echo '<label>' . esc_html( $term['value'] ) . ' <input type="number" step="1" min="-1000000" max="1000000" required name="physics_values[' . esc_attr( $index ) . ']"></label> ';
+			if ( ! in_array( $term['type'], array( 'variable', 'used_item' ), true ) || isset( $seen[ $term['type'] . ':' . $term['value'] ] ) ) { continue; }
+			$seen[ $term['type'] . ':' . $term['value'] ] = true;
+			$label = 'used_item' === $term['type'] ? sprintf( __( 'Beispielwert Gegenstand: %s', 'ps-pen-paper' ), $term['value'] ) : $term['value'];
+			echo '<label>' . esc_html( $label ) . ' <input type="number" step="1" min="-1000000" max="1000000" required name="physics_values[' . esc_attr( $index ) . ']"></label> ';
 		}
-		echo '<button type="submit">' . esc_html__( 'Mit Beispielwerten testen', 'ps-pen-paper' ) . '</button></form></section>';
+		echo '<button type="submit">' . esc_html__( 'Simulation mit Beispielwerten öffnen', 'ps-pen-paper' ) . '</button></form></details></section>';
 	}
 	if ( ! $campaign ) {
 		echo '<details class="pspp-fold"><summary>' . esc_html__( 'Neuer Formelentwurf', 'ps-pen-paper' ) . '</summary>';

@@ -463,6 +463,10 @@ Gruppenrunden bleiben unverändert.
    Hier beziehen sich **Bei Erfolg** und **Bei Misserfolg** auf die NPC-Reaktion.
    Normale Entscheidungsfolgen werden zuerst angewendet, danach die NPC-Folgen.
    Weitere Aktionen können diese Zustände als Voraussetzungen nutzen.
+   Optional wählst du eine aktive [Universumsphysik-Regel](25-universumsphysik.md#npc-reaktionen-in-abenteuern).
+   Ihr Auslösezeitpunkt und ihre Wirkungen werden im Universum vorgegeben.
+   Ihr NPC-Zahlenwert muss dem ausdrücklich ausgewählten Wert entsprechen;
+   die Regel kann die ausführende Spielerfigur verändern.
 7. Bestätige ausdrücklich die Freigabe und speichere die Entscheidung.
    Die **Automatikprüfung des Entwurfs** nennt Entscheidungen, eingerichtete
    Reaktionen und notwendige Spielleiterfreigaben. Abenteuer mit solchen

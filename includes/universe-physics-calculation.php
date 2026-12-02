@@ -7,7 +7,7 @@ function ps_pen_paper_universe_physics_calculation_error() {
 }
 
 function ps_pen_paper_universe_physics_valid_formula( $formula ) {
-	if ( ! is_array( $formula ) || ! in_array( array_keys( $formula ), array( array( 'name', 'terms' ), array( 'name', 'terms', 'condition', 'effects' ), array( 'name', 'terms', 'condition', 'effects', 'active' ) ), true ) ||
+	if ( ! is_array( $formula ) || ! in_array( array_keys( $formula ), array( array( 'name', 'terms' ), array( 'name', 'terms', 'condition', 'effects' ), array( 'name', 'terms', 'condition', 'effects', 'active' ), array( 'name', 'terms', 'condition', 'effects', 'active', 'trigger' ) ), true ) ||
 		! is_string( $formula['name'] ) || '' === trim( $formula['name'] ) || strlen( $formula['name'] ) > 200 ||
 		sanitize_text_field( $formula['name'] ) !== $formula['name'] ||
 		! is_array( $formula['terms'] ) || ! $formula['terms'] || count( $formula['terms'] ) > 20 ||
@@ -15,12 +15,12 @@ function ps_pen_paper_universe_physics_valid_formula( $formula ) {
 	$dice_count = 0;
 	foreach ( $formula['terms'] as $term ) {
 		if ( ! is_array( $term ) || ! in_array( array_keys( $term ), array( array( 'operator', 'type', 'value' ), array( 'operator', 'type', 'value', 'slot' ) ), true ) ||
-			! in_array( $term['operator'], array( 'add', 'subtract' ), true ) ||
-			! in_array( $term['type'], array( 'constant', 'variable', 'dice', 'actor_field', 'target_field', 'actor_item', 'target_item', 'npc_value' ), true ) ||
+			! in_array( $term['operator'], array( 'add', 'subtract', 'multiply' ), true ) ||
+			! in_array( $term['type'], array( 'constant', 'variable', 'dice', 'actor_field', 'target_field', 'actor_item', 'target_item', 'npc_value', 'used_item' ), true ) ||
 			( in_array( $term['type'], array( 'actor_item', 'target_item' ), true ) !== array_key_exists( 'slot', $term ) ) ) { return false; }
 		if ( 'constant' === $term['type'] ) {
 			if ( ! is_int( $term['value'] ) || abs( $term['value'] ) > 1000000 ) { return false; }
-		} elseif ( in_array( $term['type'], array( 'variable', 'actor_item', 'target_item', 'npc_value' ), true ) ) {
+		} elseif ( in_array( $term['type'], array( 'variable', 'actor_item', 'target_item', 'npc_value', 'used_item' ), true ) ) {
 			if ( ! is_string( $term['value'] ) || '' === trim( $term['value'] ) || strlen( $term['value'] ) > 200 ||
 				sanitize_text_field( $term['value'] ) !== $term['value'] ) { return false; }
 			if ( in_array( $term['type'], array( 'actor_item', 'target_item' ), true ) && ( ! is_string( $term['slot'] ) || ! preg_match( '/^[a-z][a-z0-9_-]{0,39}$/D', $term['slot'] ) ) ) { return false; }
@@ -49,6 +49,7 @@ function ps_pen_paper_universe_physics_valid_formula( $formula ) {
 		}
 	}
 	if ( array_key_exists( 'active', $formula ) && ! is_bool( $formula['active'] ) ) { return false; }
+	if ( array_key_exists( 'trigger', $formula ) && ! in_array( $formula['trigger'], array( 'item_use', 'npc_decision', 'npc_success', 'npc_failure' ), true ) ) { return false; }
 	return true;
 }
 
@@ -61,7 +62,7 @@ function ps_pen_paper_universe_physics_valid_formulas( $formulas ) {
 }
 
 function ps_pen_paper_universe_physics_prepare_formula( $input ) {
-	if ( ! is_array( $input ) || array_diff( array_keys( $input ), array( 'name', 'terms', 'condition', 'effects', 'status' ) ) ||
+	if ( ! is_array( $input ) || array_diff( array_keys( $input ), array( 'name', 'terms', 'condition', 'effects', 'status', 'trigger' ) ) ||
 		! isset( $input['name'], $input['terms'] ) || ! is_string( $input['name'] ) || ! is_array( $input['terms'] ) ||
 		count( $input['terms'] ) > 20 ) { return ps_pen_paper_universe_physics_calculation_error(); }
 	$formula = array( 'name' => sanitize_text_field( $input['name'] ), 'terms' => array() );
@@ -73,7 +74,7 @@ function ps_pen_paper_universe_physics_prepare_formula( $input ) {
 		$value = in_array( $row['type'], array( 'actor_field', 'target_field' ), true ) ? ( $row['reference'] ?? '' ) : trim( $row['value'] );
 		if ( ! is_string( $value ) ) { return ps_pen_paper_universe_physics_calculation_error(); }
 		if ( '' === $value ) {
-			if ( in_array( $row['type'], array( 'actor_field', 'target_field', 'actor_item', 'target_item', 'npc_value' ), true ) ) { return ps_pen_paper_universe_physics_calculation_error(); }
+			if ( in_array( $row['type'], array( 'actor_field', 'target_field', 'actor_item', 'target_item', 'npc_value', 'used_item' ), true ) ) { return ps_pen_paper_universe_physics_calculation_error(); }
 			continue;
 		}
 		if ( 'constant' === $row['type'] ) {
@@ -116,6 +117,10 @@ function ps_pen_paper_universe_physics_prepare_formula( $input ) {
 		}
 		if ( isset( $formula['effects'] ) ) { $formula['active'] = 'active' === $input['status']; }
 	}
+	if ( isset( $input['trigger'] ) && '' !== $input['trigger'] ) {
+		if ( ! is_string( $input['trigger'] ) || ! isset( $formula['active'] ) ) { return ps_pen_paper_universe_physics_calculation_error(); }
+		$formula['trigger'] = $input['trigger'];
+	}
 	return ps_pen_paper_universe_physics_valid_formula( $formula ) ? $formula : ps_pen_paper_universe_physics_calculation_error();
 }
 
@@ -141,6 +146,11 @@ function ps_pen_paper_physics_scope( $universe, $campaign = null ) {
 function ps_pen_paper_universe_physics_resolve_fields( $universe, $terms, $participants, $campaign = null ) {
 	$scope = ps_pen_paper_physics_scope( $universe, $campaign );
 	if ( is_wp_error( $scope ) ) { return $scope; }
+	return ps_pen_paper_physics_resolve_fields_in_scope( $universe, $scope, $terms, $participants );
+}
+
+// Internal only: the caller must authorize the scope and participants.
+function ps_pen_paper_physics_resolve_fields_in_scope( $universe, $scope, $terms, $participants ) {
 	if ( ! is_array( $participants ) ||
 		! ps_pen_paper_universe_physics_valid_formula( array( 'name' => 'preview', 'terms' => $terms ) ) ) {
 		return ps_pen_paper_universe_physics_calculation_error();
@@ -240,6 +250,18 @@ function ps_pen_paper_save_universe_physics_formula( $universe_id, $formula_id, 
 				return new WP_Error( 'physics_field_missing', __( 'Ein gewähltes Wirkungsfeld ist nicht mehr verfügbar. Bitte prüfe die Formel.', 'ps-pen-paper' ) );
 			}
 		}
+		if ( ! empty( $formula['active'] ) && isset( $formula['trigger'] ) ) {
+			$binding = array( 'formula_id' => '' === $formula_id ? wp_generate_uuid4() : $formula_id, 'formula' => $formula );
+			if ( 'item_use' === $formula['trigger'] ) { $valid = ps_pen_paper_valid_item_physics( $binding ); }
+			else {
+				$npc_terms = array_values( array_filter( $formula['terms'], static function ( $term ) { return 'npc_value' === $term['type']; } ) );
+				$binding['npc_revision'] = 1; $binding['when'] = substr( $formula['trigger'], 4 );
+				$valid = ps_pen_paper_valid_reaction_physics( $binding, array( 'value' => $npc_terms ? array( 'label' => $npc_terms[0]['value'] ) : null ) );
+			}
+			if ( ! $valid ) {
+				return new WP_Error( 'physics_trigger_incompatible', __( 'Der gewählte Auslöser unterstützt nur die ausführende Figur und ihre Ausrüstung; bei NPC-Reaktionen zusätzlich genau einen benannten NPC-Wert. Prüfe Quellen und Wirkungsziele oder speichere die Regel als Entwurf.', 'ps-pen-paper' ) );
+			}
+		}
 		$formulas = $before['physics_formulas'] ?? array();
 		if ( '' !== $formula_id && ! isset( $formulas[ $formula_id ] ) ) { return ps_pen_paper_universe_physics_calculation_error(); }
 		$formulas[ '' === $formula_id ? wp_generate_uuid4() : $formula_id ] = $formula;
@@ -254,6 +276,11 @@ function ps_pen_paper_save_universe_physics_formula( $universe_id, $formula_id, 
 function ps_pen_paper_universe_physics_preview_effects( $universe, $formula, $participants, $total, $campaign = null ) {
 	$scope = ps_pen_paper_physics_scope( $universe, $campaign );
 	if ( is_wp_error( $scope ) ) { return $scope; }
+	return ps_pen_paper_physics_simulate_effects( $scope, $formula, $participants, $total );
+}
+
+// Internal only: the caller must authorize the scope and participants.
+function ps_pen_paper_physics_simulate_effects( $scope, $formula, $participants, $total ) {
 	if ( ! ps_pen_paper_universe_physics_valid_formula( $formula ) ||
 		! is_array( $participants ) || ! is_int( $total ) || abs( $total ) > 1000000 ) { return ps_pen_paper_universe_physics_calculation_error(); }
 	if ( ! isset( $formula['effects'] ) ) { return null; }
@@ -297,7 +324,7 @@ function ps_pen_paper_universe_physics_preview_effects( $universe, $formula, $pa
 			return new WP_Error( 'physics_derived_change', __( 'Die Wirkungen würden weitere Werte verändern, etwa die Stufe. Diese Vorschau unterstützt solche Folgewirkungen noch nicht.', 'ps-pen-paper' ) );
 		}
 		if ( $met ) {
-			$gear = ps_pen_paper_check_character_gear( $scope, ps_pen_paper_get_character( $scope, $id ), $state, null !== $campaign );
+			$gear = ps_pen_paper_check_character_gear( $scope, ps_pen_paper_get_character( $scope, $id ), $state, 'pspp_campaign' === $scope->post_type );
 			if ( is_wp_error( $gear ) ) { return $gear; }
 		}
 	}
@@ -317,13 +344,13 @@ function ps_pen_paper_universe_physics_calculate( $terms, $variables, $allowed_d
 	$prepared = array(); $dice_count = 0;
 	foreach ( $terms as $term ) {
 		if ( ! is_array( $term ) || ! in_array( array_keys( $term ), array( array( 'operator', 'type', 'value' ), array( 'operator', 'type', 'value', 'slot' ) ), true ) ||
-			! in_array( $term['operator'], array( 'add', 'subtract' ), true ) ||
-			! in_array( $term['type'], array( 'constant', 'variable', 'dice', 'actor_field', 'target_field', 'actor_item', 'target_item', 'npc_value' ), true ) ||
+			! in_array( $term['operator'], array( 'add', 'subtract', 'multiply' ), true ) ||
+			! in_array( $term['type'], array( 'constant', 'variable', 'dice', 'actor_field', 'target_field', 'actor_item', 'target_item', 'npc_value', 'used_item' ), true ) ||
 			( in_array( $term['type'], array( 'actor_item', 'target_item' ), true ) !== array_key_exists( 'slot', $term ) ) ) { return ps_pen_paper_universe_physics_calculation_error(); }
 		if ( 'constant' === $term['type'] ) {
 			if ( ! is_int( $term['value'] ) || abs( $term['value'] ) > 1000000 ) { return ps_pen_paper_universe_physics_calculation_error(); }
 			$operand = $term['value'];
-		} elseif ( in_array( $term['type'], array( 'variable', 'actor_field', 'target_field', 'actor_item', 'target_item', 'npc_value' ), true ) ) {
+		} elseif ( in_array( $term['type'], array( 'variable', 'actor_field', 'target_field', 'actor_item', 'target_item', 'npc_value', 'used_item' ), true ) ) {
 			if ( ! is_string( $term['value'] ) || '' === $term['value'] || strlen( $term['value'] ) > 200 ||
 				( in_array( $term['type'], array( 'actor_field', 'target_field' ), true ) && ! wp_is_uuid( $term['value'] ) ) ||
 				( isset( $term['slot'] ) && ( ! is_string( $term['slot'] ) || ! preg_match( '/^[a-z][a-z0-9_-]{0,39}$/D', $term['slot'] ) ) ) ) { return ps_pen_paper_universe_physics_calculation_error(); }
@@ -347,7 +374,8 @@ function ps_pen_paper_universe_physics_calculate( $terms, $variables, $allowed_d
 			$roll = ps_pen_paper_evaluate_dice( $entry['operand'] );
 			$value = $roll['total'];
 		} else { $value = $entry['operand']; }
-		$total += 'add' === $term['operator'] ? $value : -$value;
+		if ( 'multiply' === $term['operator'] ) { $total *= $value; }
+		else { $total += 'add' === $term['operator'] ? $value : -$value; }
 		if ( abs( $total ) > 1000000 ) { return ps_pen_paper_universe_physics_calculation_error(); }
 		$steps[] = array( 'term' => $term, 'value' => $value, 'roll' => $roll, 'total' => $total );
 	}

@@ -1,5 +1,21 @@
 # Demokampagne: Die letzte Fracht von Nebelhafen
 
+## Universumsphysik in der Fortschrittswerkstatt
+
+Im separaten lokalen Universum **Nebelhafen – Fortschrittswerkstatt** gibt es
+die aktiven Regeln **Starter – Hafenelixier** und **Starter –
+Nebelwachenreaktion**. Das Hafenelixier erhöht beim Verbrauch Geschick um 1,
+solange der Wert unter 10 liegt. Die Hafenweste passt in den Brustslot und
+trägt den Eigenschaftswert „Schutzwert 2“; ohne eine entsprechende Regel
+hat dieser Wert keine automatische Schutzwirkung.
+
+Die verknüpfte Demo-Kampagne enthält das veröffentlichte Abenteuer **Starter –
+Begegnung am Nebelkai**. Bei erfolgreicher Probe der Nebelwache sinkt Geschick
+um 1, soweit es mindestens 1 beträgt. In einem getrennten Demobogen wurden
+Hafenweste, Elixier und NPC-Reaktion live geprüft: Geschick 6 → 7 → 6.
+Die Inhalte liegen bislang in der lokalen Testumgebung; ein auslieferbares
+Starterpaket ist damit noch nicht erstellt.
+
 Ursprüngliches Probespiel: Version 0.7.0 · 14. November 2026.
 Fortgeschriebener Prüfbericht bis Version 0.21.0.
 

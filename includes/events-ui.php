@@ -38,8 +38,9 @@ function ps_pen_paper_render_event_details( $event, $scope = null ) {
 		$item_sources = array_column( $physics['item_sources'] ?? array(), null, 'term_index' );
 		$npc_sources = array_column( $physics['npc_sources'] ?? array(), null, 'term_index' );
 		foreach ( $physics['result']['steps'] as $index => $step ) {
-			$label = ( 'add' === $step['term']['operator'] ? '+' : '−' ) . ' ' . $step['term']['value'] . ' = ' . $step['value'];
-			if ( isset( $item_sources[ $index ] ) ) { $label .= ' (' . $item_sources[ $index ]['name'] . ' · ' . $step['term']['slot'] . ')'; }
+			$operator = array( 'add' => '+', 'subtract' => '−', 'multiply' => '×' );
+			$label = $operator[ $step['term']['operator'] ] . ' ' . $step['term']['value'] . ' = ' . $step['value'];
+			if ( isset( $item_sources[ $index ] ) ) { $label .= ' (' . $item_sources[ $index ]['name'] . ( isset( $step['term']['slot'] ) ? ' · ' . $step['term']['slot'] : '' ) . ')'; }
 			if ( isset( $npc_sources[ $index ] ) ) { $label .= ' (' . $npc_sources[ $index ]['name'] . ')'; }
 			if ( $step['roll'] ) {
 				$groups = array();
@@ -49,6 +50,7 @@ function ps_pen_paper_render_event_details( $event, $scope = null ) {
 			echo '<li>' . esc_html( $label . ' → ' . $step['total'] ) . '</li>';
 		}
 		echo '</ol><ul>';
+		if ( ! $physics['effects'] ) { echo '<li>' . esc_html__( 'Die Ergebnisbedingung war nicht erfüllt; es gab keine Wirkung.', 'ps-pen-paper' ) . '</li>'; }
 		foreach ( $physics['effects'] as $step ) {
 			echo '<li>' . esc_html( sprintf( __( '%1$s – %2$s: %3$d → %4$d', 'ps-pen-paper' ), $step['name'], $step['field'], $step['before'], $step['after'] ) ) . '</li>';
 		}

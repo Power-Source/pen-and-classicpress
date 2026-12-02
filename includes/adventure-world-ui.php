@@ -137,6 +137,33 @@ function ps_pen_paper_render_adventure_reaction_fields( $campaign, $draft ) {
 		<label><?php esc_html_e( 'NPC-Reaktion erfolgreich ab', 'ps-pen-paper' ); ?><input type="number" name="adventure_edge[reaction][threshold]" min="-1000000" max="1000000" value="0" required></label>
 		<label><?php esc_html_e( 'Öffentliche Reaktion bei NPC-Erfolg', 'ps-pen-paper' ); ?><textarea name="adventure_edge[reaction][success_text]" maxlength="2000"></textarea></label>
 		<label><?php esc_html_e( 'Öffentliche Reaktion bei NPC-Misserfolg', 'ps-pen-paper' ); ?><textarea name="adventure_edge[reaction][failure_text]" maxlength="2000"></textarea></label>
+		<?php
+		$link = ps_pen_paper_get_universe_link( (int) $campaign->ID );
+		$universe = ! is_wp_error( $link ) ? ps_pen_paper_get_universe( $link['universe_id'] ) : null;
+		if ( $universe ) :
+			$document = ps_pen_paper_universe_document( (int) $universe->ID );
+			if ( is_wp_error( $document ) ) : ?>
+				<p role="alert"><?php echo esc_html( $document->get_error_message() ); ?></p>
+			<?php else : ?>
+				<label><?php esc_html_e( 'Universumsphysik für diese NPC-Reaktion', 'ps-pen-paper' ); ?><select name="adventure_edge[reaction][physics_formula]">
+					<option value=""><?php esc_html_e( 'Keine automatische Physik', 'ps-pen-paper' ); ?></option>
+					<?php foreach ( $document['physics_formulas'] ?? array() as $id => $formula ) :
+						$npc_terms = array_values( array_filter( $formula['terms'], static function ( $term ) { return 'npc_value' === $term['type']; } ) );
+						$test_npc = array( 'value' => $npc_terms ? array( 'label' => $npc_terms[0]['value'] ) : null );
+						$trigger = $formula['trigger'] ?? '';
+						$binding = array( 'formula_id' => $id, 'formula' => $formula, 'npc_revision' => 1,
+							'when' => 0 === strpos( $trigger, 'npc_' ) ? substr( $trigger, 4 ) : '' );
+						if ( ps_pen_paper_valid_reaction_physics( $binding, $test_npc ) ) : ?>
+							<option value="<?php echo esc_attr( $id ); ?>"><?php echo esc_html( $formula['name'] . ' · ' . array(
+								'npc_decision' => __( 'Jede Reaktion', 'ps-pen-paper' ), 'npc_success' => __( 'NPC-Erfolg', 'ps-pen-paper' ),
+								'npc_failure' => __( 'NPC-Misserfolg', 'ps-pen-paper' ),
+							)[ $trigger ] ); ?></option>
+						<?php endif;
+					endforeach; ?>
+				</select></label>
+				<p><?php esc_html_e( 'Zeitpunkt und Wirkung legt die Universumsleitung in der Universumsphysik fest. Die Kampagne wählt eine aktive NPC-Regel und den freizugebenden NPC-Wert. Ein benötigter NPC-Wert muss genau zum ausgewählten Wert passen. Die Regelfassung wird fest gespeichert; Kosten, Physik und Abenteuerfortschritt werden gemeinsam übernommen oder zurückgerollt.', 'ps-pen-paper' ); ?></p>
+			<?php endif;
+		endif; ?>
 		<fieldset data-condition-editor data-next-index="2"><legend><?php esc_html_e( 'Zustandsfolgen der NPC-Reaktion', 'ps-pen-paper' ); ?></legend>
 			<p><?php esc_html_e( 'Erfolg und Misserfolg beziehen sich hier auf die NPC-Probe. Diese Folgen gelten nach den normalen Entscheidungsfolgen. Weitere Spieleraktionen können die Zustände als Voraussetzungen nutzen.', 'ps-pen-paper' ); ?></p>
 			<div data-condition-rows><?php ps_pen_paper_render_adventure_effect_row( $draft['states'] ?? array(), 0, $prefix . '[effects]' ); ps_pen_paper_render_adventure_effect_row( $draft['states'] ?? array(), 1, $prefix . '[effects]' ); ?></div>

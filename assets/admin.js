@@ -37,7 +37,7 @@ document.querySelectorAll('[data-item-outcomes]').forEach((editor) => {
 		if (button) { button.closest('[data-item-outcome]').remove(); updateAdd(); }
 	});
 });
-document.querySelectorAll('[data-physics-term]').forEach((term) => {
+const psppInitPhysicsTerm = (term) => {
 	const type = term.querySelector('[data-physics-type]');
 	const update = () => {
 		const field = type.value === 'actor_field' || type.value === 'target_field';
@@ -48,6 +48,169 @@ document.querySelectorAll('[data-physics-term]').forEach((term) => {
 	};
 	type.addEventListener('change', update);
 	update();
+};
+document.querySelectorAll('[data-physics-term]').forEach(psppInitPhysicsTerm);
+document.querySelectorAll('[data-physics-wizard]').forEach((wizard) => {
+	const steps = Array.from(wizard.querySelectorAll('[data-physics-step]'));
+	const links = Array.from(wizard.querySelectorAll('[data-physics-step-link]'));
+	const nav = wizard.querySelector('[data-physics-nav]');
+	const controls = wizard.querySelector('[data-physics-controls]');
+	const previous = wizard.querySelector('[data-physics-previous]');
+	const next = wizard.querySelector('[data-physics-next]');
+	const save = wizard.querySelector('[data-physics-save]');
+	const error = wizard.querySelector('[data-physics-error]');
+	const form = wizard.closest('form');
+	let current = 0;
+	let unlocked = 0;
+	const show = (index) => {
+		current = index;
+		steps.forEach((step, i) => { step.hidden = i !== index; });
+		links.forEach((link, i) => {
+			link.disabled = i > unlocked;
+			if (i === index) link.setAttribute('aria-current', 'step');
+			else link.removeAttribute('aria-current');
+		});
+		previous.hidden = index === 0;
+		next.hidden = index === steps.length - 1;
+		save.hidden = index !== steps.length - 1;
+		error.hidden = true;
+	};
+	[
+		{ kind: 'term', step: steps[1], selector: '[data-physics-term]', limit: 20,
+			occupied: (row) => row.querySelector('[name$="[value]"]').value || row.querySelector('[name$="[reference]"]').value },
+		{ kind: 'effect', step: steps[3], selector: '[data-physics-effect]', limit: 10,
+			occupied: (row) => row.querySelector('[name$="[field]"]').value }
+	].forEach(({ kind, step, selector, limit, occupied }) => {
+		const button = step.querySelector(`[data-physics-add="${kind}"]`);
+		const rows = Array.from(step.querySelectorAll(selector));
+		const blank = rows.find((row) => !occupied(row));
+		const template = blank ? blank.cloneNode(true) : null;
+		rows.forEach((row) => {
+			row.querySelector('[data-physics-remove]').hidden = false;
+			if (occupied(row)) return;
+			row.hidden = true;
+		});
+		const choice = step.querySelector('[data-physics-add-choice]');
+		if (choice) choice.hidden = false;
+		const update = () => { button.disabled = !step.querySelector(`${selector}[hidden]`) && (!template || step.querySelectorAll(selector).length >= limit); };
+		button.hidden = false;
+		update();
+		button.addEventListener('click', () => {
+			let row = step.querySelector(`${selector}[hidden]`);
+			if (!row && template && step.querySelectorAll(selector).length < limit) {
+				row = template.cloneNode(true);
+				const index = step.querySelectorAll(selector).length;
+				row.querySelectorAll('[name]').forEach((input) => { input.name = input.name.replace(/\[(terms|effects)\]\[\d+\]/, `[$1][${index}]`); });
+				row.querySelector('legend').textContent = row.querySelector('legend').textContent.replace(/\d+$/, String(index + 1));
+				row.querySelector('[data-physics-remove]').hidden = false;
+				(choice || button).before(row);
+				if (kind === 'term') psppInitPhysicsTerm(row);
+			}
+			if (row) {
+				row.hidden = false;
+				if (choice) {
+					const type = row.querySelector('[data-physics-type]');
+					type.value = choice.querySelector('[data-physics-add-type]').value;
+					type.dispatchEvent(new Event('change', { bubbles: true }));
+				}
+				unlocked = current;
+				show(current);
+			}
+			update();
+		});
+		step.addEventListener('click', (event) => {
+			const remove = event.target.closest('[data-physics-remove]');
+			if (!remove) return;
+			const row = remove.closest(selector);
+			row.querySelectorAll('input').forEach((input) => { input.value = input.name.endsWith('[amount]') ? '0' : ''; });
+			row.querySelectorAll('select').forEach((input) => { input.selectedIndex = 0; });
+			if (kind === 'term') row.querySelector('[data-physics-type]').dispatchEvent(new Event('change', { bubbles: true }));
+			row.hidden = true;
+			(choice || button).before(row);
+			step.querySelectorAll(selector).forEach((item, index) => {
+				item.querySelectorAll('[name]').forEach((input) => { input.name = input.name.replace(/\[(terms|effects)\]\[\d+\]/, `[$1][${index}]`); });
+				item.querySelector('legend').textContent = item.querySelector('legend').textContent.replace(/\d+$/, String(index + 1));
+			});
+			wizard.dispatchEvent(new Event('change', { bubbles: true }));
+			button.focus();
+			update();
+		});
+	});
+	const validate = () => {
+		const fail = (message, input) => {
+			error.textContent = message;
+			error.hidden = false;
+			if (input) input.focus();
+			return false;
+		};
+		for (const input of steps[current].querySelectorAll('input, select, textarea')) {
+			if (!input.disabled && !input.checkValidity()) {
+				error.textContent = wizard.dataset.stepError;
+				error.hidden = false;
+				input.reportValidity();
+				return false;
+			}
+		}
+		if (current === 0 && !steps[0].querySelector('[name="physics_formula[name]"]').value.trim()) {
+			return fail(wizard.dataset.stepError, steps[0].querySelector('[name="physics_formula[name]"]'));
+		}
+		if (current === 1) {
+			let used = 0;
+			let diceCount = 0;
+			for (const term of steps[current].querySelectorAll('[data-physics-term]')) {
+				const type = term.querySelector('[data-physics-type]').value;
+				const valueInput = term.querySelector('[name$="[value]"]');
+				const value = valueInput.value.trim();
+				const reference = term.querySelector('[name$="[reference]"]').value;
+				const slot = term.querySelector('[name$="[slot]"]').value;
+				const field = type === 'actor_field' || type === 'target_field';
+				const item = type === 'actor_item' || type === 'target_item';
+				if (!field && !item && type !== 'npc_value' && type !== 'used_item' && value === '') continue;
+				if ((field && !reference) || (item && (!value || !slot)) || ((type === 'npc_value' || type === 'used_item') && !value)) {
+					return fail(wizard.dataset.termsError);
+				}
+				if (type === 'constant' && (!/^-?(0|[1-9][0-9]{0,6})$/.test(value) || Math.abs(Number(value)) > 1000000)) {
+					return fail(wizard.dataset.numberError, valueInput);
+				}
+				if (type === 'dice') {
+					const expression = value.replace(/[ \t]/g, '');
+					const match = expression.match(/^((?:[1-9]\d{0,2})?[wWdD](?:100|20|12|10|8|6|4)(?:\+(?:[1-9]\d{0,2})?[wWdD](?:100|20|12|10|8|6|4))*)([+-]\d{1,7})?$/);
+					if (!match || Math.abs(Number(match[2] || 0)) > 1000000) return fail(wizard.dataset.diceError, valueInput);
+					const groups = match[1].split('+');
+					if (groups.length > 10) return fail(wizard.dataset.diceError, valueInput);
+					diceCount += groups.reduce((count, group) => count + Number(group.match(/^([1-9]\d{0,2})?[wWdD]/)[1] || 1), 0);
+					if (diceCount > 100) return fail(wizard.dataset.diceError, valueInput);
+				}
+				used++;
+			}
+			if (!used) return fail(wizard.dataset.termsError);
+		}
+		if (current === 4) {
+			const hasEffect = Array.from(steps[3].querySelectorAll('[name$="[field]"]')).some((field) => field.value);
+			const trigger = steps[0].querySelector('[name="physics_formula[trigger]"]').value;
+			const condition = steps[2].querySelector('[name="physics_formula[condition][operator]"]').value;
+			const status = steps[4].querySelector('[name="physics_formula[status]"]').value;
+			if (!hasEffect && (trigger || condition !== 'always' || status === 'active')) return fail(wizard.dataset.effectsError);
+		}
+		return true;
+	};
+	const advance = () => {
+		if (!validate()) return;
+		unlocked = Math.max(unlocked, current + 1);
+		show(current + 1);
+	};
+	links.forEach((link, i) => link.addEventListener('click', () => { if (i <= unlocked) show(i); }));
+	previous.addEventListener('click', () => show(current - 1));
+	next.addEventListener('click', advance);
+	wizard.addEventListener('input', () => { unlocked = current; show(current); });
+	wizard.addEventListener('change', () => { unlocked = current; show(current); });
+	form.addEventListener('submit', (event) => {
+		if (current !== steps.length - 1) { event.preventDefault(); advance(); }
+		else if (!validate()) event.preventDefault();
+	});
+	nav.hidden = false;
+	controls.hidden = false;
+	show(0);
 });
 document.querySelectorAll('[data-universe-tabs]').forEach((workspace) => {
 	const navigation = workspace.querySelector('nav');
@@ -328,6 +491,7 @@ document.querySelectorAll('[data-pspp-popup]').forEach((details) => {
 		}
 	});
 	dialog.addEventListener('close', () => button.focus());
+	if (details.hasAttribute('data-pspp-popup-auto')) dialog.showModal();
 });
 document.querySelectorAll('[data-pspp-form]').forEach((form) => {
 	if (form.hasAttribute('data-pspp-download')) return;

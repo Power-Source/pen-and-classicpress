@@ -453,6 +453,106 @@ try {
 	$cost_base_before = ps_pen_paper_raw_character_state( $cost_base_id );
 
 	wp_set_current_user( $users['gm'] );
+	$physics_campaign = $context_campaigns['shared'];
+	$physics_base = $cost_base_id; $physics_character = $context_characters['shared'];
+	$physics_fixture = $cost_base_before; $physics_fixture['revision']++; $physics_fixture['active']['values'][ $base_resource ]['current'] = 4;
+	$check( update_post_meta( $physics_base, '_pspp_character', $physics_fixture ), 'Reaction physics fixture reset failed.' );
+	$formula = array( 'name' => 'Keeper physics', 'terms' => array(
+		array( 'operator' => 'add', 'type' => 'npc_value', 'value' => 'Mut' ),
+		array( 'operator' => 'add', 'type' => 'dice', 'value' => 'W6' ) ),
+		'condition' => array( 'operator' => 'always', 'value' => 0 ),
+		'effects' => array( array( 'role' => 'actor', 'field' => $base_resource, 'operator' => 'add', 'source' => 'constant', 'amount' => 1 ) ),
+		'active' => true, 'trigger' => 'npc_success' );
+	$physics_document = ps_pen_paper_universe_document( $cost_universe_id );
+	$check( true === ps_pen_paper_save_universe_physics_formula( $cost_universe_id, '', $formula, (string) $physics_document['revision'] ), 'Reaction formula fixture failed.' );
+	$physics_document = ps_pen_paper_universe_document( $cost_universe_id );
+	end( $physics_document['physics_formulas'] ); $formula_id = key( $physics_document['physics_formulas'] );
+	$physics_scene = ps_pen_paper_save_scene( $physics_campaign, 0, array( 'title' => 'Physics reaction scene', 'text' => '', 'secret' => '', 'grid' => '0' ), '0' );
+	$check( is_int( $physics_scene ) && true === ps_pen_paper_publish_scene( $physics_campaign, $physics_scene, '1', 'confirmed' ), 'Reaction scene fixture failed.' );
+	$physics_npc = ps_pen_paper_save_npc( $physics_campaign, 0, array( 'kind' => 'npc', 'name' => 'Physics keeper', 'description' => '',
+		'secret' => 'PRIVATE_REACTION_VALUE', 'scene_id' => '0', 'properties' => '', 'values' => 'Mut | 2' ), '0' );
+	$physics_adventure = ps_pen_paper_save_adventure( $physics_campaign, 0, 'Physics reaction adventure', (string) $physics_scene, '0' );
+	$physics_edge = array( 'from_scene' => (string) $physics_scene, 'choice' => 'Trigger keeper', 'expression' => '', 'attribute' => '', 'threshold' => '0',
+		'success_scene' => '0', 'failure_scene' => '0', 'cost_resource' => $base_resource, 'cost_amount' => '1', 'cost_timing' => 'attempt',
+		'reaction' => array( 'npc' => $physics_npc . ':1:0', 'expression' => '', 'threshold' => '2', 'when' => 'decision',
+			'success_text' => 'The keeper reacts.', 'failure_text' => '', 'confirmation' => 'confirmed', 'effects' => array(),
+			'physics_formula' => $formula_id ) );
+	$invalid_edge = $physics_edge; $invalid_edge['reaction']['npc'] = $physics_npc . ':1:none';
+	$check( is_wp_error( ps_pen_paper_save_adventure_edge( $physics_campaign, $physics_adventure, $invalid_edge, '1' ) ), 'Unreleased NPC value accepted.' );
+	wp_update_post( array( 'ID' => $cost_universe_id, 'post_author' => $users['other'] ) );
+	try { $saved_physics_edge = ps_pen_paper_save_adventure_edge( $physics_campaign, $physics_adventure, $physics_edge, '1' ); }
+	finally { wp_update_post( array( 'ID' => $cost_universe_id, 'post_author' => $users['gm'] ) ); }
+	$check( true === $saved_physics_edge && true === ps_pen_paper_publish_adventure( $physics_campaign, $physics_adventure, '2', 'confirmed' ),
+		'Campaign GM could not use the universe-approved reaction or publication failed.' );
+	$edge_id = ps_pen_paper_get_adventure( $physics_campaign, $physics_adventure )['published']['edges'][0]['id'];
+	wp_set_current_user( $users['player'] );
+	$physics_run = ps_pen_paper_start_adventure_run( $physics_campaign, $physics_adventure, $physics_character, '3', (string) ps_pen_paper_raw_character_state( $physics_character )['revision'] );
+	$check( is_int( $physics_run ), 'Reaction physics run failed.' );
+	$run_before = get_post_meta( $physics_run, '_pspp_adventure_run', true );
+	$base_before = ps_pen_paper_raw_character_state( $physics_base );
+	$alias_before = ps_pen_paper_raw_character_state( $physics_character );
+	$fail_physics_run = static function ( $check, $id, $key, $value ) {
+		return '_pspp_event' === $key && isset( $value['kind'] ) && 'adventure_run' === $value['kind'] ? false : $check;
+	};
+	add_filter( 'update_post_metadata', $fail_physics_run, 10, 4 );
+	try { $check( is_wp_error( ps_pen_paper_advance_adventure_run( $physics_campaign, $physics_run, $edge_id, '1' ) ), 'Unlogged reaction succeeded.' ); }
+	finally { remove_filter( 'update_post_metadata', $fail_physics_run, 10 ); }
+	$check( $run_before === get_post_meta( $physics_run, '_pspp_adventure_run', true ) &&
+		$base_before === ps_pen_paper_raw_character_state( $physics_base ) &&
+		$alias_before === ps_pen_paper_raw_character_state( $physics_character ), 'Reaction rollback failed.' );
+	$physics_result = ps_pen_paper_advance_adventure_run( $physics_campaign, $physics_run, $edge_id, '1' );
+	$check( true === $physics_result, 'Reaction physics execution failed: ' . ( is_wp_error( $physics_result ) ? $physics_result->get_error_message() : wp_json_encode( $physics_result ) ) );
+	$physics_run_after = get_post_meta( $physics_run, '_pspp_adventure_run', true );
+	$receipt = $physics_run_after['history'][0]['reaction']['physics'];
+	$check( ps_pen_paper_valid_adventure_run( $physics_run_after ) && 2 === $receipt['result']['steps'][0]['value'] &&
+		3 === $receipt['effects'][0]['before'] && 4 === $receipt['effects'][0]['after'] &&
+		4 === ps_pen_paper_raw_character_state( $physics_base )['active']['values'][ $base_resource ]['current'] &&
+		false === strpos( wp_json_encode( $physics_run_after ), 'PRIVATE_REACTION_VALUE' ) &&
+		is_wp_error( ps_pen_paper_advance_adventure_run( $physics_campaign, $physics_run, $edge_id, '1' ) ), 'Reaction physics receipt, cost order or replay failed.' );
+	$forged_physics = $physics_run_after; $forged_physics['history'][0]['reaction']['physics']['result']['steps'][0]['value']++;
+	$check( ! ps_pen_paper_valid_adventure_run( $forged_physics ), 'Forged reaction physics receipt accepted.' );
+	wp_set_current_user( $users['gm'] );
+	$physics_group = ps_pen_paper_write_adventure_group( $physics_campaign, 0, '0', 'create',
+		array( 'title' => 'Physics group', 'rule' => 'any', 'adventure_id' => $physics_adventure, 'adventure_revision' => '3' ) );
+	$check( is_int( $physics_group ), 'Reaction physics group creation failed.' );
+	$group_action = static function ( $operation, $input = array() ) use ( $physics_campaign, $physics_group ) {
+		$group = get_post_meta( $physics_group, '_pspp_adventure_group', true );
+		return ps_pen_paper_write_adventure_group( $physics_campaign, $physics_group, (string) $group['revision'], $operation, $input );
+	};
+	wp_set_current_user( $users['player'] );
+	$check( true === $group_action( 'join', array( 'character_id' => $physics_character ) ) &&
+		true === $group_action( 'propose', array( 'character_id' => $physics_character, 'edge_id' => $edge_id ) ), 'Reaction group proposal failed.' );
+	$group_before = get_post_meta( $physics_group, '_pspp_adventure_group', true );
+	$group_base_before = ps_pen_paper_raw_character_state( $physics_base );
+	$fail_physics_group = static function ( $check, $id, $key, $value ) {
+		return '_pspp_event' === $key && isset( $value['kind'] ) && 'adventure_group' === $value['kind'] ? false : $check;
+	};
+	add_filter( 'update_post_metadata', $fail_physics_group, 10, 4 );
+	try { $check( is_wp_error( $group_action( 'execute' ) ), 'Unlogged reaction group execution succeeded.' ); }
+	finally { remove_filter( 'update_post_metadata', $fail_physics_group, 10 ); }
+	$check( $group_before === get_post_meta( $physics_group, '_pspp_adventure_group', true ) &&
+		$group_base_before === ps_pen_paper_raw_character_state( $physics_base ), 'Reaction group rollback failed.' );
+	$check( true === $group_action( 'execute' ), 'Reaction physics group execution failed.' );
+	$group_after = get_post_meta( $physics_group, '_pspp_adventure_group', true );
+	$check( ps_pen_paper_valid_adventure_group( $group_after ) &&
+		3 === $group_after['history'][0]['decision']['reaction']['physics']['effects'][0]['before'] &&
+		4 === ps_pen_paper_raw_character_state( $physics_base )['active']['values'][ $base_resource ]['current'] &&
+		is_wp_error( $group_action( 'execute' ) ), 'Reaction group receipt or replay failed.' );
+	wp_set_current_user( $users['gm'] );
+	$skip_adventure = ps_pen_paper_save_adventure( $physics_campaign, 0, 'Unmet reaction physics', (string) $physics_scene, '0' );
+	$skip_edge = $physics_edge; $skip_edge['reaction']['threshold'] = '3';
+	$skip_edge['cost_resource'] = ''; $skip_edge['cost_amount'] = '0';
+	$check( is_int( $skip_adventure ) && true === ps_pen_paper_save_adventure_edge( $physics_campaign, $skip_adventure, $skip_edge, '1' ) &&
+		true === ps_pen_paper_publish_adventure( $physics_campaign, $skip_adventure, '2', 'confirmed' ), 'Unmet reaction fixture failed.' );
+	$skip_edge_id = ps_pen_paper_get_adventure( $physics_campaign, $skip_adventure )['published']['edges'][0]['id'];
+	wp_set_current_user( $users['player'] );
+	$skip_run = ps_pen_paper_start_adventure_run( $physics_campaign, $skip_adventure, $physics_character, '3', (string) ps_pen_paper_raw_character_state( $physics_character )['revision'] );
+	$skip_before = ps_pen_paper_raw_character_state( $physics_base );
+	$check( is_int( $skip_run ) && true === ps_pen_paper_advance_adventure_run( $physics_campaign, $skip_run, $skip_edge_id, '1' ) &&
+		null === get_post_meta( $skip_run, '_pspp_adventure_run', true )['history'][0]['reaction']['physics'] &&
+		$skip_before === ps_pen_paper_raw_character_state( $physics_base ), 'NPC failure incorrectly triggered success-only physics.' );
+	$check( update_post_meta( $physics_base, '_pspp_character', $cost_base_before ), 'Reaction physics fixture restore failed.' );
+	wp_set_current_user( $users['gm'] );
 	$condition_input = array( 'mode' => 'all', 'rows' => array( array( 'target' => $attribute . ':value', 'operator' => 'eq', 'value' => '6' ) ) );
 	foreach ( array(
 		array( 'operator', 'sometimes' ), array( 'value', '6.5' ), array( 'value', '1000001' ),

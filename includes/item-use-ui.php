@@ -67,6 +67,22 @@ function ps_pen_paper_render_item_use_rule_form( $scope, $item ) {
 	echo '</select></label><label>' . esc_html__( 'Zielwert (Probe besteht ab diesem Wert)', 'ps-pen-paper' ) . '<input type="number" name="equipment[use][threshold]" min="-1000000" max="1000000" value="' . esc_attr( $rule['threshold'] ) . '"></label><label>' . esc_html__( 'Fehlgeschlagene Probe', 'ps-pen-paper' ) . '<select name="equipment[use][failure]">';
 	foreach ( array( 'keep' => __( 'Kein Verbrauch, keine Wirkung', 'ps-pen-paper' ), 'consume' => __( 'Verbrauchen, aber keine Wirkung', 'ps-pen-paper' ) ) as $key => $label ) { echo '<option value="' . esc_attr( $key ) . '" ' . selected( $rule['failure'], $key, false ) . '>' . esc_html( $label ) . '</option>'; }
 	echo '</select></label><label>' . esc_html__( 'Wirkungsdauer', 'ps-pen-paper' ) . '<select name="equipment[use][temporary]"><option value="permanent" ' . selected( $rule['temporary'], false, false ) . '>' . esc_html__( 'Dauerhafte native Werteänderung', 'ps-pen-paper' ) . '</option><option value="temporary" ' . selected( $rule['temporary'], true, false ) . '>' . esc_html__( 'Temporärer additiver Effekt (SL beendet)', 'ps-pen-paper' ) . '</option></select></label><label>' . esc_html__( 'Zusätzliche automatische Dauer in Spielrunden (0 = nur SL-Ende)', 'ps-pen-paper' ) . '<input type="number" name="equipment[use][rounds]" min="0" max="1000" value="' . esc_attr( $rule['rounds'] ) . '"></label>';
+	if ( ps_pen_paper_can_manage_universe( $scope ) ) {
+		$document = ps_pen_paper_universe_document( (int) $scope->ID );
+		if ( is_wp_error( $document ) ) { echo '<p role="alert">' . esc_html( $document->get_error_message() ) . '</p>'; }
+		else {
+			echo '<label>' . esc_html__( 'Universumsphysik bei Verbrauch', 'ps-pen-paper' ) . '<select name="equipment[use][physics_formula]"><option value="">' . esc_html__( 'Keine Physikregel', 'ps-pen-paper' ) . '</option>';
+			if ( isset( $rule['physics'] ) ) {
+				echo '<option value="keep" selected>' . esc_html( sprintf( __( 'Gespeicherte Fassung beibehalten: %s', 'ps-pen-paper' ), $rule['physics']['formula']['name'] ) ) . '</option>';
+			}
+			foreach ( $document['physics_formulas'] ?? array() as $id => $formula ) {
+				if ( ps_pen_paper_valid_item_physics( array( 'formula_id' => $id, 'formula' => $formula ) ) ) {
+					echo '<option value="' . esc_attr( $id ) . '">' . esc_html( $formula['name'] ) . '</option>';
+				}
+			}
+			echo '</select></label><p>' . esc_html__( 'Nur aktive Regeln für die handelnde Figur und ihre Ausrüstung. Eine Fassung wird im Gegenstand gespeichert; bereits ausgegebene Exemplare bleiben unverändert. Einfache Wirkungen und Ergebnisbereiche müssen leer und die Dauer dauerhaft sein.', 'ps-pen-paper' ) . '</p>';
+		}
+	}
 	foreach ( $fields as $id => $field ) {
 		echo '<label>' . esc_html( $field['label'] . ( 'resource' === $field['type'] ? ' (aktueller Ressourcenwert)' : '' ) ) . '<input type="number" name="equipment[use][effects][' . esc_attr( $id ) . ']" min="-1000000" max="1000000" step="1" value="' . esc_attr( $rule['effects'][ $id ] ?? 0 ) . '"></label>';
 	}
@@ -90,6 +106,25 @@ function ps_pen_paper_render_item_use_summary( $campaign, $rule, $context = 'gam
 	$fields = ps_pen_paper_item_use_effect_fields( ps_pen_paper_get_rules( $campaign->ID ) );
 	$condition = 'profile' === $context ? ( 'approval' === $permission ? 'approval' : 'immediate' ) : $rule['condition'];
 	echo '<p>' . esc_html( __( 'Voraussetzung:', 'ps-pen-paper' ) . ' ' . $labels[ $condition ] ) . '</p>';
+	if ( isset( $rule['physics'] ) ) {
+		echo '<p>' . esc_html( sprintf( __( 'Universumsphysik: %s. Bei erfolgreicher Verwendung wird die gespeicherte Regel ausgeführt; Würfel und Wirkungen werden protokolliert.', 'ps-pen-paper' ), $rule['physics']['formula']['name'] ) ) . '</p>';
+		$formula = $rule['physics']['formula'];
+		echo '<ul>';
+		foreach ( $formula['terms'] as $term ) {
+			$value = 'actor_field' === $term['type'] ? ( $fields[ $term['value'] ]['label'] ?? $term['value'] ) : $term['value'];
+			if ( isset( $term['slot'] ) ) { $value = $term['slot'] . ' · ' . $value; }
+			echo '<li>' . esc_html( ( 'add' === $term['operator'] ? '+ ' : '− ' ) . $value ) . '</li>';
+		}
+		echo '</ul><ul>';
+		foreach ( $formula['effects'] as $effect ) {
+			$amount = isset( $effect['amount'] ) ? (string) $effect['amount'] : __( 'Formelergebnis', 'ps-pen-paper' );
+			echo '<li>' . esc_html( ( $fields[ $effect['field'] ]['label'] ?? $effect['field'] ) . ': ' . ( 'add' === $effect['operator'] ? '+ ' : '− ' ) . $amount ) . '</li>';
+		}
+		echo '</ul>';
+		if ( 'always' !== $formula['condition']['operator'] ) {
+			echo '<p>' . esc_html( __( 'Wirkung nur bei Ergebnis', 'ps-pen-paper' ) . ' ' . ( 'gte' === $formula['condition']['operator'] ? '≥' : '≤' ) . ' ' . $formula['condition']['value'] ) . '</p>';
+		}
+	}
 	if ( isset( $rule['outcomes'] ) ) {
 		echo '<p>' . esc_html( __( 'Probe:', 'ps-pen-paper' ) . ' ' . ( $rule['expression'] ?: '0' ) . ' + ' . ( $rule['attribute'] ? ( $fields[ $rule['attribute'] ]['label'] ?? $rule['attribute'] ) : '0' ) ) . '</p><ul>';
 		foreach ( $rule['outcomes'] as $outcome ) {
@@ -152,11 +187,17 @@ function ps_pen_paper_render_item_use_actions( $campaign, $character, $uuid, $ge
 }
 
 function ps_pen_paper_render_item_effects( $campaign, $character, $gear, $page_id, $context = 'game' ) {
-	$results = array_filter( $gear['uses']['receipts'] ?? array(), static function ( $receipt ) { return isset( $receipt['result'] ); } );
+	$results = array_filter( $gear['uses']['receipts'] ?? array(), static function ( $receipt ) { return isset( $receipt['result'] ) || isset( $receipt['physics'] ); } );
 	if ( $results ) {
 		echo '<details class="pspp-fold" open><summary>' . esc_html__( 'Ergebnisse von Gegenstandsaktionen', 'ps-pen-paper' ) . '</summary><ul>';
 		$fields = ps_pen_paper_item_effect_fields( ps_pen_paper_get_rules( $campaign->ID ) );
 		foreach ( array_reverse( $results, true ) as $id => $receipt ) {
+			if ( isset( $receipt['physics'] ) ) {
+				echo '<li><strong>' . esc_html__( 'Universumsphysik', 'ps-pen-paper' ) . '</strong>';
+				ps_pen_paper_render_event_details( array( 'kind' => 'physics_executed', 'physics' => $receipt['physics'] ) );
+				echo '</li>';
+				continue;
+			}
 			$result = $receipt['result'];
 			echo '<li><strong>' . esc_html( $result['name'] . ' · ' . $result['label'] . ( null !== $receipt['total'] ? ' · ' . $receipt['total'] : '' ) ) . '</strong>';
 			echo ' · ' . esc_html( $result['consume'] ? __( 'Verbraucht', 'ps-pen-paper' ) : __( 'Erhalten', 'ps-pen-paper' ) );

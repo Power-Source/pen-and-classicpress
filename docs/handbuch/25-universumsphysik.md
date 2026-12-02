@@ -1,4 +1,4 @@
-# Universumsphysik: Formeln und manuelle Regeln
+# Universumsphysik: Formeln und Auslöser
 
 [← Handbuchübersicht](../handbuch.md) · [Regeln und Charakterfelder](04-regeln-charakterfelder.md)
 
@@ -9,26 +9,50 @@ Wirkungen lassen sich ausdrücklich aktivieren und nach Prüfung einer Vorschau
 manuell auf Universumsbasisbögen ausführen. Gegenstandseigenschaften und
 Zahlenwerte aus Bestiariumsvorlagen sind als Rechenquellen verfügbar.
 Aktive Regeln können außerdem manuell auf Kampagnenfiguren und verbundene
-Kampagnenbögen angewendet werden. Gegenstandsaktionen und automatische
-Spielabläufe sind noch nicht angebunden.
+Kampagnenbögen angewendet werden. Verbrauchbare Gegenstände können ausdrücklich
+eine gespeicherte Regel auslösen. Vorbereitete NPC-Reaktionen in Solo- und
+Gruppenabenteuern können eine dafür freigegebene Universumsregel auslösen.
+Selbstständige NPC-Routinen und weitere automatische Auslöser fehlen noch.
+
+Der Editor führt mit **Weiter** durch Auslöser, Berechnung, Bedingung,
+Wirkungen und Freigabe. Bereits erreichte Schritte sind über die Leiste
+erneut erreichbar. Für einen Rechenschritt zuerst den Baustein wählen und mit
+**+ Rechenschritt hinzufügen** ergänzen. Weitere Figurenwirkungen erscheinen
+mit **+ Figurenwirkung hinzufügen**. Hinzugefügte Schritte und Wirkungen
+können wieder entfernt werden. Ohne JavaScript erscheint
+das gesamte Formular mit zusätzlichen leeren Zeilen. Die
+Auswahl enthält derzeit nur tatsächlich angeschlossene Auslöser; etwa ein
+automatischer Rettungswurf oder frei definierbare Engine-Ereignisse sind
+noch nicht verfügbar.
 
 ## Eine Formel erstellen
 
-1. **Neuer Formelentwurf** öffnen und einen Namen eingeben.
-2. Für jeden Rechenschritt Plus oder Minus und die Art auswählen:
+1. **Neuer Formelentwurf** öffnen, einen Namen und bei Bedarf den
+   universumsweiten Auslöser wählen.
+2. Für jeden Rechenschritt Plus, Minus oder Mal und die Art auswählen:
    **Zahl**, **Variable**, **Würfel**, einen Figurenwert oder eine
    Gegenstandseigenschaft aus der Ausrüstung der handelnden oder betroffenen
-   Figur oder einen Zahlenwert aus dem Bestiarium.
+   Figur, eine Eigenschaft des verwendeten Gegenstands oder einen Zahlenwert
+   aus dem Bestiarium.
 3. Eine ganze Zahl, einen Variablennamen oder einen Würfelausdruck wie `W6`
    eintragen. Für einen Figurenwert stattdessen das Charakterfeld auswählen.
    Für eine Gegenstandseigenschaft den Ausrüstungsslot auswählen und den
-   Namen der Eigenschaft exakt eintragen. Für Bestiariumswerte den Namen des
-   Zahlenwerts exakt eintragen.
+   Namen der Eigenschaft exakt eintragen. Für den verwendeten Gegenstand ist
+   kein Slot nötig. Für Bestiariumswerte den Namen des Zahlenwerts exakt eintragen.
    Leere Zahl-, Variablen- und Würfelschritte werden nicht gespeichert.
-4. **Formelentwurf speichern** wählen. Über **Formel bearbeiten** können
+4. **Regel speichern** wählen. Über **Formel bearbeiten** können
    weitere Schritte ergänzt oder bestehende verändert werden.
 
-Die Formel wird von oben nach unten berechnet. Es sind höchstens 20
+Mit **Universumsweiter Auslöser** legt die Universumsleitung fest, ob eine
+zugeordnete Regel beim Gegenstandsverbrauch oder bei einer NPC-Reaktion
+ausgeführt werden soll. Bei NPC-Reaktionen kann sie zwischen jeder Reaktion,
+Erfolg und Misserfolg wählen. Zusätzlich bestimmt die Ergebnisbedingung der
+Formel, ob ihre Wirkungen eintreten. Der Auslöser allein verändert bestehende
+Abenteuer und Gegenstände nicht: Die Regelfassung muss dem jeweiligen Inhalt
+ausdrücklich zugeordnet und die Regel aktiviert sein.
+
+Die Formel wird von oben nach unten berechnet, ohne Punkt-vor-Strich-Regel:
+`Plus 2`, `Mal 3`, `Plus 1` ergibt 7. Es sind höchstens 20
 Schritte und insgesamt 100 Würfel erlaubt. Jeder Zwischenwert muss zwischen
 −1000000 und 1000000 liegen. Die Würfelnotation folgt den bestehenden
 [Würfelregeln](06-wuerfeln.md); beim Test sind nur Würfel erlaubt, die im
@@ -47,6 +71,10 @@ hinterlegt sein, etwa `Waffenwert | 4`. Verwendet wird der freigegebene
 Inventarstand, nicht eine später geänderte Katalogvorlage. Fehlt der Slot,
 Gegenstand oder Wert, wird die Berechnung abgelehnt. Wird die Ausrüstung
 zwischen Vorschau und Bestätigung verändert, muss neu geprüft werden.
+Für die Eigenschaft des verwendeten Gegenstands wird in der Vorschau ein
+Beispielwert eingegeben. Diese Vorschau kann nicht verbindlich ausgeführt
+werden; der echte Wert wird erst beim Verwenden eines zugeordneten Exemplars
+gelesen.
 Für Bestiariumswerte wählst du beim Test eine freigegebene Universumsvorlage.
 Ihre Stufenentwicklung wird berücksichtigt. Fehlt der benannte Wert oder
 wird die Vorlage vor der Bestätigung verändert, muss neu geprüft werden.
@@ -65,10 +93,46 @@ Wirkungen, die zusätzlich abgeleitete Werte wie eine Stufe ändern würden,
 werden derzeit mit einer Fehlermeldung abgelehnt. Die Vorschau verändert
 keine Werte.
 
+## Gegenstände mit Universumsphysik
+
+Im Gegenstandseditor unter **Ausrüstung oder konfigurierbarer Verbrauch** eine
+Verbrauchsvoraussetzung und unter **Universumsphysik bei Verbrauch** eine aktive
+Regel auswählen. Die Regel darf Zahlen, Würfel, Werte und angelegte Gegenstände
+der handelnden Figur sowie Eigenschaften des verwendeten Gegenstands verwenden
+und nur diese Figur verändern. Variablen,
+Bestiariumsquellen und andere Zielfiguren sind für diesen Auslöser noch nicht
+verfügbar. Einfache Wirkungen und Ergebnisbereiche müssen leer und die
+Wirkungsdauer dauerhaft sein.
+
+Beispiel: Hinterlege beim Gegenstand die Eigenschaft `Stufe | 2`. Eine
+wiederverwendbare Regel mit `Plus: Eigenschaft des verwendeten Gegenstands`
+und dem Namen `Stufe`, gefolgt von `Mal: Zahl 3`, ergibt 6. Eine Wirkung
+addiert dieses Ergebnis zum gewünschten Attribut. Ein anderes Exemplar mit
+`Stufe | 1` ergibt 3. „Stufe“ ist hier eine frei benannte Eigenschaft,
+kein eigenes typisiertes Itemlevel. Fehlende, nicht ganzzahlige oder außerhalb
+von −1000000 bis 1000000 liegende Werte verhindern die gesamte Verwendung.
+
+Der Gegenstand speichert die gewählte Regelfassung. Änderungen an der
+Universumsregel oder am Katalog verändern bereits ausgegebene Exemplare nicht;
+im Editor kann eine neuere Fassung ausdrücklich gewählt werden. Eine
+SL-Freigabe oder eine ausgesetzte Runde wird weiterhin vor der Ausführung
+abgewartet. Bei erlaubter Profilverwendung gelten die vorhandenen Profilregeln.
+Bei erfolgreicher Verwendung werden Rechenweg, Würfel und Wirkungen im
+Gegenstandsergebnis und im Leitungsprotokoll gespeichert. Ist die
+Ergebnisbedingung der Physikregel nicht erfüllt, wird der Gegenstand dennoch
+verbraucht, aber keine Physikwirkung angewendet.
+
+Verbrauch, Charakteränderungen und Protokolleinträge bilden eine Transaktion.
+Fehlende Quellen, Grenzen, offene Anträge oder unzulässige gemeinsame
+Kampagnenbögen verhindern den gesamten Vorgang. Ein abgeschlossenes Exemplar
+kann nicht erneut verwendet werden. Die Auswahl ist nur der Universumsleitung
+zugänglich; eine reine Kampagnenleitung kann keine Regel eigenmächtig für einen
+neuen Kataloggegenstand hinterlegen.
+
 ## Aktive Regeln manuell ausführen
 
 Eine Formel mit mindestens einer Wirkung kann im Editor ausdrücklich auf
-**Aktiv für manuelle Ausführung** gesetzt werden. Wähle die beteiligten
+**Aktive Regel** gesetzt werden. Wähle die beteiligten
 freigegebenen Universumsfiguren und teste die Formel. Ist die Bedingung
 erfüllt, zeigt die Vorschau alle Wirkungen und **Wirkungen verbindlich
 ausführen** an. Erst diese Bestätigung verändert die Basisbögen; ein
@@ -105,13 +169,36 @@ an einer Ausführung beteiligt sein. Das Ergebnis und die Wirkungen stehen im
 Kampagnenprotokoll. Eine Kampagnenleitung ohne Zugriff auf das Universum kann
 die Regeln hier derzeit nicht ausführen.
 
-**Mit Beispielwerten testen** zeigt jeden Schritt, die einzelnen
+**Simulation mit Beispielwerten öffnen** zeigt in einem Popup jeden Schritt, die einzelnen
 Würfelergebnisse und das Gesamtergebnis. Gleich benannte Variablen verwenden
 denselben Wert. Die Vorschau ist fünf Minuten verfügbar, ändert keine
-Spieldaten und wird bei erneutem Test neu gewürfelt.
+Spieldaten und wird bei erneutem Test neu gewürfelt. Getestet wird die
+gespeicherte Fassung; Änderungen im Editor zuerst speichern. Eine angebotene
+verbindliche Ausführung muss zusätzlich ausdrücklich bestätigt werden.
 
 Ein mögliches Beispiel ist `W6 + Waffenwert + Geschick − Schutzwert`.
 Waffen- oder Schutzwerte können aus einem ausgewählten Ausrüstungsslot
-stammen. Kategoriefilter und die automatische Verknüpfung mit
-Gegenstandsaktionen fehlen noch. Veränderbare Bestiariumsfiguren sind noch
-nicht als Ziel von Wirkungen verfügbar.
+stammen. Kategoriefilter, selbstständige NPC-Routinen und veränderbare
+Bestiariumsfiguren als Ziel von Wirkungen fehlen noch.
+
+## NPC-Reaktionen in Abenteuern
+
+Die Universumsleitung erstellt eine aktive Regel mit einem NPC-Auslöser.
+Die Kampagnenleitung kann diese bei einer vorbereiteten NPC-Reaktion einer
+Abenteuerentscheidung auswählen und den NPC-Namen und höchstens einen
+Zahlenwert ausdrücklich freigeben. Ein in der Formel verwendeter
+Bestiariumswert muss genau diesem ausgewählten Wert entsprechen. Die Regel
+kann außerdem Zahlen, Würfel, Werte und Ausrüstung der ausführenden
+Spielerfigur verwenden und nur diese Figur verändern. Andere Zielpersonen,
+weitere NPC-Werte und freie Variablen werden für diesen Auslöser nicht
+unterstützt.
+
+Der im Universum gewählte Auslöser bestimmt, ob bei jeder NPC-Reaktion,
+nur bei Erfolg oder nur bei Misserfolg der NPC-Probe gewürfelt wird. Die
+Regel und der freigegebene NPC-Wert werden als feste Fassung im Abenteuer
+gespeichert; laufende Veröffentlichungen ändern sich nicht nachträglich.
+Die Reaktion folgt der Spielerentscheidung. Kosten, Physikwirkungen,
+Protokoll und Abenteuerfortschritt werden zusammen gespeichert oder
+vollständig zurückgerollt. Der Rechenweg und die Wirkungen stehen im
+Reaktionsbeleg; fehlende Quellen oder unzulässige Werte verhindern die
+Aktion. Dies ist eine vorbereitete Reaktion, keine eigenständige NPC-Routine.

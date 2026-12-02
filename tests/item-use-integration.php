@@ -531,6 +531,160 @@ try {
 	$check( true === $scoped_use( $world, $basis, $approval_range, 'review_item_use', 'game', 'approve' ), 'Approved profile outcome did not roll.' );
 	$gear = ps_pen_paper_gear_state( $basis_id ); $attempt_ids = array_keys( $gear['uses']['receipts'] ); $attempt = end( $attempt_ids );
 	$check( $gear['uses']['receipts'][ $attempt ]['roll'] && isset( $gear['active']['items'][ $approval_range ] ), 'Approval bypassed the outcome roll or consumed a reusable item.' );
+	add_post_meta( $world_id, '_pspp_universe', array( 'revision' => 1, 'name' => 'Basis inventory fixture', 'description' => '' ) );
+	$formula = array( 'name' => 'Gegenstandsauslöser', 'terms' => array( array( 'operator' => 'add', 'type' => 'dice', 'value' => 'W6' ) ),
+		'condition' => array( 'operator' => 'always', 'value' => 0 ), 'effects' => array(
+			array( 'role' => 'actor', 'field' => $attribute, 'operator' => 'add', 'source' => 'constant', 'amount' => 1 ),
+			array( 'role' => 'actor', 'field' => $resource, 'operator' => 'subtract', 'source' => 'constant', 'amount' => 1 ),
+		), 'active' => true );
+	$check( true === ps_pen_paper_save_universe_physics_formula( $world_id, '', $formula, '1' ), 'Could not save item physics formula.' );
+	$doc = ps_pen_paper_universe_document( $world_id ); $formula_id = key( $doc['physics_formulas'] );
+	$physics_item = $resource_item; $physics_item['name'] = 'Physiktrank';
+	$physics_item['use'] = array( 'condition' => 'immediate', 'expression' => '', 'attribute' => '', 'threshold' => '0',
+		'failure' => 'keep', 'effects' => array(), 'temporary' => 'permanent', 'rounds' => '0', 'physics_formula' => $formula_id );
+	$physics_item_id = ps_pen_paper_save_item( $world, 0, $physics_item, '0' );
+	$check( is_int( $physics_item_id ), 'Could not save physics item.', $physics_item_id );
+	$physics_character_id = wp_insert_post( array( 'post_type' => 'pspp_character', 'post_status' => 'private', 'post_parent' => $world_id, 'post_author' => $users['player'] ), true );
+	$physics_raw = ps_pen_paper_raw_character_state( $basis_id ); $physics_raw['revision'] = 1;
+	$physics_raw['active']['values'][ $attribute ] = 5; $physics_raw['active']['values'][ $resource ]['current'] = 3;
+	$physics_raw['pending'] = null;
+	$check( is_int( $physics_character_id ) && add_post_meta( $physics_character_id, '_pspp_character', $physics_raw ), 'Physics item character fixture failed.' );
+	$physics_character = get_post( $physics_character_id );
+	$physics_uuid = $issue( $world, $physics_character, $physics_item_id );
+	$physics_gear = ps_pen_paper_gear_state( $physics_character_id );
+	$events_before = count( get_posts( array( 'post_type' => 'pspp_event', 'post_status' => 'private', 'post_parent' => $world_id, 'posts_per_page' => -1, 'fields' => 'ids' ) ) );
+	$fail_gear = static function ( $result, $object_id, $key ) use ( $physics_character_id ) {
+		return $physics_character_id === $object_id && '_pspp_gear' === $key ? false : $result;
+	};
+	wp_set_current_user( $users['player'] );
+	$check( is_wp_error( ps_pen_paper_parse_item_use_rule( $world, $physics_item['use'] ) ), 'Player attached a universe physics rule.' );
+	$physics_input = $scoped_input( $world, $physics_character, $physics_uuid );
+	wp_set_current_user( $users['outsider'] );
+	$check( is_wp_error( ps_pen_paper_use_item( $world, $physics_character_id, 'use_item', $physics_input, (string) $physics_gear['revision'], 'profile' ) ) && $physics_raw === ps_pen_paper_raw_character_state( $physics_character_id ),
+		'Outsider executed a physics item.' );
+	wp_set_current_user( $users['player'] );
+	add_filter( 'update_post_metadata', $fail_gear, 10, 3 );
+	try { $failed = $scoped_use( $world, $physics_character, $physics_uuid ); }
+	finally { remove_filter( 'update_post_metadata', $fail_gear, 10 ); }
+	$check( is_wp_error( $failed ) && $physics_raw === ps_pen_paper_raw_character_state( $physics_character_id ) &&
+		$physics_gear === ps_pen_paper_gear_state( $physics_character_id ) &&
+		$events_before === count( get_posts( array( 'post_type' => 'pspp_event', 'post_status' => 'private', 'post_parent' => $world_id, 'posts_per_page' => -1, 'fields' => 'ids' ) ) ),
+		'Physics, item consumption and events did not roll back together.', $failed );
+	$success = $scoped_use( $world, $physics_character, $physics_uuid );
+	$physics_after = ps_pen_paper_raw_character_state( $physics_character_id );
+	$physics_receipt = ps_pen_paper_gear_state( $physics_character_id )['uses']['receipts'][ $physics_uuid ] ?? null;
+	$check( true === $success && 6 === $physics_after['active']['values'][ $attribute ] && 2 === $physics_after['active']['values'][ $resource ]['current'] &&
+		isset( $physics_receipt['physics']['result']['steps'][0]['roll'] ) && 2 === count( $physics_receipt['physics']['effects'] ), 'Item physics did not save its roll and ordered effects.', $success );
+	$valid_import = ps_pen_paper_prepare_import_validate_known( '_pspp_gear', ps_pen_paper_gear_state( $physics_character_id ), array( 'parent_id' => $world_id ), array() );
+	$check( true === $valid_import, 'Physics item receipt failed import validation.', $valid_import );
+	$check( is_wp_error( $scoped_use( $world, $physics_character, $physics_uuid ) ) &&
+		$physics_after === ps_pen_paper_raw_character_state( $physics_character_id ), 'Physics item replayed.' );
+	wp_set_current_user( $users['gm'] );
+	$changed_formula = $formula; $changed_formula['effects'][0]['amount'] = 2;
+	$check( true === ps_pen_paper_save_universe_physics_formula( $world_id, $formula_id, $changed_formula, '2' ), 'Could not change saved physics rule.' );
+	$approval_input = $physics_item; $approval_input['outside'] = 'approval';
+	$approval_physics_id = ps_pen_paper_save_item( $world, 0, $approval_input, '0' );
+	$check( is_int( $approval_physics_id ), 'Could not save approval physics item.', $approval_physics_id );
+	$approval_physics_uuid = $issue( $world, $physics_character, $approval_physics_id );
+	wp_set_current_user( $users['player'] );
+	$check( true === $scoped_use( $world, $physics_character, $approval_physics_uuid ) &&
+		$physics_after === ps_pen_paper_raw_character_state( $physics_character_id ), 'Approval applied physics before review.' );
+	wp_set_current_user( $users['gm'] );
+	$check( true === $scoped_use( $world, $physics_character, $approval_physics_uuid, 'review_item_use', 'game', 'approve' ) &&
+		8 === ps_pen_paper_raw_character_state( $physics_character_id )['active']['values'][ $attribute ], 'Approval did not execute the selected saved rule.' );
+	$old_uuid = $issue( $world, $physics_character, $physics_item_id );
+	$unmet_formula = $formula; $unmet_formula['condition'] = array( 'operator' => 'gte', 'value' => 7 );
+	$check( true === ps_pen_paper_save_universe_physics_formula( $world_id, $formula_id, $unmet_formula, '3' ), 'Could not save unmet physics condition.' );
+	$unmet_item_id = ps_pen_paper_save_item( $world, 0, $physics_item, '0' );
+	$check( is_int( $unmet_item_id ), 'Could not save unmet-condition item.', $unmet_item_id );
+	$unmet_uuid = $issue( $world, $physics_character, $unmet_item_id );
+	wp_set_current_user( $users['player'] );
+	$unmet_before = ps_pen_paper_raw_character_state( $physics_character_id );
+	$check( true === $scoped_use( $world, $physics_character, $unmet_uuid ) &&
+		$unmet_before === ps_pen_paper_raw_character_state( $physics_character_id ) &&
+		array() === ps_pen_paper_gear_state( $physics_character_id )['uses']['receipts'][ $unmet_uuid ]['physics']['effects'],
+		'Unmet physics condition changed the character or was not recorded.' );
+	$check( true === $scoped_use( $world, $physics_character, $old_uuid ) &&
+		9 === ps_pen_paper_raw_character_state( $physics_character_id )['active']['values'][ $attribute ],
+		'An issued item silently adopted later changes to its physics rule.' );
+	wp_set_current_user( $users['gm'] );
+	$alias_for_physics = wp_insert_post( array( 'post_type' => 'pspp_character', 'post_status' => 'private', 'post_parent' => $campaign_id, 'post_author' => $users['player'] ), true );
+	$physics_base = ps_pen_paper_raw_character_state( $physics_character_id );
+	$alias_raw = array( 'revision' => 1, 'active' => $physics_base['active'], 'pending' => null,
+		'context' => array( 'universe_id' => $world_id, 'source_id' => $physics_character_id, 'source_revision' => $physics_base['revision'],
+			'mode' => 'shared', 'overrides' => array(), 'note' => '', 'resources' => array( $resource => array( 'mode' => 'shared', 'maximum' => 0 ) ) ) );
+	$check( is_int( $alias_for_physics ) && add_post_meta( $alias_for_physics, '_pspp_character', $alias_raw ), 'Physics alias fixture failed.' );
+	$resource_formula = $formula;
+	$resource_formula['effects'] = array( array( 'role' => 'actor', 'field' => $resource, 'operator' => 'add', 'source' => 'constant', 'amount' => 1 ) );
+	$check( true === ps_pen_paper_save_universe_physics_formula( $world_id, $formula_id, $resource_formula, '4' ), 'Could not save resource physics formula.' );
+	$limited_id = ps_pen_paper_save_item( $world, 0, $physics_item, '0' );
+	$check( is_int( $limited_id ), 'Could not save limited physics item.', $limited_id );
+	$limited_uuid = $issue( $world, $physics_character, $limited_id );
+	$limited_gear = ps_pen_paper_gear_state( $physics_character_id );
+	wp_set_current_user( $users['player'] );
+	$limited = $scoped_use( $world, $physics_character, $limited_uuid );
+	$check( is_wp_error( $limited ) && $physics_base === ps_pen_paper_raw_character_state( $physics_character_id ) &&
+		$limited_gear === ps_pen_paper_gear_state( $physics_character_id ) &&
+		$alias_raw === ps_pen_paper_raw_character_state( $alias_for_physics ), 'Shared alias limit failed to roll back physics consumption.', $limited );
+	wp_set_current_user( $users['gm'] );
+	$alias_raw['context']['resources'][ $resource ]['maximum'] = 2;
+	$alias_raw['revision']++;
+	$check( update_post_meta( $alias_for_physics, '_pspp_character', $alias_raw ), 'Could not change physics alias limit.' );
+	$physics_alias = get_post( $alias_for_physics );
+	$alias_uuid = $issue( $campaign, $physics_alias, $limited_id );
+	$alias_gear_before = ps_pen_paper_gear_state( $alias_for_physics );
+	$fail_alias_gear = static function ( $result, $object_id, $key ) use ( $alias_for_physics ) {
+		return $alias_for_physics === $object_id && '_pspp_gear' === $key ? false : $result;
+	};
+	wp_set_current_user( $users['player'] );
+	add_filter( 'update_post_metadata', $fail_alias_gear, 10, 3 );
+	try { $failed = $scoped_use( $campaign, $physics_alias, $alias_uuid, 'use_item', 'game' ); }
+	finally { remove_filter( 'update_post_metadata', $fail_alias_gear, 10 ); }
+	$check( is_wp_error( $failed ) && $physics_base === ps_pen_paper_raw_character_state( $physics_character_id ) &&
+		$alias_raw === ps_pen_paper_raw_character_state( $alias_for_physics ) &&
+		$alias_gear_before === ps_pen_paper_gear_state( $alias_for_physics ), 'Shared physics item did not roll back basis, alias and gear together.', $failed );
+	$alias_result = $scoped_use( $campaign, $physics_alias, $alias_uuid, 'use_item', 'game' );
+	$check( true === $alias_result && 1 === ps_pen_paper_raw_character_state( $physics_character_id )['active']['values'][ $resource ]['current'] &&
+		1 === ps_pen_paper_character_state( $campaign, $physics_alias, false )['active']['values'][ $resource ]['current'],
+		'Shared campaign physics item did not update the base and alias exactly once.', $alias_result );
+	wp_set_current_user( $users['gm'] );
+	$source_formula = $formula;
+	$source_formula['terms'] = array( array( 'operator' => 'add', 'type' => 'actor_item', 'value' => 'Waffenwert', 'slot' => 'kopf' ) );
+	$source_formula['effects'] = array( array( 'role' => 'actor', 'field' => $attribute, 'operator' => 'subtract' ) );
+	$check( true === ps_pen_paper_save_universe_physics_formula( $world_id, $formula_id, $source_formula, '5' ), 'Could not save equipment-source formula.' );
+	$source_id = ps_pen_paper_save_item( $world, 0, $physics_item, '0' );
+	$source_hat = $hat_input; $source_hat['bonuses'] = array(); $source_hat['properties'] = 'Waffenwert | 2';
+	$source_hat_id = ps_pen_paper_save_item( $world, 0, $source_hat, '0' );
+	$check( is_int( $source_id ) && is_int( $source_hat_id ), 'Equipment-source items could not be saved.' );
+	$source_uuid = $issue( $world, $physics_character, $source_id );
+	$source_hat_uuid = $issue( $world, $physics_character, $source_hat_id );
+	$source_gear = ps_pen_paper_gear_state( $physics_character_id );
+	$source_before = ps_pen_paper_raw_character_state( $physics_character_id );
+	wp_set_current_user( $users['player'] );
+	$check( is_wp_error( $scoped_use( $world, $physics_character, $source_uuid ) ) &&
+		$source_gear === ps_pen_paper_gear_state( $physics_character_id ) && $source_before === ps_pen_paper_raw_character_state( $physics_character_id ),
+		'Missing equipment source did not stop the entire item action.' );
+	$check( true === ps_pen_paper_save_gear( $world, $physics_character_id, 'equip_items', array( 'slots' => array( 'kopf' => $source_hat_uuid ) ), (string) $source_gear['revision'], 'profile' ),
+		'Could not equip physics source.' );
+	$source_result = $scoped_use( $world, $physics_character, $source_uuid );
+	$source_receipt = ps_pen_paper_gear_state( $physics_character_id )['uses']['receipts'][ $source_uuid ]['physics'] ?? null;
+	$check( true === $source_result && 7 === ps_pen_paper_raw_character_state( $physics_character_id )['active']['values'][ $attribute ] &&
+		( $source_receipt['item_sources'][0]['instance_id'] ?? null ) === $source_hat_uuid &&
+		2 === ( $source_receipt['result']['total'] ?? null ), 'Equipped item property was not applied and recorded.', $source_result );
+	wp_set_current_user( $users['gm'] );
+	$alias_raw = ps_pen_paper_raw_character_state( $alias_for_physics );
+	$alias_raw['context']['gear_shared'] = true; $alias_raw['revision']++;
+	$check( update_post_meta( $alias_for_physics, '_pspp_character', $alias_raw ), 'Could not share the physics inventory.' );
+	$shared_gear_uuid = $issue( $world, $physics_character, $source_id );
+	$source_before = ps_pen_paper_raw_character_state( $physics_character_id );
+	wp_set_current_user( $users['player'] );
+	$shared_gear_result = $scoped_use( $campaign, $physics_alias, $shared_gear_uuid, 'use_item', 'game' );
+	$check( true === $shared_gear_result && $source_before === ps_pen_paper_raw_character_state( $physics_character_id ) &&
+		5 === ps_pen_paper_character_state( $campaign, $physics_alias, false )['active']['values'][ $attribute ] &&
+		! isset( ps_pen_paper_gear_state( $physics_character_id )['active']['items'][ $shared_gear_uuid ] ) &&
+		isset( ps_pen_paper_gear_state( $physics_character_id )['uses']['receipts'][ $shared_gear_uuid ]['physics'] ),
+		'Shared play inventory and campaign override were not updated together.', $shared_gear_result );
+	wp_set_current_user( $users['gm'] );
 	$world_events = ps_pen_paper_get_events( $world );
 	$check( ! is_wp_error( $world_events ), 'Universe item-use journal failed native validation.', $world_events );
 	$campaign_events = ps_pen_paper_get_events( $campaign );

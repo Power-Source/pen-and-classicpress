@@ -494,7 +494,7 @@ function ps_pen_paper_save_item_locked( $scope, $id, $input, $revision, $image_p
 	if ( isset( $input['outside'] ) ) { $item['outside'] = $input['outside']; }
 	elseif ( $before['item'] && isset( $before['item']['outside'] ) ) { $item['outside'] = $before['item']['outside']; }
 	if ( isset( $input['use'] ) ) {
-		$use = ps_pen_paper_parse_item_use_rule( $scope, $input['use'] );
+		$use = ps_pen_paper_parse_item_use_rule( $scope, $input['use'], $before['item']['use_rule'] ?? null );
 		if ( is_wp_error( $use ) ) { return $use; }
 		if ( null !== $use ) { $item['use_rule'] = $use; }
 	} elseif ( $before['item'] && isset( $before['item']['use_rule'] ) ) { $item['use_rule'] = $before['item']['use_rule']; }

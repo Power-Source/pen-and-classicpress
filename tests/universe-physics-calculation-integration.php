@@ -29,5 +29,15 @@ $check( is_wp_error( ps_pen_paper_universe_physics_calculate( array(
 $check( is_wp_error( ps_pen_paper_universe_physics_calculate( array(
 	array( 'operator' => 'add', 'type' => 'constant', 'value' => '2' ),
 ), array(), array( '6' ) ) ), 'Unvalidated input was accepted.' );
+$product = ps_pen_paper_universe_physics_calculate( array(
+	array( 'operator' => 'add', 'type' => 'used_item', 'value' => 'Stufe' ),
+	array( 'operator' => 'multiply', 'type' => 'constant', 'value' => -3 ),
+	array( 'operator' => 'add', 'type' => 'constant', 'value' => 1 ),
+), array(), array( '6' ), array( 'used_item:Stufe' => 2 ) );
+$check( ! is_wp_error( $product ) && -5 === $product['total'] && -6 === $product['steps'][1]['total'], 'Multiplication did not use sequential item-source values.' );
+$check( is_wp_error( ps_pen_paper_universe_physics_calculate( array(
+	array( 'operator' => 'add', 'type' => 'constant', 'value' => 1000000 ),
+	array( 'operator' => 'multiply', 'type' => 'constant', 'value' => 2 ),
+), array(), array( '6' ) ) ), 'Out-of-bounds product was accepted.' );
 
 WP_CLI::success( 'Universe physics calculation validates terms, resolves values and records dice and steps without changing game state.' );

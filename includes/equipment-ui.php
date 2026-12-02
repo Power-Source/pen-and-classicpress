@@ -152,17 +152,19 @@ function ps_pen_paper_render_equipment_catalogue( $scope, $page_id ) {
 	if ( is_wp_error( $gallery_policy ) ) { echo '<p role="alert">' . esc_html( $gallery_policy->get_error_message() ) . '</p>'; return; }
 	$kinds = array();
 	$filter_tags = $gallery_policy ? ps_pen_paper_gallery_settings( $gallery_policy )['tags'] : array();
+	$filter_categories = $gallery_policy ? ps_pen_paper_catalogue_categories( $gallery_policy, 'item' ) : array();
 	foreach ( $catalogue as $state ) {
 		$kinds[ $state['item']['kind'] ] = $state['item']['kind'];
 		$filter_tags = array_merge( $filter_tags, $state['item']['tags'] ?? array() );
+		$filter_categories = array_merge( $filter_categories, $state['item']['categories'] ?? array() );
 	}
 	echo '<section data-catalogue-gallery><h3>' . esc_html__( 'Universumskatalog', 'ps-pen-paper' ) . '</h3>';
-	ps_pen_paper_catalogue_filters( array_values( array_unique( $filter_tags ) ), $kinds );
+	ps_pen_paper_catalogue_filters( array_values( array_unique( $filter_tags ) ), $kinds, array_values( array_unique( $filter_categories ) ) );
 	echo '<div class="pspp-catalogue-grid">';
 	foreach ( $catalogue as $item_id => $state ) :
 		$parent = ps_pen_paper_get_character_scope( $state['scope_id'] );
 		if ( ! $parent ) { echo '<p role="alert">' . esc_html__( 'Der Ursprung eines Gegenstands fehlt.', 'ps-pen-paper' ) . '</p>'; continue; }
-		ps_pen_paper_catalogue_entry_start( $state['item']['name'], $state['item']['description'], $state['item']['kind'], $state['item']['tags'] ?? array(), $parent, $state['item']['asset_id'], 'pspp-item-' . $item_id );
+		ps_pen_paper_catalogue_entry_start( $state['item']['name'], $state['item']['description'], $state['item']['kind'], $state['item']['tags'] ?? array(), $parent, $state['item']['asset_id'], 'pspp-item-' . $item_id, $state['item']['categories'] ?? array() );
 		if ( 'pspp_campaign' === $parent->post_type ) { echo '<p>' . esc_html__( 'Bestehende Kampagnenvorlage', 'ps-pen-paper' ) . '</p>'; }
 		ps_pen_paper_catalogue_popup_start( __( 'Details und Bearbeitung', 'ps-pen-paper' ) );
 		ps_pen_paper_render_item_card( $state['item'], $parent );
@@ -213,6 +215,7 @@ function ps_pen_paper_render_item_form( $scope, $schema, $page_id, $id = 0, $sta
 			<label><?php esc_html_e( 'Schlagwörter (durch Komma getrennt)', 'ps-pen-paper' ); ?><input name="equipment[tags]" value="<?php echo esc_attr( implode( ', ', $item['tags'] ?? array() ) ); ?>"></label>
 			<p><?php echo esc_html( __( 'Im Universum verfügbare Schlagwörter:', 'ps-pen-paper' ) . ' ' . implode( ', ', ps_pen_paper_gallery_settings( $policy )['tags'] ) ); ?></p>
 		<?php endif; ?>
+		<?php if ( ! is_wp_error( $policy ) ) { ps_pen_paper_render_catalogue_categories( $policy, 'item', $item['categories'] ?? array(), 'equipment' ); } ?>
 		<fieldset><legend><?php esc_html_e( 'Erlaubte Ausrüstungsslots', 'ps-pen-paper' ); ?></legend>
 			<?php foreach ( $schema['slots'] as $slot_id => $slot ) : ?>
 				<label class="pspp-check"><input type="checkbox" name="equipment[allowed_slots][]" value="<?php echo esc_attr( $slot_id ); ?>" data-gallery-slot-kind="<?php echo esc_attr( $slot['kind'] ); ?>" <?php checked( in_array( $slot_id, $item['allowed_slots'] ?? array(), true ) ); ?>><?php echo esc_html( $slot['label'] . ' · ' . $slot['kind'] ); ?></label>

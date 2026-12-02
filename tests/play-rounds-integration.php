@@ -84,6 +84,12 @@ try {
 	$scene_id = $success( ps_pen_paper_save_scene( $source, 0, array( 'title' => 'START', 'text' => 'Visible story', 'secret' => 'SECRET_ROUND_NOTE', 'grid' => '0' ), '0' ), 'Scene fixture failed' );
 	$success( ps_pen_paper_publish_scene( $source, $scene_id, '1', 'confirmed' ), 'Scene publication failed' );
 	$adventure_id = $success( ps_pen_paper_save_adventure( $source, 0, 'Round adventure', (string) $scene_id, '0' ), 'Adventure fixture failed' );
+	$editor_url = ps_pen_paper_adventure_editor_url( 0, $source_id, $adventure_id );
+	parse_str( wp_parse_url( $editor_url, PHP_URL_QUERY ), $editor_query );
+	$check( '/wp-admin/admin.php' === substr( wp_parse_url( $editor_url, PHP_URL_PATH ), -19 ) &&
+		'ps-pen-paper' === $editor_query['page'] && (string) $source_id === $editor_query['campaign_id'] &&
+		(string) $adventure_id === $editor_query['pspp_adventure'] && 'pspp-story' === wp_parse_url( $editor_url, PHP_URL_FRAGMENT ),
+		'Backend adventure editor URL did not return to the selected campaign and adventure.' );
 	$npc_input = array( 'kind' => 'enemy', 'name' => 'Prepared watcher', 'description' => 'A watcher',
 		'secret' => 'REACTION_PRIVATE_SECRET', 'scene_id' => '0', 'properties' => '', 'values' => 'Attention | 4' );
 	$npc_id = $success( ps_pen_paper_save_npc( $source, 0, $npc_input, '0' ), 'Reaction NPC fixture failed' );

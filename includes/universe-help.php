@@ -29,6 +29,7 @@ function ps_pen_paper_handbook_files() {
 		'22-sicherung.md' => 'docs/handbuch/22-sicherung.md',
 		'23-wiederherstellung.md' => 'docs/handbuch/23-wiederherstellung.md',
 		'24-spieltermine.md' => 'docs/handbuch/24-spieltermine.md',
+		'25-universumsphysik.md' => 'docs/handbuch/25-universumsphysik.md',
 	);
 }
 
@@ -93,6 +94,7 @@ function ps_pen_paper_render_universe_help( $section, $admin_workspace ) {
 		array( 'items', __( 'Hilfe zu Gegenständen', 'ps-pen-paper' ), '15-gegenstaende-ausruestung.md' ),
 		array( 'bestiary', __( 'Hilfe zum Bestiarium', 'ps-pen-paper' ), '17-bestiarium.md' ),
 		array( 'rules', __( 'Hilfe zum Regelwerk', 'ps-pen-paper' ), '04-regeln-charakterfelder.md' ),
+		array( 'physics', __( 'Hilfe zur Universumsphysik', 'ps-pen-paper' ), '25-universumsphysik.md' ),
 		array( 'tools', __( 'Hilfe zu Beutetabellen', 'ps-pen-paper' ), '18-beute.md' ),
 		array( 'tools', __( 'Hilfe zum Weltlexikon', 'ps-pen-paper' ), '19-weltlexikon.md' ),
 	);

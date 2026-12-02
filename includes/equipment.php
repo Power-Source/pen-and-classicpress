@@ -328,6 +328,7 @@ function ps_pen_paper_validate_item( $item ) {
 	if ( array_key_exists( 'use_rule', $item ) && ! ps_pen_paper_validate_item_use_rule( $item['use_rule'] ) ) { return false; }
 	if ( array_key_exists( 'requirement', $item ) && ! ps_pen_paper_valid_item_requirement( $item['requirement'] ) ) { return false; }
 	if ( array_key_exists( 'tags', $item ) && ! ps_pen_paper_valid_gallery_tags( $item['tags'] ) ) { return false; }
+	if ( array_key_exists( 'categories', $item ) && ! ps_pen_paper_valid_gallery_tags( $item['categories'] ) ) { return false; }
 	if ( array_key_exists( 'allowed_slots', $item ) ) {
 		if ( ! is_array( $item['allowed_slots'] ) || array_values( $item['allowed_slots'] ) !== $item['allowed_slots'] ||
 			count( $item['allowed_slots'] ) > 30 || count( array_unique( $item['allowed_slots'], SORT_REGULAR ) ) !== count( $item['allowed_slots'] ) ) { return false; }
@@ -472,6 +473,15 @@ function ps_pen_paper_save_item_locked( $scope, $id, $input, $revision, $image_p
 			return new WP_Error( 'invalid_item_tags', __( 'Bitte verwende nur die im Universum konfigurierten Schlagwörter.', 'ps-pen-paper' ) );
 		}
 	} elseif ( $before['item'] && isset( $before['item']['tags'] ) ) { $item['tags'] = $before['item']['tags']; }
+	if ( isset( $input['categories_complete'] ) ) {
+		$category_scope = ps_pen_paper_portrait_policy_scope( $scope );
+		if ( is_wp_error( $category_scope ) ) { return $category_scope; }
+		$category_policy = $category_scope ? ps_pen_paper_character_policy( $category_scope->ID ) : null;
+		if ( is_wp_error( $category_policy ) ) { return $category_policy; }
+		$categories = ps_pen_paper_prepare_catalogue_categories( $input, $category_policy, 'item', $before['item']['categories'] ?? array() );
+		if ( is_wp_error( $categories ) ) { return $categories; }
+		if ( $categories ) { $item['categories'] = $categories; }
+	} elseif ( isset( $before['item']['categories'] ) ) { $item['categories'] = $before['item']['categories']; }
 	if ( isset( $input['allowed_slots_complete'] ) ) {
 		if ( 'complete' !== $input['allowed_slots_complete'] || ( isset( $input['allowed_slots'] ) && ! is_array( $input['allowed_slots'] ) ) ) { return ps_pen_paper_equipment_error(); }
 		$item['allowed_slots'] = array_values( $input['allowed_slots'] ?? array() );

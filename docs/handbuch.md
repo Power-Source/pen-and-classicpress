@@ -15,6 +15,7 @@ Wähle ein Thema. Jede Seite enthält einen Rückweg zur Übersicht und Links zu
 ## Regeln und Spielen
 
 - <a id="4-regeln-und-charakterfelder"></a>[Regeln und Charakterfelder](handbuch/04-regeln-charakterfelder.md)
+- [Universumsphysik: Formelentwürfe](handbuch/25-universumsphysik.md)
 - <a id="5-charaktere-und-freigaben"></a>[Charaktere und Freigaben](handbuch/05-charaktere-freigaben.md)
 - <a id="6-würfeln"></a>[Würfeln](handbuch/06-wuerfeln.md)
 - <a id="7-ressourcen-verwalten"></a>[Ressourcen verwalten](handbuch/07-ressourcen.md)

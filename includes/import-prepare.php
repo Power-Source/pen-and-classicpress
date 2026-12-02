@@ -632,7 +632,8 @@ function ps_pen_paper_prepare_import_validate_known( $key, $value, $record, $par
 				is_int( $value['revision'] ) && $value['revision'] > 0 && is_string( $value['name'] ) &&
 				'' !== $value['name'] && is_string( $value['description'] ) &&
 				( ! array_key_exists( 'introduction', $value ) || ( is_string( $value['introduction'] ) && strlen( $value['introduction'] ) <= 20000 ) ) &&
-				( ! array_key_exists( 'chapters', $value ) || ps_pen_paper_valid_universe_chapters( $value['chapters'] ) );
+				( ! array_key_exists( 'chapters', $value ) || ps_pen_paper_valid_universe_chapters( $value['chapters'] ) ) &&
+				( ! array_key_exists( 'physics_formulas', $value ) || ps_pen_paper_universe_physics_valid_formulas( $value['physics_formulas'] ) );
 		case '_pspp_character':
 			$rules = ps_pen_paper_import_meta( $parsed, $parent_id, '_pspp_rules' );
 			return ps_pen_paper_import_rules_valid( $rules ) && ps_pen_paper_import_character_valid( $value, $rules );

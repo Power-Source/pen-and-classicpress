@@ -36,7 +36,7 @@ try {
 	add_post_meta( $campaign->ID, '_pspp_player', (string) $users['player'] );
 	$path = wp_tempnam( 'pspp-npc.png' );
 	$check( false !== file_put_contents( $path, base64_decode( 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=' ) ), 'Image fixture failed.' );
-	$input = array( 'kind' => 'enemy', 'name' => 'PRIVATE_DOCK_GUARD', 'description' => 'VISIBLE_ONLY_TO_GMS', 'secret' => 'HIDDEN_IDENTITY', 'scene_id' => '0', 'properties' => "Fraktion | Hafenwache\n0 | Ziffernname", 'values' => "Mut | 3\nVorrat | 8" );
+	$input = array( 'kind' => 'enemy', 'name' => 'PRIVATE_DOCK_GUARD', 'description' => 'VISIBLE_ONLY_TO_GMS', 'secret' => 'HIDDEN_IDENTITY', 'scene_id' => '0', 'properties' => "Fraktion | Hafenwache\n0 | Ziffernname", 'values' => "Mut | 3\nVorrat | 8", 'level' => '3', 'level_growth' => 'Mut | 2', 'level_steps' => '2 | Mut | 10' );
 	wp_set_current_user( $users['gm'] );
 	$scene = ps_pen_paper_save_scene( $campaign, 0, array( 'title' => 'Dock scene', 'text' => 'Public dock', 'secret' => '', 'grid' => '0' ), '0' );
 	$check( is_int( $scene ), 'Scene fixture failed.' );
@@ -44,12 +44,30 @@ try {
 	$npc = ps_pen_paper_save_npc( $campaign, 0, $input, '0', $path );
 	$check( is_int( $npc ), 'NPC creation failed: ' . ( is_wp_error( $npc ) ? $npc->get_error_message() : '' ) );
 	$initial = ps_pen_paper_get_npc( $campaign, $npc );
-	$check( 3 === $initial['npc']['values'][0]['value'] && '0' === $initial['npc']['properties'][1]['label'], 'Free structured values lost.' );
+	$check( 3 === $initial['npc']['values'][0]['value'] && '0' === $initial['npc']['properties'][1]['label'] && 3 === $initial['npc']['level'], 'Free structured values or level lost.' );
+	$check( 12 === ps_pen_paper_npc_effective_values( $initial['npc'] )[0]['value'], 'NPC level growth and fixed step were not combined.' );
+	$reaction = array( 'npc' => $npc . ':1:0', 'expression' => '', 'threshold' => '5', 'when' => 'decision',
+		'success_text' => 'Success', 'failure_text' => 'Failure', 'confirmation' => 'confirmed' );
+	$prepared = ps_pen_paper_prepare_adventure_reaction( $campaign, $reaction, array(), ps_pen_paper_get_rules( $campaign->ID ) );
+	$check( ! is_wp_error( $prepared ) && 12 === $prepared['npc']['value']['value'], 'Storybuilder did not freeze the calculated NPC value.' );
 	$check( is_wp_error( ps_pen_paper_save_npc( $campaign, $npc, $input, '0' ) ) && is_wp_error( ps_pen_paper_get_npc( $other, $npc ) ), 'Stale or foreign record accepted.' );
 	$check( is_wp_error( ps_pen_paper_transfer_npc( $campaign, $npc, '1', 'confirmed', true ) ), 'Standalone campaign offered NPC.' );
 	foreach ( array( 'properties' => "Name | a\nName | b", 'values' => 'Mut | 1.5', 'name' => '', 'kind' => 'fixed_monster_class' ) as $key => $value ) {
 		$bad = $input; $bad[ $key ] = $value;
 		$check( is_wp_error( ps_pen_paper_save_npc( $campaign, $npc, $bad, '1' ) ), 'Malformed field accepted: ' . $key );
+	}
+	foreach ( array( '-1', '1.5', '1000001', 'not-a-level' ) as $bad_level ) {
+		$bad = $input; $bad['level'] = $bad_level;
+		$check( is_wp_error( ps_pen_paper_save_npc( $campaign, $npc, $bad, '1' ) ), 'Invalid NPC level accepted.' );
+	}
+	foreach ( array(
+		array( 'level_growth' => 'Unknown | 1' ),
+		array( 'level_growth' => "Mut | 1\nMut | 2" ),
+		array( 'level_steps' => "2 | Mut | 4\n2 | Mut | 5" ),
+		array( 'level_growth' => 'Mut | 1000000' ),
+		array( 'level' => '' ),
+	) as $invalid ) {
+		$check( is_wp_error( ps_pen_paper_save_npc( $campaign, $npc, array_replace( $input, $invalid ), '1' ) ), 'Invalid level development accepted.' );
 	}
 	foreach ( array( $campaign, $other ) as $scope ) {
 		update_post_meta( $scope->ID, '_pspp_universe_link', array( 'revision' => 1, 'universe_id' => $universe->ID, 'name' => 'NPC fixture' ) );
@@ -62,8 +80,8 @@ try {
 	$check( is_wp_error( ps_pen_paper_review_npc( $universe, $template, '1', 'confirmed' ) ), 'Campaign GM approved universe proposal.' );
 	wp_set_current_user( $users['world'] );
 	$proposal = ps_pen_paper_get_npc( $universe, $template );
-	$check( 'proposed' === $proposal['status'] && 0 === $proposal['npc']['scene_id'] && $proposal['npc']['asset_id'] !== $initial['npc']['asset_id'], 'Proposal did not freeze an independent snapshot/image.' );
-	$second = $input; $second['scene_id'] = '0'; $second['name'] = 'SECOND_BESTIARY_ENTRY'; $second['tags'] = 'avatar';
+	$check( 'proposed' === $proposal['status'] && 0 === $proposal['npc']['scene_id'] && 3 === $proposal['npc']['level'] && $proposal['npc']['asset_id'] !== $initial['npc']['asset_id'], 'Proposal did not freeze an independent snapshot/image and level.' );
+	$second = $input; unset( $second['level_growth'], $second['level_steps'] ); $second['scene_id'] = '0'; $second['name'] = 'SECOND_BESTIARY_ENTRY'; $second['tags'] = 'avatar';
 	$second_id = ps_pen_paper_save_npc( $universe, 0, $second, '0' );
 	$check( is_int( $second_id ), 'Second universe NPC fixture failed.' );
 	update_post_meta( $universe->ID, '_pspp_universe', array( 'revision' => 1, 'name' => 'NPC fixture', 'description' => '' ) );
@@ -72,14 +90,34 @@ try {
 		false !== strpos( $found_npc['results'][0]['url'], 'pspp_npc=' . $second_id ),
 		'Universe search missed the bestiary entry or its direct link.' );
 	$policy = array( 'max_characters' => '1', 'creation_access' => 'site', 'custom_portraits' => 'disabled', 'member_invites' => 'approval',
-		'gallery' => array( 'tags' => 'portrait', 'avatar_tag' => 'portrait' ) );
+		'gallery' => array( 'tags' => 'portrait', 'avatar_tag' => 'portrait' ),
+		'catalogue_categories' => array( 'npc' => 'NPC, Monster', 'item' => 'Waffen, Anwendbar' ) );
+	$second['categories_complete'] = 'complete'; $second['categories'] = array( 'NPC' );
 	$check( true === ps_pen_paper_save_character_policy( $universe->ID, $policy, '0' ) &&
 		$second_id === ps_pen_paper_save_npc( $universe, $second_id, $second, '1' ) &&
 		ps_pen_paper_get_npc( $universe, $second_id )['npc']['tags'] === array( 'avatar' ) &&
+		ps_pen_paper_get_npc( $universe, $second_id )['npc']['categories'] === array( 'NPC' ) &&
 		is_wp_error( ps_pen_paper_save_npc( $universe, 0, $second, '0' ) ), 'Removed NPC tag was lost or accepted on a new figure.' );
+	$bad_category = $second; $bad_category['categories'] = array( 'Unbekannt' );
+	$check( is_wp_error( ps_pen_paper_save_npc( $universe, $second_id, $bad_category, '2' ) ), 'Unconfigured NPC category accepted.' );
+	$changed_policy = ps_pen_paper_character_policy( $universe->ID );
+	$changed_policy['catalogue_categories']['npc'] = array( 'Monster' );
+	$check( array( 'NPC' ) === ps_pen_paper_prepare_catalogue_categories( $second, $changed_policy, 'npc', array( 'NPC' ) ) &&
+		array() === ps_pen_paper_prepare_catalogue_categories( array( 'categories_complete' => 'complete' ), $changed_policy, 'npc', array( 'NPC' ) ) &&
+		is_wp_error( ps_pen_paper_prepare_catalogue_categories( $second, $changed_policy, 'npc', array() ) ),
+		'Removed categories were not preserved for existing entries or rejected for new ones.' );
+	$without_level = $second; unset( $without_level['level'], $without_level['categories'], $without_level['categories_complete'] );
+	$check( $second_id === ps_pen_paper_save_npc( $universe, $second_id, $without_level, '2' ) &&
+		3 === ps_pen_paper_get_npc( $universe, $second_id )['npc']['level'] &&
+		array( 'NPC' ) === ps_pen_paper_get_npc( $universe, $second_id )['npc']['categories'], 'Saving without a level or category field removed existing data.' );
+	$without_level['level'] = '';
+	$check( $second_id === ps_pen_paper_save_npc( $universe, $second_id, $without_level, '3' ) &&
+		! isset( ps_pen_paper_get_npc( $universe, $second_id )['npc']['level'] ), 'Explicitly clearing the NPC level failed.' );
 	ob_start(); ps_pen_paper_render_npcs( $universe, 0 ); $gallery_html = ob_get_clean();
 	$check( 2 === substr_count( $gallery_html, 'data-catalogue-entry ' ) &&
 		false !== strpos( $gallery_html, 'data-catalogue-tag' ) &&
+		false !== strpos( $gallery_html, 'data-catalogue-category' ) &&
+		false !== strpos( $gallery_html, 'data-catalogue-categories' ) &&
 		false !== strpos( $gallery_html, '<option value="avatar">avatar</option>' ) &&
 		false !== strpos( $gallery_html, 'SECOND_BESTIARY_ENTRY' ) &&
 		false !== strpos( $gallery_html, 'name="npc[tags]"' ) &&
@@ -128,9 +166,9 @@ try {
 	$copy = ps_pen_paper_transfer_npc( $other, $template, '2', 'confirmed' );
 	$check( is_int( $copy ), 'Template reuse failed.' );
 	$copied = ps_pen_paper_get_npc( $other, $copy );
-	$check( 0 === $copied['npc']['scene_id'] && 2 === $copied['source']['revision'] && $copied['npc']['asset_id'] !== $template_state['npc']['asset_id'], 'Copy lost frozen provenance or image isolation.' );
+	$check( 0 === $copied['npc']['scene_id'] && 2 === $copied['source']['revision'] && 3 === $copied['npc']['level'] && $copied['npc']['asset_id'] !== $template_state['npc']['asset_id'], 'Copy lost frozen provenance, level or image isolation.' );
 	$changed = $input;
-	$changed['scene_id'] = '0'; $changed['values'] = 'Mut | 1'; $changed['name'] = 'INJURED_LOCAL_COPY';
+	$changed['scene_id'] = '0'; $changed['values'] = 'Mut | 1'; $changed['name'] = 'INJURED_LOCAL_COPY'; $changed['level'] = '0';
 	$check( $copy === ps_pen_paper_save_npc( $other, $copy, $changed, '1' ), 'Local state edit failed.' );
 	$changed['scene_id'] = (string) $scene;
 	$check( is_wp_error( ps_pen_paper_save_npc( $other, $copy, $changed, '2' ) ), 'Foreign scene accepted.' );
@@ -139,7 +177,7 @@ try {
 	$changed['scene_id'] = '0'; $changed['name'] = 'REVISED_UNIVERSE_TEMPLATE'; $changed['values'] = 'Mut | 9';
 	$check( $template === ps_pen_paper_save_npc( $universe, $template, $changed, '2' ), 'Template update failed.' );
 	wp_set_current_user( $users['other'] );
-	$check( 1 === ps_pen_paper_get_npc( $other, $copy )['npc']['values'][0]['value'], 'Template edit rewrote existing figure.' );
+	$check( 1 === ps_pen_paper_get_npc( $other, $copy )['npc']['values'][0]['value'] && 0 === ps_pen_paper_get_npc( $other, $copy )['npc']['level'], 'Template edit rewrote existing figure.' );
 	$before_count = $count( $other );
 	add_filter( 'wp_insert_post_data', $failure, 10, 2 );
 	try {

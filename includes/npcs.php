@@ -45,7 +45,9 @@ function ps_pen_paper_valid_npc_state( $state ) {
 		! is_int( $npc['asset_id'] ) || $npc['asset_id'] < 0 || ! is_int( $npc['scene_id'] ) || $npc['scene_id'] < 0 ||
 		( 'figure' !== $state['status'] && 0 !== $npc['scene_id'] ) ) { return false; }
 	if ( isset( $npc['loot_table_id'] ) && ( ! is_int( $npc['loot_table_id'] ) || $npc['loot_table_id'] < 0 ) ) { return false; }
+	if ( array_key_exists( 'level', $npc ) && ( ! is_int( $npc['level'] ) || $npc['level'] < 0 || $npc['level'] > 1000000 ) ) { return false; }
 	if ( array_key_exists( 'tags', $npc ) && ! ps_pen_paper_valid_gallery_tags( $npc['tags'] ) ) { return false; }
+	if ( array_key_exists( 'categories', $npc ) && ! ps_pen_paper_valid_gallery_tags( $npc['categories'] ) ) { return false; }
 	if ( array_key_exists( 'character_values', $npc ) ) {
 		if ( 'playable' !== $npc['kind'] || ! is_array( $npc['character_values'] ) || count( $npc['character_values'] ) > 30 ) { return false; }
 		foreach ( $npc['character_values'] as $field_id => $value ) {
@@ -62,7 +64,66 @@ function ps_pen_paper_valid_npc_state( $state ) {
 			$labels[] = $field['label'];
 		}
 	}
+	$labels = array_column( $npc['values'], 'label' );
+	foreach ( array( 'level_growth', 'level_steps' ) as $key ) {
+		if ( ! isset( $npc[ $key ] ) ) { continue; }
+		if ( ! isset( $npc['level'] ) || ! is_array( $npc[ $key ] ) || array_values( $npc[ $key ] ) !== $npc[ $key ] || count( $npc[ $key ] ) > 100 ) { return false; }
+		$seen = array();
+		foreach ( $npc[ $key ] as $row ) {
+			$keys = 'level_growth' === $key ? array( 'label', 'amount' ) : array( 'level', 'label', 'value' );
+			if ( ! is_array( $row ) || array_keys( $row ) !== $keys || ! is_string( $row['label'] ) || ! in_array( $row['label'], $labels, true ) ) { return false; }
+			if ( 'level_growth' === $key ) {
+				if ( ! is_int( $row['amount'] ) || abs( $row['amount'] ) > 1000000 ) { return false; }
+				$identity = $row['label'];
+			} else {
+				if ( ! is_int( $row['level'] ) || $row['level'] < 0 || $row['level'] > 1000000 ||
+					! is_int( $row['value'] ) || abs( $row['value'] ) > 1000000 ) { return false; }
+				$identity = $row['level'] . '|' . $row['label'];
+			}
+			if ( in_array( $identity, $seen, true ) ) { return false; }
+			$seen[] = $identity;
+		}
+	}
+	if ( is_wp_error( ps_pen_paper_npc_effective_values( $npc ) ) ) { return false; }
 	return true;
+}
+
+function ps_pen_paper_npc_effective_values( $npc ) {
+	if ( ! isset( $npc['level'] ) ) { return $npc['values']; }
+	$values = $npc['values'];
+	foreach ( $values as &$field ) {
+		$base_level = 0;
+		foreach ( $npc['level_steps'] ?? array() as $step ) {
+			if ( $step['label'] === $field['label'] && $step['level'] <= $npc['level'] && $step['level'] >= $base_level ) {
+				$field['value'] = $step['value'];
+				$base_level = $step['level'];
+			}
+		}
+		foreach ( $npc['level_growth'] ?? array() as $growth ) {
+			if ( $growth['label'] === $field['label'] ) { $field['value'] += ( $npc['level'] - $base_level ) * $growth['amount']; break; }
+		}
+		if ( abs( $field['value'] ) > 1000000 ) {
+			return new WP_Error( 'npc_level_value_bounds', __( 'Ein Figurenwert überschreitet durch die Stufenentwicklung die Grenze von ±1000000. Bitte passe Stufe oder Entwicklung an.', 'ps-pen-paper' ) );
+		}
+	}
+	unset( $field );
+	return $values;
+}
+
+function ps_pen_paper_parse_npc_level_rows( $text, $steps ) {
+	if ( ! is_string( $text ) || strlen( $text ) > 20000 ) { return ps_pen_paper_npc_error(); }
+	$rows = array();
+	foreach ( preg_split( '/\r\n|\r|\n/', trim( $text ) ) as $line ) {
+		if ( '' === trim( $line ) ) { continue; }
+		$parts = array_map( 'trim', explode( '|', $line ) );
+		if ( count( $parts ) !== ( $steps ? 3 : 2 ) ||
+			! preg_match( '/^-?\d{1,7}$/D', $parts[ $steps ? 2 : 1 ] ) ||
+			( $steps && ! preg_match( '/^\d{1,7}$/D', $parts[0] ) ) ) { return ps_pen_paper_npc_error(); }
+		$rows[] = $steps
+			? array( 'level' => (int) $parts[0], 'label' => sanitize_text_field( $parts[1] ), 'value' => (int) $parts[2] )
+			: array( 'label' => sanitize_text_field( $parts[0] ), 'amount' => (int) $parts[1] );
+	}
+	return $rows;
 }
 
 function ps_pen_paper_can_read_npcs( $scope, $campaign = null ) {
@@ -213,6 +274,18 @@ function ps_pen_paper_save_npc_locked( $scope, $id, $input, $revision, $image_pa
 			'asset_id' => $asset_id ?: ( isset( $input['remove_image'] ) ? 0 : ( $before['npc'] ? $before['npc']['asset_id'] : 0 ) ),
 			'properties' => $properties, 'values' => $values,
 		);
+		if ( array_key_exists( 'level', $input ) ) {
+			if ( ! is_string( $input['level'] ) || ( '' !== $input['level'] && ! preg_match( '/^(0|[1-9]\d{0,6})$/D', $input['level'] ) ) ||
+				( '' !== $input['level'] && (int) $input['level'] > 1000000 ) ) { return ps_pen_paper_npc_error(); }
+			if ( '' !== $input['level'] ) { $after['npc']['level'] = (int) $input['level']; }
+		} elseif ( isset( $before['npc']['level'] ) ) { $after['npc']['level'] = $before['npc']['level']; }
+		foreach ( array( 'level_growth', 'level_steps' ) as $key ) {
+			if ( array_key_exists( $key, $input ) ) {
+				$rows = ps_pen_paper_parse_npc_level_rows( $input[ $key ], 'level_steps' === $key );
+				if ( is_wp_error( $rows ) ) { return $rows; }
+				if ( $rows ) { $after['npc'][ $key ] = $rows; }
+			} elseif ( isset( $before['npc'][ $key ] ) ) { $after['npc'][ $key ] = $before['npc'][ $key ]; }
+		}
 		if ( isset( $input['tags'] ) ) {
 			if ( ! is_string( $input['tags'] ) ) { return ps_pen_paper_npc_error(); }
 			$after['npc']['tags'] = array_values( array_filter( array_map( 'trim', explode( ',', $input['tags'] ) ), 'strlen' ) );
@@ -226,6 +299,15 @@ function ps_pen_paper_save_npc_locked( $scope, $id, $input, $revision, $image_pa
 				return new WP_Error( 'invalid_npc_tags', __( 'Bitte verwende nur die im Universum konfigurierten Schlagwörter.', 'ps-pen-paper' ) );
 			}
 		} elseif ( isset( $before['npc']['tags'] ) ) { $after['npc']['tags'] = $before['npc']['tags']; }
+		if ( isset( $input['categories_complete'] ) ) {
+			$policy_scope = ps_pen_paper_portrait_policy_scope( $scope );
+			if ( is_wp_error( $policy_scope ) ) { return $policy_scope; }
+			$category_policy = $policy_scope ? ps_pen_paper_character_policy( $policy_scope->ID ) : null;
+			if ( is_wp_error( $category_policy ) ) { return $category_policy; }
+			$categories = ps_pen_paper_prepare_catalogue_categories( $input, $category_policy, 'npc', $before['npc']['categories'] ?? array() );
+			if ( is_wp_error( $categories ) ) { return $categories; }
+			if ( $categories ) { $after['npc']['categories'] = $categories; }
+		} elseif ( isset( $before['npc']['categories'] ) ) { $after['npc']['categories'] = $before['npc']['categories']; }
 		if ( 'playable' === $input['kind'] && isset( $input['character_values_complete'] ) ) {
 			if ( 'complete' !== $input['character_values_complete'] || ( isset( $input['character_values'] ) && ! is_array( $input['character_values'] ) ) ) { return ps_pen_paper_npc_error(); }
 			$after['npc']['character_values'] = array();
@@ -261,6 +343,8 @@ function ps_pen_paper_save_npc_locked( $scope, $id, $input, $revision, $image_pa
 			if ( ! $loot_post || ( $campaign && (int) $loot_post->post_parent !== (int) $scope->ID ) ||
 				is_wp_error( ps_pen_paper_get_loot_table( $campaign ?: $scope, $after['npc']['loot_table_id'] ) ) ) { return ps_pen_paper_npc_error(); }
 		}
+		$effective_values = ps_pen_paper_npc_effective_values( $after['npc'] );
+		if ( is_wp_error( $effective_values ) ) { return $effective_values; }
 		if ( ! ps_pen_paper_valid_npc_state( $after ) || ( $after['npc']['scene_id'] && is_wp_error( ps_pen_paper_get_scene( $scope, $after['npc']['scene_id'] ) ) ) ) { return ps_pen_paper_npc_error(); }
 		return ps_pen_paper_write_npc( $scope, $id, $before, $after, 'npc_saved' );
 	} );

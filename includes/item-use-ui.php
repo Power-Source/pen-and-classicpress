@@ -48,13 +48,20 @@ function ps_pen_paper_render_item_outcome_row( $index, $outcome, $fields ) {
 
 function ps_pen_paper_render_item_use_rule_form( $scope, $item ) {
 	$rule = $item['use_rule'] ?? array( 'condition' => 'equipment', 'expression' => '', 'attribute' => '', 'threshold' => 0, 'failure' => 'keep', 'effects' => array(), 'temporary' => false, 'rounds' => 0 );
-	$fields = ps_pen_paper_item_effect_fields( ps_pen_paper_get_rules( $scope->ID ) );
-	echo '<fieldset><legend>' . esc_html__( 'Ausrüstung oder konfigurierbarer Verbrauch', 'ps-pen-paper' ) . '</legend><label>' . esc_html__( 'Voraussetzung im Spiel', 'ps-pen-paper' ) . '<select name="equipment[use][condition]">';
+	$rules = ps_pen_paper_get_rules( $scope->ID );
+	$fields = ps_pen_paper_item_use_effect_fields( $rules );
+	$test_fields = ps_pen_paper_item_effect_fields( $rules );
+	echo '<fieldset><legend>' . esc_html__( 'Ausrüstung oder konfigurierbarer Verbrauch', 'ps-pen-paper' ) . '</legend>';
+	if ( isset( $rule['experience_field'] ) && $rule['experience_field'] !== ( $rules['progression']['experience_field'] ?? null ) ) {
+		echo '<input type="hidden" name="equipment[use][original_experience_field]" value="' . esc_attr( $rule['experience_field'] ) . '">';
+		echo '<p role="alert">' . esc_html__( 'Die gespeicherte Erfahrungswirkung passt nicht mehr zum Fortschrittssystem. Stelle das ursprüngliche Erfahrungsfeld wieder her oder wähle ausdrücklich Ausrüstung ohne Verbrauch.', 'ps-pen-paper' ) . '</p>';
+	}
+	echo '<label>' . esc_html__( 'Voraussetzung im Spiel', 'ps-pen-paper' ) . '<select name="equipment[use][condition]">';
 	foreach ( array( 'equipment' => __( 'Slotgebundene Ausrüstung (kein Verbrauch)', 'ps-pen-paper' ), 'immediate' => __( 'Sofort verbrauchen', 'ps-pen-paper' ), 'approval' => __( 'Erst nach SL-Freigabe', 'ps-pen-paper' ), 'test' => __( 'Probe: Summe ≥ ausdrücklicher Zielwert', 'ps-pen-paper' ), 'round' => __( 'Eine echte Spielrunde aussetzen', 'ps-pen-paper' ) ) as $key => $label ) {
 		echo '<option value="' . esc_attr( $key ) . '" ' . selected( $rule['condition'], $key, false ) . '>' . esc_html( $label ) . '</option>';
 	}
 	echo '</select></label><label>' . esc_html__( 'Würfelausdruck für Probe (optional, z. B. W6)', 'ps-pen-paper' ) . '<input name="equipment[use][expression]" maxlength="200" value="' . esc_attr( $rule['expression'] ) . '"></label><label>' . esc_html__( 'Additiver Attributwert für Probe (optional)', 'ps-pen-paper' ) . '<select name="equipment[use][attribute]"><option value="">' . esc_html__( 'Ohne Attribut', 'ps-pen-paper' ) . '</option>';
-	foreach ( $fields as $id => $field ) {
+	foreach ( $test_fields as $id => $field ) {
 		if ( 'resource' !== $field['type'] ) { echo '<option value="' . esc_attr( $id ) . '" ' . selected( $rule['attribute'], $id, false ) . '>' . esc_html( $field['label'] ) . '</option>'; }
 	}
 	echo '</select></label><label>' . esc_html__( 'Zielwert (Probe besteht ab diesem Wert)', 'ps-pen-paper' ) . '<input type="number" name="equipment[use][threshold]" min="-1000000" max="1000000" value="' . esc_attr( $rule['threshold'] ) . '"></label><label>' . esc_html__( 'Fehlgeschlagene Probe', 'ps-pen-paper' ) . '<select name="equipment[use][failure]">';
@@ -62,6 +69,9 @@ function ps_pen_paper_render_item_use_rule_form( $scope, $item ) {
 	echo '</select></label><label>' . esc_html__( 'Wirkungsdauer', 'ps-pen-paper' ) . '<select name="equipment[use][temporary]"><option value="permanent" ' . selected( $rule['temporary'], false, false ) . '>' . esc_html__( 'Dauerhafte native Werteänderung', 'ps-pen-paper' ) . '</option><option value="temporary" ' . selected( $rule['temporary'], true, false ) . '>' . esc_html__( 'Temporärer additiver Effekt (SL beendet)', 'ps-pen-paper' ) . '</option></select></label><label>' . esc_html__( 'Zusätzliche automatische Dauer in Spielrunden (0 = nur SL-Ende)', 'ps-pen-paper' ) . '<input type="number" name="equipment[use][rounds]" min="0" max="1000" value="' . esc_attr( $rule['rounds'] ) . '"></label>';
 	foreach ( $fields as $id => $field ) {
 		echo '<label>' . esc_html( $field['label'] . ( 'resource' === $field['type'] ? ' (aktueller Ressourcenwert)' : '' ) ) . '<input type="number" name="equipment[use][effects][' . esc_attr( $id ) . ']" min="-1000000" max="1000000" step="1" value="' . esc_attr( $rule['effects'][ $id ] ?? 0 ) . '"></label>';
+	}
+	if ( ! empty( $rules['progression'] ) ) {
+		echo '<p>' . esc_html__( 'Erfahrung kann bei einer dauerhaften Wirkung hinzugefügt oder abgezogen werden. Die Stufe wird daraus berechnet. Für gemeinsame Universumsbögen ist diese Gegenstandswirkung derzeit nicht verfügbar.', 'ps-pen-paper' ) . '</p>';
 	}
 	echo '<details class="pspp-fold" data-item-outcomes><summary>' . esc_html__( 'Ergebnisbereiche und Erzähltexte', 'ps-pen-paper' ) . '</summary>';
 	echo '<label>' . esc_html__( 'Probenauswertung', 'ps-pen-paper' ) . '<select name="equipment[use][outcome_mode]"><option value="simple">' . esc_html__( 'Einfacher Zielwert', 'ps-pen-paper' ) . '</option><option value="ranges" ' . selected( isset( $rule['outcomes'] ), true, false ) . '>' . esc_html__( 'Eigene Ergebnisbereiche', 'ps-pen-paper' ) . '</option></select></label>';
@@ -77,7 +87,7 @@ function ps_pen_paper_render_item_use_rule_form( $scope, $item ) {
 
 function ps_pen_paper_render_item_use_summary( $campaign, $rule, $context = 'game', $permission = 'allow' ) {
 	$labels = array( 'immediate' => __( 'Sofort', 'ps-pen-paper' ), 'approval' => __( 'SL-Freigabe', 'ps-pen-paper' ), 'test' => __( 'Probe', 'ps-pen-paper' ), 'round' => __( 'Eine Spielrunde aussetzen', 'ps-pen-paper' ) );
-	$fields = ps_pen_paper_item_effect_fields( ps_pen_paper_get_rules( $campaign->ID ) );
+	$fields = ps_pen_paper_item_use_effect_fields( ps_pen_paper_get_rules( $campaign->ID ) );
 	$condition = 'profile' === $context ? ( 'approval' === $permission ? 'approval' : 'immediate' ) : $rule['condition'];
 	echo '<p>' . esc_html( __( 'Voraussetzung:', 'ps-pen-paper' ) . ' ' . $labels[ $condition ] ) . '</p>';
 	if ( isset( $rule['outcomes'] ) ) {

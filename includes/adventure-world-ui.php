@@ -119,9 +119,11 @@ function ps_pen_paper_render_adventure_reaction_fields( $campaign, $draft ) {
 		<label><?php esc_html_e( 'NPC und freizugebender Zahlenwert', 'ps-pen-paper' ); ?><select name="adventure_edge[reaction][npc]">
 			<option value=""><?php esc_html_e( 'Keine automatische Reaktion', 'ps-pen-paper' ); ?></option>
 			<?php foreach ( $npcs as $id => $state ) :
-				$base = $id . ':' . $state['revision'] . ':'; ?>
+				$base = $id . ':' . $state['revision'] . ':';
+				$values = ps_pen_paper_npc_effective_values( $state['npc'] );
+				if ( is_wp_error( $values ) ) { echo '<option disabled>' . esc_html( $values->get_error_message() ) . '</option>'; continue; } ?>
 				<option value="<?php echo esc_attr( $base . 'none' ); ?>"><?php echo esc_html( $state['npc']['name'] . ' · ' . __( 'Ohne Zahlenwert', 'ps-pen-paper' ) ); ?></option>
-				<?php foreach ( $state['npc']['values'] as $index => $value ) : ?>
+				<?php foreach ( $values as $index => $value ) : ?>
 					<option value="<?php echo esc_attr( $base . $index ); ?>"><?php echo esc_html( $state['npc']['name'] . ' · ' . $value['label'] . ': ' . $value['value'] ); ?></option>
 				<?php endforeach; ?>
 			<?php endforeach; ?>

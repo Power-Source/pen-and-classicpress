@@ -81,8 +81,11 @@ try {
 	wp_set_current_user( $user_ids['player'] );
 	$character_input['values'][ $attribute ] = '17';
 	pspp_dice_assert( $character_id === ps_pen_paper_save_character( $campaign_id, $character_id, $user_ids['player'], $character_input, '1', '2' ), 'Could not create pending attribute change.' );
-	$pending_id = ps_pen_paper_save_character( $campaign_id, 0, $user_ids['player'], $character_input, '0', '2' );
-	pspp_dice_assert( ! is_wp_error( $pending_id ), 'Could not create unapproved character fixture.' );
+	$pending_input = array( 'name' => 'Unapproved character', 'values' => array(
+		$attribute => '5', $resource => array( 'current' => '10', 'maximum' => '100' ),
+	) );
+	$pending_id = ps_pen_paper_save_character( $campaign_id, 0, $user_ids['player'], $pending_input, '0', '2' );
+	pspp_dice_assert( ! is_wp_error( $pending_id ), 'Could not create unapproved character fixture: ' . ( is_wp_error( $pending_id ) ? $pending_id->get_error_message() : '' ) );
 	$post_ids[] = $pending_id;
 	$roll_input = array( 'expression' => 'W4+W6+W8+W10+W12+W20+W100+2', 'visibility' => 'group', 'character' => $character_id . ':2', 'attribute' => $attribute, 'label' => 'Probe C:\Welt' );
 	$public = ps_pen_paper_roll_dice( $campaign_id, $roll_input, '2' );

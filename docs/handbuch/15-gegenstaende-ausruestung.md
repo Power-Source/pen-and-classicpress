@@ -178,6 +178,12 @@ Gegenstandskatalog **Neuen Universumsgegenstand anlegen oder vorschlagen**.
 Bei erforderlicher Freigabe bleibt der Vorschlag bis zur Bestätigung durch die
 Universumsleitung unverwendbar. Der Itemkatalog benötigt aktives PS Community.
 
+Die Universumsleitung verwaltet Gegenstandskategorien unter **Einstellungen →
+Galerie & Schlagwörter**. Im Gegenstandseditor lassen sich mehrere Kategorien
+zuweisen; im Katalog kann danach gefiltert werden. Entfernte Kategorien bleiben
+an bestehenden Vorlagen erhalten, bis sie dort ausdrücklich abgewählt werden.
+Kategorien stehen derzeit noch nicht als Bedingungen zur Verfügung.
+
 ![Gegenstandsgalerie eines Testuniversums mit Suche und Filtern](../images/39-universum-itemgalerie.png)
 
 Vorlagenänderungen gelten nur für spätere Ausgaben, nicht für bereits
@@ -236,6 +242,15 @@ am tatsächlichen Charakterstand gebucht, damit sie anschließend ausgegeben
 werden können. Beim Beenden wird nur die aufgezeichnete Änderung abgezogen,
 nicht ein alter Gesamtstand zurückgeschrieben. Ein unzulässiges Effektende
 bleibt bis zur Korrektur durch die Leitung gesperrt.
+
+Bei aktivierten Stufenregeln kann ein Verbrauchsgut auch Erfahrung hinzufügen
+oder abziehen. Diese Wirkung muss dauerhaft sein und lässt sich ebenso für
+einzelne Ergebnisbereiche festlegen. Die Stufe wird neu berechnet; ein
+unzulässiger Erfahrungsstand oder ein Konflikt mit bereits verteilten Punkten
+verhindert die gesamte Verwendung. Bei gemeinsamen Universumsbögen ist diese
+Gegenstandswirkung derzeit gesperrt. Wird das Levelsystem ausgeschaltet oder
+sein Erfahrungsfeld geändert, bleiben zuvor ausgegebene Exemplare erhalten,
+ihre Erfahrungswirkung kann jedoch nicht mehr verwendet werden.
 
 Unter **Spieltisch → Spielsitzung und Runden steuern** startet und beendet die
 Leitung die Sitzung und zählt über **Nächste Spielrunde / fällige Effekte

@@ -53,6 +53,10 @@ try {
 	) ), '0' ), 'Rules fixture failed' );
 	$character = $assert_result( ps_pen_paper_save_character( $source, 0, $users['player'],
 		array( 'name' => 'Restore hero', 'values' => array( $rules['fields'][0]['id'] => '2' ) ), '0', '1' ), 'Character fixture failed' );
+	$npc = $assert_result( ps_pen_paper_save_npc( ps_pen_paper_get_campaign( $source ), 0, array(
+		'kind' => 'enemy', 'name' => 'Restore NPC', 'description' => '', 'secret' => '', 'scene_id' => '0',
+		'properties' => '', 'values' => 'Mut | 3', 'level' => '4', 'level_growth' => 'Mut | 2', 'level_steps' => '3 | Mut | 10',
+	), '0' ), 'Levelled NPC fixture failed' );
 	$assert_result( ps_pen_paper_save_access( $source, array( 'visibility' => 'teaser', 'admission' => 'approval', 'teaser' => 'Deliberate public teaser' ), '0' ), 'Access fixture failed' );
 	add_post_meta( $source, '_pspp_booking_links', array( 'revision' => 1, 'events' => array( 123 ) ) );
 	$archive = $assert_result( ps_pen_paper_export_campaign( $source, 'local' ), 'Export fixture failed' );
@@ -69,6 +73,10 @@ try {
 	$children = $wpdb->get_col( $wpdb->prepare( "SELECT ID FROM $wpdb->posts WHERE post_parent=%d AND post_type='pspp_character'", $restored->ID ) );
 	$check( 1 === count( $children ) && (int) $children[0] !== $character &&
 		ps_pen_paper_raw_character_state( (int) $children[0] ) === ps_pen_paper_raw_character_state( $character ), 'Character IDs or state were not restored correctly.' );
+	$restored_npcs = get_posts( array( 'post_type' => 'pspp_npc', 'post_status' => 'private', 'post_parent' => $restored->ID, 'posts_per_page' => -1, 'fields' => 'ids' ) );
+	$restored_npc = 1 === count( $restored_npcs ) ? get_post_meta( $restored_npcs[0], '_pspp_npc', true ) : null;
+	$check( 1 === count( $restored_npcs ) && (int) $restored_npcs[0] !== $npc && ps_pen_paper_valid_npc_state( $restored_npc ) &&
+		4 === $restored_npc['npc']['level'] && 12 === ps_pen_paper_npc_effective_values( $restored_npc['npc'] )[0]['value'], 'Export and restore lost the NPC level development.' );
 	$check( ! is_wp_error( ps_pen_paper_get_events( $restored ) ), 'Restored native history cannot be read.' );
 	$count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM $wpdb->posts" );
 	$again = $assert_result( ps_pen_paper_restore_campaign( $copy[0], $copy[1], false, 'private' ), 'Repeated restore failed' );

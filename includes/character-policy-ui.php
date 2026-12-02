@@ -119,6 +119,11 @@ function ps_pen_paper_render_character_policy( $universe, $page_id = 0, $workspa
 		<p><label><?php esc_html_e( 'Erlaubte Schlagwörter (durch Komma getrennt)', 'ps-pen-paper' ); ?>
 			<input name="policy[gallery][tags]" value="<?php echo esc_attr( implode( ', ', $gallery['tags'] ) ); ?>" required></label></p>
 		<p><?php esc_html_e( 'Diese Schlagwörter stehen auch zur Kennzeichnung und Filterung im Gegenstandskatalog und Bestiarium zur Verfügung.', 'ps-pen-paper' ); ?></p>
+		<p><label><?php esc_html_e( 'Bestiariumskategorien (durch Komma getrennt)', 'ps-pen-paper' ); ?>
+			<input name="policy[catalogue_categories][npc]" value="<?php echo esc_attr( implode( ', ', ps_pen_paper_catalogue_categories( $policy, 'npc' ) ) ); ?>" placeholder="<?php esc_attr_e( 'Pflanzen, Tiere, Monster, NPC, Bosse', 'ps-pen-paper' ); ?>"></label></p>
+		<p><label><?php esc_html_e( 'Gegenstandskategorien (durch Komma getrennt)', 'ps-pen-paper' ); ?>
+			<input name="policy[catalogue_categories][item]" value="<?php echo esc_attr( implode( ', ', ps_pen_paper_catalogue_categories( $policy, 'item' ) ) ); ?>" placeholder="<?php esc_attr_e( 'Anwendbar, Waffen, Rüstungen', 'ps-pen-paper' ); ?>"></label></p>
+		<p><?php esc_html_e( 'Kategorien sind unabhängig von Schlagwörtern und Gegenstandsarten. Entfernte Kategorien bleiben an bestehenden Einträgen erhalten, bis sie dort abgewählt werden.', 'ps-pen-paper' ); ?></p>
 		<p><label><?php esc_html_e( 'Schlagwort für auswählbare Avatare', 'ps-pen-paper' ); ?>
 			<input name="policy[gallery][avatar_tag]" value="<?php echo esc_attr( $gallery['avatar_tag'] ); ?>" maxlength="80" required></label></p>
 		<p><label><?php esc_html_e( 'Schlagwort für auswählbare Gegenstandsgrafiken (optional)', 'ps-pen-paper' ); ?>

@@ -37,6 +37,16 @@ document.querySelectorAll('[data-item-outcomes]').forEach((editor) => {
 		if (button) { button.closest('[data-item-outcome]').remove(); updateAdd(); }
 	});
 });
+document.querySelectorAll('[data-physics-term]').forEach((term) => {
+	const type = term.querySelector('[data-physics-type]');
+	const update = () => {
+		const field = type.value === 'actor_field' || type.value === 'target_field';
+		term.querySelector('[data-physics-value]').hidden = field;
+		term.querySelector('[data-physics-field]').hidden = !field;
+	};
+	type.addEventListener('change', update);
+	update();
+});
 document.querySelectorAll('[data-universe-tabs]').forEach((workspace) => {
 	const navigation = workspace.querySelector('nav');
 	const tabs = Array.from(navigation.querySelectorAll('[data-universe-tab]'));
@@ -277,16 +287,19 @@ document.querySelectorAll('[data-catalogue-gallery]').forEach((gallery) => {
 	const search = gallery.querySelector('[data-catalogue-search]');
 	const tag = gallery.querySelector('[data-catalogue-tag]');
 	const kind = gallery.querySelector('[data-catalogue-kind]');
+	const category = gallery.querySelector('[data-catalogue-category]');
 	const update = () => {
 		const query = search.value.trim().toLocaleLowerCase();
 		gallery.querySelectorAll('[data-catalogue-entry]').forEach((entry) => {
 			const tags = JSON.parse(entry.dataset.catalogueTags);
+			const categories = JSON.parse(entry.dataset.catalogueCategories);
 			entry.hidden = !entry.dataset.catalogueSearchText.toLocaleLowerCase().includes(query) ||
 				(tag.value !== '' && !tags.includes(tag.value)) ||
-				(kind.value !== '' && entry.dataset.catalogueKindValue !== kind.value);
+				(kind.value !== '' && entry.dataset.catalogueKindValue !== kind.value) ||
+				(category.value !== '' && !categories.includes(category.value));
 		});
 	};
-	[search, tag, kind].forEach((control) => control.addEventListener('input', update));
+	[search, tag, kind, category].forEach((control) => control.addEventListener('input', update));
 });
 document.querySelectorAll('[data-pspp-popup]').forEach((details) => {
 	if (typeof HTMLDialogElement === 'undefined' || typeof HTMLDialogElement.prototype.showModal !== 'function') return;

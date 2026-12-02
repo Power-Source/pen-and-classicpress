@@ -65,6 +65,7 @@ function ps_pen_paper_check_new_equipment_requirements( $scope, $character, $bef
 function ps_pen_paper_validate_item_use_rule( $rule ) {
 	$keys = array( 'condition', 'expression', 'attribute', 'threshold', 'failure', 'effects', 'temporary', 'rounds' );
 	if ( is_array( $rule ) && array_key_exists( 'outcomes', $rule ) ) { $keys[] = 'outcomes'; }
+	if ( is_array( $rule ) && array_key_exists( 'experience_field', $rule ) ) { $keys[] = 'experience_field'; }
 	if ( ! is_array( $rule ) || array_keys( $rule ) !== $keys ||
 		! in_array( $rule['condition'], array( 'immediate', 'approval', 'test', 'round' ), true ) ||
 		! is_string( $rule['expression'] ) || strlen( $rule['expression'] ) > 200 ||
@@ -75,6 +76,7 @@ function ps_pen_paper_validate_item_use_rule( $rule ) {
 		! is_bool( $rule['temporary'] ) || ! is_int( $rule['rounds'] ) || $rule['rounds'] < 0 || $rule['rounds'] > 1000 ||
 		( ! $rule['temporary'] && 0 !== $rule['rounds'] ) ||
 		( 'test' === $rule['condition'] ? ( '' === $rule['expression'] && '' === $rule['attribute'] ) : ( '' !== $rule['expression'] || '' !== $rule['attribute'] || 0 !== $rule['threshold'] || 'keep' !== $rule['failure'] ) ) ) { return false; }
+	if ( array_key_exists( 'experience_field', $rule ) && ( ! is_string( $rule['experience_field'] ) || ! wp_is_uuid( $rule['experience_field'] ) ) ) { return false; }
 	foreach ( $rule['effects'] as $id => $delta ) {
 		if ( ! is_string( $id ) || ! wp_is_uuid( $id ) || ! is_int( $delta ) || 0 === $delta || abs( $delta ) > 1000000 ) { return false; }
 	}
@@ -114,14 +116,52 @@ function ps_pen_paper_item_effect_fields( $rules ) {
 	return $fields;
 }
 
+function ps_pen_paper_item_use_effect_fields( $rules ) {
+	$fields = ps_pen_paper_item_effect_fields( $rules );
+	if ( ! empty( $rules['progression'] ) ) {
+		$id = $rules['progression']['experience_field'];
+		$all = array_column( $rules['fields'], null, 'id' );
+		if ( isset( $all[ $id ] ) ) { $fields[ $id ] = $all[ $id ]; }
+	}
+	return $fields;
+}
+
+function ps_pen_paper_check_item_experience_change( $scope, $raw, $resolved, $effects ) {
+	$rules = ps_pen_paper_get_rules( $scope->ID );
+	$id = $rules['progression']['experience_field'] ?? null;
+	if ( ! $id || ! isset( $effects[ $id ] ) ) { return true; }
+	if ( 'shared' === ( $raw['context']['mode'] ?? null ) ) {
+		return new WP_Error( 'item_experience_shared', __( 'Erfahrungsänderungen durch Gegenstände sind für gemeinsame Universumsbögen noch nicht verfügbar. Es wurde nichts verändert.', 'ps-pen-paper' ) );
+	}
+	$snapshot = $resolved['active'];
+	$fields = ps_pen_paper_item_use_effect_fields( $rules );
+	foreach ( $effects as $field_id => $delta ) {
+		if ( isset( $fields[ $field_id ], $snapshot['values'][ $field_id ] ) && 'resource' !== $fields[ $field_id ]['type'] ) {
+			$snapshot['values'][ $field_id ] += $delta;
+		}
+	}
+	$valid = ps_pen_paper_context_snapshot( $snapshot, $rules );
+	return is_wp_error( $valid )
+		? new WP_Error( 'item_experience_conflict', __( 'Die Erfahrungsänderung passt nicht zu den Wertgrenzen oder den bereits verteilten Punkten. Es wurde nichts verändert.', 'ps-pen-paper' ) )
+		: true;
+}
+
 function ps_pen_paper_validate_item_use_for_rules( $rule, $rules ) {
 	if ( ! ps_pen_paper_validate_item_use_rule( $rule ) ) { return false; }
-	$fields = ps_pen_paper_item_effect_fields( $rules );
+	$fields = ps_pen_paper_item_use_effect_fields( $rules );
+	$experience = $rules['progression']['experience_field'] ?? null;
+	if ( isset( $rule['experience_field'] ) && $rule['experience_field'] !== $experience ) { return false; }
 	foreach ( $rule['effects'] as $id => $delta ) { if ( ! isset( $fields[ $id ] ) ) { return false; } }
+	if ( $experience && $rule['temporary'] && isset( $rule['effects'][ $experience ] ) ) { return false; }
+	$uses_experience = $experience && isset( $rule['effects'][ $experience ] );
 	foreach ( $rule['outcomes'] ?? array() as $outcome ) {
 		foreach ( $outcome['effects'] as $id => $delta ) { if ( ! isset( $fields[ $id ] ) ) { return false; } }
+		if ( $experience && $outcome['temporary'] && isset( $outcome['effects'][ $experience ] ) ) { return false; }
+		if ( $experience && isset( $outcome['effects'][ $experience ] ) ) { $uses_experience = true; }
 	}
-	if ( '' !== $rule['attribute'] && ( ! isset( $fields[ $rule['attribute'] ] ) || 'resource' === $fields[ $rule['attribute'] ]['type'] ) ) { return false; }
+	if ( (bool) $uses_experience !== isset( $rule['experience_field'] ) ) { return false; }
+	$test_fields = ps_pen_paper_item_effect_fields( $rules );
+	if ( '' !== $rule['attribute'] && ( ! isset( $test_fields[ $rule['attribute'] ] ) || 'resource' === $test_fields[ $rule['attribute'] ]['type'] ) ) { return false; }
 	$minimum = 0; $maximum = 0;
 	if ( '' !== $rule['expression'] ) {
 		$parsed = ps_pen_paper_parse_dice( $rule['expression'], $rules['dice'] );
@@ -136,6 +176,10 @@ function ps_pen_paper_validate_item_use_for_rules( $rule, $rules ) {
 function ps_pen_paper_parse_item_use_rule( $scope, $input ) {
 	if ( ! is_array( $input ) || ! isset( $input['condition'] ) || ! is_string( $input['condition'] ) ) { return ps_pen_paper_equipment_error(); }
 	if ( 'equipment' === $input['condition'] ) { return null; }
+	if ( isset( $input['original_experience_field'] ) && ( ! is_string( $input['original_experience_field'] ) ||
+		$input['original_experience_field'] !== ( ps_pen_paper_get_rules( $scope->ID )['progression']['experience_field'] ?? null ) ) ) {
+		return new WP_Error( 'item_experience_rules_changed', __( 'Dieser Gegenstand enthält eine Erfahrungswirkung, deren Fortschrittsregel nicht mehr aktiv ist. Stelle das ursprüngliche Erfahrungsfeld wieder her oder wähle ausdrücklich Ausrüstung ohne Verbrauch.', 'ps-pen-paper' ) );
+	}
 	foreach ( array( 'expression', 'attribute', 'threshold', 'failure', 'temporary', 'rounds' ) as $key ) {
 		if ( ! isset( $input[ $key ] ) || ! is_string( $input[ $key ] ) ) { return ps_pen_paper_equipment_error(); }
 	}
@@ -145,7 +189,7 @@ function ps_pen_paper_parse_item_use_rule( $scope, $input ) {
 	$rule = array( 'condition' => $input['condition'], 'expression' => $input['expression'], 'attribute' => $input['attribute'], 'threshold' => (int) $input['threshold'],
 		'failure' => $input['failure'], 'effects' => array(), 'temporary' => 'temporary' === $input['temporary'], 'rounds' => (int) $input['rounds'] );
 	$rules = ps_pen_paper_get_rules( $scope->ID );
-	$fields = ps_pen_paper_item_effect_fields( $rules );
+	$fields = ps_pen_paper_item_use_effect_fields( $rules );
 	foreach ( $input['effects'] ?? array() as $id => $delta ) {
 		if ( ! isset( $fields[ $id ] ) || ! is_string( $delta ) || ! preg_match( '/^-?\d{1,7}$/D', $delta ) ) { return ps_pen_paper_equipment_error(); }
 		if ( 0 !== (int) $delta ) { $rule['effects'][ $id ] = (int) $delta; }
@@ -181,6 +225,19 @@ function ps_pen_paper_parse_item_use_rule( $scope, $input ) {
 	}
 	if ( 'test' !== $rule['condition'] ) { $rule['expression'] = ''; $rule['attribute'] = ''; $rule['threshold'] = 0; $rule['failure'] = 'keep'; }
 	if ( ! $rule['temporary'] ) { $rule['rounds'] = 0; }
+	$experience = $rules['progression']['experience_field'] ?? null;
+	if ( $experience ) {
+		$has_experience = isset( $rule['effects'][ $experience ] );
+		$temporary_experience = $has_experience && $rule['temporary'];
+		foreach ( $rule['outcomes'] ?? array() as $outcome ) {
+			if ( isset( $outcome['effects'][ $experience ] ) ) {
+				$has_experience = true;
+				$temporary_experience = $temporary_experience || $outcome['temporary'];
+			}
+		}
+		if ( $temporary_experience ) { return new WP_Error( 'temporary_experience', __( 'Erfahrung kann nur dauerhaft geändert werden. Bitte wähle für diese Wirkung eine dauerhafte Änderung.', 'ps-pen-paper' ) ); }
+		if ( $has_experience ) { $rule['experience_field'] = $experience; }
+	}
 	if ( '' !== $rule['expression'] ) {
 		$parsed = ps_pen_paper_parse_dice( $rule['expression'], $rules['dice'] );
 		if ( is_wp_error( $parsed ) ) { return $parsed; }
@@ -566,8 +623,10 @@ function ps_pen_paper_use_item_locked( $campaign, $character_id, $operation, $in
 		if ( isset( $rule['outcomes'] ) && ! $rejected ) {
 			$effective = ps_pen_paper_character_state( $campaign, $character );
 			if ( is_wp_error( $effective ) ) { return $effective; }
-			$fields = ps_pen_paper_item_effect_fields( ps_pen_paper_get_rules( $campaign->ID ) );
+			$fields = ps_pen_paper_item_use_effect_fields( ps_pen_paper_get_rules( $campaign->ID ) );
 			foreach ( $rule['outcomes'] as $outcome ) {
+				$progression_check = ps_pen_paper_check_item_experience_change( $campaign, $raw, $resolved, $outcome['effects'] );
+				if ( is_wp_error( $progression_check ) ) { return $progression_check; }
 				foreach ( $outcome['effects'] as $id => $delta ) {
 					$field = $fields[ $id ];
 					$resource = 'resource' === $field['type'];
@@ -632,12 +691,14 @@ function ps_pen_paper_use_item_locked( $campaign, $character_id, $operation, $in
 			foreach ( array( 'active', 'pending' ) as $key ) { if ( null !== $after[ $key ] ) { unset( $after[ $key ]['items'][ $uuid ] ); } }
 		}
 		if ( $passed && $rule['effects'] ) {
+			$progression_check = ps_pen_paper_check_item_experience_change( $campaign, $raw, $resolved, $rule['effects'] );
+			if ( is_wp_error( $progression_check ) ) { return $progression_check; }
 			$native = $rule['temporary'] ? ps_pen_paper_item_resource_deltas( $campaign, $rule['effects'] ) : $rule['effects'];
 			if ( $native ) {
 				$saved = ps_pen_paper_write_permanent_item_effect( $campaign, $character, $native );
 				if ( is_wp_error( $saved ) ) { return $saved; }
 			}
-			$fields = ps_pen_paper_item_effect_fields( ps_pen_paper_get_rules( $campaign->ID ) );
+			$fields = ps_pen_paper_item_use_effect_fields( ps_pen_paper_get_rules( $campaign->ID ) );
 			$types = array();
 			foreach ( $rule['effects'] as $id => $delta ) { $types[ $id ] = $fields[ $id ]['type']; }
 			$uses['effects'][ $attempt_id ] = array( 'name' => $item['name'], 'deltas' => $rule['effects'], 'types' => $types, 'temporary' => $rule['temporary'],
@@ -682,7 +743,9 @@ function ps_pen_paper_write_permanent_item_effect( $campaign, $character, $delta
 	$before = ps_pen_paper_raw_character_state( $character->ID );
 	$state = ps_pen_paper_resolve_character_state( $campaign, $character, false );
 	if ( is_wp_error( $before ) || is_wp_error( $state ) ) { return is_wp_error( $before ) ? $before : $state; }
-	$fields = ps_pen_paper_item_effect_fields( ps_pen_paper_get_rules( $campaign->ID ) );
+	$rules = ps_pen_paper_get_rules( $campaign->ID );
+	$fields = ps_pen_paper_item_use_effect_fields( $rules );
+	$experience = $rules['progression']['experience_field'] ?? null;
 	$after = $before;
 	$source = null;
 	$source_before = null;
@@ -696,6 +759,8 @@ function ps_pen_paper_write_permanent_item_effect( $campaign, $character, $delta
 		if ( ! is_int( $current ) || $value < $fields[ $id ]['min'] || $value > $maximum ) { return ps_pen_paper_equipment_error( 'effect_range' ); }
 		if ( $resource && 'local' === ( $before['context']['resources'][ $id ]['mode'] ?? '' ) ) {
 			$after['context']['resources'][ $id ]['current'] = $value;
+		} elseif ( $id === $experience ) {
+			$after['active']['values'][ $id ] = $value;
 		} elseif ( isset( $before['context'] ) && ! $resource ) {
 			$after['context']['overrides'][ $id ] = $value;
 		} elseif ( isset( $before['context'] ) && 'shared' === $before['context']['mode'] && $resource ) {
@@ -725,6 +790,7 @@ function ps_pen_paper_write_permanent_item_effect( $campaign, $character, $delta
 	if ( $after !== $before ) {
 		$valid = ps_pen_paper_context_snapshot( $after['active'], ps_pen_paper_get_rules( $campaign->ID ) );
 		if ( is_wp_error( $valid ) ) { return $valid; }
+		if ( $experience && isset( $deltas[ $experience ] ) ) { $after['active'] = $valid; }
 		if ( isset( $after['context'] ) ) {
 			$valid = ps_pen_paper_validate_context( $after['context'], ps_pen_paper_get_rules( $campaign->ID ) );
 			if ( is_wp_error( $valid ) ) { return $valid; }

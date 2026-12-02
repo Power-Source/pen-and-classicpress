@@ -12,6 +12,20 @@ function ps_pen_paper_gallery_settings( $policy ) {
 	return array_merge( array( 'tags' => array( 'avatar' ), 'avatar_tag' => 'avatar', 'item_tag' => '', 'exclusive_portraits' => false ), $policy['gallery'] ?? array() );
 }
 
+function ps_pen_paper_catalogue_categories( $policy, $kind ) {
+	return $policy['catalogue_categories'][ $kind ] ?? array();
+}
+
+function ps_pen_paper_prepare_catalogue_categories( $input, $policy, $kind, $before ) {
+	if ( ! isset( $input['categories_complete'] ) ) { return $before; }
+	$categories = $input['categories'] ?? array();
+	$allowed = array_unique( array_merge( $policy ? ps_pen_paper_catalogue_categories( $policy, $kind ) : array(), $before ) );
+	if ( 'complete' !== $input['categories_complete'] || ! ps_pen_paper_valid_gallery_tags( $categories ) || array_diff( $categories, $allowed ) ) {
+		return new WP_Error( 'invalid_catalogue_categories', __( 'Bitte wähle nur verfügbare Kategorien. Lade das Formular nach Änderungen der Universumsvorgaben neu.', 'ps-pen-paper' ) );
+	}
+	return $categories;
+}
+
 function ps_pen_paper_valid_gallery_tags( $tags ) {
 	if ( ! is_array( $tags ) || array_values( $tags ) !== $tags || count( $tags ) > 30 || count( array_unique( $tags, SORT_REGULAR ) ) !== count( $tags ) ) { return false; }
 	foreach ( $tags as $tag ) {
@@ -28,7 +42,7 @@ function ps_pen_paper_portrait_presets( $policy ) {
 }
 
 function ps_pen_paper_valid_character_policy( $state ) {
-	if ( ! is_array( $state ) || array_diff( array_keys( $state ), array_merge( array_keys( ps_pen_paper_character_policy_defaults() ), array( 'gallery', 'item_creation', 'npc_creation' ) ) ) ||
+	if ( ! is_array( $state ) || array_diff( array_keys( $state ), array_merge( array_keys( ps_pen_paper_character_policy_defaults() ), array( 'gallery', 'item_creation', 'npc_creation', 'catalogue_categories' ) ) ) ||
 		array_diff( array_keys( ps_pen_paper_character_policy_defaults() ), array_keys( $state ) ) ||
 		! is_int( $state['revision'] ) || $state['revision'] < 0 || ! is_int( $state['max_characters'] ) ||
 		$state['max_characters'] < 1 || $state['max_characters'] > 100 ||
@@ -37,6 +51,10 @@ function ps_pen_paper_valid_character_policy( $state ) {
 		! is_array( $state['presets'] ) || count( $state['presets'] ) > 100 ||
 		( array_key_exists( 'item_creation', $state ) && ! in_array( $state['item_creation'], array( 'approval', 'direct' ), true ) ) ||
 		( array_key_exists( 'npc_creation', $state ) && ! in_array( $state['npc_creation'], array( 'approval', 'direct' ), true ) ) ) { return false; }
+	if ( array_key_exists( 'catalogue_categories', $state ) && ( ! is_array( $state['catalogue_categories'] ) ||
+		array( 'npc', 'item' ) !== array_keys( $state['catalogue_categories'] ) ||
+		! ps_pen_paper_valid_gallery_tags( $state['catalogue_categories']['npc'] ) ||
+		! ps_pen_paper_valid_gallery_tags( $state['catalogue_categories']['item'] ) ) ) { return false; }
 	if ( array_key_exists( 'gallery', $state ) && ( ! is_array( $state['gallery'] ) || array_diff( array_keys( $state['gallery'] ), array( 'tags', 'avatar_tag', 'item_tag', 'exclusive_portraits' ) ) ||
 		! isset( $state['gallery']['tags'], $state['gallery']['avatar_tag'] ) ) ) { return false; }
 	$gallery = ps_pen_paper_gallery_settings( $state );
@@ -77,7 +95,7 @@ function ps_pen_paper_save_character_policy( $universe_id, $input, $revision ) {
 	$before = ps_pen_paper_character_policy( $universe_id );
 	if ( is_wp_error( $before ) ) { return $before; }
 	if ( ! is_string( $revision ) || (string) $before['revision'] !== $revision ) { return new WP_Error( 'conflict', __( 'Die Charaktervorgaben wurden geändert. Bitte lade das Formular neu.', 'ps-pen-paper' ) ); }
-	if ( ! is_array( $input ) || array_diff( array_keys( $input ), array( 'max_characters', 'creation_access', 'custom_portraits', 'member_invites', 'presets', 'gallery', 'item_creation', 'npc_creation' ) ) ||
+	if ( ! is_array( $input ) || array_diff( array_keys( $input ), array( 'max_characters', 'creation_access', 'custom_portraits', 'member_invites', 'presets', 'gallery', 'item_creation', 'npc_creation', 'catalogue_categories' ) ) ||
 		! isset( $input['max_characters'], $input['creation_access'], $input['custom_portraits'], $input['member_invites'] ) ||
 		! is_string( $input['max_characters'] ) || ! preg_match( '/^[1-9]\d{0,2}$/D', $input['max_characters'] ) ||
 		! in_array( $input['custom_portraits'], array( 'allowed', 'disabled' ), true ) ) {
@@ -90,6 +108,19 @@ function ps_pen_paper_save_character_policy( $universe_id, $input, $revision ) {
 	elseif ( isset( $before['item_creation'] ) ) { $after['item_creation'] = $before['item_creation']; }
 	if ( array_key_exists( 'npc_creation', $input ) ) { $after['npc_creation'] = $input['npc_creation']; }
 	elseif ( isset( $before['npc_creation'] ) ) { $after['npc_creation'] = $before['npc_creation']; }
+	if ( isset( $input['catalogue_categories'] ) ) {
+		if ( ! is_array( $input['catalogue_categories'] ) || array_diff( array_keys( $input['catalogue_categories'] ), array( 'npc', 'item' ) ) ||
+			! isset( $input['catalogue_categories']['npc'], $input['catalogue_categories']['item'] ) ) {
+			return new WP_Error( 'invalid_catalogue_categories', __( 'Bitte prüfe die Kategorielisten.', 'ps-pen-paper' ) );
+		}
+		$after['catalogue_categories'] = array();
+		foreach ( array( 'npc', 'item' ) as $kind ) {
+			$list = $input['catalogue_categories'][ $kind ];
+			if ( is_string( $list ) ) { $list = array_values( array_filter( array_map( 'trim', explode( ',', $list ) ), 'strlen' ) ); }
+			if ( ! ps_pen_paper_valid_gallery_tags( $list ) ) { return new WP_Error( 'invalid_catalogue_categories', __( 'Kategorien müssen eindeutige, gültige Bezeichnungen haben (höchstens 30 je Katalog).', 'ps-pen-paper' ) ); }
+			$after['catalogue_categories'][ $kind ] = $list;
+		}
+	} elseif ( isset( $before['catalogue_categories'] ) ) { $after['catalogue_categories'] = $before['catalogue_categories']; }
 	if ( isset( $input['gallery'] ) ) {
 		if ( ! is_array( $input['gallery'] ) || array_diff( array_keys( $input['gallery'] ), array( 'tags', 'avatar_tag', 'item_tag', 'exclusive_portraits' ) ) ||
 			! isset( $input['gallery']['tags'], $input['gallery']['avatar_tag'] ) || ! is_string( $input['gallery']['tags'] ) || ! is_string( $input['gallery']['avatar_tag'] ) ||

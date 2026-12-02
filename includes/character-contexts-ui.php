@@ -23,6 +23,7 @@ function ps_pen_paper_universe_sections() {
 		'chapters' => array( 'anchor' => 'pspp-universe-chapters', 'label' => __( 'Kapitel & Kampagnen', 'ps-pen-paper' ) ),
 		'items' => array( 'anchor' => 'pspp-equipment', 'label' => __( 'Itemkatalog', 'ps-pen-paper' ) ),
 		'bestiary' => array( 'anchor' => 'pspp-npcs', 'label' => __( 'Bestiarium', 'ps-pen-paper' ) ),
+		'physics' => array( 'anchor' => 'pspp-universe-physics', 'label' => __( 'Universumsphysik', 'ps-pen-paper' ) ),
 		'rules' => array( 'anchor' => 'pspp-universe-rules', 'label' => __( 'Regelwerk & Basisbögen', 'ps-pen-paper' ) ),
 		'tools' => array( 'anchor' => 'pspp-universe-tools', 'label' => __( 'Weltwerkzeuge', 'ps-pen-paper' ) ),
 		'settings' => array( 'anchor' => 'pspp-universe-settings', 'label' => __( 'Einstellungen', 'ps-pen-paper' ) ),
@@ -35,6 +36,7 @@ function ps_pen_paper_universe_section_icon( $section ) {
 		'chapters' => '<path d="M12 6c-3-2-6-2-9-1v14c3-1 6-1 9 1m0-14c3-2 6-2 9-1v14c-3-1-6-1-9 1m0-14v14"/>',
 		'items' => '<path d="M5 8h14l2 12H3L5 8zm4 0V6a3 3 0 0 1 6 0v2"/>',
 		'bestiary' => '<circle cx="7" cy="7" r="2"/><circle cx="12" cy="5" r="2"/><circle cx="17" cy="7" r="2"/><path d="M7 16c0-2 2-4 5-4s5 2 5 4c0 3-2 4-5 3-3 1-5 0-5-3z"/>',
+		'physics' => '<circle cx="12" cy="12" r="2"/><ellipse cx="12" cy="12" rx="9" ry="4"/><ellipse cx="12" cy="12" rx="4" ry="9"/>',
 		'rules' => '<path d="M5 3h14v18H5zM8 8l1 1 2-2m2 1h3M8 14l1 1 2-2m2 1h3"/>',
 		'tools' => '<path d="M14 5a5 5 0 0 0-5 7l-6 6 3 3 6-6a5 5 0 0 0 7-5l-3 2-3-3 1-4z"/>',
 		'settings' => '<circle cx="12" cy="12" r="3"/><path d="M12 3v2m0 14v2M3 12h2m14 0h2M5.6 5.6 7 7m10 10 1.4 1.4m0-12.8L17 7M7 17l-1.4 1.4"/><circle cx="12" cy="12" r="7"/>',
@@ -347,6 +349,11 @@ function ps_pen_paper_render_universe_characters( $universe, $page_id ) {
 			<?php ps_pen_paper_render_loot( $universe, $page_id ); ?>
 			<?php ps_pen_paper_render_wiki( $universe, $page_id ); ?>
 		</div>
+		<?php endif; ?>
+		<?php if ( ! $admin_workspace || 'physics' === $section ) : ?>
+		<section id="pspp-universe-physics" data-universe-panel="physics">
+			<?php ps_pen_paper_render_universe_physics( $universe, $page_id, $document ); ?>
+		</section>
 		<?php endif; ?>
 		<?php if ( ! $admin_workspace || 'rules' === $section ) : ?>
 		<div id="pspp-universe-rules" data-universe-panel="rules">

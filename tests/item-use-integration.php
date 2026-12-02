@@ -37,13 +37,14 @@ try {
 	$character_id = ps_pen_paper_save_character( $campaign_id, 0, $users['player'], array( 'name' => 'Use hero', 'values' => array( $attribute => '5', $resource => array( 'current' => '3', 'maximum' => '10' ) ) ), '0', '1' );
 	$check( is_int( $character_id ), 'Character fixture failed.', $character_id );
 	$character = get_post( $character_id );
-	$grant = function ( $condition, $effects, $temporary = false, $rounds = 0, $threshold = 0, $failure = 'keep', $outside = 'inherit', $expression = '', $outcomes = null ) use ( $campaign, $character_id, $attribute, $check ) {
+	$grant = function ( $condition, $effects, $temporary = false, $rounds = 0, $threshold = 0, $failure = 'keep', $outside = 'inherit', $expression = '', $outcomes = null, $experience_field = null ) use ( $campaign, $character_id, $attribute, $check ) {
 		$uuid = wp_generate_uuid4();
 		$item = array( 'name' => 'Native consumable', 'description' => '', 'kind' => 'configured_item', 'rarity' => 'normal', 'rarity_label' => 'Normal', 'color' => '#718096',
 			'asset_id' => 0, 'properties' => array(), 'bonuses' => array(), 'binding' => 'bound', 'outside' => $outside,
 			'use_rule' => array( 'condition' => $condition, 'expression' => $expression, 'attribute' => 'test' === $condition && '' === $expression ? $attribute : '', 'threshold' => $threshold,
 				'failure' => $failure, 'effects' => $effects, 'temporary' => $temporary, 'rounds' => $rounds ) );
 		if ( null !== $outcomes ) { $item['use_rule']['outcomes'] = $outcomes; }
+		if ( null !== $experience_field ) { $item['use_rule']['experience_field'] = $experience_field; }
 		$check( ps_pen_paper_validate_item( $item ), 'Native item fixture invalid.' );
 		$gear = ps_pen_paper_gear_state( $character_id ); $gear['revision']++;
 		$instance = array( 'source_id' => 1, 'scope_id' => (int) $campaign->ID, 'revision' => 1, 'item' => $item );
@@ -66,6 +67,64 @@ try {
 		if ( is_wp_error( $state ) ) { throw new RuntimeException( 'Unexpected effective state: ' . $state->get_error_code() . ': ' . $state->get_error_message() ); }
 		return $state['active']['values'][ $id ];
 	};
+	$experience = wp_generate_uuid4(); $level = wp_generate_uuid4();
+	$experience_field = $rules['fields'][0]; $experience_field['id'] = $experience; $experience_field['label'] = 'Erfahrung'; $experience_field['max'] = 1000; $experience_field['start'] = 0;
+	$level_field = $rules['fields'][0]; $level_field['id'] = $level; $level_field['label'] = 'Stufe'; $level_field['max'] = 10; $level_field['start'] = 1;
+	$progression_rules = $rules; $progression_rules['fields'][] = $experience_field; $progression_rules['fields'][] = $level_field;
+	$progression_rules['progression'] = array( 'experience_field' => $experience, 'level_field' => $level,
+		'thresholds' => array( array( 'experience' => 0, 'level' => 1 ), array( 'experience' => 100, 'level' => 2 ) ) );
+	update_post_meta( $campaign_id, '_pspp_rules', $progression_rules );
+	$progression_raw = ps_pen_paper_raw_character_state( $character_id );
+	$progression_raw['active']['values'][ $experience ] = 0; $progression_raw['active']['values'][ $level ] = 1;
+	$progression_raw['revision']++; update_post_meta( $character_id, '_pspp_character', $progression_raw );
+	$gain = $grant( 'immediate', array( $experience => 120 ), false, 0, 0, 'keep', 'inherit', '', null, $experience );
+	wp_set_current_user( $users['player'] );
+	$check( true === $use( $gain ) && 120 === $value( $experience ) && 2 === $value( $level ), 'Item experience gain did not persist and calculate level.' );
+	$check( is_wp_error( $use( $gain ) ) && 120 === $value( $experience ), 'Item experience gain replayed.' );
+	$loss = $grant( 'immediate', array( $experience => -80 ), false, 0, 0, 'keep', 'inherit', '', null, $experience );
+	$check( true === $use( $loss ) && 40 === $value( $experience ) && 1 === $value( $level ), 'Item experience loss did not calculate level.' );
+	$parsed_experience = ps_pen_paper_parse_item_use_rule( $campaign, array( 'condition' => 'immediate', 'expression' => '', 'attribute' => '',
+		'threshold' => '0', 'failure' => 'keep', 'temporary' => 'permanent', 'rounds' => '0', 'effects' => array( $experience => '10' ) ) );
+	$check( ! is_wp_error( $parsed_experience ) && $experience === $parsed_experience['experience_field'], 'Item editor did not preserve the experience field.' );
+	$temporary_input = array( 'condition' => 'immediate', 'expression' => '', 'attribute' => '', 'threshold' => '0',
+		'failure' => 'keep', 'temporary' => 'temporary', 'rounds' => '0', 'effects' => array( $experience => '10' ) );
+	$check( 'temporary_experience' === ps_pen_paper_parse_item_use_rule( $campaign, $temporary_input )->get_error_code(), 'Item editor accepted temporary experience.' );
+	$experience_outcomes = array( array( 'min' => 0, 'max' => 10, 'label' => 'Erkenntnis', 'consume' => true,
+		'effects' => array( $experience => 60 ), 'temporary' => false, 'rounds' => 0, 'texts' => array() ) );
+	$outcome_experience = $grant( 'test', array(), false, 0, 0, 'keep', 'inherit', '', $experience_outcomes, $experience );
+	$check( true === $use( $outcome_experience ) && 100 === $value( $experience ) && 2 === $value( $level ), 'Item outcome did not grant experience and recalculate level.' );
+	$invalid_experience = array( 'condition' => 'immediate', 'expression' => '', 'attribute' => '', 'threshold' => 0, 'failure' => 'keep',
+		'effects' => array( $experience => 1 ), 'temporary' => true, 'rounds' => 0, 'experience_field' => $experience );
+	$check( ! ps_pen_paper_validate_item_use_for_rules( $invalid_experience, $progression_rules ), 'Temporary experience effect was accepted.' );
+	$invalid_experience['temporary'] = false;
+	$disabled_rules = $progression_rules; $disabled_rules['progression'] = null;
+	$check( ! ps_pen_paper_validate_item_use_for_rules( $invalid_experience, $disabled_rules ), 'Experience item remained usable after progression was disabled.' );
+	update_post_meta( $campaign_id, '_pspp_rules', $disabled_rules );
+	$stale_input = $temporary_input; $stale_input['temporary'] = 'permanent'; $stale_input['effects'] = array(); $stale_input['original_experience_field'] = $experience;
+	$check( 'item_experience_rules_changed' === ps_pen_paper_parse_item_use_rule( $campaign, $stale_input )->get_error_code(), 'Editing silently discarded an unavailable experience effect.' );
+	update_post_meta( $campaign_id, '_pspp_rules', $progression_rules );
+	$resolved = ps_pen_paper_character_state( $campaign, $character, false );
+	$check( is_wp_error( ps_pen_paper_check_item_experience_change( $campaign, array( 'context' => array( 'mode' => 'shared' ) ), $resolved, array( $experience => 1 ) ) ), 'Shared character experience changed without supported propagation.' );
+	$underflow = $grant( 'immediate', array( $experience => -101 ), false, 0, 0, 'keep', 'inherit', '', null, $experience );
+	$gear_before = ps_pen_paper_gear_state( $character_id ); $raw_before = ps_pen_paper_raw_character_state( $character_id );
+	$check( is_wp_error( $use( $underflow ) ) && $gear_before === ps_pen_paper_gear_state( $character_id ) &&
+		$raw_before === ps_pen_paper_raw_character_state( $character_id ), 'Invalid experience change did not roll back.' );
+	$gear = ps_pen_paper_gear_state( $character_id ); unset( $gear['active']['items'][ $underflow ] ); update_post_meta( $character_id, '_pspp_gear', $gear );
+	$progression_rules['allocation'] = array( 'points' => 5, 'fields' => array( $attribute ), 'per_level' => 1 );
+	update_post_meta( $campaign_id, '_pspp_rules', $progression_rules );
+	$progression_raw = ps_pen_paper_raw_character_state( $character_id ); $progression_raw['active']['values'][ $attribute ] = 6;
+	$progression_raw['revision']++; update_post_meta( $character_id, '_pspp_character', $progression_raw );
+	$overallocated = $grant( 'immediate', array( $experience => -1 ), false, 0, 0, 'keep', 'inherit', '', null, $experience );
+	$gear_before = ps_pen_paper_gear_state( $character_id ); $raw_before = ps_pen_paper_raw_character_state( $character_id );
+	$check( is_wp_error( $use( $overallocated ) ) && $gear_before === ps_pen_paper_gear_state( $character_id ) &&
+		$raw_before === ps_pen_paper_raw_character_state( $character_id ), 'Level loss allowed more allocated points than the new budget.' );
+	$gear = ps_pen_paper_gear_state( $character_id ); unset( $gear['active']['items'][ $overallocated ] ); update_post_meta( $character_id, '_pspp_gear', $gear );
+	$progression_raw = ps_pen_paper_raw_character_state( $character_id );
+	$progression_raw['active']['values'][ $attribute ] = 5;
+	unset( $progression_raw['active']['values'][ $experience ], $progression_raw['active']['values'][ $level ] );
+	$progression_raw['revision']++; update_post_meta( $character_id, '_pspp_character', $progression_raw );
+	update_post_meta( $campaign_id, '_pspp_rules', $rules );
+	wp_set_current_user( $users['gm'] );
 	$outcomes = array(
 		array( 'min' => 0, 'max' => 4, 'label' => 'Misserfolg', 'consume' => true, 'effects' => array(), 'temporary' => false, 'rounds' => 0, 'texts' => array( 'Zerbrochen.' ) ),
 		array( 'min' => 5, 'max' => 5, 'label' => 'Teilerfolg', 'consume' => false, 'effects' => array( $attribute => 1 ), 'temporary' => true, 'rounds' => 0, 'texts' => array( 'Erster Text.', 'Zweiter Text.' ) ),
@@ -260,9 +319,14 @@ try {
 	$basis = get_post( $basis_id );
 	$fixture_success( ps_pen_paper_save_equipment_schema( $world, array( 'slots' => 'kopf | Kopf | hat', 'rarities' => 'normal | Normal | #718096' ), '0' ), 'Universe slot configuration failed.' );
 	$fixture_success( ps_pen_paper_save_item_action_policy( $world, array( 'enabled' => 'yes', 'equip' => 'allow', 'use' => 'allow' ), '0' ), 'Universe outside policy failed.' );
-	$hat_input = array( 'name' => 'Basis hat', 'description' => '', 'kind' => 'hat', 'rarity' => 'normal', 'properties' => '', 'binding' => 'bound', 'bonuses' => array( $attribute => '2' ) );
+	$fixture_success( ps_pen_paper_save_character_policy( $world_id, array( 'max_characters' => '1', 'creation_access' => 'site', 'custom_portraits' => 'disabled', 'member_invites' => 'approval',
+		'catalogue_categories' => array( 'npc' => 'Monster', 'item' => 'Rüstungen, Waffen' ) ), '0' ), 'Catalogue categories failed.' );
+	$hat_input = array( 'name' => 'Basis hat', 'description' => '', 'kind' => 'hat', 'rarity' => 'normal', 'properties' => '', 'binding' => 'bound', 'bonuses' => array( $attribute => '2' ),
+		'categories_complete' => 'complete', 'categories' => array( 'Rüstungen' ) );
 	$hat_id = ps_pen_paper_save_item( $world, 0, $hat_input, '0' );
-	$check( is_int( $hat_id ), 'Universe item creation failed.', $hat_id );
+	$check( is_int( $hat_id ) && array( 'Rüstungen' ) === ps_pen_paper_get_item( $world, $hat_id )['item']['categories'], 'Universe item creation or category failed.', $hat_id );
+	$bad_hat = $hat_input; $bad_hat['categories'] = array( 'Unbekannt' );
+	$check( is_wp_error( ps_pen_paper_save_item( $world, 0, $bad_hat, '0' ) ), 'Unconfigured item category accepted.' );
 	$issue = function ( $scope, $post, $item_id ) use ( $check ) {
 		$before = ps_pen_paper_gear_state( $post->ID );
 		$result = ps_pen_paper_save_gear( $scope, $post->ID, 'grant_item', array( 'item_id' => (string) $item_id, 'item_revision' => '1' ), (string) $before['revision'] );

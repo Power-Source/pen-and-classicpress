@@ -26,6 +26,13 @@ Einträgen erhalten und filterbar, können aber neuen Einträgen nicht mehr
 zugewiesen werden. Die Universumsansicht hat dafür eigene Bereiche
 **Itemkatalog** und **Bestiarium** neben den weiteren Verwaltungsbereichen.
 
+Die Universumsleitung legt unter **Einstellungen → Galerie & Schlagwörter**
+getrennte Kategorien für Bestiarium und Gegenstände an, etwa „Monster“ oder
+„Waffen“. Im jeweiligen Editor können mehrere Kategorien gewählt und im
+Katalog gefiltert werden. Entfernte Kategorien bleiben bei bestehenden
+Einträgen erhalten, bis sie ausdrücklich abgewählt werden. Kategorien sind
+noch keine auswählbaren Bedingungen für Regeln oder Abenteuerentscheidungen.
+
 ![Bestiarium mit Filtermöglichkeiten und einer Figur im Testuniversum](../images/40-universum-bestiarium.png)
 
 Die Universumsleitung öffnet **Figuren und Vorlagen verwalten** und legt über
@@ -34,6 +41,23 @@ Beschreibung, freie Eigenschaften und numerische Werte sind unabhängig vom
 Charakterregelwerk; Geheimnisse bleiben der Spielleitung vorbehalten. Optional
 kann eine Beutetabelle zugeordnet und ein geschütztes Bild hochgeladen werden.
 Die Karte öffnet die Details und das Bearbeitungsformular.
+
+Eine optionale Stufe gehört zur Figur selbst und kann unabhängig vom
+Charakterfortschritt von 0 bis 1000000 eingestellt werden. Bei einer Übernahme
+werden die Stufe und ihre Entwicklung mitkopiert und können anschließend
+unabhängig für die Kampagnenfigur geändert werden.
+
+Unter **Stufenentwicklung der Werte** lassen sich für freie Zahlenwerte
+Zuwächse je Stufe und feste Werte ab bestimmten Stufen kombinieren. Die
+eingetragenen Zahlenwerte gelten auf Stufe 0. Beispiel: `Mut | 2` als Zuwachs
+und `3 | Mut | 10` als Stufenwert ergeben bei einem Basiswert von 3 auf
+Stufe 2 den Wert 7, auf Stufe 3 den Wert 10 und auf Stufe 4 den Wert 12.
+Die Bezeichnung muss genau zu einem Zahlenwert passen. Berechnete Werte dürfen
+den Bereich von -1000000 bis 1000000 nicht verlassen. Die Vorschau und neu
+vorbereitete Storybuilder-Reaktionen verwenden den berechneten Wert; bereits
+vorbereitete Reaktionen behalten ihren eingefrorenen Stand. Um die Stufe zu
+entfernen, beide Entwicklungslisten und das Stufenfeld leeren. Bild und Beute
+ändern sich noch nicht automatisch.
 
 ![Bestiariumskarte mit privaten Details und Bearbeitungsformular](../images/41-bestiarium-popup.png)
 

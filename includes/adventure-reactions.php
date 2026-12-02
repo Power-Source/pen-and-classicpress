@@ -49,8 +49,10 @@ function ps_pen_paper_prepare_adventure_reaction( $campaign, $input, $states, $r
 	if ( is_wp_error( $npc ) || (string) $npc['revision'] !== $match[2] ) { return ps_pen_paper_adventure_reaction_error(); }
 	$value = null;
 	if ( 'none' !== $match[3] ) {
-		if ( ! isset( $npc['npc']['values'][ (int) $match[3] ] ) ) { return ps_pen_paper_adventure_reaction_error(); }
-		$value = $npc['npc']['values'][ (int) $match[3] ];
+		$values = ps_pen_paper_npc_effective_values( $npc['npc'] );
+		if ( is_wp_error( $values ) ) { return $values; }
+		if ( ! isset( $values[ (int) $match[3] ] ) ) { return ps_pen_paper_adventure_reaction_error(); }
+		$value = $values[ (int) $match[3] ];
 	}
 	$expression = '';
 	if ( '' !== trim( $input['expression'] ) ) {

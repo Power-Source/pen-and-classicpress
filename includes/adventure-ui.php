@@ -2,6 +2,12 @@
 
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
+function ps_pen_paper_adventure_editor_url( $page_id, $campaign_id, $adventure_id = 0 ) {
+	$url = $page_id ? ps_pen_paper_game_url( $page_id, $campaign_id ) : ps_pen_paper_admin_url( $campaign_id );
+	if ( $adventure_id ) { $url = add_query_arg( 'pspp_adventure', $adventure_id, $url ); }
+	return $url . '#pspp-story';
+}
+
 function ps_pen_paper_handle_adventure_action( $operation ) {
 	$campaign_id = ps_pen_paper_posted_id( 'campaign_id' ); $page_id = ps_pen_paper_posted_id( 'pspp_frontend_page' );
 	check_admin_referer( 'pspp_campaign_' . $campaign_id );
@@ -51,8 +57,7 @@ function ps_pen_paper_handle_adventure_action( $operation ) {
 		} else {
 			$result = ps_pen_paper_publish_adventure( $campaign, $id, $revision, ps_pen_paper_posted_text( 'adventure_confirmation' ), in_array( $operation, array( 'pause_adventure', 'resume_adventure' ), true ) && 'pause_adventure' === $operation );
 		}
-		$url = ps_pen_paper_game_url( $page_id, $campaign_id ) . '#pspp-story';
-		if ( ! is_wp_error( $result ) ) { $url = add_query_arg( 'pspp_adventure', 'save_adventure' === $operation ? $result : $id, $url ); }
+		$url = ps_pen_paper_adventure_editor_url( $page_id, $campaign_id, is_wp_error( $result ) ? 0 : ( 'save_adventure' === $operation ? $result : $id ) );
 	}
 	if ( is_wp_error( $result ) ) { ps_pen_paper_fail( $result->get_error_message() ); }
 	wp_safe_redirect( $url ); exit;
@@ -240,8 +245,8 @@ function ps_pen_paper_render_adventure_editor( $campaign, $page_id ) {
 	<p><?php esc_html_e( 'Einzeldurchläufe zeigen nur freigegebene Szenentexte. Entscheidungen und Proben öffnen private Folgeszenen für genau diese Figur. Ressourcenverbrauch und Belohnungen erfolgen nur nach ausdrücklich freigegebenen Regeln; die Kampagnenszene bleibt unverändert.', 'ps-pen-paper' ); ?></p>
 	<?php if ( ! $scenes ) : ?><p><?php esc_html_e( 'Veröffentliche zuerst mindestens zwei Szenen. Danach kannst du hier einen Pfad aus Entscheidung, optionaler Probe und Folgeszene vorbereiten.', 'ps-pen-paper' ); ?></p>
 	<?php else : ?>
-		<nav class="pspp-navigation"><a href="<?php echo esc_url( ps_pen_paper_game_url( $page_id, $campaign->ID ) . '#pspp-story' ); ?>"><?php esc_html_e( 'Neues Soloabenteuer', 'ps-pen-paper' ); ?></a>
-			<?php foreach ( $records as $adventure_id => $record ) : ?><a href="<?php echo esc_url( add_query_arg( 'pspp_adventure', $adventure_id, ps_pen_paper_game_url( $page_id, $campaign->ID ) ) . '#pspp-story' ); ?>"><?php echo esc_html( $record['draft']['title'] . ' · ' . $record['status'] ); ?></a><?php endforeach; ?>
+		<nav class="pspp-navigation"><a href="<?php echo esc_url( ps_pen_paper_adventure_editor_url( $page_id, $campaign->ID ) ); ?>"><?php esc_html_e( 'Neues Soloabenteuer', 'ps-pen-paper' ); ?></a>
+			<?php foreach ( $records as $adventure_id => $record ) : ?><a href="<?php echo esc_url( ps_pen_paper_adventure_editor_url( $page_id, $campaign->ID, $adventure_id ) ); ?>"><?php echo esc_html( $record['draft']['title'] . ' · ' . $record['status'] ); ?></a><?php endforeach; ?>
 		</nav>
 		<?php ps_pen_paper_form_start( 'save_adventure', 'pspp_campaign_' . $campaign->ID, $campaign->ID, $page_id ); ?>
 			<input type="hidden" name="adventure_complete" value="complete"><input type="hidden" name="adventure_id" value="<?php echo esc_attr( $id ); ?>"><input type="hidden" name="adventure_revision" value="<?php echo esc_attr( $state['revision'] ); ?>">

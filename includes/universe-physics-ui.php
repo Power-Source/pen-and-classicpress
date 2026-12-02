@@ -223,6 +223,14 @@ function ps_pen_paper_render_universe_physics_formula_form( $universe, $page_id,
 		echo '<option value="' . esc_attr( $key ) . '"' . selected( $formula['trigger'] ?? '', $key, false ) . '>' . esc_html( $label ) . '</option>';
 	}
 	echo '</select></label></p>';
+	echo '<p><label>' . esc_html__( 'Sichtbarkeit von Physikwürfen', 'ps-pen-paper' ) . ' <select name="physics_formula[roll_visibility]">';
+	if ( ! isset( $formula['roll_visibility'] ) && ! empty( $formula['name'] ) ) {
+		echo '<option value="legacy" selected>' . esc_html__( 'Bisherige Darstellung beibehalten', 'ps-pen-paper' ) . '</option>';
+	}
+	foreach ( ps_pen_paper_roll_visibility_labels() as $key => $label ) {
+		echo '<option value="' . esc_attr( $key ) . '"' . selected( $formula['roll_visibility'] ?? ( ! empty( $formula['name'] ) ? 'legacy' : 'gm' ), $key, false ) . '>' . esc_html( $label ) . '</option>';
+	}
+	echo '</select></label></p><p>' . esc_html__( 'Die Einstellung gilt für Würfelergebnisse und Rechenweg. Charakteränderungen bleiben auf den jeweiligen Bögen sichtbar.', 'ps-pen-paper' ) . '</p>';
 	echo '<p>' . esc_html__( 'Ohne Auslöservorgabe bleiben bisherige Gegenstandszuordnungen möglich. NPC-Reaktionen benötigen ausdrücklich einen der NPC-Auslöser. Manuelle Vorschau und Ausführung sind unabhängig davon möglich.', 'ps-pen-paper' ) . '</p>';
 	echo '</section><section data-physics-step>';
 	echo '<h5>' . esc_html__( '2. Wie wird das Ergebnis berechnet?', 'ps-pen-paper' ) . '</h5>';

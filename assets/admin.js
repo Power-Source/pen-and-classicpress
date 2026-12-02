@@ -12,6 +12,60 @@ const openRuleAnchor = () => {
 };
 openRuleAnchor();
 window.addEventListener('hashchange', openRuleAnchor);
+document.querySelectorAll('[data-dice-preview]').forEach((preview) => {
+	const frame = preview.querySelector('[data-preview-frame]');
+	if (!frame) return;
+	const sides = frame.querySelector('[data-preview-sides]');
+	const mechanic = frame.querySelector('[data-preview-mechanic]');
+	const count = frame.querySelector('[data-preview-count]');
+	const threshold = frame.querySelector('[data-preview-threshold]');
+	const stage = frame.querySelector('[data-preview-stage]');
+	const button = frame.querySelector('[data-preview-roll]');
+	const update = () => {
+		[[sides, 'dice'], [mechanic, 'dice_mechanics']].forEach(([select, key]) => {
+			const checked = Array.from(preview.querySelectorAll(`input[name="dice_settings[${key}][]"]:checked`)).map((input) => input.value);
+			Array.from(select.options).forEach((option) => { option.disabled = !checked.includes(option.value); });
+			if (!checked.includes(select.value)) select.value = checked[0] || '';
+		});
+		const available = sides.value && mechanic.value;
+		button.disabled = !available;
+		frame.querySelector('[data-preview-unavailable]').hidden = Boolean(available);
+		frame.querySelector('[data-preview-threshold-wrap]').hidden = mechanic.value !== 'pool';
+		threshold.max = sides.value || '100';
+		if (Number(threshold.value) > Number(threshold.max)) threshold.value = threshold.max;
+	};
+	preview.querySelectorAll('input[type="checkbox"]').forEach((input) => input.addEventListener('change', update));
+	sides.addEventListener('change', update);
+	mechanic.addEventListener('change', update);
+	button.addEventListener('click', () => {
+		if (!count.reportValidity() || (mechanic.value === 'pool' && !threshold.reportValidity())) return;
+		const rolls = Array.from({length: Number(count.value)}, () => Math.floor(Math.random() * Number(sides.value)) + 1);
+		const totals = {
+			sum: () => rolls.reduce((sum, value) => sum + value, 0),
+			pool: () => rolls.filter((value) => value >= Number(threshold.value)).length,
+			highest: () => Math.max(...rolls),
+			lowest: () => Math.min(...rolls)
+		};
+		stage.classList.remove('is-rolling');
+		stage.replaceChildren();
+		const template = frame.querySelector(`[data-preview-template="${sides.value}"]`);
+		rolls.slice(0, 12).forEach((value, index) => {
+			const die = template.content.firstElementChild.cloneNode(true);
+			die.style.setProperty('--pspp-die-index', String(index));
+			die.querySelector('.pspp-die-number').textContent = String(value);
+			stage.append(die);
+		});
+		frame.querySelector('[data-preview-result-wrap]').hidden = false;
+		frame.querySelector('[data-preview-description]').textContent = `${rolls.length}W${sides.value} · ${mechanic.selectedOptions[0].textContent}${mechanic.value === 'pool' ? ` · ≥ ${threshold.value}` : ''}`;
+		frame.querySelector('[data-preview-result]').textContent = String(totals[mechanic.value]());
+		frame.querySelector('[data-preview-rolls]').textContent = rolls.join(', ');
+		frame.querySelector('[data-preview-remaining]').hidden = rolls.length <= 12;
+		void stage.offsetWidth;
+		stage.classList.add('is-rolling');
+	});
+	frame.hidden = false;
+	update();
+});
 document.querySelectorAll('[data-item-outcomes]').forEach((editor) => {
 	const rows = editor.querySelector('[data-item-outcome-rows]');
 	const template = editor.querySelector('[data-item-outcome-template]');

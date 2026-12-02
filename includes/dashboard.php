@@ -171,7 +171,7 @@ function ps_pen_paper_settings_return_url( $universe_id, $page_id, $panel ) {
 	if ( ! in_array( $return, array( 'universe', 'workspace' ), true ) || ! ps_pen_paper_get_universe( $universe_id ) ) { return ''; }
 	if ( 'workspace' === $return ) {
 		$tab = ps_pen_paper_posted_text( 'pspp_universe_settings_tab' );
-		$anchor = in_array( $tab, array( 'general', 'access', 'characters', 'gallery', 'economy' ), true ) ? 'pspp-settings-' . $tab : 'pspp-universe-settings';
+		$anchor = in_array( $tab, array( 'general', 'access', 'characters', 'dice', 'gallery', 'economy' ), true ) ? 'pspp-settings-' . $tab : 'pspp-universe-settings';
 		return ps_pen_paper_universe_url( $universe_id, $page_id, 0, 'settings' ) . '#' . $anchor;
 	}
 	return add_query_arg( array( 'pspp_settings_universe' => $universe_id, 'pspp_settings_panel' => $panel ),

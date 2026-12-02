@@ -7,7 +7,11 @@ function ps_pen_paper_universe_physics_calculation_error() {
 }
 
 function ps_pen_paper_universe_physics_valid_formula( $formula ) {
-	if ( ! is_array( $formula ) || ! in_array( array_keys( $formula ), array( array( 'name', 'terms' ), array( 'name', 'terms', 'condition', 'effects' ), array( 'name', 'terms', 'condition', 'effects', 'active' ), array( 'name', 'terms', 'condition', 'effects', 'active', 'trigger' ) ), true ) ||
+	if ( ! is_array( $formula ) ) { return false; }
+	$keys = array_keys( $formula );
+	if ( array_key_exists( 'roll_visibility', $formula ) ) { array_pop( $keys ); }
+	if ( ! in_array( $keys, array( array( 'name', 'terms' ), array( 'name', 'terms', 'condition', 'effects' ), array( 'name', 'terms', 'condition', 'effects', 'active' ), array( 'name', 'terms', 'condition', 'effects', 'active', 'trigger' ) ), true ) ||
+		( array_key_exists( 'roll_visibility', $formula ) && ( 'roll_visibility' !== array_key_last( $formula ) || ! in_array( $formula['roll_visibility'], array( 'group', 'private', 'gm' ), true ) ) ) ||
 		! is_string( $formula['name'] ) || '' === trim( $formula['name'] ) || strlen( $formula['name'] ) > 200 ||
 		sanitize_text_field( $formula['name'] ) !== $formula['name'] ||
 		! is_array( $formula['terms'] ) || ! $formula['terms'] || count( $formula['terms'] ) > 20 ||
@@ -62,7 +66,7 @@ function ps_pen_paper_universe_physics_valid_formulas( $formulas ) {
 }
 
 function ps_pen_paper_universe_physics_prepare_formula( $input ) {
-	if ( ! is_array( $input ) || array_diff( array_keys( $input ), array( 'name', 'terms', 'condition', 'effects', 'status', 'trigger' ) ) ||
+	if ( ! is_array( $input ) || array_diff( array_keys( $input ), array( 'name', 'terms', 'condition', 'effects', 'status', 'trigger', 'roll_visibility' ) ) ||
 		! isset( $input['name'], $input['terms'] ) || ! is_string( $input['name'] ) || ! is_array( $input['terms'] ) ||
 		count( $input['terms'] ) > 20 ) { return ps_pen_paper_universe_physics_calculation_error(); }
 	$formula = array( 'name' => sanitize_text_field( $input['name'] ), 'terms' => array() );
@@ -121,6 +125,7 @@ function ps_pen_paper_universe_physics_prepare_formula( $input ) {
 		if ( ! is_string( $input['trigger'] ) || ! isset( $formula['active'] ) ) { return ps_pen_paper_universe_physics_calculation_error(); }
 		$formula['trigger'] = $input['trigger'];
 	}
+	if ( isset( $input['roll_visibility'] ) && 'legacy' !== $input['roll_visibility'] ) { $formula['roll_visibility'] = $input['roll_visibility']; }
 	return ps_pen_paper_universe_physics_valid_formula( $formula ) ? $formula : ps_pen_paper_universe_physics_calculation_error();
 }
 

@@ -685,6 +685,79 @@ try {
 		isset( ps_pen_paper_gear_state( $physics_character_id )['uses']['receipts'][ $shared_gear_uuid ]['physics'] ),
 		'Shared play inventory and campaign override were not updated together.', $shared_gear_result );
 	wp_set_current_user( $users['gm'] );
+	$level_formula = $formula;
+	$level_formula['name'] = 'Gegenstandsstufe multiplizieren';
+	$level_formula['terms'] = array(
+		array( 'operator' => 'add', 'type' => 'used_item', 'value' => 'Stufe' ),
+		array( 'operator' => 'multiply', 'type' => 'constant', 'value' => 2 ),
+	);
+	$level_formula['effects'] = array( array( 'role' => 'actor', 'field' => $attribute, 'operator' => 'add' ) );
+	$level_formula['trigger'] = 'item_use';
+	$document = ps_pen_paper_universe_document( $world_id );
+	$check( true === ps_pen_paper_save_universe_physics_formula( $world_id, '', $level_formula, (string) $document['revision'] ), 'Could not save reusable item-level formula.' );
+	$document = ps_pen_paper_universe_document( $world_id );
+	$level_formula_id = array_key_last( $document['physics_formulas'] );
+	$level_character_id = wp_insert_post( array( 'post_type' => 'pspp_character', 'post_status' => 'private', 'post_parent' => $world_id, 'post_author' => $users['player'] ), true );
+	$level_raw = $physics_raw; $level_raw['active']['values'][ $attribute ] = 1;
+	$check( is_int( $level_character_id ) && add_post_meta( $level_character_id, '_pspp_character', $level_raw ), 'Level character fixture failed.' );
+	$level_character = get_post( $level_character_id );
+	$preview = ps_pen_paper_create_universe_physics_preview( $world_id, (string) $document['revision'], $level_formula_id,
+		array( '0' => '1' ), array( 'actor' => $level_character_id, 'target' => 0, 'npc' => 0 ), ps_pen_paper_scope_epoch( $world_id ) );
+	$token = wp_generate_uuid4();
+	$check( ! is_wp_error( $preview ) && 2 === $preview['result']['total'] &&
+		set_transient( 'pspp_physics_preview_' . $token, $preview, 300 ) &&
+		is_wp_error( ps_pen_paper_execute_universe_physics_preview( $world_id, $token ) ) &&
+		$level_raw === ps_pen_paper_raw_character_state( $level_character_id ), 'Example item value was executable or preview failed.', $preview );
+	delete_transient( 'pspp_physics_preview_' . $token );
+	$check( is_wp_error( ps_pen_paper_create_universe_physics_preview( $world_id, (string) $document['revision'], $level_formula_id,
+		array( '0' => '1.5' ), array( 'actor' => $level_character_id, 'target' => 0, 'npc' => 0 ), ps_pen_paper_scope_epoch( $world_id ) ) ),
+		'Non-integer example item value was accepted.' );
+	$level_item = $physics_item; $level_item['name'] = 'Level one'; $level_item['properties'] = 'Stufe | 1';
+	$level_item['use']['physics_formula'] = $level_formula_id;
+	$level_one_id = ps_pen_paper_save_item( $world, 0, $level_item, '0' );
+	$level_item['name'] = 'Level two'; $level_item['properties'] = 'Stufe | 2';
+	$level_two_id = ps_pen_paper_save_item( $world, 0, $level_item, '0' );
+	$level_item['name'] = 'Missing level'; $level_item['properties'] = '';
+	$missing_id = ps_pen_paper_save_item( $world, 0, $level_item, '0' );
+	$level_item['name'] = 'Invalid level'; $level_item['properties'] = 'Stufe | 1.5';
+	$invalid_id = ps_pen_paper_save_item( $world, 0, $level_item, '0' );
+	$level_item['name'] = 'Out-of-range level'; $level_item['properties'] = 'Stufe | 1000001';
+	$too_large_id = ps_pen_paper_save_item( $world, 0, $level_item, '0' );
+	$check( is_int( $level_one_id ) && is_int( $level_two_id ) && is_int( $missing_id ) && is_int( $invalid_id ) && is_int( $too_large_id ), 'Could not save item-level templates.' );
+	$one_uuid = $issue( $world, $level_character, $level_one_id );
+	$two_uuid = $issue( $world, $level_character, $level_two_id );
+	$missing_uuid = $issue( $world, $level_character, $missing_id );
+	$invalid_uuid = $issue( $world, $level_character, $invalid_id );
+	$too_large_uuid = $issue( $world, $level_character, $too_large_id );
+	$level_item['name'] = 'Level one changed'; $level_item['properties'] = 'Stufe | 9';
+	$check( $level_one_id === ps_pen_paper_save_item( $world, $level_one_id, $level_item, '1' ), 'Could not change item template.' );
+	wp_set_current_user( $users['player'] );
+	$level_gear = ps_pen_paper_gear_state( $level_character_id );
+	$event_count = count( get_posts( array( 'post_type' => 'pspp_event', 'post_status' => 'private', 'post_parent' => $world_id, 'posts_per_page' => -1, 'fields' => 'ids' ) ) );
+	foreach ( array( $missing_uuid, $invalid_uuid, $too_large_uuid ) as $bad_uuid ) {
+		$bad_result = $scoped_use( $world, $level_character, $bad_uuid );
+		$check( is_wp_error( $bad_result ) && 'physics_used_item_source_missing' === $bad_result->get_error_code() &&
+			$level_raw === ps_pen_paper_raw_character_state( $level_character_id ) && $level_gear === ps_pen_paper_gear_state( $level_character_id ) &&
+			$event_count === count( get_posts( array( 'post_type' => 'pspp_event', 'post_status' => 'private', 'post_parent' => $world_id, 'posts_per_page' => -1, 'fields' => 'ids' ) ) ),
+			'Missing or non-integer item source did not roll back.', $bad_result );
+	}
+	$first = $scoped_use( $world, $level_character, $one_uuid );
+	$first_receipt = ps_pen_paper_gear_state( $level_character_id )['uses']['receipts'][ $one_uuid ]['physics'] ?? null;
+	$check( true === $first && 3 === ps_pen_paper_raw_character_state( $level_character_id )['active']['values'][ $attribute ] &&
+		2 === ( $first_receipt['result']['total'] ?? null ) && $one_uuid === ( $first_receipt['item_sources'][0]['instance_id'] ?? null ),
+		'First item did not use its issued snapshot.', $first );
+	$second = $scoped_use( $world, $level_character, $two_uuid );
+	$second_gear = ps_pen_paper_gear_state( $level_character_id );
+	$second_receipt = $second_gear['uses']['receipts'][ $two_uuid ]['physics'] ?? null;
+	$check( true === $second && 7 === ps_pen_paper_raw_character_state( $level_character_id )['active']['values'][ $attribute ] &&
+		4 === ( $second_receipt['result']['total'] ?? null ) && $two_uuid === ( $second_receipt['item_sources'][0]['instance_id'] ?? null ) &&
+		true === ps_pen_paper_prepare_import_validate_known( '_pspp_gear', $second_gear, array( 'parent_id' => $world_id ), array() ) &&
+		is_wp_error( $scoped_use( $world, $level_character, $two_uuid ) ), 'Second item, import or replay failed.', $second );
+	$tampered = $second_gear;
+	$tampered['uses']['receipts'][ $two_uuid ]['physics']['item_sources'][0]['instance_id'] = wp_generate_uuid4();
+	$check( true !== ps_pen_paper_prepare_import_validate_known( '_pspp_gear', $tampered, array( 'parent_id' => $world_id ), array() ),
+		'Import accepted a receipt identifying a different used item.' );
+	wp_set_current_user( $users['gm'] );
 	$world_events = ps_pen_paper_get_events( $world );
 	$check( ! is_wp_error( $world_events ), 'Universe item-use journal failed native validation.', $world_events );
 	$campaign_events = ps_pen_paper_get_events( $campaign );

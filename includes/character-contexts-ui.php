@@ -54,7 +54,14 @@ function ps_pen_paper_handle_character_context_action( $operation ) {
 	check_admin_referer( 'pspp_campaign_' . $id );
 	$profile_url = ps_pen_paper_profile_return( $id, ps_pen_paper_posted_id( 'character_id' ) );
 	$url = ps_pen_paper_universe_url( $id, $page_id, 0, 'rules' );
-	if ( 'save_universe_rules' === $operation ) {
+	if ( 'save_universe_dice' === $operation ) {
+		if ( 'complete' !== ps_pen_paper_posted_text( 'dice_complete' ) ) {
+			ps_pen_paper_fail( __( 'Die Würfeleinstellungen wurden nicht vollständig übertragen.', 'ps-pen-paper' ) );
+		}
+		$result = ps_pen_paper_save_universe_dice( $id, isset( $_POST['dice_settings'] ) ? wp_unslash( $_POST['dice_settings'] ) : array(),
+			isset( $_POST['rules_revision'] ) ? $_POST['rules_revision'] : null );
+		$url = ps_pen_paper_universe_url( $id, $page_id, 0, 'settings' ) . '#pspp-settings-dice';
+	} elseif ( 'save_universe_rules' === $operation ) {
 		if ( 'complete' !== ps_pen_paper_posted_text( 'rules_complete' ) || ! ps_pen_paper_get_universe( $id ) ) {
 			ps_pen_paper_fail( __( 'Die Universumsvorlage wurde nicht vollständig übertragen.', 'ps-pen-paper' ) );
 		}
@@ -306,6 +313,7 @@ function ps_pen_paper_render_universe_characters( $universe, $page_id ) {
 				'general' => __( 'Allgemein & Gestaltung', 'ps-pen-paper' ),
 				'access' => __( 'Zugang & Freigaben', 'ps-pen-paper' ),
 				'characters' => __( 'Charaktere & Zustände', 'ps-pen-paper' ),
+				'dice' => __( 'Würfel', 'ps-pen-paper' ),
 				'gallery' => __( 'Galerie', 'ps-pen-paper' ),
 				'economy' => __( 'Wirtschaft & Handel', 'ps-pen-paper' ),
 			) as $key => $label ) : ?>
@@ -322,6 +330,10 @@ function ps_pen_paper_render_universe_characters( $universe, $page_id ) {
 			<summary><?php esc_html_e( 'UI-Farben des Universums', 'ps-pen-paper' ); ?></summary>
 			<?php ps_pen_paper_render_style_settings( $universe, $page_id ); ?>
 		</details>
+		</section>
+		<section id="pspp-settings-dice" data-settings-panel="dice">
+			<h3><?php esc_html_e( 'Würfel', 'ps-pen-paper' ); ?></h3>
+			<?php ps_pen_paper_render_universe_dice_settings( $universe, $page_id ); ?>
 		</section>
 		<?php ps_pen_paper_render_character_policy( $universe, $page_id, true ); ?>
 		<div id="pspp-settings-conditions" data-settings-extra="characters">

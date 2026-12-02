@@ -106,6 +106,80 @@ function ps_pen_paper_render_rule_field( $field, $index, $locked = false, $polic
 	<?php
 }
 
+function ps_pen_paper_render_universe_dice_settings( $universe, $page_id = 0 ) {
+	$rules = ps_pen_paper_get_rules( $universe->ID );
+	if ( empty( $rules['revision'] ) ) {
+		echo '<p>' . esc_html__( 'Bitte richte zuerst das Universumsregelwerk ein.', 'ps-pen-paper' ) . ' <a href="' . esc_url( ps_pen_paper_universe_url( $universe->ID, $page_id, 0, 'rules' ) . '#pspp-universe-rules' ) . '">' . esc_html__( 'Zum Regelwerk', 'ps-pen-paper' ) . '</a></p>';
+		return;
+	}
+	$style = ps_pen_paper_get_style( $universe->ID );
+	echo '<div data-dice-preview>';
+	ps_pen_paper_form_start( 'save_universe_dice', 'pspp_campaign_' . $universe->ID, $universe->ID, $page_id );
+	?>
+	<input type="hidden" name="rules_revision" value="<?php echo esc_attr( $rules['revision'] ); ?>">
+	<p><?php esc_html_e( 'Wähle die erlaubten Würfel, Mechaniken und Sichtbarkeiten für das Universum. Änderungen werden wie alle Regeländerungen für verknüpfte Kampagnen geprüft.', 'ps-pen-paper' ); ?></p>
+	<fieldset>
+		<legend><strong><?php esc_html_e( 'Erlaubte Würfel', 'ps-pen-paper' ); ?></strong></legend>
+		<div class="pspp-dice">
+			<?php foreach ( array( '4', '6', '8', '10', '12', '20', '100' ) as $die ) : ?>
+				<label class="pspp-check"><input type="checkbox" name="dice_settings[dice][]" value="<?php echo esc_attr( $die ); ?>" <?php checked( in_array( $die, $rules['dice'], true ) ); ?>> <?php echo esc_html( 'W' . $die ); ?></label>
+			<?php endforeach; ?>
+		</div>
+		<p class="description"><?php esc_html_e( 'Ohne Auswahl sind keine Würfe möglich. Änderungen gelten nach dem Speichern. Der Test verwendet die aktuelle Auswahl, auch vor dem Speichern.', 'ps-pen-paper' ); ?></p>
+	</fieldset>
+	<fieldset>
+		<legend><strong><?php esc_html_e( 'Erlaubte Würfelmechaniken', 'ps-pen-paper' ); ?></strong></legend>
+		<?php foreach ( ps_pen_paper_dice_mechanic_labels() as $mechanic => $label ) : ?>
+			<label class="pspp-check"><input type="checkbox" name="dice_settings[dice_mechanics][]" value="<?php echo esc_attr( $mechanic ); ?>" <?php checked( in_array( $mechanic, ps_pen_paper_allowed_dice_mechanics( $rules ), true ) ); ?>> <?php echo esc_html( $label ); ?></label>
+		<?php endforeach; ?>
+		<p class="description"><?php esc_html_e( 'Ohne Auswahl sind keine Würfe möglich. Mechaniken gelten für die Würfelbühne; Abenteuerproben und Beutetabellen behalten ihre Würfelsummen.', 'ps-pen-paper' ); ?></p>
+	</fieldset>
+	<fieldset>
+		<legend><strong><?php esc_html_e( 'Erlaubte Wurfsichtbarkeiten', 'ps-pen-paper' ); ?></strong></legend>
+		<?php foreach ( ps_pen_paper_roll_visibility_labels() as $visibility => $label ) : ?>
+			<label class="pspp-check"><input type="checkbox" name="dice_settings[roll_visibilities][]" value="<?php echo esc_attr( $visibility ); ?>" <?php checked( in_array( $visibility, ps_pen_paper_allowed_roll_visibilities( $rules ), true ) ); ?>> <?php echo esc_html( $label ); ?></label>
+		<?php endforeach; ?>
+		<p class="description"><?php esc_html_e( 'Ohne Auswahl ist Würfeln deaktiviert. Änderungen gelten nur für neue Würfe; ältere Würfe behalten ihre Sichtbarkeit.', 'ps-pen-paper' ); ?></p>
+	</fieldset>
+	<input type="hidden" name="dice_complete" value="complete">
+	<?php submit_button( __( 'Würfeleinstellungen speichern', 'ps-pen-paper' ) ); ?>
+	</form>
+	<?php if ( is_wp_error( $style ) ) : ?>
+		<p role="alert"><?php echo esc_html( $style->get_error_message() ); ?></p>
+	<?php else : ?>
+		<div class="pspp-game" style="<?php echo esc_attr( ps_pen_paper_style_variables( $style['colors'] ) ); ?>" data-preview-frame hidden>
+			<h3><?php esc_html_e( 'Vorschau der Würfelbühne', 'ps-pen-paper' ); ?></h3>
+			<p><?php esc_html_e( 'Nur ein Test im Browser: kein gespeicherter Spielwurf. Die Vorschau verwendet die aktuelle Auswahl, auch vor dem Speichern.', 'ps-pen-paper' ); ?></p>
+			<div class="pspp-grid">
+				<p><label><?php esc_html_e( 'Würfel', 'ps-pen-paper' ); ?>
+					<select data-preview-sides><?php foreach ( array( '4', '6', '8', '10', '12', '20', '100' ) as $die ) : ?><option value="<?php echo esc_attr( $die ); ?>"><?php echo esc_html( 'W' . $die ); ?></option><?php endforeach; ?></select>
+				</label></p>
+				<p><label><?php esc_html_e( 'Anzahl', 'ps-pen-paper' ); ?> <input data-preview-count type="number" min="1" max="100" step="1" value="1" required></label></p>
+				<p><label><?php esc_html_e( 'Würfelmechanik', 'ps-pen-paper' ); ?>
+					<select data-preview-mechanic><?php foreach ( ps_pen_paper_dice_mechanic_labels() as $mechanic => $label ) : ?><option value="<?php echo esc_attr( $mechanic ); ?>"><?php echo esc_html( $label ); ?></option><?php endforeach; ?></select>
+				</label></p>
+				<p data-preview-threshold-wrap hidden><label><?php esc_html_e( 'Erfolgsschwelle', 'ps-pen-paper' ); ?> <input data-preview-threshold type="number" min="1" max="100" step="1" value="1" required></label></p>
+			</div>
+			<p data-preview-unavailable hidden><?php esc_html_e( 'Wähle mindestens einen Würfel und eine Würfelmechanik aus.', 'ps-pen-paper' ); ?></p>
+			<button type="button" data-preview-roll><?php esc_html_e( 'Testwurf starten', 'ps-pen-paper' ); ?></button>
+			<div class="pspp-dice-result pspp-card" data-preview-result-wrap hidden>
+				<h4><?php esc_html_e( 'Testergebnis – nicht gespeichert', 'ps-pen-paper' ); ?></h4>
+				<p data-preview-description></p>
+				<div class="pspp-dice-stage" data-preview-stage aria-hidden="true"></div>
+				<p data-preview-remaining hidden><?php esc_html_e( 'Weitere Würfel stehen in den Einzelwürfen.', 'ps-pen-paper' ); ?></p>
+				<p class="pspp-roll-total"><?php esc_html_e( 'Gesamt', 'ps-pen-paper' ); ?> <output data-preview-result aria-live="polite"></output></p>
+				<details><summary><?php esc_html_e( 'Einzelwürfe', 'ps-pen-paper' ); ?></summary><p data-preview-rolls></p></details>
+			</div>
+			<?php foreach ( array( 4, 6, 8, 10, 12, 20, 100 ) as $die ) : ?>
+				<template data-preview-template="<?php echo esc_attr( $die ); ?>"><span class="pspp-die"><?php ps_pen_paper_render_die( $die, 0 ); ?><span><?php echo esc_html( 'W' . $die ); ?></span></span></template>
+			<?php endforeach; ?>
+		</div>
+		<noscript><p><?php esc_html_e( 'Für die Würfelvorschau benötigst du JavaScript. Die Einstellungen können trotzdem gespeichert werden.', 'ps-pen-paper' ); ?></p></noscript>
+	<?php endif; ?>
+	</div>
+	<?php
+}
+
 function ps_pen_paper_render_rules( $campaign, $can_manage, $page_id = 0 ) {
 	$rules = ps_pen_paper_get_rules( $campaign->ID );
 	$policy = $rules['campaign_policy'] ?? ps_pen_paper_inheritance_policy_default();
@@ -214,6 +288,13 @@ function ps_pen_paper_render_rules( $campaign, $can_manage, $page_id = 0 ) {
 						</select>
 					</p>
 					<p class="description"><?php esc_html_e( 'Diese Vorgabe gilt für den Namen und für Felder ohne eigenes Bearbeitungsrecht. Jedes Feld kann stattdessen direkt, mit Freigabe oder nur durch die Spielleitung bearbeitbar sein. Direkte Änderungen wirken sofort; beantragte Änderungen bleiben getrennt. Neue Bögen mit Freigabefeldern benötigen eine vollständige Erstfreigabe. Ein Moduswechsel genehmigt oder verwirft offene Anträge nicht automatisch. Gemeinsame Basisbögen bleiben leitungsverwaltet.', 'ps-pen-paper' ); ?></p>
+					<?php if ( 'pspp_universe' === $campaign->post_type ) : ?>
+						<?php foreach ( $rules['dice'] as $die ) : ?><input type="hidden" name="rules[dice][]" value="<?php echo esc_attr( $die ); ?>"><?php endforeach; ?>
+						<?php foreach ( ps_pen_paper_allowed_dice_mechanics( $rules ) as $mechanic ) : ?><input type="hidden" name="rules[dice_mechanics][]" value="<?php echo esc_attr( $mechanic ); ?>"><?php endforeach; ?>
+						<?php foreach ( ps_pen_paper_allowed_roll_visibilities( $rules ) as $visibility ) : ?><input type="hidden" name="rules[roll_visibilities][]" value="<?php echo esc_attr( $visibility ); ?>"><?php endforeach; ?>
+						<input type="hidden" name="rules[dice_mechanics_present]" value="1"><input type="hidden" name="rules[roll_visibilities_present]" value="1">
+						<p><?php esc_html_e( 'Würfel und Sichtbarkeiten werden separat eingerichtet.', 'ps-pen-paper' ); ?> <a href="<?php echo esc_url( ps_pen_paper_universe_url( $campaign->ID, $page_id, 0, 'settings' ) . '#pspp-settings-dice' ); ?>"><?php esc_html_e( 'Zu den Würfeleinstellungen', 'ps-pen-paper' ); ?></a></p>
+					<?php else : ?>
 					<fieldset>
 						<legend><strong><?php esc_html_e( 'Erlaubte Würfel', 'ps-pen-paper' ); ?></strong></legend>
 						<div class="pspp-dice">
@@ -239,6 +320,7 @@ function ps_pen_paper_render_rules( $campaign, $can_manage, $page_id = 0 ) {
 						<?php endforeach; ?>
 						<p class="description"><?php esc_html_e( 'Ohne Auswahl ist Würfeln deaktiviert. „Gruppe“ meint nur Kampagnenmitglieder. Bei verdeckten Proben sehen Spieler auch ihr eigenes Ergebnis nicht. Änderungen gelten nur für neue Würfe; ältere Würfe behalten ihre Sichtbarkeit. Aktuelle Spielleiter und Administratoren dürfen alle Würfe lesen.', 'ps-pen-paper' ); ?></p>
 					</fieldset>
+					<?php endif; ?>
 					<fieldset id="pspp-rules-progression">
 						<legend><strong><?php esc_html_e( 'Optionale Erfahrung und Stufen', 'ps-pen-paper' ); ?></strong></legend>
 						<p><label for="pspp-progression-mode"><?php esc_html_e( 'Stufenberechnung', 'ps-pen-paper' ); ?></label>

@@ -98,6 +98,7 @@ function ps_pen_paper_universe_search( $universe, $page_id, $query, $type ) {
 			array( __( 'Einladungen und Freigaben', 'ps-pen-paper' ), $policy_group( array( 'member_invites', 'item_creation', 'npc_creation' ) ), 'settings', 'pspp-settings-access' ),
 			array( __( 'Galerie und Schlagwörter', 'ps-pen-paper' ), $policy_group( array( 'gallery', 'presets' ) ), 'settings', 'pspp-settings-gallery' ),
 			array( __( 'Charakterzustände', 'ps-pen-paper' ), ps_pen_paper_condition_policy( $universe ), 'settings', 'pspp-settings-conditions' ),
+			array( __( 'Würfel und Würfelmechaniken', 'ps-pen-paper' ), ps_pen_paper_get_rules( $universe->ID ), 'settings', 'pspp-settings-dice' ),
 			array( __( 'Währung und Guthaben', 'ps-pen-paper' ), ps_pen_paper_currency_document( $universe->ID ), 'settings', 'pspp-settings-economy' ),
 			array( __( 'Handelsregeln', 'ps-pen-paper' ), ps_pen_paper_trade_policy( $universe ), 'settings', 'pspp-settings-economy' ),
 			array( __( 'Ausrüstungsslots und Seltenheiten', 'ps-pen-paper' ), ps_pen_paper_equipment_schema( $universe ), 'items', 'pspp-equipment' ),

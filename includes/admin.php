@@ -41,7 +41,7 @@ function ps_pen_paper_enqueue_admin_assets( $hook ) {
 	$url = plugin_dir_url( dirname( __DIR__ ) . '/ps-pen-paper.php' );
 	wp_enqueue_style( 'ps-pen-paper-admin', $url . 'assets/admin.css', array(), '0.7.0' );
 	wp_enqueue_style( 'ps-pen-paper-game', $url . 'assets/frontend.css', array(), '0.29.6' );
-	wp_enqueue_script( 'ps-pen-paper-admin', $url . 'assets/admin.js', array(), '1.0.19', true );
+	wp_enqueue_script( 'ps-pen-paper-admin', $url . 'assets/admin.js', array(), '1.0.21', true );
 	wp_enqueue_script( 'ps-pen-paper-style', $url . 'assets/styles.js', array(), '0.7.0', true );
 	wp_enqueue_script( 'ps-pen-paper-dice', $url . 'assets/dice.js', array( 'ps-pen-paper-admin' ), '0.7.0', true );
 	wp_enqueue_style( 'ps-pen-paper-maps', $url . 'assets/maps.css', array( 'ps-pen-paper-game' ), '0.15.0' );
@@ -169,7 +169,7 @@ function ps_pen_paper_handle_admin_action() {
 	if ( in_array( $operation, array( 'save_scene', 'publish_scene', 'withdraw_scene', 'select_scene' ), true ) ) {
 		ps_pen_paper_handle_scene_action( $operation );
 	}
-	if ( in_array( $operation, array( 'save_universe_rules', 'save_base_character', 'request_universe_character', 'review_base_character', 'adopt_universe_rules', 'attach_base_character', 'save_character_context', 'copy_shared_character', 'request_base_character', 'reattach_character' ), true ) ) {
+	if ( in_array( $operation, array( 'save_universe_rules', 'save_universe_dice', 'save_base_character', 'request_universe_character', 'review_base_character', 'adopt_universe_rules', 'attach_base_character', 'save_character_context', 'copy_shared_character', 'request_base_character', 'reattach_character' ), true ) ) {
 		ps_pen_paper_handle_character_context_action( $operation );
 	}
 	if ( in_array( $operation, array( 'save_universe', 'link_universe' ), true ) ) {

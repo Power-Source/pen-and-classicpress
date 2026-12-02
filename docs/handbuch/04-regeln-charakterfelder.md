@@ -12,6 +12,15 @@
 Im **Regelwerk** werden Name, Beschreibung, erlaubte Würfel, Wurfsichtbarkeiten
 und die Bearbeitungspolitik für Charaktere festgelegt.
 
+Im Universum stehen Würfel, Würfelmechaniken und Wurfsichtbarkeiten unter
+**Einstellungen → Würfel**. Die Würfelbühnenvorschau testet die aktuell
+ausgewählten Würfel und Mechaniken, auch vor dem Speichern. Anzahl und
+Erfolgsschwelle eines Würfelpools lassen sich dort einstellen. Der Test findet
+im Browser statt, ist kein Spielwurf und wird nicht protokolliert. Ohne
+JavaScript bleiben die Einstellungen nutzbar.
+In Kampagnen werden diese Vorgaben weiterhin im Kampagnenregelwerk bearbeitet,
+soweit das Universum Änderungen erlaubt.
+
 ![Regelwerks-Editor mit Bearbeitungsmodus, Würfeln und Sichtbarkeiten](../images/02-regelwerk.png)
 
 *Ausschnitt aus der Verwaltung: In der Demo sind W6 und W20 sowie alle drei

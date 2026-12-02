@@ -420,6 +420,11 @@ function ps_pen_paper_validate_item_uses( $uses ) {
 			! ps_pen_paper_valid_item_physics( array( 'formula_id' => $receipt['physics']['formula_id'] ?? null, 'formula' => $receipt['physics']['formula'] ?? null ) ) ||
 			! ps_pen_paper_valid_physics_execution_event( array( 'visibility' => 'gm', 'recipient_id' => 0,
 				'before' => array( 'revision' => 0 ), 'after' => array( 'revision' => 0 ), 'fields' => array(), 'physics' => $receipt['physics'] ) ) ) ) { return false; }
+		if ( isset( $receipt['physics']['item_sources'] ) ) {
+			foreach ( $receipt['physics']['item_sources'] as $source ) {
+				if ( 'used_item' === $receipt['physics']['formula']['terms'][ $source['term_index'] ]['type'] && $source['instance_id'] !== $uuid ) { return false; }
+			}
+		}
 		if ( array_key_exists( 'result', $receipt ) ) {
 			$result = $receipt['result'];
 			if ( ! is_array( $result ) || array_keys( $result ) !== array( 'instance_id', 'name', 'label', 'min', 'max', 'consume', 'text' ) ||

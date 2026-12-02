@@ -276,6 +276,21 @@ function ps_pen_paper_save_rules( $campaign_id, $input, $revision ) {
 	} );
 }
 
+function ps_pen_paper_save_universe_dice( $universe_id, $dice, $revision ) {
+	$universe = ps_pen_paper_get_universe( $universe_id );
+	if ( ! $universe || ! ps_pen_paper_can_manage_universe( $universe ) || ! is_array( $dice ) ||
+		array_diff( array_keys( $dice ), array( 'dice', 'dice_mechanics', 'roll_visibilities' ) ) ) {
+		return new WP_Error( 'invalid_rules', __( 'Die Würfeleinstellungen oder deine Berechtigung sind ungültig.', 'ps-pen-paper' ) );
+	}
+	$rules = ps_pen_paper_get_rules( $universe_id );
+	if ( empty( $rules['revision'] ) ) {
+		return new WP_Error( 'invalid_rules', __( 'Bitte richte zuerst das Universumsregelwerk ein.', 'ps-pen-paper' ) );
+	}
+	$input = ps_pen_paper_inheritance_rules_input( $rules );
+	foreach ( array( 'dice', 'dice_mechanics', 'roll_visibilities' ) as $key ) { $input[ $key ] = $dice[ $key ] ?? array(); }
+	return ps_pen_paper_save_rules( $universe_id, $input, $revision );
+}
+
 function ps_pen_paper_check_pending_item_uses_for_rules( $scope_id, $before, $after ) {
 	if ( ! array_diff( $before['dice'], $after['dice'] ) ) { return true; }
 	$characters = get_posts( array( 'post_type' => 'pspp_character', 'post_status' => array( 'private', 'draft', 'trash' ),

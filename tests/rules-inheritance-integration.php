@@ -296,6 +296,22 @@ try {
 		true === ps_pen_paper_synchronize_inherited_rules( $content_campaign ) &&
 		empty( ps_pen_paper_condition_policy( $content_campaign )['definitions'] ),
 		'Confirmed reset did not restore inherited conditions.' );
+	$before_dice = ps_pen_paper_get_rules( $universe );
+	$dice_input = array( 'dice' => array( '20', '6' ), 'dice_mechanics' => array( 'sum' ), 'roll_visibilities' => array( 'group' ) );
+	wp_set_current_user( $users['player'] );
+	$check( is_wp_error( ps_pen_paper_save_universe_dice( $universe, $dice_input, (string) $before_dice['revision'] ) ), 'Player changed universe dice.' );
+	wp_set_current_user( $users['gm'] );
+	$check( is_wp_error( ps_pen_paper_save_universe_dice( $universe, $dice_input, '0' ) ) &&
+		$before_dice === ps_pen_paper_get_rules( $universe ), 'Stale dice settings changed the rules.' );
+	$invalid_dice = $dice_input; $invalid_dice['dice'] = array( '7' );
+	$check( is_wp_error( ps_pen_paper_save_universe_dice( $universe, $invalid_dice, (string) $before_dice['revision'] ) ) &&
+		$before_dice === ps_pen_paper_get_rules( $universe ), 'Invalid dice settings changed the rules.' );
+	$after_dice = ps_pen_paper_save_universe_dice( $universe, $dice_input, (string) $before_dice['revision'] );
+	$check( ! is_wp_error( $after_dice ) && $dice_input['dice'] === $after_dice['dice'] &&
+		$dice_input['dice_mechanics'] === $after_dice['dice_mechanics'] && $dice_input['roll_visibilities'] === $after_dice['roll_visibilities'],
+		'Dice settings were not saved.' );
+	foreach ( array( 'revision', 'dice', 'dice_mechanics', 'roll_visibilities' ) as $key ) { unset( $before_dice[ $key ], $after_dice[ $key ] ); }
+	$check( $before_dice === $after_dice, 'Saving dice settings changed unrelated universe rules.' );
 	WP_CLI::success( 'Fixed and flexible rules, bounds, automatic rebasing and confirmed character migration passed.' );
 } finally {
 	wp_set_current_user( $original_user );

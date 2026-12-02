@@ -76,7 +76,8 @@ try {
 	$restored_npcs = get_posts( array( 'post_type' => 'pspp_npc', 'post_status' => 'private', 'post_parent' => $restored->ID, 'posts_per_page' => -1, 'fields' => 'ids' ) );
 	$restored_npc = 1 === count( $restored_npcs ) ? get_post_meta( $restored_npcs[0], '_pspp_npc', true ) : null;
 	$check( 1 === count( $restored_npcs ) && (int) $restored_npcs[0] !== $npc && ps_pen_paper_valid_npc_state( $restored_npc ) &&
-		4 === $restored_npc['npc']['level'] && 12 === ps_pen_paper_npc_effective_values( $restored_npc['npc'] )[0]['value'], 'Export and restore lost the NPC level development.' );
+		4 === $restored_npc['npc']['level'] && 12 === ps_pen_paper_npc_effective_values( $restored_npc['npc'] )[0]['value'] &&
+		$restored_npc['npc']['entry_tag'] === get_post_meta( $npc, '_pspp_npc', true )['npc']['entry_tag'], 'Export and restore lost the NPC level development or entry identity.' );
 	$check( ! is_wp_error( ps_pen_paper_get_events( $restored ) ), 'Restored native history cannot be read.' );
 	$count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM $wpdb->posts" );
 	$again = $assert_result( ps_pen_paper_restore_campaign( $copy[0], $copy[1], false, 'private' ), 'Repeated restore failed' );
@@ -286,6 +287,13 @@ try {
 	finally { delete_transient( 'pspp_physics_preview_' . $physics_token ); }
 	$rich_archive = $assert_result( ps_pen_paper_export_campaign( $rich_id, 'complete' ), 'Rich full export failed' );
 	$rich_copy = $preview( $encode( $rich_archive ), 'copy', 0, 'copy' );
+	$duplicate_tag_import = $rich_copy[2];
+	$duplicate_tag_import['meta'][ $gallery_item ]['_pspp_item'][0]['item']['entry_tag'] =
+		$duplicate_tag_import['meta'][ $item ]['_pspp_item'][0]['item']['entry_tag'];
+	$duplicate_tag_result = ps_pen_paper_prepare_import( $duplicate_tag_import, $rich_copy[3],
+		ps_pen_paper_import_identity_map( $rich_copy[2], $rich_copy[3] ), false );
+	$check( is_wp_error( $duplicate_tag_result ) && false !== strpos( $duplicate_tag_result->get_error_message(), 'Eintrags-Tag' ),
+		'An import with duplicate universe entry identities was not rejected explicitly.' );
 	$rich_result = $assert_result( ps_pen_paper_restore_campaign( $rich_copy[0], $rich_copy[1], false, 'private' ), 'Rich full restore failed' );
 	$new_campaign = ps_pen_paper_get_campaign( $rich_result['campaign_id'] );
 	$new_world = ps_pen_paper_get_universe_link( $new_campaign->ID )['universe_id'];
@@ -301,14 +309,19 @@ try {
 	$check( 2 === count( $gear['active']['items'] ) && array_keys( $gear['active']['items'] ) === array_keys( ps_pen_paper_gear_state( $alias )['active']['items'] ), 'Copy changed item UUIDs or executed the grant again.' );
 	$copied_items = ps_pen_paper_item_catalogue( $new_campaign );
 	$expected_requirement = array( 'field' => $world_rules['fields'][0]['id'], 'minimum' => 2 );
-	$copied_requirement = null;
+	$copied_requirement = null; $copied_item_tag = null;
 	if ( ! is_wp_error( $copied_items ) ) {
 		foreach ( $copied_items as $copied_item ) {
-			if ( 'One-time reward' === $copied_item['item']['name'] ) { $copied_requirement = $copied_item['item']['requirement'] ?? null; }
+			if ( 'One-time reward' === $copied_item['item']['name'] ) {
+				$copied_requirement = $copied_item['item']['requirement'] ?? null;
+				$copied_item_tag = $copied_item['item']['entry_tag'] ?? null;
+			}
 		}
 	}
 	$check( $expected_requirement === $copied_requirement && $expected_requirement === ( $gear['active']['items'][ $tool_uuid ]['item']['requirement'] ?? null ),
 		'Restore lost item template or issued requirement.' );
+	$check( is_string( $copied_item_tag ) && $copied_item_tag === ps_pen_paper_get_item( $universe, $item )['item']['entry_tag'] &&
+		$copied_item_tag === ( $gear['active']['items'][ $tool_uuid ]['item']['entry_tag'] ?? null ), 'Restore lost item entry identity.' );
 	$check( 'profile' === $gear['pending_context'] && $gear['pending']['slots']['hand'] === $tool_uuid &&
 		$gear['uses']['pending'][ $consumables['approval'] ]['actor_id'] === $users['player'] &&
 		$gear['uses']['receipts'][ $consumables['immediate'] ]['actor_id'] === $users['new_gm'] &&

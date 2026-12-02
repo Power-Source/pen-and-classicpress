@@ -481,6 +481,12 @@ try {
 	$physics_npc = ps_pen_paper_save_npc( $physics_campaign, 0, array( 'kind' => 'npc', 'name' => 'Physics keeper', 'description' => '',
 		'secret' => 'PRIVATE_REACTION_VALUE', 'scene_id' => '0', 'properties' => '', 'values' => 'Mut | 2',
 		'categories_complete' => 'complete', 'categories' => array( 'Bosse' ) ), '0' );
+	$npc_entry_tag = ps_pen_paper_get_npc( $physics_campaign, $physics_npc )['npc']['entry_tag'];
+	$formula['trigger_definition']['definition']['entry_tag'] = $npc_entry_tag;
+	$physics_document = ps_pen_paper_universe_document( $cost_universe_id );
+	$check( true === ps_pen_paper_save_physics_trigger( $cost_universe_id, $npc_trigger_id, $formula['trigger_definition']['definition'], (string) $physics_document['revision'] ), 'NPC identity trigger fixture failed.' );
+	$physics_document = ps_pen_paper_universe_document( $cost_universe_id );
+	$check( true === ps_pen_paper_save_universe_physics_formula( $cost_universe_id, $formula_id, $formula, (string) $physics_document['revision'] ), 'NPC identity formula fixture failed.' );
 	$physics_adventure = ps_pen_paper_save_adventure( $physics_campaign, 0, 'Physics reaction adventure', (string) $physics_scene, '0' );
 	$physics_edge = array( 'from_scene' => (string) $physics_scene, 'choice' => 'Trigger keeper', 'expression' => '', 'attribute' => '', 'threshold' => '0',
 		'success_scene' => '0', 'failure_scene' => '0', 'cost_resource' => $base_resource, 'cost_amount' => '1', 'cost_timing' => 'attempt',
@@ -525,6 +531,9 @@ try {
 	$check( ! ps_pen_paper_valid_adventure_run( $forged_kind ), 'NPC physics receipt ignored the fixed bestiary kind.' );
 	$forged_category = $physics_run_after; $forged_category['snapshot']['edges'][0]['reaction']['npc']['categories'] = array();
 	$check( ! ps_pen_paper_valid_adventure_run( $forged_category ), 'NPC physics receipt ignored the snapshotted category.' );
+	$forged_identity = $physics_run_after; $forged_identity['snapshot']['edges'][0]['reaction']['npc']['entry_tag'] = wp_generate_uuid4();
+	$check( $npc_entry_tag === $physics_run_after['snapshot']['edges'][0]['reaction']['npc']['entry_tag'] &&
+		! ps_pen_paper_valid_adventure_run( $forged_identity ), 'NPC physics receipt ignored the snapshotted entry identity.' );
 	wp_set_current_user( $users['gm'] );
 	$physics_group = ps_pen_paper_write_adventure_group( $physics_campaign, 0, '0', 'create',
 		array( 'title' => 'Physics group', 'rule' => 'any', 'adventure_id' => $physics_adventure, 'adventure_revision' => '3' ) );

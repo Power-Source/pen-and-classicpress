@@ -183,7 +183,10 @@ Gegenstände und Bestiarium hinweg eindeutig sein; ähnliche Schreibweisen
 können dieselbe Kennung ergeben. Bei einem Konflikt zeigt der Editor den
 Fehler am Namen und behält die Eingaben. Bereits vorhandene Konflikte bleiben
 erhalten und werden beim Bearbeiten angezeigt; eine Umbenennung löst sie.
-Diese Namensprüfung ist noch kein stabiler Eintrags-Tag.
+Ein neu gespeicherter Gegenstand erhält außerdem ein stabiles Eintrags-Tag,
+das auch bei einer Umbenennung und in neu ausgegebenen Exemplaren erhalten
+bleibt. Ältere Vorlagen erhalten das Tag beim erneuten Speichern; bereits
+ausgegebene alte Exemplare werden nicht verändert.
 
 Die Universumsleitung verwaltet Gegenstandskategorien unter **Einstellungen →
 Galerie & Schlagwörter**. Im Gegenstandseditor lassen sich mehrere Kategorien

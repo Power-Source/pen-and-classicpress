@@ -118,6 +118,7 @@ function ps_pen_paper_render_npc_editor( $scope, $page_id, $id, $state, $submiss
 		<?php ps_pen_paper_render_physics_save_errors(); ?>
 		<label><?php esc_html_e( 'Figurenart', 'ps-pen-paper' ); ?><select name="npc[kind]"><?php foreach ( ps_pen_paper_npc_kinds() as $key => $label ) : ?><option value="<?php echo esc_attr( $key ); ?>" <?php selected( $npc['kind'], $key ); ?>><?php echo esc_html( $label ); ?></option><?php endforeach; ?></select></label>
 		<label><?php esc_html_e( 'Name der Figur', 'ps-pen-paper' ); ?><input type="text" name="npc[name]" maxlength="200" value="<?php echo esc_attr( $npc['name'] ); ?>" required></label>
+		<?php if ( isset( $npc['entry_tag'] ) ) : ?><p><?php echo esc_html( __( 'Eintrags-Tag:', 'ps-pen-paper' ) . ' ' . $npc['entry_tag'] ); ?></p><?php endif; ?>
 		<?php if ( $universe_scope ) : ?><p><?php esc_html_e( 'Der Name muss im Universumskatalog eindeutig sein, auch gegenüber Gegenständen. Ähnliche Schreibweisen können dieselbe Kennung ergeben.', 'ps-pen-paper' ); ?></p><?php endif; ?>
 		<?php if ( $id && ( $name_warning = ps_pen_paper_catalogue_existing_name_warning( $scope, $npc['name'] ) ) ) : ?><p role="alert"><?php echo esc_html( $name_warning ); ?></p><?php endif; ?>
 		<label><?php esc_html_e( 'Stufe der Figur (optional)', 'ps-pen-paper' ); ?><input type="number" name="npc[level]" min="0" max="1000000" step="1" value="<?php echo esc_attr( $npc['level'] ?? '' ); ?>"></label>

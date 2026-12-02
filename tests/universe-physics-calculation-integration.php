@@ -72,4 +72,17 @@ $invalid_input = array( 'name' => 'Division', 'terms' => array(
 $invalid_division = ps_pen_paper_universe_physics_prepare_formula( $invalid_input );
 $check( is_wp_error( $invalid_division ) && 'physics_formula[terms][0][value]' === $invalid_division->get_error_data()['field'], 'Zero divisor was not marked at its field.' );
 
+$entry_tag = wp_generate_uuid4();
+$input = array( 'name' => 'Einzelner Gegenstand', 'event' => 'item_use', 'tags' => '', 'property' => '', 'operator' => 'any', 'value' => '0',
+	'any_tags' => '', 'exclude_tags' => '', 'kind' => '', 'categories' => '', 'entry_tag' => $entry_tag );
+$trigger = ps_pen_paper_prepare_physics_trigger( $input );
+$formula = array( 'trigger' => 'item_use', 'trigger_definition' => array( 'definition' => $trigger ) );
+$check( ! is_wp_error( $trigger ) && $entry_tag === $trigger['entry_tag'] &&
+	true === ps_pen_paper_physics_matches_game_event( 'item_use', $formula, array(), array(), null, null, 'supply', array(), $entry_tag ) &&
+	false === ps_pen_paper_physics_matches_game_event( 'item_use', $formula, array(), array(), null, null, 'supply', array(), wp_generate_uuid4() ) &&
+	is_wp_error( ps_pen_paper_physics_matches_game_event( 'item_use', $formula, array(), array(), null, null, 'supply', array() ) ),
+	'Entry identity trigger did not match, reject a different entry, or report a missing legacy identity.' );
+$input['entry_tag'] = 'not-a-uuid';
+$check( is_wp_error( ps_pen_paper_prepare_physics_trigger( $input ) ), 'Invalid entry tag was accepted.' );
+
 WP_CLI::success( 'Universe physics calculation validates terms, resolves values and records dice and steps without changing game state.' );

@@ -212,6 +212,7 @@ function ps_pen_paper_render_item_form( $scope, $schema, $page_id, $id = 0, $sta
 		<?php ps_pen_paper_render_physics_save_errors(); ?>
 		<input type="hidden" name="item_id" value="<?php echo esc_attr( $id ); ?>">
 		<label><?php esc_html_e( 'Gegenstandsname', 'ps-pen-paper' ); ?><input type="text" name="equipment[name]" maxlength="200" value="<?php echo esc_attr( $item['name'] ); ?>" required></label>
+		<?php if ( isset( $item['entry_tag'] ) ) : ?><p><?php echo esc_html( __( 'Eintrags-Tag:', 'ps-pen-paper' ) . ' ' . $item['entry_tag'] ); ?></p><?php endif; ?>
 		<?php if ( 'pspp_universe' === $scope->post_type ) : ?><p><?php esc_html_e( 'Der Name muss im Universumskatalog eindeutig sein, auch gegenüber Bestiariumseinträgen. Ähnliche Schreibweisen können dieselbe Kennung ergeben.', 'ps-pen-paper' ); ?></p><?php endif; ?>
 		<?php if ( $id && ( $name_warning = ps_pen_paper_catalogue_existing_name_warning( $scope, $item['name'] ) ) ) : ?><p role="alert"><?php echo esc_html( $name_warning ); ?></p><?php endif; ?>
 		<label><?php esc_html_e( 'Beschreibung', 'ps-pen-paper' ); ?><textarea name="equipment[description]" rows="4"><?php echo esc_textarea( $item['description'] ); ?></textarea></label>

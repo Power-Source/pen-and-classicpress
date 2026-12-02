@@ -329,6 +329,7 @@ function ps_pen_paper_validate_item( $item ) {
 	if ( array_key_exists( 'requirement', $item ) && ! ps_pen_paper_valid_item_requirement( $item['requirement'] ) ) { return false; }
 	if ( array_key_exists( 'tags', $item ) && ! ps_pen_paper_valid_gallery_tags( $item['tags'] ) ) { return false; }
 	if ( array_key_exists( 'categories', $item ) && ! ps_pen_paper_valid_gallery_tags( $item['categories'] ) ) { return false; }
+	if ( array_key_exists( 'entry_tag', $item ) && ( ! is_string( $item['entry_tag'] ) || ! wp_is_uuid( $item['entry_tag'] ) ) ) { return false; }
 	if ( array_key_exists( 'allowed_slots', $item ) ) {
 		if ( ! is_array( $item['allowed_slots'] ) || array_values( $item['allowed_slots'] ) !== $item['allowed_slots'] ||
 			count( $item['allowed_slots'] ) > 30 || count( array_unique( $item['allowed_slots'], SORT_REGULAR ) ) !== count( $item['allowed_slots'] ) ) { return false; }
@@ -461,6 +462,11 @@ function ps_pen_paper_save_item_locked( $scope, $id, $input, $revision, $image_p
 		'kind' => $input['kind'], 'rarity' => $input['rarity'], 'rarity_label' => $rarity['label'], 'color' => $rarity['color'], 'binding' => $input['binding'],
 		'asset_id' => $before['item'] ? $before['item']['asset_id'] : 0, 'properties' => array(), 'bonuses' => array(),
 	);
+	$item['entry_tag'] = $before['item']['entry_tag'] ?? wp_generate_uuid4();
+	if ( 'pspp_universe' === $scope->post_type && ! isset( $before['item']['entry_tag'] ) ) {
+		$tag_check = ps_pen_paper_catalogue_entry_tag_available( $scope, $item['entry_tag'] );
+		if ( is_wp_error( $tag_check ) ) { return $tag_check; }
+	}
 	$name_check = ps_pen_paper_catalogue_name_available( $scope, $item['name'], 'equipment', $id, $before['item']['name'] ?? null );
 	if ( is_wp_error( $name_check ) ) { return $name_check; }
 	if ( $before['item'] && $item['kind'] !== $before['item']['kind'] ) { return ps_pen_paper_equipment_error( 'stable_item_kind' ); }

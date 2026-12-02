@@ -48,6 +48,7 @@ function ps_pen_paper_valid_npc_state( $state ) {
 	if ( array_key_exists( 'level', $npc ) && ( ! is_int( $npc['level'] ) || $npc['level'] < 0 || $npc['level'] > 1000000 ) ) { return false; }
 	if ( array_key_exists( 'tags', $npc ) && ! ps_pen_paper_valid_gallery_tags( $npc['tags'] ) ) { return false; }
 	if ( array_key_exists( 'categories', $npc ) && ! ps_pen_paper_valid_gallery_tags( $npc['categories'] ) ) { return false; }
+	if ( array_key_exists( 'entry_tag', $npc ) && ( ! is_string( $npc['entry_tag'] ) || ! wp_is_uuid( $npc['entry_tag'] ) ) ) { return false; }
 	if ( array_key_exists( 'character_values', $npc ) ) {
 		if ( 'playable' !== $npc['kind'] || ! is_array( $npc['character_values'] ) || count( $npc['character_values'] ) > 30 ) { return false; }
 		foreach ( $npc['character_values'] as $field_id => $value ) {
@@ -274,6 +275,11 @@ function ps_pen_paper_save_npc_locked( $scope, $id, $input, $revision, $image_pa
 			'asset_id' => $asset_id ?: ( isset( $input['remove_image'] ) ? 0 : ( $before['npc'] ? $before['npc']['asset_id'] : 0 ) ),
 			'properties' => $properties, 'values' => $values,
 		);
+		$after['npc']['entry_tag'] = $before['npc']['entry_tag'] ?? wp_generate_uuid4();
+		if ( 'pspp_universe' === $scope->post_type && ! isset( $before['npc']['entry_tag'] ) ) {
+			$tag_check = ps_pen_paper_catalogue_entry_tag_available( $scope, $after['npc']['entry_tag'] );
+			if ( is_wp_error( $tag_check ) ) { return $tag_check; }
+		}
 		$name_check = ps_pen_paper_catalogue_name_available( $scope, $after['npc']['name'], 'npc', $id, $before['npc']['name'] ?? null );
 		if ( is_wp_error( $name_check ) ) { return $name_check; }
 		if ( array_key_exists( 'level', $input ) ) {
@@ -426,6 +432,9 @@ function ps_pen_paper_transfer_npc( $campaign, $source_id, $revision, $confirmat
 			}
 			$name_check = ps_pen_paper_catalogue_name_available( $universe, $state['npc']['name'], 'npc', 0 );
 			if ( is_wp_error( $name_check ) ) { return $name_check; }
+			$state['npc']['entry_tag'] = $state['npc']['entry_tag'] ?? wp_generate_uuid4();
+			$tag_check = ps_pen_paper_catalogue_entry_tag_available( $universe, $state['npc']['entry_tag'] );
+			if ( is_wp_error( $tag_check ) ) { return $tag_check; }
 		}
 		$after = $state;
 		$after['revision'] = 1;

@@ -26,10 +26,15 @@ function ps_pen_paper_valid_adventure_reaction( $reaction ) {
 	if ( null === $reaction ) { return true; }
 	$keys = array( 'npc', 'expression', 'threshold', 'when', 'success_text', 'failure_text', 'effects' );
 	if ( is_array( $reaction ) && array_key_exists( 'physics', $reaction ) ) { $keys[] = 'physics'; }
+	$npc_keys = array( 'name', 'kind', 'value' );
+	if ( is_array( $reaction['npc'] ?? null ) ) {
+		foreach ( array( 'tags', 'categories', 'entry_tag' ) as $key ) { if ( array_key_exists( $key, $reaction['npc'] ) ) { $npc_keys[] = $key; } }
+	}
 	if ( ! is_array( $reaction ) || $keys !== array_keys( $reaction ) ||
-		! is_array( $reaction['npc'] ) || ! in_array( array_keys( $reaction['npc'] ), array( array( 'name', 'kind', 'value' ), array( 'name', 'kind', 'value', 'tags' ), array( 'name', 'kind', 'value', 'tags', 'categories' ) ), true ) ||
+		! is_array( $reaction['npc'] ) || $npc_keys !== array_keys( $reaction['npc'] ) ||
 		( isset( $reaction['npc']['tags'] ) && ! ps_pen_paper_valid_gallery_tags( $reaction['npc']['tags'] ) ) ||
-		( array_key_exists( 'categories', $reaction['npc'] ) && ! ps_pen_paper_valid_gallery_tags( $reaction['npc']['categories'] ) ) ||
+		( array_key_exists( 'categories', $reaction['npc'] ) && ( ! array_key_exists( 'tags', $reaction['npc'] ) || ! ps_pen_paper_valid_gallery_tags( $reaction['npc']['categories'] ) ) ) ||
+		( array_key_exists( 'entry_tag', $reaction['npc'] ) && ( ! is_string( $reaction['npc']['entry_tag'] ) || ! wp_is_uuid( $reaction['npc']['entry_tag'] ) ) ) ||
 		! is_string( $reaction['npc']['name'] ) || '' === trim( $reaction['npc']['name'] ) || strlen( $reaction['npc']['name'] ) > 200 ||
 		! is_string( $reaction['npc']['kind'] ) || ! isset( ps_pen_paper_npc_kinds()[ $reaction['npc']['kind'] ] ) ||
 		! is_string( $reaction['expression'] ) || strlen( $reaction['expression'] ) > 200 ||
@@ -49,6 +54,7 @@ function ps_pen_paper_valid_adventure_reaction( $reaction ) {
 	if ( isset( $reaction['physics'] ) && ! ps_pen_paper_valid_reaction_physics( $reaction['physics'], $reaction['npc'] ) ) { return false; }
 	if ( isset( $reaction['physics']['formula']['trigger_definition'] ) && ! array_key_exists( 'tags', $reaction['npc'] ) ) { return false; }
 	if ( isset( $reaction['physics']['formula']['trigger_definition']['definition']['categories'] ) && ! array_key_exists( 'categories', $reaction['npc'] ) ) { return false; }
+	if ( isset( $reaction['physics']['formula']['trigger_definition']['definition']['entry_tag'] ) && ! array_key_exists( 'entry_tag', $reaction['npc'] ) ) { return false; }
 	if ( array_key_exists( 'physics', $reaction ) && null === $reaction['physics'] ) { return false; }
 	return true;
 }
@@ -105,6 +111,10 @@ function ps_pen_paper_prepare_adventure_reaction( $campaign, $input, $states, $r
 		$reaction['physics'] = array( 'formula_id' => $physics_id, 'formula' => $formula,
 			'npc_revision' => (int) $npc['revision'], 'when' => 0 === strpos( $trigger, 'npc_' ) ? substr( $trigger, 4 ) : '' );
 	}
+	if ( isset( $npc['npc']['entry_tag'] ) ) { $reaction['npc']['entry_tag'] = $npc['npc']['entry_tag']; }
+	elseif ( isset( $reaction['physics']['formula']['trigger_definition']['definition']['entry_tag'] ) ) {
+		return new WP_Error( 'physics_entry_tag_missing', __( 'Dieser ältere Bestiariumseintrag hat noch kein Eintrags-Tag. Bitte speichere ihn erneut und wähle ihn danach wieder aus.', 'ps-pen-paper' ) );
+	}
 	return ps_pen_paper_valid_adventure_reaction( $reaction ) ? $reaction : ps_pen_paper_adventure_reaction_error();
 }
 
@@ -156,7 +166,7 @@ function ps_pen_paper_valid_adventure_reaction_result( $reaction, $result, $snap
 	if ( is_wp_error( $expected ) ) { return false; }
 	if ( isset( $reaction['physics'] ) ) {
 		$binding = $reaction['physics'];
-		$triggered = ps_pen_paper_physics_matches_game_event( 'npc_decision', $binding['formula'], $reaction['npc']['tags'] ?? array(), array(), $expected['total'], $expected['success'], $reaction['npc']['kind'], $reaction['npc']['categories'] ?? null );
+		$triggered = ps_pen_paper_physics_matches_game_event( 'npc_decision', $binding['formula'], $reaction['npc']['tags'] ?? array(), array(), $expected['total'], $expected['success'], $reaction['npc']['kind'], $reaction['npc']['categories'] ?? null, $reaction['npc']['entry_tag'] ?? null );
 		if ( is_wp_error( $triggered ) ) { return false; }
 		$physics = $result['physics'];
 		if ( ! $triggered ) { if ( null !== $physics ) { return false; } }

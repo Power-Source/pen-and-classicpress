@@ -80,7 +80,21 @@ function ps_pen_paper_save_posted_physics_configuration( $operation, $scope_id, 
 			return new WP_Error( 'physics_trigger_kind', __( 'Wähle für eine NPC-Reaktion eine vorhandene Bestiariums-Hauptart. Bei Gegenständen verwende die technische Gegenstandsart, zum Beispiel „tool“.', 'ps-pen-paper' ), array( 'field' => 'physics_trigger[kind]' ) );
 		}
 		$trigger = ps_pen_paper_prepare_physics_trigger( $input );
-		return is_wp_error( $trigger ) ? $trigger : ps_pen_paper_save_physics_trigger( $scope_id, ps_pen_paper_posted_text( 'physics_trigger_id' ), $trigger, $revision );
+		if ( is_wp_error( $trigger ) ) { return $trigger; }
+		if ( isset( $trigger['entry_tag'] ) ) {
+			$universe = ps_pen_paper_get_universe( $scope_id );
+			$records = 'item_use' === $trigger['event'] ? ps_pen_paper_item_catalogue( $universe ) : ps_pen_paper_npc_records( $universe );
+			if ( is_wp_error( $records ) ) { return $records; }
+			$found = false;
+			foreach ( $records as $record ) {
+				$entry = 'item_use' === $trigger['event'] ? $record['item'] : $record['npc'];
+				if ( ( 'item_use' === $trigger['event'] || 'template' === $record['status'] ) && ( $entry['entry_tag'] ?? null ) === $trigger['entry_tag'] ) { $found = true; break; }
+			}
+			if ( ! $found ) {
+				return new WP_Error( 'physics_entry_tag_invalid', __( 'Wähle einen verfügbaren Eintrag, der zum Ereignis passt. Ältere Vorlagen müssen zuerst erneut gespeichert werden.', 'ps-pen-paper' ), array( 'field' => 'physics_trigger[entry_tag]' ) );
+			}
+		}
+		return ps_pen_paper_save_physics_trigger( $scope_id, ps_pen_paper_posted_text( 'physics_trigger_id' ), $trigger, $revision );
 	}
 	if ( 'save_physics_event_tags' === $operation ) {
 		$input = isset( $_POST['physics_event_tags'] ) ? wp_unslash( $_POST['physics_event_tags'] ) : null;
@@ -349,6 +363,30 @@ function ps_pen_paper_render_physics_trigger_form( $universe, $page_id, $documen
 	if ( is_wp_error( $kind_schema ) ) { echo '<p role="alert">' . esc_html( $kind_schema->get_error_message() ) . '</p>'; }
 	echo '<label>' . esc_html__( 'Erforderliche Katalogkategorien (kommagetrennt)', 'ps-pen-paper' ) . ' <input name="physics_trigger[categories]" placeholder="' . esc_attr__( 'Zum Beispiel: Pflanzen, Bosse', 'ps-pen-paper' ) . '" value="' . esc_attr( implode( ', ', $trigger['categories'] ?? array() ) ) . '"></label>';
 	echo '<p>' . esc_html__( 'Alle angegebenen Kategorien müssen am verwendeten Gegenstand oder Bestiariumseintrag zugewiesen sein. Kategorien sind gemeinsam nutzbar und gelten zusätzlich zu den Tag-Bedingungen.', 'ps-pen-paper' ) . '</p>';
+	$entries = array( __( 'Gegenstände', 'ps-pen-paper' ) => array(), __( 'Bestiarium', 'ps-pen-paper' ) => array() );
+	static $catalogues = array();
+	if ( ! isset( $catalogues[ $universe->ID ] ) ) {
+		$catalogues[ $universe->ID ] = array( ps_pen_paper_item_catalogue( $universe ), ps_pen_paper_npc_records( $universe ) );
+	}
+	list( $items, $npcs ) = $catalogues[ $universe->ID ];
+	if ( is_wp_error( $items ) ) { echo '<p role="alert">' . esc_html( $items->get_error_message() ) . '</p>'; }
+	else { foreach ( $items as $item ) { if ( isset( $item['item']['entry_tag'] ) ) { $entries[ __( 'Gegenstände', 'ps-pen-paper' ) ][ $item['item']['entry_tag'] ] = $item['item']['name']; } } }
+	if ( is_wp_error( $npcs ) ) { echo '<p role="alert">' . esc_html( $npcs->get_error_message() ) . '</p>'; }
+	else { foreach ( $npcs as $npc ) { if ( 'template' === $npc['status'] && isset( $npc['npc']['entry_tag'] ) ) { $entries[ __( 'Bestiarium', 'ps-pen-paper' ) ][ $npc['npc']['entry_tag'] ] = $npc['npc']['name']; } } }
+	$selected_tag = $trigger['entry_tag'] ?? '';
+	echo '<label>' . esc_html__( 'Bestimmter Katalogeintrag', 'ps-pen-paper' ) . ' <select name="physics_trigger[entry_tag]"><option value="">' . esc_html__( 'Alle Einträge', 'ps-pen-paper' ) . '</option>';
+	$found = false;
+	foreach ( $entries as $label => $options ) {
+		if ( ! $options ) { continue; }
+		echo '<optgroup label="' . esc_attr( $label ) . '">';
+		foreach ( $options as $tag => $name ) {
+			if ( $tag === $selected_tag ) { $found = true; }
+			echo '<option value="' . esc_attr( $tag ) . '"' . selected( $selected_tag, $tag, false ) . '>' . esc_html( $name ) . '</option>';
+		}
+		echo '</optgroup>';
+	}
+	if ( $selected_tag && ! $found ) { echo '<option selected value="' . esc_attr( $selected_tag ) . '">' . esc_html__( 'Gespeicherter Eintrag nicht verfügbar', 'ps-pen-paper' ) . '</option>'; }
+	echo '</select></label><p>' . esc_html__( 'Optional: genau diesen Eintrag anhand seines unveränderlichen Tags auswählen. Ältere Vorlagen erhalten ihr Tag beim erneuten Speichern; bereits ausgegebene alte Exemplare behalten ihren alten Stand.', 'ps-pen-paper' ) . '</p>';
 	echo '</div>';
 	$policy = ps_pen_paper_character_policy( $universe->ID );
 	echo '<aside class="pspp-trigger-palette"><strong>' . esc_html__( 'Tags einfügen', 'ps-pen-paper' ) . '</strong>';

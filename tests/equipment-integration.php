@@ -64,18 +64,31 @@ try {
 	$check( true === ps_pen_paper_save_equipment_schema( $campaign, $schema, '0' ), 'Schema save failed.' );
 	$bad_schema = $schema; $bad_schema['slots'] = 'kopf | Kopf | ruestung';
 	$check( is_wp_error( ps_pen_paper_save_equipment_schema( $campaign, $bad_schema, '1' ) ), 'Existing slots removed/retyped.' );
+	wp_get_current_user()->add_cap( 'ps_pen_paper_create_campaigns' );
+	$catalogue_id = ps_pen_paper_save_universe( 0, array( 'name' => 'Equipment catalogue fixture', 'description' => '' ), '0' );
+	$check( is_int( $catalogue_id ), 'Equipment catalogue universe failed.' );
+	$parents[] = $catalogue_id;
+	$catalogue = ps_pen_paper_get_universe( $catalogue_id );
+	update_post_meta( $catalogue_id, '_pspp_rules', $rules );
+	$catalogue_policy = ps_pen_paper_character_policy_defaults();
+	$catalogue_policy['revision'] = 1;
+	$catalogue_policy['max_characters'] = 10;
+	update_post_meta( $catalogue_id, '_pspp_character_policy', $catalogue_policy );
+	$check( ! is_wp_error( ps_pen_paper_save_universe_link( $campaign->ID, $catalogue_id, '0', '1', 'confirmed', 'local' ) ) &&
+		true === ps_pen_paper_save_equipment_schema( $catalogue, $schema, '0' ), 'Equipment catalogue link or schema failed.' );
 	$item_input = array( 'name' => 'PRIVATE_HAT', 'description' => 'Warm', 'kind' => 'hut', 'rarity' => 'episch', 'binding' => 'tradeable', 'properties' => 'Gewicht | Leicht', 'bonuses' => array( $field => '2' ) );
-	$item_id = ps_pen_paper_save_item( $campaign, 0, $item_input, '0', $path );
+	$item_id = ps_pen_paper_save_item( $catalogue, 0, $item_input, '0', $path );
 	$check( is_int( $item_id ), 'Item creation failed.' );
 	$check( true === ps_pen_paper_save_gear( $campaign, $character_id, 'grant_item', array( 'item_id' => (string) $item_id, 'item_revision' => '1' ), '0' ), 'Issuance failed.' );
 	$gear = ps_pen_paper_gear_state( $character_id );
 	$instance = array_key_first( $gear['active']['items'] );
 	$item_input['bonuses'][ $field ] = '3';
 	$item_input['binding'] = 'bound';
-	$check( $item_id === ps_pen_paper_save_item( $campaign, $item_id, $item_input, '1' ) && 2 === ps_pen_paper_gear_state( $character_id )['active']['items'][ $instance ]['item']['bonuses'][ $field ], 'Template edit mutated issued instance.' );
-	$check( 'tradeable' === ps_pen_paper_gear_state( $character_id )['active']['items'][ $instance ]['item']['binding'] && 'bound' === ps_pen_paper_get_item( $campaign, $item_id )['item']['binding'], 'Template edit changed the issued binding.' );
+	$check( $item_id === ps_pen_paper_save_item( $catalogue, $item_id, $item_input, '1' ) && 2 === ps_pen_paper_gear_state( $character_id )['active']['items'][ $instance ]['item']['bonuses'][ $field ], 'Template edit mutated issued instance.' );
+	$check( 'tradeable' === ps_pen_paper_gear_state( $character_id )['active']['items'][ $instance ]['item']['binding'] && 'bound' === ps_pen_paper_get_item( $catalogue, $item_id )['item']['binding'], 'Template edit changed the issued binding.' );
 	$bad_item = $item_input; $bad_item['binding'] = 'anything';
-	$check( is_wp_error( ps_pen_paper_save_item( $campaign, 0, $bad_item, '0' ) ), 'Invalid binding accepted.' );
+	$bad_item['name'] = 'Invalid binding item';
+	$check( is_wp_error( ps_pen_paper_save_item( $catalogue, 0, $bad_item, '0' ) ), 'Invalid binding accepted.' );
 	wp_set_current_user( $users['player'] );
 	$check( isset( cpc_get_profile_tabs( $users['player'] )['pspp'] ) && ! isset( cpc_get_profile_tabs( $users['outsider'] )['pspp'] ), 'Own-profile tab visibility failed.' );
 	$check( false === strpos( cpc_render_profile_tab_content( $users['outsider'], 'pspp' ), 'PRIVATE_HERO' ), 'Forged profile tab exposed data.' );
@@ -272,9 +285,10 @@ try {
 	$check( true === ps_pen_paper_save_gear( $linked, $alias_id, 'equip_items', array(), '2' ) && 9 === ps_pen_paper_character_state( $linked, get_post( $alias_id ) )['active']['values'][ $world_field ], 'Shared-base progress stranded loadout repair.' );
 
 	$race_id = ps_pen_paper_save_character( $campaign->ID, 0, $users['player'], $base_input, '0', '1' );
-	$race_item_input = $item_input; $race_item_input['bonuses'] = array( $field => '2' );
-	$race_item = ps_pen_paper_save_item( $campaign, 0, $race_item_input, '0' );
-	$check( is_int( $race_id ) && is_int( $race_item ), 'Concurrency fixtures failed.' );
+	$race_item_input = $item_input; $race_item_input['name'] = 'Concurrency item'; $race_item_input['bonuses'] = array( $field => '2' );
+	$race_item = ps_pen_paper_save_item( $catalogue, 0, $race_item_input, '0' );
+	$check( is_int( $race_id ) && is_int( $race_item ), 'Concurrency fixtures failed: ' .
+		( is_wp_error( $race_id ) ? $race_id->get_error_message() : ( is_wp_error( $race_item ) ? $race_item->get_error_message() : '' ) ) );
 	$check( true === ps_pen_paper_save_gear( $campaign, $race_id, 'grant_item', array( 'item_id' => (string) $race_item, 'item_revision' => '1' ), '0' ), 'Concurrency issuance failed.' );
 	$race_instance = array_key_first( ps_pen_paper_gear_state( $race_id )['active']['items'] );
 	$race_equip = array( 'slots' => array( 'kopf' => $race_instance ) );

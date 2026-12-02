@@ -1396,6 +1396,23 @@ function ps_pen_paper_prepare_import( $parsed, $options, $id_map, $archive_unkno
 	}
 	$document_report = ps_pen_paper_import_documents( $parsed );
 	if ( ! empty( $document_report['conflicts'] ) ) { return ps_pen_paper_prepare_import_error(); }
+	if ( 'copy' === $options['universe_mode'] && $parsed['universe_id'] ) {
+		$tags = array();
+		foreach ( $parsed['records'] as $source_id => $record ) {
+			if ( $record['parent_id'] !== $parsed['universe_id'] || 'private' !== $record['status'] ||
+				! in_array( $record['type'], array( 'pspp_item', 'pspp_npc' ), true ) ) { continue; }
+			$is_item = 'pspp_item' === $record['type'];
+			$state = ps_pen_paper_import_meta( $parsed, $source_id, $is_item ? '_pspp_item' : '_pspp_npc' );
+			$tag = $state[ $is_item ? 'item' : 'npc' ]['entry_tag'] ?? null;
+			if ( null === $tag ) { continue; }
+			if ( ! is_string( $tag ) || ! wp_is_uuid( $tag ) ) { return ps_pen_paper_prepare_import_error(); }
+			$tag = strtolower( $tag );
+			if ( isset( $tags[ $tag ] ) ) {
+				return ps_pen_paper_prepare_import_error( __( 'Der Universumskatalog der Sicherung enthält mehrfach dasselbe Eintrags-Tag. Der Import wurde nicht ausgeführt; bitte prüfe die Sicherung.', 'ps-pen-paper' ) );
+			}
+			$tags[ $tag ] = true;
+		}
+	}
 	$known = ps_pen_paper_prepare_import_known_meta();
 	$type_meta = ps_pen_paper_prepare_import_type_meta();
 	$output = array();

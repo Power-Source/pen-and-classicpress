@@ -84,6 +84,25 @@ zeigt die im Universum konfigurierten Kategorien; zum Einfügen zunächst
 „Erforderliche Katalogkategorien“ als Ziel wählen. Bei vorbereiteten
 NPC-Reaktionen werden die Kategorien mit dem Reaktionsstand eingefroren.
 
+Mit **Bestimmter Katalogeintrag** kann ein Auslöser auf eine einzelne
+Gegenstands- oder Bestiariumsvorlage eingeschränkt werden. Neue Vorlagen
+erhalten dafür ein unveränderliches Eintrags-Tag. Es bleibt bei einer
+Umbenennung erhalten und wird bei neuen Gegenstandsexemplaren beziehungsweise
+vorbereiteten NPC-Reaktionen mit deren Stand gespeichert. Ein Export oder eine
+Wiederherstellung übernimmt das Tag mit dem gespeicherten Inhalt. Eine
+Universumskopie mit mehrfach vergebenem Eintrags-Tag wird beim Import
+abgelehnt. Eine Begegnungsfigur, deren Herkunft bereits im Universumskatalog
+steht, kann nicht als zweiter Eintrag mit derselben Identität angeboten werden.
+
+Ältere Vorlagen erhalten ihr Tag beim nächsten Speichern; bereits ausgegebene
+Exemplare und ältere vorbereitete Reaktionen werden nicht nachträglich
+verändert. Wenn eine Regel mit Eintragsfilter auf einen alten Stand ohne Tag
+trifft, wird die Aktion mit einer Fehlermeldung abgebrochen. In diesem Fall
+die Vorlage speichern und einen neuen Stand ausgeben beziehungsweise die
+Reaktion erneut vorbereiten. Die Auswahl beschränkt nur den ausdrücklich
+zugeordneten Gegenstandsgebrauch oder die NPC-Reaktion; sie aktiviert keine
+universelle Ereignisautomatik.
+
 Beim Gegenstandsgebrauch vergleicht der Auslöser eine benannte ganzzahlige
 Eigenschaft des verwendeten Gegenstands. Bei NPC-Reaktionen vergleicht er
 das Reaktionsergebnis. Fehlt ein benötigter Gegenstandswert, wird die

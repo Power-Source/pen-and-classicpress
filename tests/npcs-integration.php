@@ -49,7 +49,8 @@ try {
 	$reaction = array( 'npc' => $npc . ':1:0', 'expression' => '', 'threshold' => '5', 'when' => 'decision',
 		'success_text' => 'Success', 'failure_text' => 'Failure', 'confirmation' => 'confirmed' );
 	$prepared = ps_pen_paper_prepare_adventure_reaction( $campaign, $reaction, array(), ps_pen_paper_get_rules( $campaign->ID ) );
-	$check( ! is_wp_error( $prepared ) && 12 === $prepared['npc']['value']['value'], 'Storybuilder did not freeze the calculated NPC value.' );
+	$check( ! is_wp_error( $prepared ) && 12 === $prepared['npc']['value']['value'] &&
+		$initial['npc']['entry_tag'] === $prepared['npc']['entry_tag'], 'Storybuilder did not freeze the calculated NPC value and entry identity.' );
 	$check( is_wp_error( ps_pen_paper_save_npc( $campaign, $npc, $input, '0' ) ) && is_wp_error( ps_pen_paper_get_npc( $other, $npc ) ), 'Stale or foreign record accepted.' );
 	$check( is_wp_error( ps_pen_paper_transfer_npc( $campaign, $npc, '1', 'confirmed', true ) ), 'Standalone campaign offered NPC.' );
 	foreach ( array( 'properties' => "Name | a\nName | b", 'values' => 'Mut | 1.5', 'name' => '', 'kind' => 'fixed_monster_class' ) as $key => $value ) {
@@ -80,7 +81,9 @@ try {
 	$check( is_wp_error( ps_pen_paper_review_npc( $universe, $template, '1', 'confirmed' ) ), 'Campaign GM approved universe proposal.' );
 	wp_set_current_user( $users['world'] );
 	$proposal = ps_pen_paper_get_npc( $universe, $template );
-	$check( 'proposed' === $proposal['status'] && 0 === $proposal['npc']['scene_id'] && 3 === $proposal['npc']['level'] && $proposal['npc']['asset_id'] !== $initial['npc']['asset_id'], 'Proposal did not freeze an independent snapshot/image and level.' );
+	$check( 'proposed' === $proposal['status'] && 0 === $proposal['npc']['scene_id'] && 3 === $proposal['npc']['level'] &&
+		$initial['npc']['entry_tag'] === $proposal['npc']['entry_tag'] &&
+		$proposal['npc']['asset_id'] !== $initial['npc']['asset_id'], 'Proposal did not freeze an independent snapshot/image, identity and level.' );
 	$second = $input; unset( $second['level_growth'], $second['level_steps'] ); $second['scene_id'] = '0'; $second['name'] = 'SECOND_BESTIARY_ENTRY'; $second['tags'] = 'avatar';
 	$second_id = ps_pen_paper_save_npc( $universe, 0, $second, '0' );
 	$check( is_int( $second_id ), 'Second universe NPC fixture failed.' );
@@ -179,6 +182,9 @@ try {
 	$check( $template === ps_pen_paper_save_npc( $universe, $template, $changed, '2' ), 'Template update failed.' );
 	wp_set_current_user( $users['other'] );
 	$check( 1 === ps_pen_paper_get_npc( $other, $copy )['npc']['values'][0]['value'] && 0 === ps_pen_paper_get_npc( $other, $copy )['npc']['level'], 'Template edit rewrote existing figure.' );
+	$duplicate_offer = ps_pen_paper_transfer_npc( $other, $copy, '2', 'confirmed', true );
+	$check( is_wp_error( $duplicate_offer ) && 'catalogue_entry_tag_duplicate' === $duplicate_offer->get_error_code(),
+		'A copied figure could create a second universe entry with the same identity.' );
 	$before_count = $count( $other );
 	add_filter( 'wp_insert_post_data', $failure, 10, 2 );
 	try {

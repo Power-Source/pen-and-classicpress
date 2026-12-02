@@ -360,9 +360,9 @@ try {
 	$check( is_int( $hat_id ) && array( 'Rüstungen' ) === ps_pen_paper_get_item( $world, $hat_id )['item']['categories'], 'Universe item creation or category failed.', $hat_id );
 	$bad_hat = $hat_input; $bad_hat['name'] = 'Invalid category hat'; $bad_hat['categories'] = array( 'Unbekannt' );
 	$check( is_wp_error( ps_pen_paper_save_item( $world, 0, $bad_hat, '0' ) ), 'Unconfigured item category accepted.' );
-	$issue = function ( $scope, $post, $item_id ) use ( $check ) {
+	$issue = function ( $scope, $post, $item_id, $revision = '1' ) use ( $check ) {
 		$before = ps_pen_paper_gear_state( $post->ID );
-		$result = ps_pen_paper_save_gear( $scope, $post->ID, 'grant_item', array( 'item_id' => (string) $item_id, 'item_revision' => '1' ), (string) $before['revision'] );
+		$result = ps_pen_paper_save_gear( $scope, $post->ID, 'grant_item', array( 'item_id' => (string) $item_id, 'item_revision' => $revision ), (string) $before['revision'] );
 		$check( true === $result, 'Native scoped issuance failed.', $result );
 		$new = array_diff( array_keys( ps_pen_paper_gear_state( $post->ID )['active']['items'] ), array_keys( $before['active']['items'] ) );
 		return reset( $new );
@@ -877,6 +877,37 @@ try {
 		8 === ps_pen_paper_raw_character_state( $level_character_id )['active']['values'][ $attribute ], 'Edited trigger unexpectedly changed an issued snapshot.' );
 	$tagged_gear = ps_pen_paper_gear_state( $level_character_id );
 	$check( true === ps_pen_paper_prepare_import_validate_known( '_pspp_gear', $tagged_gear, array( 'parent_id' => $world_id ), array() ), 'Trigger receipts rejected by import validation.' );
+	wp_set_current_user( $users['gm'] );
+	$entry_tag = ps_pen_paper_get_item( $world, $tagged_two )['item']['entry_tag'];
+	$identity_formula = $tagged_formula;
+	$identity_formula['name'] = 'Nur dieser Gegenstand';
+	$identity_formula['effects'][0]['amount'] = 0;
+	$identity_formula['trigger_definition']['definition']['entry_tag'] = $entry_tag;
+	$document = ps_pen_paper_universe_document( $world_id );
+	$check( true === ps_pen_paper_save_physics_trigger( $world_id, $trigger_id, $identity_formula['trigger_definition']['definition'], (string) $document['revision'] ), 'Identity trigger save failed.' );
+	$document = ps_pen_paper_universe_document( $world_id );
+	$check( true === ps_pen_paper_save_universe_physics_formula( $world_id, '', $identity_formula, (string) $document['revision'] ), 'Identity formula save failed.' );
+	$document = ps_pen_paper_universe_document( $world_id ); $identity_formula_id = array_key_last( $document['physics_formulas'] );
+	$identity_input = $tagged_item; $identity_input['kind'] = 'supply'; $identity_input['categories'] = array( 'Waffen' );
+	$identity_input['properties'] = 'Stufe | 2'; $identity_input['use']['physics_formula'] = $identity_formula_id;
+	$identity_input['name'] = 'Trigger level one';
+	$check( $tagged_one === ps_pen_paper_save_item( $world, $tagged_one, $identity_input, '1' ), 'Could not attach identity formula to the other item.' );
+	$identity_input['name'] = 'Renamed trigger level two';
+	$check( $tagged_two === ps_pen_paper_save_item( $world, $tagged_two, $identity_input, '1' ) &&
+		$entry_tag === ps_pen_paper_get_item( $world, $tagged_two )['item']['entry_tag'], 'Renaming changed the selected item identity.' );
+	$identity_other = $issue( $world, $level_character, $tagged_one, '2' );
+	$identity_selected = $issue( $world, $level_character, $tagged_two, '2' );
+	wp_set_current_user( $users['player'] );
+	$check( true === $scoped_use( $world, $level_character, $identity_other ) &&
+		true === ( ps_pen_paper_gear_state( $level_character_id )['uses']['receipts'][ $identity_other ]['physics_skipped'] ?? null ) &&
+		true === $scoped_use( $world, $level_character, $identity_selected ), 'Item identity did not select the intended template.' );
+	$identity_gear = ps_pen_paper_gear_state( $level_character_id );
+	$check( isset( $identity_gear['uses']['receipts'][ $identity_selected ]['physics'] ) &&
+		$entry_tag === $identity_gear['uses']['receipts'][ $identity_selected ]['entry_tag'] &&
+		true === ps_pen_paper_prepare_import_validate_known( '_pspp_gear', $identity_gear, array( 'parent_id' => $world_id ), array() ),
+		'Identity-selected item execution was not recorded or importable.' );
+	$forged_identity = $identity_gear; $forged_identity['uses']['receipts'][ $identity_selected ]['entry_tag'] = wp_generate_uuid4();
+	$check( ! ps_pen_paper_validate_item_uses( $forged_identity['uses'] ), 'Identity-selected receipt accepted a different item tag.' );
 	wp_set_current_user( $users['gm'] );
 	$percent_formula = $level_formula; $percent_formula['name'] = 'Prozenttrank';
 	$percent_formula['terms'] = array( array( 'operator' => 'add', 'type' => 'constant', 'value' => 25 ) );

@@ -53,6 +53,29 @@ function ps_pen_paper_catalogue_name_available( $scope, $name, $type, $id, $prev
 	return true;
 }
 
+function ps_pen_paper_catalogue_entry_tag_available( $scope, $tag ) {
+	if ( null === $tag ) { return true; }
+	global $wpdb;
+	foreach ( array( 'pspp_item' => '_pspp_item', 'pspp_npc' => '_pspp_npc' ) as $post_type => $meta_key ) {
+		$posts = get_posts( array( 'post_type' => $post_type, 'post_status' => 'private', 'post_parent' => $scope->ID, 'posts_per_page' => -1, 'cache_results' => false ) );
+		if ( $wpdb->last_error ) {
+			return new WP_Error( 'catalogue_invalid', __( 'Der Universumskatalog konnte nicht sicher geprüft werden. Bitte informiere die Administration.', 'ps-pen-paper' ) );
+		}
+		foreach ( $posts as $post ) {
+			wp_cache_delete( $post->ID, 'post_meta' );
+			$state = get_post_meta( $post->ID, $meta_key, true );
+			if ( 'pspp_item' === $post_type ? ! ps_pen_paper_valid_item_state( $state ) : ! ps_pen_paper_valid_npc_state( $state ) || $state['revision'] < 1 ) {
+				return new WP_Error( 'catalogue_invalid', __( 'Der Universumskatalog konnte nicht sicher geprüft werden. Bitte informiere die Administration.', 'ps-pen-paper' ) );
+			}
+			$entry = 'pspp_item' === $post_type ? $state['item'] : $state['npc'];
+			if ( isset( $entry['entry_tag'] ) && strtolower( $entry['entry_tag'] ) === strtolower( $tag ) ) {
+				return new WP_Error( 'catalogue_entry_tag_duplicate', __( 'Dieses Eintrags-Tag ist im Universumskatalog bereits vergeben. Ein zweiter Eintrag mit derselben Identität kann nicht gespeichert werden.', 'ps-pen-paper' ) );
+			}
+		}
+	}
+	return true;
+}
+
 function ps_pen_paper_catalogue_existing_name_warning( $scope, $name ) {
 	static $indexes = array();
 	if ( 'pspp_universe' !== $scope->post_type ) { return ''; }

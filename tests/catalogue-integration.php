@@ -36,6 +36,8 @@ try {
 	$check( is_int( $proposal ) && (int) get_post_field( 'post_parent', $proposal ) === $world &&
 		'proposed' === get_post_meta( $proposal, '_pspp_item', true )['status'] && ! isset( ps_pen_paper_item_catalogue( $campaign )[ $proposal ] ),
 		'Proposal was not private and pending in the universe.' );
+	$item_tag = ps_pen_paper_get_item( $universe, $proposal )['item']['entry_tag'] ?? null;
+	$check( is_string( $item_tag ) && wp_is_uuid( $item_tag ), 'New item has no valid entry tag.' );
 	$check( is_wp_error( ps_pen_paper_approve_catalogue_item( $universe, $proposal, '1' ) ), 'Campaign GM approved their own proposal.' );
 	wp_set_current_user( $users['owner'] );
 	$check( is_wp_error( ps_pen_paper_approve_catalogue_item( $universe, $proposal, '0' ) ) &&
@@ -74,11 +76,14 @@ try {
 		'npc[name]' === $collision->get_error_data()['field'], 'Cross-catalogue NPC name collision was not identified.' );
 	$npc_input['name'] = 'Keeper';
 	$npc = ps_pen_paper_save_npc( $universe, 0, $npc_input, '0' );
+	$npc_tag = ps_pen_paper_get_npc( $universe, $npc )['npc']['entry_tag'] ?? null;
+	$check( is_string( $npc_tag ) && wp_is_uuid( $npc_tag ) && $npc_tag !== $item_tag, 'New NPC has no distinct entry tag.' );
 	$collision_input = $input; $collision_input['name'] = 'keeper';
 	$collision = ps_pen_paper_save_item( $universe, 0, $collision_input, '0' );
 	$check( is_int( $npc ) && is_wp_error( $collision ) && 'catalogue_name_duplicate' === $collision->get_error_code(), 'Item name ignored NPC or case collision.' );
 	$legacy_npc = wp_insert_post( array( 'post_type' => 'pspp_npc', 'post_status' => 'private', 'post_parent' => $world ), true );
-	$check( is_int( $legacy_npc ) && add_post_meta( $legacy_npc, '_pspp_npc', get_post_meta( $npc, '_pspp_npc', true ) ), 'Legacy duplicate fixture failed.' );
+	$legacy_state = get_post_meta( $npc, '_pspp_npc', true ); unset( $legacy_state['npc']['entry_tag'] );
+	$check( is_int( $legacy_npc ) && add_post_meta( $legacy_npc, '_pspp_npc', $legacy_state ), 'Legacy duplicate fixture failed.' );
 	$check( '' !== ps_pen_paper_catalogue_existing_name_warning( $universe, 'Keeper' ), 'Existing duplicate was not shown as a conflict.' );
 	ob_start(); ps_pen_paper_render_npc_editor( $universe, 0, $npc, ps_pen_paper_get_npc( $universe, $npc ) ); $conflict_editor = ob_get_clean();
 	$check( false !== strpos( $conflict_editor, 'Dieser bestehende Name hat keine eindeutige Kennung' ) &&
@@ -90,7 +95,12 @@ try {
 	$check( is_wp_error( $rename_collision ) && 'catalogue_name_duplicate' === $rename_collision->get_error_code(), 'Renaming to an existing item was accepted.' );
 	$npc_input['name'] = 'Renamed keeper';
 	$check( $npc === ps_pen_paper_save_npc( $universe, $npc, $npc_input, '2' ) &&
+		$npc_tag === ps_pen_paper_get_npc( $universe, $npc )['npc']['entry_tag'] &&
 		'Keeper' === ps_pen_paper_get_npc( $universe, $legacy_npc )['npc']['name'], 'Resolving a legacy duplicate changed or removed the other entry.' );
+	$legacy_input = $npc_input; $legacy_input['name'] = 'Keeper';
+	$check( $legacy_npc === ps_pen_paper_save_npc( $universe, $legacy_npc, $legacy_input, '1' ) &&
+		wp_is_uuid( ps_pen_paper_get_npc( $universe, $legacy_npc )['npc']['entry_tag'] ) &&
+		$npc_tag !== ps_pen_paper_get_npc( $universe, $legacy_npc )['npc']['entry_tag'], 'Saving a legacy NPC did not assign a distinct identity.' );
 	$character_id = ps_pen_paper_save_character( $world, 0, $users['owner'], array( 'name' => 'Test hero', 'values' => array( $field => '5' ) ), '0', '1' );
 	$check( is_int( $bonus_item ) && is_int( $character_id ), 'Bonus item or character creation failed.' );
 	$check( true === ps_pen_paper_save_gear( $universe, $character_id, 'grant_item', array( 'item_id' => (string) $bonus_item, 'item_revision' => '1' ), '0' ), 'Bonus item grant failed.' );
@@ -103,7 +113,8 @@ try {
 	$policy['gallery']['tags'] = 'avatar';
 	$check( true === ps_pen_paper_save_character_policy( $world, $policy, '2' ), 'Removing configured tag failed.' );
 	$check( $proposal === ps_pen_paper_save_item( $universe, $proposal, $input, '2' ) &&
-		get_post_meta( $proposal, '_pspp_item', true )['item']['tags'] === array( 'armor' ), 'Existing removed tag was lost or prevented editing.' );
+		get_post_meta( $proposal, '_pspp_item', true )['item']['tags'] === array( 'armor' ) &&
+		$item_tag === get_post_meta( $proposal, '_pspp_item', true )['item']['entry_tag'], 'Existing removed tag or entry identity was lost during editing.' );
 	$removed_tag = $input; $removed_tag['name'] = 'Removed tag fixture';
 	$check( is_wp_error( ps_pen_paper_save_item( $universe, 0, $removed_tag, '0' ) ), 'Removed tag was accepted on a new item.' );
 	wp_set_current_user( $users['outsider'] );

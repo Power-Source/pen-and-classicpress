@@ -83,7 +83,8 @@ function ps_pen_paper_render_table( $campaign, $page_id, $character_id ) {
 	if ( is_wp_error( $round ) ) { echo '<p role="alert">' . esc_html( $round->get_error_message() ) . '</p>'; return; }
 	$participant = $round ? ps_pen_paper_play_participant( $round, get_current_user_id() ) : null;
 	$automatic = $round && 'guided' !== $round['mode'];
-	$state = ps_pen_paper_table_state( $campaign );
+	$player_view = ! ps_pen_paper_management_view( $page_id );
+	$state = ps_pen_paper_table_state( $campaign, $player_view );
 	$epoch = ps_pen_paper_scope_epoch( $campaign->ID );
 	if ( is_wp_error( $state ) || is_wp_error( $epoch ) ) { echo '<p role="alert">' . esc_html( is_wp_error( $state ) ? $state->get_error_message() : $epoch->get_error_message() ) . '</p>'; return; }
 	$is_gm = ps_pen_paper_can_manage_campaign( $campaign ) && ps_pen_paper_management_view( $page_id );
@@ -100,7 +101,7 @@ function ps_pen_paper_render_table( $campaign, $page_id, $character_id ) {
 		'gm' => __( 'Spielleitung', 'ps-pen-paper' ), 'player' => __( 'Spieler', 'ps-pen-paper' ),
 	);
 	?>
-	<div class="pspp-table" data-table-initial-view="<?php echo $character_id ? 'sheet' : 'play'; ?>" data-table-endpoint="<?php echo esc_url( rest_url( 'ps-pen-paper/v1/campaigns/' . $campaign->ID . '/table' ) ); ?>" data-table-epoch="<?php echo esc_attr( $epoch ); ?>" data-table-nonce="<?php echo esc_attr( wp_create_nonce( 'wp_rest' ) ); ?>" data-table-user="<?php echo esc_attr( get_current_user_id() ); ?>" data-table-labels="<?php echo esc_attr( wp_json_encode( $labels ) ); ?>">
+	<div class="pspp-table" data-table-initial-view="<?php echo $character_id ? 'sheet' : 'play'; ?>" data-table-player-view="<?php echo $player_view ? '1' : '0'; ?>" data-table-endpoint="<?php echo esc_url( rest_url( 'ps-pen-paper/v1/campaigns/' . $campaign->ID . '/table' ) ); ?>" data-table-epoch="<?php echo esc_attr( $epoch ); ?>" data-table-nonce="<?php echo esc_attr( wp_create_nonce( 'wp_rest' ) ); ?>" data-table-user="<?php echo esc_attr( get_current_user_id() ); ?>" data-table-labels="<?php echo esc_attr( wp_json_encode( $labels ) ); ?>">
 		<header class="pspp-table-header">
 			<div><span class="pspp-eyebrow"><?php echo esc_html( $is_gm ? __( 'PS Pen & Desktop / Spielleitung', 'ps-pen-paper' ) : __( 'PS Pen & Desktop / Spieltisch', 'ps-pen-paper' ) ); ?></span>
 				<h2><?php echo esc_html( $round ? get_post_field( 'post_title', $round['source_id'] ) . ' · ' . $campaign->post_title : $campaign->post_title ); ?></h2>
@@ -189,6 +190,11 @@ function ps_pen_paper_render_table( $campaign, $page_id, $character_id ) {
 					$backdrop_state = ps_pen_paper_get_backdrop( $campaign->ID );
 					$view_style = ps_pen_paper_image_view_style( $backdrop_state['view'] ?? null, true );
 					?> style="<?php echo esc_attr( '--pspp-table-image:url("' . $backdrop . '");' . $view_style ); ?>"<?php endif; ?>>
+					<section aria-label="<?php esc_attr_e( 'Physiknachrichten', 'ps-pen-paper' ); ?>">
+						<ul data-physics-messages aria-live="polite">
+							<?php foreach ( $state['physics_messages'] as $message ) : ?><li data-physics-message-id="<?php echo esc_attr( $message['id'] ); ?>"><?php echo nl2br( esc_html( $message['text'] ) ); ?></li><?php endforeach; ?>
+						</ul>
+					</section>
 					<?php if ( $round && 'completed' === $round['status'] ) { ps_pen_paper_render_play_result( $campaign, $round, $page_id ); } ?>
 					<?php if ( $automatic ) : ?>
 						<div class="pspp-table-adventure" aria-label="<?php esc_attr_e( 'Laufendes Abenteuer', 'ps-pen-paper' ); ?>">

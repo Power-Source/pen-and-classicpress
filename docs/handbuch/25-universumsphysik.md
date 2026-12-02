@@ -29,8 +29,8 @@ Ohne JavaScript erscheint
 das gesamte Formular mit zusätzlichen leeren Zeilen. Die
 Auswahl enthält derzeit nur tatsächlich angeschlossene Auslöser; etwa ein
 automatischer Rettungswurf oder frei definierbare Engine-Ereignisse sind
-noch nicht verfügbar. Frei verknüpfbare Zustände und Textausgaben mit
-Auswahl durch die Spielleitung sind ebenfalls noch nicht verfügbar.
+noch nicht verfügbar. Frei verknüpfbare Zustände und mehrere wählbare
+Textvarianten pro Regel sind ebenfalls noch nicht verfügbar.
 
 Die rechte Leiste **Berechnungsbausteine** bietet die numerischen
 Charakterfelder nach Typ und die im Universum erlaubten Würfel an. Ein Klick
@@ -66,6 +66,44 @@ Beim Speichern wird offener Text zuerst übernommen und die Regel anschließend
 wie bisher serverseitig geprüft. Weder der Texteditor noch das Speichern
 führen die Regel aus. Der Text ist ein begrenztes Datenformat, kein
 ausführbarer PHP- oder JavaScript-Code.
+
+Berechnungsbausteine lassen sich aus der rechten Leiste auch in den
+Regelaufbau ziehen; per Klick funktioniert es ebenso. Rechenschritte und
+Wirkungen können mit **Ziehen** oder den Schaltflächen **Nach oben** und
+**Nach unten** innerhalb ihres jeweiligen Bereichs sortiert werden. Dabei
+werden Ausgabetext-Platzhalter auf den verschobenen Baustein angepasst.
+Die Ausführungsreihenfolge ändert sich entsprechend. Eine freie Kombination
+beliebiger eigener Regeln als verschachtelte Bausteine ist noch nicht verfügbar.
+
+## Optionale Frontend-Nachricht
+
+In der rechten Bausteinleiste fügt **Ausgabe → Frontend-Ausgabe** per Klick
+oder Ziehen in den Regelaufbau einen optionalen Ausgabetext hinzu. Ohne
+JavaScript ist der Baustein direkt im Formular sichtbar. Der Text und seine
+Zielgruppe stehen unter **Status und Freigabe**: Gruppe, Spielleitung oder Besitzer der handelnden
+beziehungsweise betroffenen Figur samt Spielleitung. Ohne Text entsteht keine
+Nachricht. Bei automatischem Gegenstandsgebrauch und NPC-Reaktionen steht
+derzeit nur die handelnde Figur zur Verfügung.
+
+Die verfügbaren Platzhalter ergeben sich aus den ausgefüllten Bausteinen:
+`{regel}` und `{ergebnis}`, für jeden Rechenschritt etwa `{schritt_1}` und
+für jede Wirkung etwa `{wirkung_1_vorher}`, `{wirkung_1_nachher}` und
+`{wirkung_1_aenderung}`. Die Nummer zählt nur ausgefüllte Bausteine.
+Unbekannte oder nicht mehr vorhandene Platzhalter verhindern das Speichern.
+Der Text ist Klartext, kein HTML und kein ausführbarer Code.
+
+Nach bestätigter manueller Ausführung oder automatischer Ausführung erscheint
+die Nachricht im Spielprotokoll und am Spieltisch bei den letzten Ereignissen.
+Eine nicht erfüllte Bedingung zeigt für nicht angewendete Wirkungen
+„nicht angewendet“, sofern deren Werte sichtbar wären. Geschützte Werte
+erscheinen als „verborgen“: Figurenwerte sind nur für den jeweiligen Besitzer
+und die Spielleitung sichtbar; Würfel zusätzlich nur entsprechend ihrer
+Wurfsichtbarkeit. Gruppenmeldungen enthalten keine privaten Figuren- oder
+NPC-Werte. Ein Gesamtergebnis bleibt verborgen, sobald eine seiner Quellen
+geschützt ist. Variablen und NPC-Werte bleiben für Spieler vorsichtshalber
+verborgen. Das gilt auch, wenn die Nachricht selbst für die Gruppe sichtbar
+ist. Der fertige Text wird bei der Ausführung gespeichert und ändert sich
+bei späteren Regeländerungen nicht.
 
 ## Einfache Regelvorlagen
 

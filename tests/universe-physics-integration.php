@@ -123,6 +123,7 @@ try {
 		array( 'role' => 'target', 'field' => $attribute, 'operator' => 'add', 'source' => 'constant', 'amount' => 2 ),
 		array( 'role' => 'actor', 'field' => $attribute, 'operator' => 'subtract' ),
 	);
+	$executable['output'] = array( 'visibility' => 'group', 'text' => '{regel}: {schritt_1} + {schritt_2} = {ergebnis}; {wirkung_1_vorher} → {wirkung_1_nachher}' );
 	$check( true === ps_pen_paper_save_universe_physics_formula( $universe_id, '', $executable, '4' ), 'Executable formula could not be saved.' );
 	$document = ps_pen_paper_universe_document( $universe_id ); end( $document['physics_formulas'] ); $executable_id = key( $document['physics_formulas'] );
 	$action_preview = ps_pen_paper_create_universe_physics_preview( $universe_id, '5', $executable_id,
@@ -167,6 +168,9 @@ try {
 	$check( 1 === count( $roll_events ) && 'private' === $roll_events[0]['visibility'] &&
 		$users['other'] === $roll_events[0]['recipient_id'] && array( $action_preview['result']['steps'][0]['roll'] ) === $roll_events[0]['physics_rolls'],
 		'Private execution did not publish the confirmed dice to the target owner.' );
+	$output_events = array_values( array_filter( $events['events'], static function ( $event ) { return 'physics_output' === $event['kind']; } ) );
+	$check( 1 === count( $output_events ) && 'Würfelwirkung: verborgen + 1 = verborgen; verborgen → verborgen' === $output_events[0]['physics_output']['text'] &&
+		'group' === $output_events[0]['visibility'], 'Group output did not redact private dice and character values.' );
 	$forged = $executions[0]; $forged['physics']['result']['steps'][0]['roll']['total']++;
 	$check( ! ps_pen_paper_valid_physics_execution_event( $forged ), 'Tampered dice history was accepted.' );
 	$division_event = $executions[0];
@@ -634,6 +638,7 @@ try {
 		'condition' => array( 'operator' => 'always', 'value' => '0' ),
 		'effects' => array( array( 'role' => 'actor', 'field' => $attribute, 'operator' => 'add', 'source' => 'constant', 'amount' => '1', 'comment' => '<script>Wirkung</script>' ) ),
 		'status' => 'draft', 'trigger' => $trigger_id, 'roll_visibility' => 'gm',
+		'output_text' => 'Ergebnis: {ergebnis}', 'output_visibility' => 'group',
 	) ) );
 	$check( is_wp_error( ps_pen_paper_save_posted_physics_formula( $universe_id, (string) $document['revision'], '' ) ), 'Posted blank description accepted.' );
 	$_POST['physics_formula']['description'] = 'Beschreibt die Regel.';
@@ -642,6 +647,7 @@ try {
 	$document = ps_pen_paper_universe_document( $universe_id ); end( $document['physics_formulas'] ); $posted = current( $document['physics_formulas'] );
 	$check( 'Beschreibt die Regel.' === $posted['description'] && $changed_tags === $posted['trigger_definition']['event_tags'] &&
 		'gm' === $posted['roll_visibility'] && array( 'terms' => array( "Begründung\nzum Schritt" ), 'effects' => array( '<script>Wirkung</script>' ) ) === $posted['editor_comments'] &&
+		array( 'visibility' => 'group', 'text' => 'Ergebnis: {ergebnis}' ) === $posted['output'] &&
 		ps_pen_paper_universe_physics_valid_formula( $posted ), 'Posted rule lost description, comments, event tags or visibility.' );
 	$active_commented = $posted; $active_commented['active'] = true;
 	$check( ps_pen_paper_valid_item_physics( array( 'formula_id' => key( $document['physics_formulas'] ), 'formula' => $active_commented ) ),
@@ -812,6 +818,39 @@ try {
 		delete_transient( 'pspp_physics_preview_' . $action_token ); $action_token = '';
 	}
 	$_GET = $original_get; $_POST = $original_post;
+	$check( add_post_meta( $campaign_id, '_pspp_player', (string) $users['other'] ), 'Output witness membership failed.' );
+	$output_formula = array( 'name' => 'Ausgabe-Test', 'terms' => array(
+		array( 'operator' => 'add', 'type' => 'actor_field', 'value' => $attribute ),
+		array( 'operator' => 'add', 'type' => 'target_field', 'value' => $attribute ),
+		array( 'operator' => 'add', 'type' => 'constant', 'value' => 1 ),
+	), 'condition' => array( 'operator' => 'always', 'value' => 0 ),
+		'effects' => array( array( 'role' => 'actor', 'field' => $attribute, 'operator' => 'add', 'source' => 'constant', 'amount' => 1 ) ),
+		'active' => true, 'output' => array( 'visibility' => 'actor', 'text' => '{schritt_1}/{schritt_2}/{schritt_3}/{ergebnis}/{wirkung_1_nachher}' ) );
+	$document = ps_pen_paper_universe_document( $universe_id );
+	$check( true === ps_pen_paper_save_universe_physics_formula( $universe_id, '', $output_formula, (string) $document['revision'] ), 'Private output formula save failed.' );
+	$document = ps_pen_paper_universe_document( $universe_id ); end( $document['physics_formulas'] ); $output_id = key( $document['physics_formulas'] );
+	$preview = ps_pen_paper_create_universe_physics_preview( $universe_id, (string) $document['revision'], $output_id, array(),
+		array( 'actor' => $campaign_character, 'target' => $copy_id ), ps_pen_paper_scope_epoch( $universe_id ), $campaign_id, ps_pen_paper_scope_epoch( $campaign_id ) );
+	$action_token = wp_generate_uuid4();
+	$check( ! is_wp_error( $preview ) && set_transient( 'pspp_physics_preview_' . $action_token, $preview, 300 ) &&
+		true === ps_pen_paper_execute_universe_physics_preview( $universe_id, $action_token ), 'Private output execution failed.' );
+	delete_transient( 'pspp_physics_preview_' . $action_token ); $action_token = '';
+	$campaign = ps_pen_paper_get_campaign( $campaign_id );
+	$events = ps_pen_paper_get_events( $campaign );
+	$messages = is_wp_error( $events ) ? array() : array_values( array_filter( $events['events'], static function ( $event ) { return 'physics_output' === $event['kind'] && 'owner' === $event['visibility']; } ) );
+	$check( 1 === count( $messages ) && $users['campaign'] === $messages[0]['recipient_id'] &&
+		(string) $preview['result']['steps'][0]['value'] . '/verborgen/1/verborgen/verborgen' === $messages[0]['physics_output']['text'],
+		'Private output did not redact the other character or derived values.' );
+	$message_id = $messages[0]['id'];
+	wp_set_current_user( $users['campaign'] );
+	$check( ! is_wp_error( ps_pen_paper_get_event( $campaign, $message_id ) ) &&
+		in_array( $message_id, array_column( ps_pen_paper_table_state( $campaign )['physics_messages'], 'id' ), true ), 'Recipient cannot see the private message.' );
+	wp_set_current_user( $users['other'] );
+	$check( is_wp_error( ps_pen_paper_get_event( $campaign, $message_id ) ) &&
+		! in_array( $message_id, array_column( ps_pen_paper_table_state( $campaign )['physics_messages'], 'id' ), true ), 'Private message leaked to another participant.' );
+	wp_set_current_user( $users['owner'] );
+	$check( ! is_wp_error( ps_pen_paper_get_event( $campaign, $message_id ) ) &&
+		! in_array( $message_id, array_column( ps_pen_paper_table_state( $campaign, true )['physics_messages'], 'id' ), true ), 'GM or player-view visibility is incorrect.' );
 } finally {
 	wp_set_current_user( $original_user );
 	if ( is_string( $action_token ) && '' !== $action_token ) { delete_transient( 'pspp_physics_preview_' . $action_token ); }

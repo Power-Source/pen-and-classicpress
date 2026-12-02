@@ -1,7 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
-const { parseText, modelError } = require('../assets/physics-editor.js');
+const { parseText, modelError, remapPlaceholders } = require('../assets/physics-editor.js');
 
 const allowed = {
 	root: { ausloeser: ['', 'item_use'], wuerfelsichtbarkeit: ['gm'], status: ['draft', 'active'], ausgabesichtbarkeit: ['gm', 'group', 'actor', 'target'] },
@@ -60,5 +60,10 @@ output.ausgabetext = '{regel}: {schritt_1} = {ergebnis}';
 assert.equal(modelError(output, allowed), null);
 output.ausgabetext = '{wirkung_1_nachher}';
 assert.deepEqual(modelError(output, allowed), ['value', 'ausgabetext']);
+const first = {}, second = {};
+assert.equal(remapPlaceholders('{schritt_1} {schritt_2} {wirkung_1_vorher}', [first, second], [second, first], 'schritt'),
+	'{schritt_2} {schritt_1} {wirkung_1_vorher}');
+assert.equal(remapPlaceholders('{wirkung_1_vorher} {wirkung_2_nachher}', [first, second], [second, first], 'wirkung'),
+	'{wirkung_2_vorher} {wirkung_1_nachher}');
 output.ausgabetext = '{ergebnis';
 assert.deepEqual(modelError(output, allowed), ['value', 'ausgabetext']);

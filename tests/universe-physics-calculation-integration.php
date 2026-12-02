@@ -94,6 +94,18 @@ $check( is_wp_error( ps_pen_paper_universe_physics_prepare_formula( $commented_i
 $commented_input['effects'][0]['field'] = wp_generate_uuid4();
 $commented_input['terms'][0]['comment'] = str_repeat( 'x', 2001 );
 $check( is_wp_error( ps_pen_paper_universe_physics_prepare_formula( $commented_input ) ), 'Oversized comment was accepted.' );
+$output_input = array( 'name' => 'Ausgabe', 'terms' => array(
+	array( 'operator' => 'add', 'type' => 'constant', 'value' => '2' ),
+), 'output_visibility' => 'group', 'output_text' => '{regel}: {schritt_1} = {ergebnis}' );
+$with_output = ps_pen_paper_universe_physics_prepare_formula( $output_input );
+$check( ! is_wp_error( $with_output ) && ps_pen_paper_universe_physics_valid_formula( $with_output ), 'Valid output was not retained.' );
+foreach ( array( '{schritt_2}', '{wirkung_1_vorher}', '{unbekannt}', '{ergebnis' ) as $bad_placeholder ) {
+	$output_input['output_text'] = $bad_placeholder;
+	$check( is_wp_error( ps_pen_paper_universe_physics_prepare_formula( $output_input ) ), 'Invalid output placeholder was accepted.' );
+}
+$output_input['output_text'] = '';
+$without_output = ps_pen_paper_universe_physics_prepare_formula( $output_input );
+$check( ! is_wp_error( $without_output ) && ! isset( $without_output['output'] ), 'Empty output should not add an output configuration.' );
 
 $entry_tag = wp_generate_uuid4();
 $input = array( 'name' => 'Einzelner Gegenstand', 'event' => 'item_use', 'tags' => '', 'property' => '', 'operator' => 'any', 'value' => '0',

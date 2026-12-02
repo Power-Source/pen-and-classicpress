@@ -64,6 +64,81 @@ function ps_pen_paper_write_physics_roll_event_locked( $scope, $formula, $result
 	return true;
 }
 
+function ps_pen_paper_valid_physics_output_event( $event ) {
+	$keys = array( 'version', 'kind', 'visibility', 'recipient_id', 'actor_name', 'object_id', 'before', 'after', 'fields', 'rules_revision', 'physics_output' );
+	if ( isset( $event['id'] ) ) { $keys[] = 'id'; }
+	$output = $event['physics_output'] ?? null;
+	return array_keys( $event ) === $keys && in_array( $event['visibility'] ?? null, array( 'group', 'owner', 'gm' ), true ) &&
+		is_int( $event['recipient_id'] ?? null ) &&
+		( 'owner' === $event['visibility'] ? $event['recipient_id'] > 0 : 0 === $event['recipient_id'] ) &&
+		array( 'revision' => 0 ) === ( $event['before'] ?? null ) && array( 'revision' => 0 ) === ( $event['after'] ?? null ) &&
+		array() === ( $event['fields'] ?? null ) && is_array( $output ) && array( 'execution_id', 'text' ) === array_keys( $output ) &&
+		is_string( $output['execution_id'] ) && wp_is_uuid( $output['execution_id'] ) &&
+		is_string( $output['text'] ) && '' !== trim( $output['text'] ) && strlen( $output['text'] ) <= 60000 &&
+		wp_check_invalid_utf8( $output['text'] ) === $output['text'] && false === strpos( $output['text'], "\0" );
+}
+
+// Messages are frozen after redaction; group records never contain private source values.
+function ps_pen_paper_write_physics_output_event_locked( $scope, $physics, $participants, $roll_owner, &$event_ids ) {
+	$formula = $physics['formula'];
+	if ( ! isset( $formula['output'] ) ) { return true; }
+	$audience = $formula['output']['visibility'];
+	$owners = array();
+	foreach ( array( 'actor', 'target' ) as $role ) {
+		$character = ps_pen_paper_get_character( $scope, $participants[ $role ] ?? 0 );
+		$owners[ $role ] = $character ? (int) $character->post_author : 0;
+	}
+	if ( in_array( $audience, array( 'actor', 'target' ), true ) && ! $owners[ $audience ] ) {
+		return new WP_Error( 'physics_output_recipient_missing', __( 'Für die Nachricht fehlt die gewählte handelnde oder betroffene Figur. Es wurde nichts übernommen.', 'ps-pen-paper' ) );
+	}
+	$recipient = $owners[ $audience ] ?? 0;
+	$gm = 'gm' === $audience;
+	$visibility = $gm ? 'gm' : ( 'group' === $audience ? 'group' : 'owner' );
+	$hidden = __( 'verborgen', 'ps-pen-paper' );
+	$values = array( 'regel' => $formula['name'] );
+	$all_visible = true;
+	foreach ( $formula['terms'] as $index => $term ) {
+		$type = $term['type'];
+		$visible = $gm || 'constant' === $type;
+		if ( 'dice' === $type ) {
+			$visible = $gm || 'group' === ( $formula['roll_visibility'] ?? null ) ||
+				( 'private' === ( $formula['roll_visibility'] ?? null ) && $recipient && $recipient === (int) $roll_owner );
+		} elseif ( in_array( $type, array( 'actor_field', 'actor_item', 'used_item', 'target_field', 'target_item' ), true ) ) {
+			$role = in_array( $type, array( 'target_field', 'target_item' ), true ) ? 'target' : 'actor';
+			$visible = $gm || ( $recipient && $owners[ $role ] === $recipient );
+		}
+		$all_visible = $all_visible && $visible;
+		$values[ 'schritt_' . ( $index + 1 ) ] = $visible ? (string) $physics['result']['steps'][ $index ]['value'] : $hidden;
+	}
+	$values['ergebnis'] = $all_visible ? (string) $physics['result']['total'] : $hidden;
+	foreach ( $formula['effects'] ?? array() as $index => $effect ) {
+		$step = $physics['effects'][ $index ] ?? null;
+		$visible = $gm || ( $recipient && $owners[ $effect['role'] ] === $recipient && $all_visible );
+		foreach ( array( 'vorher' => 'before', 'nachher' => 'after', 'aenderung' => 'change' ) as $part => $key ) {
+			$value = $hidden;
+			if ( $visible ) {
+				$value = ! $step ? __( 'nicht angewendet', 'ps-pen-paper' ) :
+					(string) ( 'change' === $key ? $step['after'] - $step['before'] : $step[ $key ] );
+			}
+			$values[ 'wirkung_' . ( $index + 1 ) . '_' . $part ] = $value;
+		}
+	}
+	$text = preg_replace_callback( '/\{([a-z0-9_]+)\}/', static function ( $match ) use ( $values ) { return $values[ $match[1] ]; }, $formula['output']['text'] );
+	$rules = ps_pen_paper_get_rules( $scope->ID );
+	$event = array( 'version' => 1, 'kind' => 'physics_output', 'visibility' => $visibility, 'recipient_id' => $recipient,
+		'actor_name' => wp_get_current_user()->display_name, 'object_id' => (int) $scope->ID,
+		'before' => array( 'revision' => 0 ), 'after' => array( 'revision' => 0 ), 'fields' => array(),
+		'rules_revision' => $rules['revision'], 'physics_output' => array( 'execution_id' => $physics['id'], 'text' => $text ) );
+	if ( ! ps_pen_paper_valid_physics_output_event( $event ) ) { return ps_pen_paper_physics_conflict(); }
+	$record = ps_pen_paper_insert_record( 'pspp_event', (int) $scope->ID, array(
+		'_pspp_event' => $event, '_pspp_visibility' => $visibility, '_pspp_recipient' => (string) $recipient,
+		'_pspp_actor' => (string) get_current_user_id(),
+	) );
+	if ( is_wp_error( $record ) ) { return $record; }
+	$event_ids[] = $record;
+	return true;
+}
+
 function ps_pen_paper_physics_shared_sources( $universe_id, $character_ids ) {
 	global $wpdb;
 	$aliases = array();
@@ -326,6 +401,8 @@ function ps_pen_paper_execute_universe_physics_preview( $universe_id, $token ) {
 			$recipient_character = ps_pen_paper_get_character( $scope, $preview['participants']['target'] ?? 0 );
 			if ( ! $recipient_character ) { $recipient_character = ps_pen_paper_get_character( $scope, $preview['participants']['actor'] ?? 0 ); }
 			$owner_id = $recipient_character ? (int) $recipient_character->post_author : get_current_user_id();
+			$output = ps_pen_paper_write_physics_output_event_locked( $scope, $event['physics'], $preview['participants'], $owner_id, $event_ids );
+			if ( is_wp_error( $output ) ) { return $output; }
 			$roll_event = ps_pen_paper_write_physics_roll_event_locked( $scope, $preview['formula'], $preview['result'], $owner_id, $event_ids );
 			if ( is_wp_error( $roll_event ) ) { return $roll_event; }
 			$written = ps_pen_paper_write_physics_states_locked( $scope, $universe, $preview['states'], $effects, $preview['participants'], $preview['shared_bases'], $token, $event_ids );

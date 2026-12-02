@@ -94,6 +94,22 @@
 	}
 
 	function render(state) {
+		const messages = table.querySelector('[data-physics-messages]');
+		if (messages && state.physics_messages) {
+			const current = Array.from(messages.children).map(function (item) { return Number(item.dataset.physicsMessageId); });
+			const next = state.physics_messages.map(function (message) { return message.id; });
+			if (current.length !== next.length || current.some(function (id, index) { return id !== next[index]; })) {
+				const fragment = document.createDocumentFragment();
+				state.physics_messages.forEach(function (message) {
+					const item = document.createElement('li');
+					item.dataset.physicsMessageId = message.id;
+					item.textContent = message.text;
+					item.style.whiteSpace = 'pre-line';
+					fragment.append(item);
+				});
+				messages.replaceChildren(fragment);
+			}
+		}
 		const list = table.querySelector('[data-table-members]');
 		if (list) {
 			const fragment = document.createDocumentFragment();
@@ -157,6 +173,7 @@
 	async function request(input) {
 		const url = new URL(endpoint, window.location.href);
 		url.searchParams.set('scope_epoch', epoch);
+		url.searchParams.set('player_view', table.dataset.tablePlayerView || '0');
 		const response = await fetch(url, {
 			method: input ? 'POST' : 'GET',
 			credentials: 'same-origin',

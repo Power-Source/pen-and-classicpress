@@ -29,6 +29,12 @@
 	function validOutput(text, names) {
 		return !/[{}]/.test(text.replace(/\{([a-z0-9_]+)\}/g, (match, name) => names.includes(name) ? '' : match));
 	}
+	function remapPlaceholders(text, oldRows, newRows, prefix) {
+		return text.replace(new RegExp(`\\{${prefix}_(\\d+)([^}]*)\\}`, 'g'), (match, number, suffix) => {
+			const index = newRows.indexOf(oldRows[Number(number) - 1]);
+			return index < 0 ? match : `{${prefix}_${index + 1}${suffix}}`;
+		});
+	}
 
 	function parseText(text) {
 		const result = JSON.parse(text);
@@ -210,6 +216,49 @@
 			return root;
 		};
 		const output = element(wizard, 'output_text');
+		const outputBlock = wizard.querySelector('[data-physics-output-block]');
+		const outputButton = form.querySelector('[data-physics-palette-output]');
+		const removeOutput = outputBlock.querySelector('[data-physics-output-remove]');
+		const setOutputVisible = (visible) => {
+			outputBlock.hidden = !visible;
+			outputButton.setAttribute('aria-pressed', String(visible));
+		};
+		outputButton.hidden = false;
+		removeOutput.hidden = false;
+		setOutputVisible(Boolean(output.value.trim()));
+		outputButton.addEventListener('click', () => {
+			setOutputVisible(true);
+			output.focus();
+		});
+		removeOutput.addEventListener('click', () => {
+			if (output.value && !window.confirm(removeOutput.dataset.confirm)) return;
+			output.value = '';
+			element(wizard, 'output_visibility').value = 'gm';
+			setOutputVisible(false);
+			output.dispatchEvent(new Event('input', { bubbles: true }));
+			outputButton.focus();
+		});
+		const palette = form.querySelector('[data-physics-palette]');
+		const draggable = palette.querySelectorAll('[data-physics-palette-field], [data-physics-palette-die], [data-physics-palette-operator], [data-physics-palette-output]');
+		let dragged = null;
+		draggable.forEach((button) => {
+			button.draggable = true;
+			button.addEventListener('dragstart', (event) => {
+				dragged = button;
+				event.dataTransfer.effectAllowed = 'copy';
+				event.dataTransfer.setData('text/plain', button.textContent);
+			});
+			button.addEventListener('dragend', () => { dragged = null; });
+		});
+		wizard.addEventListener('dragover', (event) => {
+			if (dragged) { event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; }
+		});
+		wizard.addEventListener('drop', (event) => {
+			if (!dragged) return;
+			event.preventDefault();
+			dragged.click();
+			dragged = null;
+		});
 		const placeholderBox = wizard.querySelector('[data-physics-placeholders]');
 		const updatePlaceholders = () => {
 			const names = placeholderNames(read());
@@ -227,6 +276,63 @@
 			});
 			output.setCustomValidity(validOutput(output.value, names) ? '' : output.dataset.placeholderError);
 		};
+		let draggedRow = null;
+		const orderControls = () => {
+			wizard.querySelectorAll('[data-physics-order-controls]').forEach((controls) => { controls.hidden = false; });
+		};
+		const moveRow = (row, before) => {
+			const step = row.parentElement;
+			const term = row.hasAttribute('data-physics-term');
+			const selector = term ? '[data-physics-term]' : '[data-physics-effect]';
+			const occupied = (item) => term ? usedTerm(readFields(item, termFields)) : Boolean(readFields(item, effectFields).feld);
+			const oldRows = Array.from(step.querySelectorAll(selector)).filter((item) => !item.hidden && occupied(item));
+			step.insertBefore(row, before);
+			const newRows = Array.from(step.querySelectorAll(selector)).filter((item) => !item.hidden && occupied(item));
+			const prefix = term ? 'schritt' : 'wirkung';
+			output.value = remapPlaceholders(output.value, oldRows, newRows, prefix);
+			step.querySelectorAll(selector).forEach((item, index) => {
+				item.querySelectorAll('[name]').forEach((control) => { control.name = control.name.replace(/\[(terms|effects)\]\[\d+\]/, `[$1][${index}]`); });
+				item.querySelector('legend').textContent = item.querySelector('legend').textContent.replace(/\d+$/, String(index + 1));
+			});
+			wizard.dispatchEvent(new Event('change', { bubbles: true }));
+		};
+		wizard.addEventListener('click', (event) => {
+			const move = event.target.closest('[data-physics-move]');
+			if (move) {
+				const row = move.closest('[data-physics-term], [data-physics-effect]');
+				const selector = row.hasAttribute('data-physics-term') ? '[data-physics-term]' : '[data-physics-effect]';
+				const siblings = Array.from(row.parentElement.querySelectorAll(selector)).filter((item) => !item.hidden);
+				const index = siblings.indexOf(row);
+				const next = move.dataset.physicsMove === 'up' ? siblings[index - 1] : siblings[index + 1];
+				if (next) moveRow(row, move.dataset.physicsMove === 'up' ? next : next.nextSibling);
+				move.focus();
+			}
+			if (event.target.closest('[data-physics-add], [data-physics-remove]')) window.queueMicrotask(orderControls);
+		});
+		wizard.addEventListener('dragstart', (event) => {
+			const handle = event.target.closest('[data-physics-drag]');
+			if (!handle) return;
+			draggedRow = handle.closest('[data-physics-term], [data-physics-effect]');
+			event.dataTransfer.effectAllowed = 'move';
+			event.dataTransfer.setData('text/plain', handle.textContent);
+		});
+		wizard.addEventListener('dragend', () => { draggedRow = null; });
+		wizard.addEventListener('dragover', (event) => {
+			const row = event.target.closest('[data-physics-term], [data-physics-effect]');
+			if (draggedRow && row && row !== draggedRow && row.parentElement === draggedRow.parentElement) {
+				event.preventDefault();
+				event.dataTransfer.dropEffect = 'move';
+			}
+		});
+		wizard.addEventListener('drop', (event) => {
+			const row = event.target.closest('[data-physics-term], [data-physics-effect]');
+			if (!draggedRow || !row || row === draggedRow || row.parentElement !== draggedRow.parentElement) return;
+			event.preventDefault();
+			const bounds = row.getBoundingClientRect();
+			moveRow(draggedRow, event.clientY < bounds.top + bounds.height / 2 ? row : row.nextSibling);
+			draggedRow = null;
+		});
+		orderControls();
 		const available = (container, fields) => Object.fromEntries(Object.entries(fields).flatMap(([key, name]) => {
 			const control = element(container, name);
 			if (control.tagName !== 'SELECT') return [];
@@ -304,6 +410,7 @@
 				return false;
 			}
 			writeFields(wizard, rootFields, model);
+			setOutputVisible(Boolean(model.ausgabetext.trim()));
 			writeFields(steps[2], conditionFields, model.bedingung);
 			rows('[data-physics-term]').forEach((row, index) => writeFields(row, termFields, model.berechnung[index]));
 			rows('[data-physics-effect]').forEach((row, index) => writeFields(row, effectFields, model.wirkungen[index]));
@@ -392,6 +499,6 @@
 		editor.hidden = false;
 	}
 
-	if (typeof module !== 'undefined' && module.exports) module.exports = { parseText, modelError, placeholderNames };
+	if (typeof module !== 'undefined' && module.exports) module.exports = { parseText, modelError, placeholderNames, remapPlaceholders };
 	if (typeof document !== 'undefined') document.querySelectorAll('[data-physics-wizard]').forEach(start);
 })();

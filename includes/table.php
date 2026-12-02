@@ -94,7 +94,7 @@ function ps_pen_paper_table_turn( $campaign_id ) {
 	return $turn ? $turn : array( 'revision' => 0, 'user_id' => 0, 'name' => __( 'Freies Spiel', 'ps-pen-paper' ) );
 }
 
-function ps_pen_paper_table_state( $campaign ) {
+function ps_pen_paper_table_state( $campaign, $player_view = false ) {
 	$epoch = ps_pen_paper_scope_epoch( $campaign->ID );
 	if ( is_wp_error( $epoch ) ) { return $epoch; }
 	if ( ! ps_pen_paper_scope_observe( $campaign->ID ) ) { return new WP_Error( 'scope_changed', __( 'Die Runde wurde wiederhergestellt. Bitte lade den Spieltisch neu.', 'ps-pen-paper' ), array( 'status' => 409 ) ); }
@@ -116,7 +116,16 @@ function ps_pen_paper_table_state( $campaign ) {
 	if ( is_wp_error( $round ) ) { return $round; }
 	$rolls = ps_pen_paper_chat_rolls( $campaign );
 	if ( is_wp_error( $rolls ) ) { return $rolls; }
-	return array( 'members' => array_values( $members ), 'turn' => $turn, 'game_round' => $round, 'chat_rolls' => $rolls );
+	$journal = ps_pen_paper_get_events( $campaign, 1, $player_view || ! ps_pen_paper_can_manage_campaign( $campaign ) );
+	if ( is_wp_error( $journal ) ) { return $journal; }
+	$messages = array();
+	foreach ( $journal['events'] as $event ) {
+		if ( 'physics_output' === $event['kind'] ) {
+			$messages[] = array( 'id' => $event['id'], 'text' => $event['physics_output']['text'] );
+			if ( count( $messages ) >= 5 ) { break; }
+		}
+	}
+	return array( 'members' => array_values( $members ), 'turn' => $turn, 'game_round' => $round, 'chat_rolls' => $rolls, 'physics_messages' => $messages );
 }
 
 function ps_pen_paper_table_permission( $request ) {
@@ -203,7 +212,7 @@ function ps_pen_paper_table_request_locked( $request ) {
 			return new WP_Error( 'invalid_operation', __( 'Ungültige Spieltisch-Aktion.', 'ps-pen-paper' ), array( 'status' => 400 ) );
 		}
 	}
-	$state = ps_pen_paper_table_state( $campaign );
+	$state = ps_pen_paper_table_state( $campaign, '1' === $request->get_param( 'player_view' ) );
 	if ( is_wp_error( $state ) ) { return $state; }
 	$response = rest_ensure_response( $state );
 	$response->header( 'Cache-Control', 'no-store, private' );

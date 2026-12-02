@@ -577,7 +577,7 @@ try {
 		'condition' => array( 'operator' => 'always', 'value' => 0 ), 'effects' => array(
 			array( 'role' => 'actor', 'field' => $attribute, 'operator' => 'add', 'source' => 'constant', 'amount' => 1 ),
 			array( 'role' => 'actor', 'field' => $resource, 'operator' => 'subtract', 'source' => 'constant', 'amount' => 1 ),
-		), 'active' => true, 'roll_visibility' => 'gm' );
+		), 'active' => true, 'roll_visibility' => 'gm', 'output' => array( 'visibility' => 'group', 'text' => 'Ausgabe: {ergebnis}' ) );
 	$check( true === ps_pen_paper_save_universe_physics_formula( $world_id, '', $formula, '1' ), 'Could not save item physics formula.' );
 	$doc = ps_pen_paper_universe_document( $world_id ); $formula_id = key( $doc['physics_formulas'] );
 	$physics_item = $resource_item; $physics_item['name'] = 'Physiktrank';
@@ -616,6 +616,11 @@ try {
 	$physics_receipt = ps_pen_paper_gear_state( $physics_character_id )['uses']['receipts'][ $physics_uuid ] ?? null;
 	$check( true === $success && 6 === $physics_after['active']['values'][ $attribute ] && 2 === $physics_after['active']['values'][ $resource ]['current'] &&
 		isset( $physics_receipt['physics']['result']['steps'][0]['roll'] ) && 2 === count( $physics_receipt['physics']['effects'] ), 'Item physics did not save its roll and ordered effects.', $success );
+	$physics_messages = array_filter( get_posts( array( 'post_type' => 'pspp_event', 'post_status' => 'private', 'post_parent' => $world_id, 'posts_per_page' => -1 ) ),
+		static function ( $post ) { return 'physics_output' === ( get_post_meta( $post->ID, '_pspp_event', true )['kind'] ?? '' ); } );
+	$check( 1 === count( $physics_messages ), 'Automatic item output was not recorded.' );
+	$physics_message = get_post_meta( reset( $physics_messages )->ID, '_pspp_event', true );
+	$check( 'Ausgabe: verborgen' === $physics_message['physics_output']['text'], 'Automatic item output leaked a GM-only roll.' );
 	ob_start();
 	ps_pen_paper_render_item_effects( $world, $physics_character, ps_pen_paper_gear_state( $physics_character_id ), 0, 'profile' );
 	$player_output = ob_get_clean();
@@ -756,7 +761,7 @@ try {
 		array( 'operator' => 'multiply', 'type' => 'constant', 'value' => 2 ),
 	);
 	$level_formula['effects'] = array( array( 'role' => 'actor', 'field' => $attribute, 'operator' => 'add' ) );
-	unset( $level_formula['roll_visibility'] );
+	unset( $level_formula['roll_visibility'], $level_formula['output'] );
 	$level_formula['trigger'] = 'item_use';
 	$level_formula['roll_visibility'] = 'gm';
 	$document = ps_pen_paper_universe_document( $world_id );

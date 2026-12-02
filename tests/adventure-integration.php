@@ -470,6 +470,7 @@ try {
 	$check( true === ps_pen_paper_save_physics_trigger( $cost_universe_id, $npc_trigger_id, $npc_trigger, (string) $physics_document['revision'] ), 'Could not save NPC trigger.' );
 	$physics_document = ps_pen_paper_universe_document( $cost_universe_id );
 	$formula['trigger_definition'] = array( 'id' => $npc_trigger_id, 'definition' => $npc_trigger );
+	$formula['output'] = array( 'visibility' => 'group', 'text' => 'NPC: {schritt_1}; Wurf: {schritt_2}; Ergebnis: {ergebnis}' );
 	$check( true === ps_pen_paper_save_universe_physics_formula( $cost_universe_id, '', $formula, (string) $physics_document['revision'] ), 'Reaction formula fixture failed.' );
 	$physics_document = ps_pen_paper_universe_document( $cost_universe_id );
 	end( $physics_document['physics_formulas'] ); $formula_id = key( $physics_document['physics_formulas'] );
@@ -520,6 +521,10 @@ try {
 	$check( true === $physics_result, 'Reaction physics execution failed: ' . ( is_wp_error( $physics_result ) ? $physics_result->get_error_message() : wp_json_encode( $physics_result ) ) );
 	$physics_run_after = get_post_meta( $physics_run, '_pspp_adventure_run', true );
 	$receipt = $physics_run_after['history'][0]['reaction']['physics'];
+	$reaction_events = ps_pen_paper_get_events( $physics_campaign, 1, true );
+	$reaction_messages = is_wp_error( $reaction_events ) ? array() : array_values( array_filter( $reaction_events['events'], static function ( $event ) { return 'physics_output' === $event['kind']; } ) );
+	$check( 1 === count( $reaction_messages ) && 'NPC: verborgen; Wurf: verborgen; Ergebnis: verborgen' === $reaction_messages[0]['physics_output']['text'],
+		'NPC output was missing or exposed its NPC source or unspecified roll visibility.' );
 	$check( ps_pen_paper_valid_adventure_run( $physics_run_after ) && 2 === $receipt['result']['steps'][0]['value'] &&
 		3 === $receipt['effects'][0]['before'] && 4 === $receipt['effects'][0]['after'] &&
 		4 === ps_pen_paper_raw_character_state( $physics_base )['active']['values'][ $base_resource ]['current'] &&

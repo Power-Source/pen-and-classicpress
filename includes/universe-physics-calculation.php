@@ -259,6 +259,7 @@ function ps_pen_paper_universe_physics_valid_formula( $formula ) {
 	if ( array_key_exists( 'output', $formula ) ) {
 		$output = $formula['output'];
 		if ( ! is_array( $output ) || array( 'visibility', 'text' ) !== array_keys( $output ) ||
+			( isset( $formula['effects'] ) && ! is_array( $formula['effects'] ) ) ||
 			! in_array( $output['visibility'], array( 'group', 'actor', 'target', 'gm' ), true ) ||
 			! is_string( $output['text'] ) || '' === trim( $output['text'] ) || strlen( $output['text'] ) > 2000 ||
 			wp_check_invalid_utf8( $output['text'] ) !== $output['text'] || false !== strpos( $output['text'], "\0" ) ||
@@ -585,6 +586,9 @@ function ps_pen_paper_save_universe_physics_formula( $universe_id, $formula_id, 
 			}
 		}
 		if ( ! empty( $formula['active'] ) && isset( $formula['trigger'] ) ) {
+			if ( 'target' === ( $formula['output']['visibility'] ?? null ) ) {
+				return new WP_Error( 'physics_output_target_unavailable', __( 'Automatische Auslöser stellen derzeit keine betroffene Figur für die Nachricht bereit. Wähle eine andere Sichtbarkeit oder speichere die Regel als Entwurf.', 'ps-pen-paper' ) );
+			}
 			$binding = array( 'formula_id' => '' === $formula_id ? wp_generate_uuid4() : $formula_id, 'formula' => $formula );
 			if ( 'item_use' === $formula['trigger'] ) { $valid = ps_pen_paper_valid_item_physics( $binding ); }
 			else {

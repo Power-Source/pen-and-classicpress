@@ -281,6 +281,9 @@ function ps_pen_paper_render_journal( $campaign, $page_id = 0 ) {
 						<p><a href="<?php echo esc_url( add_query_arg( array( 'pspp_roll' => $event['id'], 'pspp_log_page' => $page ), $base_url ) . '#pspp-dice' ); ?>"><?php echo esc_html( ps_pen_paper_roll_description( $event ) ); ?></a>
 							<strong><?php echo esc_html( '= ' . $event['total'] ); ?></strong></p>
 						<details><summary><?php esc_html_e( 'Wurfdetails', 'ps-pen-paper' ); ?></summary><?php ps_pen_paper_render_roll_details( $event ); ?></details>
+					<?php elseif ( 'physics_output' === $event['kind'] ) : ?>
+						<p><strong><?php echo esc_html( $labels['physics_output'] ); ?></strong></p>
+						<p><?php echo nl2br( esc_html( $event['physics_output']['text'] ) ); ?></p>
 					<?php else : ?>
 						<p><strong><?php echo esc_html( $labels[ $event['kind'] ] ); ?></strong></p>
 						<?php

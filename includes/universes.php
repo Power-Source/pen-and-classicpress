@@ -37,12 +37,25 @@ function ps_pen_paper_get_universes() {
 	return get_posts( $args );
 }
 
+function ps_pen_paper_valid_universe_chapters( $chapters ) {
+	if ( ! is_array( $chapters ) || count( $chapters ) > 100 ) { return false; }
+	foreach ( $chapters as $id => $chapter ) {
+		if ( ! is_string( $id ) || ! wp_is_uuid( $id ) || ! is_array( $chapter ) ||
+			array( 'name', 'tags' ) !== array_keys( $chapter ) || ! is_string( $chapter['name'] ) ||
+			'' === trim( $chapter['name'] ) || strlen( $chapter['name'] ) > 200 ||
+			sanitize_text_field( $chapter['name'] ) !== $chapter['name'] ||
+			! ps_pen_paper_valid_gallery_tags( $chapter['tags'] ) ) { return false; }
+	}
+	return true;
+}
+
 function ps_pen_paper_universe_document( $id ) {
 	$document = get_post_meta( $id, '_pspp_universe', true );
 	if ( ! is_array( $document ) || ! isset( $document['revision'], $document['name'], $document['description'] ) ||
 		! is_int( $document['revision'] ) || $document['revision'] < 1 ||
 		! is_string( $document['name'] ) || '' === $document['name'] || ! is_string( $document['description'] ) ||
-		( array_key_exists( 'introduction', $document ) && ( ! is_string( $document['introduction'] ) || strlen( $document['introduction'] ) > 20000 ) ) ) {
+		( array_key_exists( 'introduction', $document ) && ( ! is_string( $document['introduction'] ) || strlen( $document['introduction'] ) > 20000 ) ) ||
+		( array_key_exists( 'chapters', $document ) && ! ps_pen_paper_valid_universe_chapters( $document['chapters'] ) ) ) {
 		return new WP_Error( 'invalid_universe', __( 'Das Universum ist unvollständig. Bitte informiere den Administrator.', 'ps-pen-paper' ) );
 	}
 	return $document;
@@ -70,6 +83,7 @@ function ps_pen_paper_save_universe( $id, $input, $revision ) {
 	if ( array_key_exists( 'introduction', $input ) || array_key_exists( 'introduction', $before ) ) {
 		$after['introduction'] = sanitize_textarea_field( $input['introduction'] ?? $before['introduction'] );
 	}
+	if ( isset( $before['chapters'] ) ) { $after['chapters'] = $before['chapters']; }
 	$creating = ! $id;
 	if ( $creating ) {
 		$id = wp_insert_post( array( 'post_type' => 'pspp_universe', 'post_status' => 'draft', 'post_author' => get_current_user_id(), 'post_title' => 'PS Pen & Paper Universe' ), true );
@@ -89,11 +103,35 @@ function ps_pen_paper_save_universe( $id, $input, $revision ) {
 	return $id;
 }
 
+function ps_pen_paper_save_universe_chapter( $universe_id, $chapter_id, $name, $tags, $revision ) {
+	$universe = ps_pen_paper_get_universe( $universe_id );
+	if ( ! ps_pen_paper_can_manage_universe( $universe ) || ! is_string( $chapter_id ) ||
+		( '' !== $chapter_id && ! wp_is_uuid( $chapter_id ) ) || ! is_string( $name ) || ! is_string( $tags ) ||
+		! is_string( $revision ) ) { return new WP_Error( 'invalid_chapter', __( 'Das Universumskapitel ist ungültig oder nicht verfügbar.', 'ps-pen-paper' ) ); }
+	$entry = array( 'name' => sanitize_text_field( $name ), 'tags' => array_values( array_filter( array_map( 'trim', explode( ',', $tags ) ), 'strlen' ) ) );
+	return ps_pen_paper_atomic_event( $universe_id, function () use ( $universe_id, $chapter_id, $entry, $revision ) {
+		if ( ! ps_pen_paper_can_manage_universe( ps_pen_paper_get_universe( $universe_id ) ) ) { return new WP_Error( 'forbidden', __( 'Du darfst dieses Universum nicht verwalten.', 'ps-pen-paper' ) ); }
+		$before = ps_pen_paper_universe_document( $universe_id );
+		if ( is_wp_error( $before ) ) { return $before; }
+		if ( (string) $before['revision'] !== $revision ) { return new WP_Error( 'conflict', __( 'Das Universum wurde geändert. Bitte lade die Seite neu.', 'ps-pen-paper' ) ); }
+		$chapters = $before['chapters'] ?? array();
+		if ( '' !== $chapter_id && ! isset( $chapters[ $chapter_id ] ) ) { return new WP_Error( 'invalid_chapter', __( 'Dieses Kapitel ist nicht mehr verfügbar.', 'ps-pen-paper' ) ); }
+		$id = '' === $chapter_id ? wp_generate_uuid4() : $chapter_id;
+		$chapters[ $id ] = $entry;
+		if ( ! ps_pen_paper_valid_universe_chapters( $chapters ) ) { return new WP_Error( 'invalid_chapter', __( 'Bitte prüfe Kapitelname und Schlagwörter.', 'ps-pen-paper' ) ); }
+		$after = $before; $after['revision']++; $after['chapters'] = $chapters;
+		return ps_pen_paper_write_document_event( $universe_id, $universe_id, '_pspp_universe', $before, $after, array(
+			'kind' => 'universe_saved', 'visibility' => 'gm', 'recipient_id' => 0, 'fields' => array(), 'rules_revision' => 0,
+		), false );
+	} );
+}
+
 function ps_pen_paper_valid_universe_link( $link ) {
 	return is_array( $link ) && isset( $link['revision'], $link['universe_id'], $link['name'] ) &&
 		is_int( $link['revision'] ) && $link['revision'] >= 1 && is_int( $link['universe_id'] ) &&
 		$link['universe_id'] >= 0 && is_string( $link['name'] ) &&
 		( ! array_key_exists( 'economy_mode', $link ) || in_array( $link['economy_mode'], array( 'universe', 'local' ), true ) ) &&
+		( ! array_key_exists( 'chapter', $link ) || ( $link['universe_id'] > 0 && is_string( $link['chapter'] ) && wp_is_uuid( $link['chapter'] ) ) ) &&
 		( ! array_key_exists( 'rules_base', $link ) || ( $link['universe_id'] > 0 && ps_pen_paper_valid_inheritance_base( $link['rules_base'] ) ) );
 }
 
@@ -106,6 +144,44 @@ function ps_pen_paper_get_universe_link( $campaign_id ) {
 		return new WP_Error( 'invalid_universe_link', __( 'Die Universumszuordnung ist beschädigt. Bitte informiere den Administrator.', 'ps-pen-paper' ) );
 	}
 	return $link;
+}
+
+function ps_pen_paper_set_campaign_chapter( $universe_id, $campaign_id, $chapter, $universe_revision, $link_revision, $universe_epoch ) {
+	if ( ! is_int( $universe_id ) || ! is_int( $campaign_id ) || $universe_id < 1 || $campaign_id < 1 ||
+		! is_string( $chapter ) || ( '' !== $chapter && ! wp_is_uuid( $chapter ) ) ||
+		! is_string( $universe_revision ) || ! is_string( $link_revision ) || ! is_string( $universe_epoch ) ) {
+		return new WP_Error( 'invalid_chapter', __( 'Die Kapitelzuordnung ist ungültig.', 'ps-pen-paper' ) );
+	}
+	$ids = array( $universe_id, $campaign_id ); sort( $ids, SORT_NUMERIC );
+	return ps_pen_paper_scope_lock( $ids[0], function () use ( $ids, $universe_id, $campaign_id, $chapter, $universe_revision, $link_revision, $universe_epoch ) {
+		return ps_pen_paper_scope_lock( $ids[1], function () use ( $universe_id, $campaign_id, $chapter, $universe_revision, $link_revision, $universe_epoch ) {
+			return ps_pen_paper_atomic_event( $campaign_id, function () use ( $universe_id, $campaign_id, $chapter, $universe_revision, $link_revision, $universe_epoch ) {
+				$universe = ps_pen_paper_get_universe( $universe_id );
+				$campaign = ps_pen_paper_get_campaign( $campaign_id );
+				if ( ! ps_pen_paper_can_manage_universe( $universe ) || ! ps_pen_paper_can_manage_campaign( $campaign ) ||
+					'' !== get_post_meta( $campaign_id, '_pspp_play_round', true ) ) {
+					return new WP_Error( 'forbidden', __( 'Du musst das Universum und die Kampagne verwalten dürfen.', 'ps-pen-paper' ) );
+				}
+				$epoch = ps_pen_paper_scope_epoch( $universe_id );
+				$document = ps_pen_paper_universe_document( $universe_id );
+				$before = ps_pen_paper_get_universe_link( $campaign_id );
+				if ( is_wp_error( $epoch ) ) { return $epoch; }
+				if ( is_wp_error( $document ) ) { return $document; }
+				if ( is_wp_error( $before ) ) { return $before; }
+				if ( $epoch !== $universe_epoch || (string) $document['revision'] !== $universe_revision ||
+					(string) $before['revision'] !== $link_revision || $before['universe_id'] !== $universe_id ||
+					( '' !== $chapter && ! isset( $document['chapters'][ $chapter ] ) ) ||
+					( $before['chapter'] ?? '' ) === $chapter ) {
+					return new WP_Error( 'conflict', __( 'Kapitel oder Zuordnung wurden geändert oder nicht geändert. Bitte lade die Seite neu.', 'ps-pen-paper' ) );
+				}
+				$after = $before; $after['revision']++;
+				if ( '' === $chapter ) { unset( $after['chapter'] ); } else { $after['chapter'] = $chapter; }
+				return ps_pen_paper_write_document_event( $campaign_id, $campaign_id, '_pspp_universe_link', $before, $after, array(
+					'kind' => 'universe_linked', 'visibility' => 'gm', 'recipient_id' => 0, 'fields' => array(), 'rules_revision' => 0,
+				), false );
+			} );
+		} );
+	} );
 }
 
 function ps_pen_paper_preview_universe_link( $campaign_id, $universe_id, $economy_mode = 'universe' ) {
@@ -197,6 +273,7 @@ function ps_pen_paper_save_universe_link_locked( $campaign_id, $universe_id, $re
 	}
 	$after = array( 'revision' => $preview['before']['revision'] + 1, 'universe_id' => $universe_id, 'name' => $preview['universe']['name'] );
 	if ( isset( $preview['before']['rules_base'] ) && $preview['before']['universe_id'] === $universe_id ) { $after['rules_base'] = $preview['before']['rules_base']; }
+	if ( isset( $preview['before']['chapter'] ) && $preview['before']['universe_id'] === $universe_id ) { $after['chapter'] = $preview['before']['chapter']; }
 	if ( $universe_id && 'local' === $economy_mode ) { $after['economy_mode'] = 'local'; }
 	$result = ps_pen_paper_atomic_event( $campaign_id, function () use ( $campaign_id, $universe_id, $preview, $after, $economy_mode, $copy_new_rules ) {
 		$current = ps_pen_paper_preview_universe_link( $campaign_id, $universe_id, $economy_mode );

@@ -81,7 +81,7 @@ Die getrennte Spielleiterrolle gab beide Anträge frei.
 Erst danach wurden die Charaktere für Attributproben verwendet.
 
 Die Erstanlage und die Freigabe stehen als getrennte Ereignisse im Protokoll.
-Die bebilderte Erklärung dazu steht im [Handbuch](handbuch.md#5-charaktere-und-freigaben).
+Die bebilderte Erklärung dazu steht im [Handbuch](handbuch/05-charaktere-freigaben.md).
 
 ### 2. Mara und die Nebelbrücke
 

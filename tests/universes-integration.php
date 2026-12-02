@@ -147,6 +147,26 @@ try {
 	$check( ! ps_pen_paper_can_view_campaign( ps_pen_paper_get_campaign( $campaigns['other'] ) ), 'Universe ownership automatically granted private campaign access.' );
 	$check( is_wp_error( ps_pen_paper_save_universe_link( $campaign_id, 0, '1', '0', 'confirmed' ) ) &&
 		$link === ps_pen_paper_get_universe_link( $campaign_id ), 'A confirmed request removed the mandatory universe binding.' );
+	$epoch = ps_pen_paper_scope_epoch( $universe_id );
+	$check( true === ps_pen_paper_save_universe_chapter( $universe_id, '', 'Der Hafen', 'hafen, geheimnis', '2' ), 'Universe chapter creation failed.' );
+	$document = ps_pen_paper_universe_document( $universe_id );
+	$chapter_id = array_key_first( $document['chapters'] );
+	$check( array( 'hafen', 'geheimnis' ) === $document['chapters'][ $chapter_id ]['tags'] &&
+		is_wp_error( ps_pen_paper_save_universe_chapter( $universe_id, $chapter_id, 'Stale', '', '2' ) ),
+		'Chapter tags or revision protection failed.' );
+	$check( is_wp_error( ps_pen_paper_set_campaign_chapter( $universe_id, $campaign_id, $chapter_id, '2', '1', $epoch ) ) &&
+		true === ps_pen_paper_set_campaign_chapter( $universe_id, $campaign_id, $chapter_id, '3', '1', $epoch ),
+		'Chapter assignment or stale revision protection failed.' );
+	$assigned = ps_pen_paper_get_universe_link( $campaign_id );
+	$check( $chapter_id === $assigned['chapter'] && $rules === ps_pen_paper_get_rules( $campaign_id ) &&
+		$character === get_post_meta( $character_id, '_pspp_character', true ) && $members === get_post_meta( $campaign_id, '_pspp_player', false ),
+		'Chapter assignment changed campaign data or was not saved.' );
+	$check( $universe_id === ps_pen_paper_save_universe( $universe_id, $input, '3' ) &&
+		$document['chapters'] === ps_pen_paper_universe_document( $universe_id )['chapters'], 'Editing the universe discarded chapters.' );
+	wp_set_current_user( $users['player'] );
+	$check( is_wp_error( ps_pen_paper_save_universe_chapter( $universe_id, '', 'Forbidden', '', '4' ) ) &&
+		is_wp_error( ps_pen_paper_set_campaign_chapter( $universe_id, $campaign_id, '', '4', '2', $epoch ) ),
+		'Player changed universe chapters.' );
 } finally {
 	wp_set_current_user( $original_user );
 	$GLOBALS['wp_query'] = $original_query;

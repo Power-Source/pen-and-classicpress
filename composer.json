@@ -1,0 +1,16 @@
+{
+    "name": "power-source/pen-and-classicpress",
+    "description": "PS Pen & Desktop",
+    "type": "wordpress-plugin",
+    "require": {
+        "php": ">=8.0",
+        "erusev/parsedown": "^1.8",
+        "symfony/polyfill-mbstring": "^1.0"
+    },
+    "config": {
+        "platform": {
+            "php": "8.0.0"
+        },
+        "sort-packages": true
+    }
+}

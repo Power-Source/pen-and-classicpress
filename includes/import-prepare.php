@@ -631,7 +631,8 @@ function ps_pen_paper_prepare_import_validate_known( $key, $value, $record, $par
 			return is_array( $value ) && isset( $value['revision'], $value['name'], $value['description'] ) &&
 				is_int( $value['revision'] ) && $value['revision'] > 0 && is_string( $value['name'] ) &&
 				'' !== $value['name'] && is_string( $value['description'] ) &&
-				( ! array_key_exists( 'introduction', $value ) || ( is_string( $value['introduction'] ) && strlen( $value['introduction'] ) <= 20000 ) );
+				( ! array_key_exists( 'introduction', $value ) || ( is_string( $value['introduction'] ) && strlen( $value['introduction'] ) <= 20000 ) ) &&
+				( ! array_key_exists( 'chapters', $value ) || ps_pen_paper_valid_universe_chapters( $value['chapters'] ) );
 		case '_pspp_character':
 			$rules = ps_pen_paper_import_meta( $parsed, $parent_id, '_pspp_rules' );
 			return ps_pen_paper_import_rules_valid( $rules ) && ps_pen_paper_import_character_valid( $value, $rules );
@@ -890,6 +891,7 @@ function ps_pen_paper_prepare_import_remap_value( $key, &$value, $record, $parse
 				return new WP_Error( 'inheritance_import_conflict', __( 'Die gesicherte Regelbasis stimmt nicht mit dem gewählten Universum überein. Eine automatische Umstellung auf dessen Regeln ist nicht sicher möglich.', 'ps-pen-paper' ) );
 			}
 			$value['universe_id'] = $mapped;
+			if ( 'bind' === $options['universe_mode'] ) { unset( $value['chapter'] ); }
 			if ( 'bind' === $options['universe_mode'] && function_exists( 'ps_pen_paper_universe_document' ) ) {
 				$document = ps_pen_paper_universe_document( $mapped );
 				if ( ! is_wp_error( $document ) ) { $value['name'] = $document['name']; }

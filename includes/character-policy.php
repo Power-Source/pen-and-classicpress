@@ -28,14 +28,15 @@ function ps_pen_paper_portrait_presets( $policy ) {
 }
 
 function ps_pen_paper_valid_character_policy( $state ) {
-	if ( ! is_array( $state ) || array_diff( array_keys( $state ), array_merge( array_keys( ps_pen_paper_character_policy_defaults() ), array( 'gallery', 'item_creation' ) ) ) ||
+	if ( ! is_array( $state ) || array_diff( array_keys( $state ), array_merge( array_keys( ps_pen_paper_character_policy_defaults() ), array( 'gallery', 'item_creation', 'npc_creation' ) ) ) ||
 		array_diff( array_keys( ps_pen_paper_character_policy_defaults() ), array_keys( $state ) ) ||
 		! is_int( $state['revision'] ) || $state['revision'] < 0 || ! is_int( $state['max_characters'] ) ||
 		$state['max_characters'] < 1 || $state['max_characters'] > 100 ||
 		! in_array( $state['creation_access'], array( 'members', 'site' ), true ) || ! is_bool( $state['custom_portraits'] ) ||
 		! in_array( $state['member_invites'], array( 'approval', 'direct' ), true ) ||
 		! is_array( $state['presets'] ) || count( $state['presets'] ) > 100 ||
-		( array_key_exists( 'item_creation', $state ) && ! in_array( $state['item_creation'], array( 'approval', 'direct' ), true ) ) ) { return false; }
+		( array_key_exists( 'item_creation', $state ) && ! in_array( $state['item_creation'], array( 'approval', 'direct' ), true ) ) ||
+		( array_key_exists( 'npc_creation', $state ) && ! in_array( $state['npc_creation'], array( 'approval', 'direct' ), true ) ) ) { return false; }
 	if ( array_key_exists( 'gallery', $state ) && ( ! is_array( $state['gallery'] ) || array_diff( array_keys( $state['gallery'] ), array( 'tags', 'avatar_tag', 'item_tag', 'exclusive_portraits' ) ) ||
 		! isset( $state['gallery']['tags'], $state['gallery']['avatar_tag'] ) ) ) { return false; }
 	$gallery = ps_pen_paper_gallery_settings( $state );
@@ -76,7 +77,7 @@ function ps_pen_paper_save_character_policy( $universe_id, $input, $revision ) {
 	$before = ps_pen_paper_character_policy( $universe_id );
 	if ( is_wp_error( $before ) ) { return $before; }
 	if ( ! is_string( $revision ) || (string) $before['revision'] !== $revision ) { return new WP_Error( 'conflict', __( 'Die Charaktervorgaben wurden geändert. Bitte lade das Formular neu.', 'ps-pen-paper' ) ); }
-	if ( ! is_array( $input ) || array_diff( array_keys( $input ), array( 'max_characters', 'creation_access', 'custom_portraits', 'member_invites', 'presets', 'gallery', 'item_creation' ) ) ||
+	if ( ! is_array( $input ) || array_diff( array_keys( $input ), array( 'max_characters', 'creation_access', 'custom_portraits', 'member_invites', 'presets', 'gallery', 'item_creation', 'npc_creation' ) ) ||
 		! isset( $input['max_characters'], $input['creation_access'], $input['custom_portraits'], $input['member_invites'] ) ||
 		! is_string( $input['max_characters'] ) || ! preg_match( '/^[1-9]\d{0,2}$/D', $input['max_characters'] ) ||
 		! in_array( $input['custom_portraits'], array( 'allowed', 'disabled' ), true ) ) {
@@ -87,6 +88,8 @@ function ps_pen_paper_save_character_policy( $universe_id, $input, $revision ) {
 		'member_invites' => $input['member_invites'], 'presets' => array() );
 	if ( array_key_exists( 'item_creation', $input ) ) { $after['item_creation'] = $input['item_creation']; }
 	elseif ( isset( $before['item_creation'] ) ) { $after['item_creation'] = $before['item_creation']; }
+	if ( array_key_exists( 'npc_creation', $input ) ) { $after['npc_creation'] = $input['npc_creation']; }
+	elseif ( isset( $before['npc_creation'] ) ) { $after['npc_creation'] = $before['npc_creation']; }
 	if ( isset( $input['gallery'] ) ) {
 		if ( ! is_array( $input['gallery'] ) || array_diff( array_keys( $input['gallery'] ), array( 'tags', 'avatar_tag', 'item_tag', 'exclusive_portraits' ) ) ||
 			! isset( $input['gallery']['tags'], $input['gallery']['avatar_tag'] ) || ! is_string( $input['gallery']['tags'] ) || ! is_string( $input['gallery']['avatar_tag'] ) ||

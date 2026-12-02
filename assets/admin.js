@@ -50,6 +50,9 @@ document.querySelectorAll('[data-universe-tabs]').forEach((workspace) => {
 			entry.tabIndex = active ? 0 : -1;
 		});
 		panels.forEach((panel) => { panel.hidden = panel.dataset.universePanel !== tab.dataset.universeTab; });
+		document.querySelectorAll('[data-universe-help]').forEach((help) => {
+			help.hidden = !help.dataset.universeHelp.split(' ').includes(tab.dataset.universeTab);
+		});
 		if (focus) tab.focus();
 	};
 	const followHash = () => {
@@ -72,6 +75,162 @@ document.querySelectorAll('[data-universe-tabs]').forEach((workspace) => {
 			event.preventDefault();
 			select(tabs[next], true);
 		});
+	});
+});
+document.querySelectorAll('[data-universe-settings]').forEach((settings) => {
+	const navigation = settings.querySelector('[data-settings-nav]');
+	const tabs = Array.from(navigation.querySelectorAll('[data-settings-tab]'));
+	const panels = Array.from(settings.querySelectorAll('[data-settings-panel]'));
+	const extras = Array.from(settings.querySelectorAll('[data-settings-extra]'));
+	const available = tabs.filter((tab) => panels.some((panel) => panel.dataset.settingsPanel === tab.dataset.settingsTab));
+	tabs.filter((tab) => !available.includes(tab)).forEach((tab) => { tab.hidden = true; });
+	const select = (tab, focus) => {
+		if (!tab) return;
+		available.forEach((entry) => {
+			const active = entry === tab;
+			entry.setAttribute('aria-selected', String(active));
+			entry.tabIndex = active ? 0 : -1;
+		});
+		panels.forEach((panel) => { panel.hidden = panel.dataset.settingsPanel !== tab.dataset.settingsTab; });
+		extras.forEach((extra) => { extra.hidden = extra.dataset.settingsExtra !== tab.dataset.settingsTab; });
+		settings.querySelectorAll('[data-settings-return]').forEach((field) => { field.value = tab.dataset.settingsTab; });
+		if (focus) tab.focus();
+	};
+	const followHash = () => {
+		const target = document.getElementById(window.location.hash.slice(1));
+		const panel = target && settings.contains(target) ? target.closest('[data-settings-panel], [data-settings-extra]') : null;
+		if (panel) {
+			select(available.find((tab) => tab.dataset.settingsTab === (panel.dataset.settingsPanel || panel.dataset.settingsExtra)), false);
+			const details = target.closest('details');
+			if (details) details.open = true;
+			const conditionDetails = target.id === 'pspp-settings-conditions' && target.querySelector('details');
+			if (conditionDetails) conditionDetails.open = true;
+		}
+	};
+	navigation.setAttribute('role', 'tablist');
+	panels.forEach((panel) => {
+		panel.setAttribute('role', 'tabpanel');
+		panel.setAttribute('aria-labelledby', 'pspp-settings-tab-' + panel.dataset.settingsPanel);
+	});
+	extras.forEach((extra, index) => {
+		if (!extra.id) extra.id = 'pspp-settings-extra-' + index;
+		extra.setAttribute('role', 'tabpanel');
+		extra.setAttribute('aria-labelledby', 'pspp-settings-tab-' + extra.dataset.settingsExtra);
+	});
+	available.forEach((tab, index) => {
+		tab.setAttribute('role', 'tab');
+		const controlled = extras.filter((extra) => extra.dataset.settingsExtra === tab.dataset.settingsTab).map((extra) => extra.id);
+		tab.setAttribute('aria-controls', [tab.getAttribute('aria-controls'), ...controlled].join(' '));
+		tab.addEventListener('click', () => {
+			select(tab, false);
+			window.history.replaceState(null, '', '#pspp-settings-' + tab.dataset.settingsTab);
+		});
+		tab.addEventListener('keydown', (event) => {
+			let next;
+			if (event.key === 'ArrowRight') next = (index + 1) % available.length;
+			else if (event.key === 'ArrowLeft') next = (index + available.length - 1) % available.length;
+			else if (event.key === 'Home') next = 0;
+			else if (event.key === 'End') next = available.length - 1;
+			else return;
+			event.preventDefault();
+			available[next].click();
+			available[next].focus();
+		});
+	});
+	settings.querySelectorAll('form').forEach((form) => {
+		let invalid = false;
+		form.addEventListener('invalid', (event) => {
+			if (invalid) return;
+			invalid = true;
+			const panel = event.target.closest('[data-settings-panel]');
+			if (panel) select(available.find((tab) => tab.dataset.settingsTab === panel.dataset.settingsPanel), false);
+			queueMicrotask(() => { invalid = false; });
+		}, true);
+	});
+	navigation.hidden = false;
+	select(available[0], false);
+	followHash();
+	window.addEventListener('hashchange', followHash);
+});
+document.querySelectorAll('[data-universe-menu-toggle]').forEach((button) => {
+	const navigation = document.getElementById(button.getAttribute('aria-controls'));
+	const mobile = window.matchMedia('(max-width: 700px)');
+	const update = () => {
+		button.hidden = !mobile.matches;
+		button.setAttribute('aria-expanded', String(!mobile.matches));
+		navigation.dataset.collapsed = String(mobile.matches);
+	};
+	button.addEventListener('click', () => {
+		const expanded = button.getAttribute('aria-expanded') === 'true';
+		button.setAttribute('aria-expanded', String(!expanded));
+		navigation.dataset.collapsed = String(expanded);
+	});
+	navigation.addEventListener('click', (event) => {
+		if (mobile.matches && event.target.closest('a')) {
+			button.setAttribute('aria-expanded', 'false');
+			navigation.dataset.collapsed = 'true';
+		}
+	});
+	mobile.addEventListener('change', update);
+	update();
+});
+document.querySelectorAll('[data-universe-search]').forEach((search) => {
+	const mobile = window.matchMedia('(max-width: 700px)');
+	const input = search.querySelector('input[type="search"]');
+	const summary = search.querySelector(':scope > summary');
+	search.dataset.enhanced = 'true';
+	const update = () => { search.open = !mobile.matches; };
+	summary.addEventListener('click', () => {
+		if (!search.open) requestAnimationFrame(() => input.focus());
+	});
+	search.addEventListener('keydown', (event) => {
+		if (event.key === 'Escape' && mobile.matches && search.open && !event.defaultPrevented) {
+			event.preventDefault();
+			search.open = false;
+			summary.focus();
+		}
+	});
+	document.addEventListener('click', (event) => {
+		if (mobile.matches && search.open && !search.contains(event.target)) search.open = false;
+	});
+	mobile.addEventListener('change', update);
+	update();
+});
+document.querySelectorAll('[data-universe-filter]').forEach((filter) => {
+	const summary = filter.querySelector('summary');
+	const label = filter.querySelector('[data-universe-filter-label]');
+	const options = filter.querySelector('fieldset');
+	const position = () => {
+		if (!filter.open) return;
+		const anchor = summary.getBoundingClientRect();
+		const below = window.innerHeight - anchor.bottom - 8;
+		const above = anchor.top - 8;
+		const desired = Math.min(384, window.innerHeight * 0.6);
+		const upward = below < desired && above > below;
+		filter.dataset.placement = upward ? 'above' : 'below';
+		options.style.maxHeight = `${Math.max(44, Math.min(desired, upward ? above : below))}px`;
+		options.style.removeProperty('--pspp-filter-shift');
+		const bounds = options.getBoundingClientRect();
+		const shift = bounds.left < 8 ? 8 - bounds.left : (bounds.right > window.innerWidth - 8 ? window.innerWidth - 8 - bounds.right : 0);
+		options.style.setProperty('--pspp-filter-shift', `${shift}px`);
+	};
+	filter.addEventListener('toggle', position);
+	window.addEventListener('resize', position);
+	window.addEventListener('scroll', position, true);
+	filter.addEventListener('change', (event) => {
+		if (event.target.matches('input[type="radio"]')) {
+			label.textContent = event.target.closest('label').textContent.trim();
+		}
+	});
+	filter.addEventListener('keydown', (event) => {
+		if (event.key === 'Escape' && filter.open) {
+			event.preventDefault();
+			filter.open = false;
+			summary.focus();
+		}
+	});
+	document.addEventListener('click', (event) => {
+		if (filter.open && !filter.contains(event.target)) filter.open = false;
 	});
 });
 document.querySelectorAll('[data-item-gallery]').forEach((select) => {
@@ -127,14 +286,22 @@ document.querySelectorAll('[data-pspp-popup]').forEach((details) => {
 	const dialog = document.createElement('dialog');
 	const close = document.createElement('button');
 	button.type = close.type = 'button';
-	button.textContent = summary.textContent;
+	const label = summary.textContent.trim();
+	button.append(...summary.childNodes);
+	button.title = label;
 	close.textContent = details.dataset.closeLabel;
 	dialog.className = 'pspp-catalogue-dialog';
-	dialog.setAttribute('aria-label', summary.textContent);
+	dialog.setAttribute('aria-label', label);
 	dialog.append(close, content);
 	details.replaceWith(button, dialog);
 	button.addEventListener('click', () => dialog.showModal());
 	close.addEventListener('click', () => dialog.close());
+	dialog.addEventListener('keydown', (event) => {
+		if (event.key === 'Escape' && !event.defaultPrevented) {
+			event.preventDefault();
+			dialog.close();
+		}
+	});
 	dialog.addEventListener('close', () => button.focus());
 });
 document.querySelectorAll('[data-pspp-form]').forEach((form) => {

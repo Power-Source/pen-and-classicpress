@@ -12,7 +12,7 @@ function ps_pen_paper_handle_trade_action( $operation ) {
 		$input = isset( $_POST['trade_policy'] ) ? wp_unslash( $_POST['trade_policy'] ) : null;
 		if ( is_array( $input ) && ! isset( $input['kinds'] ) ) { $input['kinds'] = array(); }
 		$result = ps_pen_paper_save_trade_policy( $scope, $input, ps_pen_paper_posted_text( 'trade_policy_revision' ) );
-		$url = 'pspp_universe' === $scope->post_type ? ps_pen_paper_universe_url( $id, $page_id ) : ( $page_id ? ps_pen_paper_game_url( $page_id, $id ) : ps_pen_paper_admin_url( $id ) );
+		$url = 'pspp_universe' === $scope->post_type ? ps_pen_paper_universe_url( $id, $page_id, 0, 'settings' ) : ( $page_id ? ps_pen_paper_game_url( $page_id, $id ) : ps_pen_paper_admin_url( $id ) );
 		$url .= '#pspp-settings';
 		if ( 'pspp_universe' === $scope->post_type ) { $url = ps_pen_paper_settings_return_url( $id, $page_id, 'economy' ) ?: $url; }
 	} else {

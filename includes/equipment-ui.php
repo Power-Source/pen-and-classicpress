@@ -60,7 +60,7 @@ function ps_pen_paper_handle_equipment_action( $operation, $context = 'game' ) {
 		$url = $profile_url;
 		if ( ! $url ) { $url = ps_pen_paper_character_url( $id, $character_id, $page_id ); }
 	} else {
-		$url = 'pspp_universe' === $scope->post_type ? ps_pen_paper_universe_url( $id, $page_id ) : ( $page_id ? ps_pen_paper_game_url( $page_id, $id ) : ps_pen_paper_admin_url( $id ) );
+		$url = 'pspp_universe' === $scope->post_type ? ps_pen_paper_universe_url( $id, $page_id, 0, 'save_sheet_style' === $operation ? 'settings' : 'items' ) : ( $page_id ? ps_pen_paper_game_url( $page_id, $id ) : ps_pen_paper_admin_url( $id ) );
 		$url .= 'save_sheet_style' === $operation ? '#pspp-settings' : '#pspp-equipment';
 	}
 	wp_safe_redirect( $url );
@@ -162,7 +162,7 @@ function ps_pen_paper_render_equipment_catalogue( $scope, $page_id ) {
 	foreach ( $catalogue as $item_id => $state ) :
 		$parent = ps_pen_paper_get_character_scope( $state['scope_id'] );
 		if ( ! $parent ) { echo '<p role="alert">' . esc_html__( 'Der Ursprung eines Gegenstands fehlt.', 'ps-pen-paper' ) . '</p>'; continue; }
-		ps_pen_paper_catalogue_entry_start( $state['item']['name'], $state['item']['description'], $state['item']['kind'], $state['item']['tags'] ?? array(), $parent, $state['item']['asset_id'] );
+		ps_pen_paper_catalogue_entry_start( $state['item']['name'], $state['item']['description'], $state['item']['kind'], $state['item']['tags'] ?? array(), $parent, $state['item']['asset_id'], 'pspp-item-' . $item_id );
 		if ( 'pspp_campaign' === $parent->post_type ) { echo '<p>' . esc_html__( 'Bestehende Kampagnenvorlage', 'ps-pen-paper' ) . '</p>'; }
 		ps_pen_paper_catalogue_popup_start( __( 'Details und Bearbeitung', 'ps-pen-paper' ) );
 		ps_pen_paper_render_item_card( $state['item'], $parent );
@@ -176,7 +176,7 @@ function ps_pen_paper_render_equipment_catalogue( $scope, $page_id ) {
 			$proposal = ps_pen_paper_get_item( $scope, $post->ID );
 			if ( is_wp_error( $proposal ) ) { echo '<p role="alert">' . esc_html( $proposal->get_error_message() ) . '</p>'; continue; }
 			if ( ! isset( $proposal['status'] ) ) { continue; }
-			echo '<section><h3>' . esc_html__( 'Gegenstandsvorschlag – noch nicht verwendbar', 'ps-pen-paper' ) . '</h3>';
+			echo '<section id="pspp-item-' . esc_attr( $post->ID ) . '"><h3>' . esc_html__( 'Gegenstandsvorschlag – noch nicht verwendbar', 'ps-pen-paper' ) . '</h3>';
 			ps_pen_paper_render_item_card( $proposal['item'], $scope );
 			ps_pen_paper_render_item_form( $scope, $schema, $page_id, (int) $post->ID, $proposal );
 			ps_pen_paper_equipment_form_start( $scope, 'approve_catalogue_item', $proposal['revision'], $page_id );
@@ -199,11 +199,11 @@ function ps_pen_paper_render_equipment_catalogue( $scope, $page_id ) {
 	}
 }
 
-function ps_pen_paper_render_item_form( $scope, $schema, $page_id, $id = 0, $state = null, $submit_scope = null ) {
+function ps_pen_paper_render_item_form( $scope, $schema, $page_id, $id = 0, $state = null, $submit_scope = null, $open = false ) {
 	$item = $state ? $state['item'] : array( 'name' => '', 'description' => '', 'kind' => '', 'rarity' => '', 'properties' => array(), 'bonuses' => array() );
 	$policy = 'pspp_universe' === $scope->post_type ? ps_pen_paper_character_policy( $scope->ID ) : null;
 	?>
-	<details class="pspp-fold"><summary><?php echo esc_html( $id ? __( 'Gegenstandsvorlage bearbeiten', 'ps-pen-paper' ) : __( 'Neue Gegenstandsvorlage', 'ps-pen-paper' ) ); ?></summary>
+	<details class="pspp-fold" <?php if ( $open ) { echo 'open'; } ?>><summary><?php echo esc_html( $id ? __( 'Gegenstandsvorlage bearbeiten', 'ps-pen-paper' ) : __( 'Neue Gegenstandsvorlage', 'ps-pen-paper' ) ); ?></summary>
 	<?php ps_pen_paper_equipment_form_start( $submit_scope ?: $scope, $submit_scope ? 'submit_catalogue_item' : 'save_item', $state ? $state['revision'] : 0, $page_id, 0, true ); ?>
 		<input type="hidden" name="item_id" value="<?php echo esc_attr( $id ); ?>">
 		<label><?php esc_html_e( 'Gegenstandsname', 'ps-pen-paper' ); ?><input type="text" name="equipment[name]" maxlength="200" value="<?php echo esc_attr( $item['name'] ); ?>" required></label>

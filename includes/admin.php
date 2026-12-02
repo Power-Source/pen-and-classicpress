@@ -16,6 +16,17 @@ function ps_pen_paper_register_admin_menu() {
 	foreach ( ps_pen_paper_admin_sections() as $slug => $label ) {
 		add_submenu_page( 'ps-pen-paper', $label, $label, 'read', $slug, 'ps_pen_paper_render_admin_page' );
 	}
+	$GLOBALS['pspp_universe_admin_hooks'] = array();
+	foreach ( ps_pen_paper_get_universes() as $universe ) {
+		if ( ! ps_pen_paper_can_manage_universe( $universe ) ) { continue; }
+		$document = ps_pen_paper_universe_document( $universe->ID );
+		$name = is_wp_error( $document )
+			? sprintf( __( 'Universum %d (nicht verfügbar)', 'ps-pen-paper' ), $universe->ID )
+			: $document['name'];
+		$hook = add_submenu_page( 'ps-pen-paper', $name, esc_html( $name ), 'read',
+			'ps-pen-paper-universe-' . $universe->ID, 'ps_pen_paper_render_universe_admin_page' );
+		if ( $hook ) { $GLOBALS['pspp_universe_admin_hooks'][] = $hook; }
+	}
 }
 
 function ps_pen_paper_enqueue_admin_assets( $hook ) {
@@ -23,20 +34,37 @@ function ps_pen_paper_enqueue_admin_assets( $hook ) {
 	foreach ( array_keys( ps_pen_paper_admin_sections() ) as $slug ) {
 		$hooks[] = get_plugin_page_hookname( $slug, 'ps-pen-paper' );
 	}
+	$hooks = array_merge( $hooks, $GLOBALS['pspp_universe_admin_hooks'] ?? array() );
 	if ( ! in_array( $hook, $hooks, true ) ) {
 		return;
 	}
 	$url = plugin_dir_url( dirname( __DIR__ ) . '/ps-pen-paper.php' );
 	wp_enqueue_style( 'ps-pen-paper-admin', $url . 'assets/admin.css', array(), '0.7.0' );
 	wp_enqueue_style( 'ps-pen-paper-game', $url . 'assets/frontend.css', array(), '0.29.6' );
-	wp_enqueue_script( 'ps-pen-paper-admin', $url . 'assets/admin.js', array(), '1.0.3', true );
+	wp_enqueue_script( 'ps-pen-paper-admin', $url . 'assets/admin.js', array(), '1.0.11', true );
 	wp_enqueue_script( 'ps-pen-paper-style', $url . 'assets/styles.js', array(), '0.7.0', true );
 	wp_enqueue_script( 'ps-pen-paper-dice', $url . 'assets/dice.js', array( 'ps-pen-paper-admin' ), '0.7.0', true );
 	wp_enqueue_style( 'ps-pen-paper-maps', $url . 'assets/maps.css', array( 'ps-pen-paper-game' ), '0.15.0' );
 	wp_enqueue_script( 'ps-pen-paper-maps', $url . 'assets/maps.js', array(), '0.29.2', true );
 	wp_enqueue_style( 'ps-pen-paper-folio', $url . 'assets/folio.css', array( 'ps-pen-paper-game' ), '0.17.0' );
-	wp_enqueue_style( 'ps-pen-paper-equipment', $url . 'assets/equipment.css', array( 'ps-pen-paper-game' ), '1.0.1' );
+	wp_enqueue_style( 'ps-pen-paper-equipment', $url . 'assets/equipment.css', array( 'ps-pen-paper-game' ), '1.0.11' );
 	wp_enqueue_script( 'ps-pen-paper-character', $url . 'assets/character.js', array(), '0.1.0', true );
+}
+
+function ps_pen_paper_render_universe_admin_page() {
+	$page = isset( $_GET['page'] ) && is_string( $_GET['page'] ) ? wp_unslash( $_GET['page'] ) : '';
+	$id = preg_match( '/^ps-pen-paper-universe-([1-9][0-9]*)$/D', $page, $matches ) ? (int) $matches[1] : 0;
+	$universe = $id ? ps_pen_paper_get_universe( $id ) : null;
+	if ( ! current_user_can( 'read' ) || ! ps_pen_paper_can_manage_universe( $universe ) ) {
+		ps_pen_paper_fail( __( 'Dieses Universum ist für dich nicht verfügbar.', 'ps-pen-paper' ) );
+	}
+	?>
+	<div class="wrap pspp-admin">
+		<h1><?php esc_html_e( 'PS Pen & Desktop', 'ps-pen-paper' ); ?></h1>
+		<?php ps_pen_paper_render_notice(); ?>
+		<div class="pspp-game"><?php ps_pen_paper_render_universe_characters( $universe, 0 ); ?></div>
+	</div>
+	<?php
 }
 
 function ps_pen_paper_admin_url( $campaign_id = 0 ) {
@@ -124,7 +152,7 @@ function ps_pen_paper_handle_admin_action() {
 	if ( 'save_wiki_link' === $operation ) { ps_pen_paper_handle_wiki_link_action(); }
 	if ( in_array( $operation, array( 'configure_wiki', 'prepare_wiki', 'publish_wiki' ), true ) ) { ps_pen_paper_handle_wiki_action( $operation ); }
 	if ( in_array( $operation, array( 'save_loot_table', 'roll_loot', 'award_loot' ), true ) ) { ps_pen_paper_handle_loot_action( $operation ); }
-	if ( in_array( $operation, array( 'save_npc', 'offer_npc', 'copy_npc', 'approve_npc' ), true ) ) {
+	if ( in_array( $operation, array( 'save_npc', 'submit_universe_npc', 'offer_npc', 'copy_npc', 'approve_npc' ), true ) ) {
 		ps_pen_paper_handle_npc_action( $operation );
 	}
 	if ( in_array( $operation, array( 'save_currency', 'change_wallet' ), true ) ) {
@@ -144,6 +172,9 @@ function ps_pen_paper_handle_admin_action() {
 	}
 	if ( in_array( $operation, array( 'save_universe', 'link_universe' ), true ) ) {
 		ps_pen_paper_handle_universe_action( $operation );
+	}
+	if ( in_array( $operation, array( 'save_universe_chapter', 'set_campaign_chapter' ), true ) ) {
+		ps_pen_paper_handle_universe_chapter_action( $operation );
 	}
 	if ( in_array( $operation, array( 'request_membership', 'review_membership', 'save_access', 'save_backdrop', 'invite_user', 'revoke_invitation', 'accept_invitation', 'decline_invitation' ), true ) ) {
 		ps_pen_paper_handle_access_action( $operation );
@@ -437,12 +468,14 @@ function ps_pen_paper_render_notice() {
 		'character_policy_saved' => __( 'Charaktervorgaben oder Porträt gespeichert.', 'ps-pen-paper' ),
 		'universe_saved' => __( 'Universum gespeichert.', 'ps-pen-paper' ),
 		'universe_linked' => __( 'Universumszuordnung gespeichert. Kampagnendaten und Rechte bleiben unverändert.', 'ps-pen-paper' ),
+		'universe_chapter_saved' => __( 'Universumskapitel beziehungsweise Kapitelzuordnung gespeichert.', 'ps-pen-paper' ),
 		'economy_linked' => __( 'Wirtschaftszuordnung gespeichert. Guthaben wurden weder übertragen noch umgerechnet.', 'ps-pen-paper' ),
 		'context_saved' => __( 'Universumsvorlage, Basisbogen oder Kampagnenkontext gespeichert.', 'ps-pen-paper' ),
 		'scene_saved' => __( 'Szenenaktion gespeichert. Freigabe und Anzeige am Tisch sind getrennte Schritte.', 'ps-pen-paper' ),
 		'folio_saved' => __( 'Mappenaktion gespeichert. Nur ausdrücklich freigegebene Handouts sind für die Runde sichtbar.', 'ps-pen-paper' ),
 		'npc_saved' => __( 'Figur privat gespeichert. Spielerbögen und Personenkarten bleiben unverändert.', 'ps-pen-paper' ),
 		'npc_offered' => __( 'Figur an das Universum übergeben. Ohne eigene Universumsleitung bleibt sie bis zu deren Zustimmung ein privater Aufnahmevorschlag.', 'ps-pen-paper' ),
+		'npc_submitted' => __( 'Bestiariumsvorlage entsprechend den Universumsvorgaben angelegt oder zur Freigabe vorgeschlagen.', 'ps-pen-paper' ),
 		'npc_copied' => __( 'Vorlagenstand als unabhängige Kampagnenfigur übernommen.', 'ps-pen-paper' ),
 		'npc_approved' => __( 'Aufnahme bestätigt. Die Vorlage ist jetzt für Spielleitungen zugeordneter Kampagnen verfügbar.', 'ps-pen-paper' ),
 	);

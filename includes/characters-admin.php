@@ -216,7 +216,7 @@ function ps_pen_paper_render_characters( $campaign, $character_id = 0, $page_id 
 			}
 			$owner = get_userdata( (int) $character->post_author );
 			?>
-			<?php if ( ! $on_table ) : ?><p class="pspp-navigation"><a href="<?php echo esc_url( $overview_url ? $overview_url : ( 'pspp_universe' === $campaign->post_type ? ps_pen_paper_universe_url( $campaign->ID, $page_id ) : ( $page_id ? ps_pen_paper_game_url( $page_id, $campaign->ID ) : ps_pen_paper_admin_url( $campaign->ID ) ) ) ); ?>"><?php esc_html_e( 'Zur Bogenübersicht', 'ps-pen-paper' ); ?></a></p><?php endif; ?>
+			<?php if ( ! $on_table ) : ?><p class="pspp-navigation"><a href="<?php echo esc_url( $overview_url ? $overview_url : ( 'pspp_universe' === $campaign->post_type ? ps_pen_paper_universe_url( $campaign->ID, $page_id, 0, 'rules' ) . ( $page_id ? '#pspp-universe-rules' : '' ) : ( $page_id ? ps_pen_paper_game_url( $page_id, $campaign->ID ) : ps_pen_paper_admin_url( $campaign->ID ) ) ) ); ?>"><?php esc_html_e( 'Zur Bogenübersicht', 'ps-pen-paper' ); ?></a></p><?php endif; ?>
 			<p><strong><?php esc_html_e( 'Besitzer:', 'ps-pen-paper' ); ?></strong> <?php echo esc_html( $owner ? $owner->display_name : __( 'Gelöschter Benutzer', 'ps-pen-paper' ) ); ?></p>
 			<?php $tab_id = 'pspp-character-' . $character->ID; ?>
 			<div class="pspp-character-tabs" data-character-tabs>

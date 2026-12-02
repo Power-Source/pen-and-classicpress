@@ -66,6 +66,11 @@ try {
 	$second = $input; $second['scene_id'] = '0'; $second['name'] = 'SECOND_BESTIARY_ENTRY'; $second['tags'] = 'avatar';
 	$second_id = ps_pen_paper_save_npc( $universe, 0, $second, '0' );
 	$check( is_int( $second_id ), 'Second universe NPC fixture failed.' );
+	update_post_meta( $universe->ID, '_pspp_universe', array( 'revision' => 1, 'name' => 'NPC fixture', 'description' => '' ) );
+	$found_npc = ps_pen_paper_universe_search( $universe, 0, 'SECOND_BESTIARY_ENTRY', 'bestiary' );
+	$check( ! is_wp_error( $found_npc ) && 1 === count( $found_npc['results'] ) &&
+		false !== strpos( $found_npc['results'][0]['url'], 'pspp_npc=' . $second_id ),
+		'Universe search missed the bestiary entry or its direct link.' );
 	$policy = array( 'max_characters' => '1', 'creation_access' => 'site', 'custom_portraits' => 'disabled', 'member_invites' => 'approval',
 		'gallery' => array( 'tags' => 'portrait', 'avatar_tag' => 'portrait' ) );
 	$check( true === ps_pen_paper_save_character_policy( $universe->ID, $policy, '0' ) &&
@@ -155,6 +160,29 @@ try {
 	$check( is_wp_error( ps_pen_paper_save_npc( $campaign, 0, $input, '0' ) ) && is_wp_error( ps_pen_paper_transfer_npc( $campaign, $npc, '1', 'confirmed', true ) ), 'Player changed figures.' );
 	ob_start(); ps_pen_paper_render_npcs( $campaign, 27 ); ps_pen_paper_render_scene_npcs( $campaign, $scene, 27 ); $html = ob_get_clean();
 	$check( '' === $html && false === strpos( wp_json_encode( ps_pen_paper_map_state( $campaign ) ), 'HIDDEN_IDENTITY' ), 'Player UI/map API leaked figures.' );
+	$submission = $input; $submission['scene_id'] = '0'; $submission['name'] = 'INLINE_PROPOSAL';
+	$epoch = ps_pen_paper_scope_epoch( $universe->ID );
+	$check( is_wp_error( ps_pen_paper_submit_universe_npc( $campaign, $submission, $universe->ID, $epoch, '1' ) ), 'Player submitted a bestiary template.' );
+	wp_set_current_user( $users['gm'] );
+	ob_start(); ps_pen_paper_render_npcs( $campaign, 0 ); $inline_html = ob_get_clean();
+	$check( false !== strpos( $inline_html, 'value="submit_universe_npc"' ) &&
+		false !== strpos( $inline_html, 'name="npc[character_values_complete]"' ), 'Universe editor missing in campaign.' );
+	$check( is_wp_error( ps_pen_paper_submit_universe_npc( $campaign, $submission, $universe->ID, $epoch, '0' ) ) &&
+		is_wp_error( ps_pen_paper_submit_universe_npc( $campaign, $submission, $universe->ID + 1, $epoch, '1' ) ), 'Stale or foreign submission accepted.' );
+	$inline = ps_pen_paper_submit_universe_npc( $campaign, $submission, $universe->ID, $epoch, '1', $path );
+	$check( is_int( $inline ) && is_wp_error( ps_pen_paper_get_npc( $universe, $inline, $campaign ) ), 'Pending inline template was visible to campaign.' );
+	wp_set_current_user( $users['world'] );
+	$inline_state = ps_pen_paper_get_npc( $universe, $inline );
+	$check( 'proposed' === $inline_state['status'] && $inline_state['npc']['asset_id'] > 0 &&
+		(int) get_post_field( 'post_parent', $inline_state['npc']['asset_id'] ) === (int) $universe->ID,
+		'Inline proposal or protected image was not stored in the universe.' );
+	$policy['npc_creation'] = 'direct';
+	$check( true === ps_pen_paper_save_character_policy( $universe->ID, $policy, '1' ), 'Independent NPC publication setting failed.' );
+	wp_set_current_user( $users['gm'] );
+	$submission['name'] = 'INLINE_DIRECT';
+	$direct = ps_pen_paper_submit_universe_npc( $campaign, $submission, $universe->ID, $epoch, '2' );
+	$check( is_int( $direct ) && 'template' === ps_pen_paper_get_npc( $universe, $direct, $campaign )['status'],
+		'Direct bestiary creation did not publish the template.' );
 	wp_set_current_user( $users['other'] );
 	delete_post_meta( $other->ID, '_pspp_universe_link' );
 	$check( is_wp_error( ps_pen_paper_get_npc( $universe, $template, $other ) ) && is_wp_error( ps_pen_paper_transfer_npc( $other, $template, '3', 'confirmed' ) ), 'Unlinked campaign retained library access.' );

@@ -66,15 +66,16 @@ function ps_pen_paper_handle_character_policy_action( $operation ) {
 	exit;
 }
 
-function ps_pen_paper_render_character_policy( $universe, $page_id = 0 ) {
+function ps_pen_paper_render_character_policy( $universe, $page_id = 0, $workspace = false ) {
 	if ( ! ps_pen_paper_can_manage_universe( $universe ) ) { return; }
 	$policy = ps_pen_paper_character_policy( $universe->ID );
 	if ( is_wp_error( $policy ) ) { echo '<p role="alert">' . esc_html( $policy->get_error_message() ) . '</p>'; return; }
 	$gallery = ps_pen_paper_gallery_settings( $policy );
-	echo '<h3>' . esc_html__( 'Charaktererstellung, Einladungen & Porträts', 'ps-pen-paper' ) . '</h3>';
+	if ( ! $workspace ) { echo '<h3>' . esc_html__( 'Charaktererstellung, Einladungen & Porträts', 'ps-pen-paper' ) . '</h3>'; }
 	ps_pen_paper_form_start( 'save_character_policy', 'pspp_campaign_' . $universe->ID, $universe->ID, $page_id );
 	?>
 		<input type="hidden" name="policy_revision" value="<?php echo esc_attr( $policy['revision'] ); ?>">
+		<?php if ( $workspace ) : ?><section id="pspp-settings-characters" data-settings-panel="characters"><h3><?php esc_html_e( 'Charaktere & Zustände', 'ps-pen-paper' ); ?></h3><?php endif; ?>
 		<p><label><?php esc_html_e( 'Maximale Charaktere pro Person', 'ps-pen-paper' ); ?>
 			<input type="number" name="policy[max_characters]" value="<?php echo esc_attr( $policy['max_characters'] ); ?>" min="1" max="100" step="1" required></label></p>
 		<p><?php esc_html_e( 'Offene Erstfreigaben zählen mit. Gemeinsame Bögen und ausdrücklich abgeleitete Kopien zählen nur einmal; unabhängige historische Kampagnenbögen zählen einzeln. Bestehende Bögen werden bei einer niedrigeren Grenze nicht gelöscht oder verändert.', 'ps-pen-paper' ); ?></p>
@@ -83,22 +84,37 @@ function ps_pen_paper_render_character_policy( $universe, $page_id = 0 ) {
 				<option value="members" <?php selected( $policy['creation_access'], 'members' ); ?>><?php esc_html_e( 'Universumsmitglieder und Mitglieder zugeordneter Kampagnen', 'ps-pen-paper' ); ?></option>
 				<option value="site" <?php selected( $policy['creation_access'], 'site' ); ?>><?php esc_html_e( 'Alle leseberechtigten Website-Mitglieder (nur Weltname sichtbar)', 'ps-pen-paper' ); ?></option>
 			</select></label></p>
-		<p><label><?php esc_html_e( 'Einladungen anderer Mitglieder', 'ps-pen-paper' ); ?>
-			<select name="policy[member_invites]">
-				<option value="approval" <?php selected( $policy['member_invites'], 'approval' ); ?>><?php esc_html_e( 'Zuerst Freigabe der Spielleitung (Standard)', 'ps-pen-paper' ); ?></option>
-				<option value="direct" <?php selected( $policy['member_invites'], 'direct' ); ?>><?php esc_html_e( 'Direkt anbieten; Annahme durch eingeladene Person nötig', 'ps-pen-paper' ); ?></option>
-			</select></label></p>
 		<p><label><?php esc_html_e( 'Eigene Porträtuploads durch Spieler', 'ps-pen-paper' ); ?>
 			<select name="policy[custom_portraits]">
 				<option value="disabled" <?php selected( $policy['custom_portraits'], false ); ?>><?php esc_html_e( 'Deaktiviert (Standard)', 'ps-pen-paper' ); ?></option>
 				<option value="allowed" <?php selected( $policy['custom_portraits'], true ); ?>><?php esc_html_e( 'Erlaubt', 'ps-pen-paper' ); ?></option>
 			</select></label></p>
 		<p><?php esc_html_e( 'Die Spielleitung kann weiterhin Bilder verwalten. Bereits gespeicherte Porträts und offene Bildfreigaben bleiben erhalten.', 'ps-pen-paper' ); ?></p>
+		<?php if ( $workspace ) : ?>
+			<p><?php esc_html_e( 'Die Vorgaben für Charaktere, Freigaben und Galerie werden gemeinsam gespeichert.', 'ps-pen-paper' ); ?></p>
+			<?php submit_button( __( 'Vorgaben speichern', 'ps-pen-paper' ) ); ?></section>
+			<section id="pspp-settings-access" data-settings-panel="access"><h3><?php esc_html_e( 'Zugang & Freigaben', 'ps-pen-paper' ); ?></h3>
+		<?php endif; ?>
+		<p><label><?php esc_html_e( 'Einladungen anderer Mitglieder', 'ps-pen-paper' ); ?>
+			<select name="policy[member_invites]">
+				<option value="approval" <?php selected( $policy['member_invites'], 'approval' ); ?>><?php esc_html_e( 'Zuerst Freigabe der Spielleitung (Standard)', 'ps-pen-paper' ); ?></option>
+				<option value="direct" <?php selected( $policy['member_invites'], 'direct' ); ?>><?php esc_html_e( 'Direkt anbieten; Annahme durch eingeladene Person nötig', 'ps-pen-paper' ); ?></option>
+			</select></label></p>
 		<p><label><?php esc_html_e( 'Neue Gegenstände durch Kampagnenleitungen', 'ps-pen-paper' ); ?>
 			<select name="policy[item_creation]">
 				<option value="approval" <?php selected( $policy['item_creation'] ?? 'approval', 'approval' ); ?>><?php esc_html_e( 'Vorschlag mit Freigabe der Universumsleitung', 'ps-pen-paper' ); ?></option>
 				<option value="direct" <?php selected( $policy['item_creation'] ?? 'approval', 'direct' ); ?>><?php esc_html_e( 'Direkt im Universumskatalog anlegen', 'ps-pen-paper' ); ?></option>
 			</select></label></p>
+		<p><label><?php esc_html_e( 'Neue Bestiariumsvorlagen durch Kampagnenleitungen', 'ps-pen-paper' ); ?>
+			<select name="policy[npc_creation]">
+				<option value="approval" <?php selected( $policy['npc_creation'] ?? 'approval', 'approval' ); ?>><?php esc_html_e( 'Vorschlag mit Freigabe der Universumsleitung', 'ps-pen-paper' ); ?></option>
+				<option value="direct" <?php selected( $policy['npc_creation'] ?? 'approval', 'direct' ); ?>><?php esc_html_e( 'Direkt im Bestiarium anlegen', 'ps-pen-paper' ); ?></option>
+			</select></label></p>
+		<?php if ( $workspace ) : ?>
+			<p><?php esc_html_e( 'Die Vorgaben für Charaktere, Freigaben und Galerie werden gemeinsam gespeichert.', 'ps-pen-paper' ); ?></p>
+			<?php submit_button( __( 'Vorgaben speichern', 'ps-pen-paper' ) ); ?></section>
+			<section id="pspp-settings-gallery" data-settings-panel="gallery"><h3><?php esc_html_e( 'Galerie & Schlagwörter', 'ps-pen-paper' ); ?></h3>
+		<?php endif; ?>
 		<fieldset><legend><?php esc_html_e( 'Universumsgalerie und Schlagwörter', 'ps-pen-paper' ); ?></legend>
 		<p><label><?php esc_html_e( 'Erlaubte Schlagwörter (durch Komma getrennt)', 'ps-pen-paper' ); ?>
 			<input name="policy[gallery][tags]" value="<?php echo esc_attr( implode( ', ', $gallery['tags'] ) ); ?>" required></label></p>
@@ -129,9 +145,13 @@ function ps_pen_paper_render_character_policy( $universe, $page_id = 0 ) {
 		<?php endforeach; ?>
 		</fieldset>
 		<input type="hidden" name="policy_complete" value="complete">
-		<?php submit_button( __( 'Charaktervorgaben speichern', 'ps-pen-paper' ) ); ?>
+		<?php if ( $workspace ) : ?><p><?php esc_html_e( 'Die Vorgaben für Charaktere, Freigaben und Galerie werden gemeinsam gespeichert.', 'ps-pen-paper' ); ?></p><?php endif; ?>
+		<?php submit_button( $workspace ? __( 'Vorgaben speichern', 'ps-pen-paper' ) : __( 'Charaktervorgaben speichern', 'ps-pen-paper' ) ); ?>
+		<?php if ( $workspace ) : ?></section><?php endif; ?>
 	</form>
+	<?php if ( $workspace ) : ?><div data-settings-extra="characters"><?php endif; ?>
 	<p><?php esc_html_e( 'Frei benannte Auswahlfelder richtest du in der Charaktervorlage als kurze Textfelder mit optional erlaubten Werten ein. Eine Änderung bestehender Felder erfordert die ausdrückliche Datenmigration.', 'ps-pen-paper' ); ?></p>
+	<?php if ( $workspace ) : ?></div><div data-settings-extra="gallery"><?php endif; ?>
 	<?php ps_pen_paper_form_start( 'upload_portrait_preset', 'pspp_campaign_' . $universe->ID, $universe->ID, $page_id, true ); ?>
 		<input type="hidden" name="policy_revision" value="<?php echo esc_attr( $policy['revision'] ); ?>">
 		<p><label><?php esc_html_e( 'Neues Galeriebild: Name', 'ps-pen-paper' ); ?> <input name="preset_name" maxlength="200" required></label></p>
@@ -139,7 +159,9 @@ function ps_pen_paper_render_character_policy( $universe, $page_id = 0 ) {
 		<p><label><?php esc_html_e( 'Privates Bild (PNG/JPEG/WebP, bis 2 MiB)', 'ps-pen-paper' ); ?> <input type="file" name="portrait_preset" accept="image/png,image/jpeg,image/webp" required></label></p>
 		<?php submit_button( __( 'Geschütztes Galeriebild hinzufügen', 'ps-pen-paper' ) ); ?>
 	</form>
+	<?php if ( $workspace ) : ?></div><div data-settings-extra="access"><?php endif; ?>
 	<?php ps_pen_paper_render_member_invitation_form( $universe, $page_id ); ?>
+	<?php if ( $workspace ) : ?></div><?php endif; ?>
 	<?php
 }
 

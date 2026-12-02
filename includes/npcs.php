@@ -140,8 +140,37 @@ function ps_pen_paper_save_npc( $scope, $id, $input, $revision, $image_path = nu
 	} );
 }
 
-function ps_pen_paper_save_npc_locked( $scope, $id, $input, $revision, $image_path = null ) {
-	if ( ! ps_pen_paper_can_read_npcs( $scope ) || ! ps_pen_paper_can_manage_character_scope( $scope ) || ! is_array( $input ) ) { return ps_pen_paper_npc_error(); }
+function ps_pen_paper_submit_universe_npc( $campaign, $input, $universe_id, $epoch, $policy_revision, $image_path = null ) {
+	if ( ! $campaign || 'pspp_campaign' !== $campaign->post_type || ! ps_pen_paper_can_manage_campaign( $campaign ) ) { return ps_pen_paper_npc_error(); }
+	$link = ps_pen_paper_get_universe_link( $campaign->ID );
+	if ( is_wp_error( $link ) ) { return $link; }
+	$universe = $link['universe_id'] ? ps_pen_paper_get_universe( $link['universe_id'] ) : null;
+	if ( ! $universe || (int) $universe->ID !== $universe_id || ! is_string( $epoch ) || ! is_string( $policy_revision ) ) { return ps_pen_paper_npc_error(); }
+	$ids = array( (int) $campaign->ID, (int) $universe->ID );
+	sort( $ids, SORT_NUMERIC );
+	return ps_pen_paper_scope_lock( $ids[0], function () use ( $ids, $campaign, $universe, $input, $epoch, $policy_revision, $image_path ) {
+		return ps_pen_paper_scope_lock( $ids[1], function () use ( $campaign, $universe, $input, $epoch, $policy_revision, $image_path ) {
+			$current_epoch = ps_pen_paper_scope_epoch( $universe->ID );
+			$policy = ps_pen_paper_character_policy( $universe->ID );
+			if ( is_wp_error( $current_epoch ) ) { return $current_epoch; }
+			if ( is_wp_error( $policy ) ) { return $policy; }
+			if ( $current_epoch !== $epoch || (string) $policy['revision'] !== $policy_revision ) { return ps_pen_paper_npc_error(); }
+			return ps_pen_paper_save_npc_locked( $universe, 0, $input, '0', $image_path, $campaign );
+		} );
+	} );
+}
+
+function ps_pen_paper_npc_submission_allowed( $universe, $campaign ) {
+	if ( ! $universe || 'pspp_universe' !== $universe->post_type || ! $campaign ||
+		'pspp_campaign' !== $campaign->post_type || ! ps_pen_paper_can_manage_campaign( $campaign ) ) { return false; }
+	$link = ps_pen_paper_get_universe_link( $campaign->ID );
+	return ! is_wp_error( $link ) && (int) $universe->ID === $link['universe_id'];
+}
+
+function ps_pen_paper_save_npc_locked( $scope, $id, $input, $revision, $image_path = null, $campaign = null ) {
+	if ( ! is_array( $input ) || ( $campaign
+		? $id || ! ps_pen_paper_npc_submission_allowed( $scope, $campaign )
+		: ! ps_pen_paper_can_read_npcs( $scope ) || ! ps_pen_paper_can_manage_character_scope( $scope ) ) ) { return ps_pen_paper_npc_error(); }
 	foreach ( array( 'kind', 'name', 'description', 'secret', 'scene_id', 'properties', 'values' ) as $key ) {
 		if ( ! isset( $input[ $key ] ) || ! is_string( $input[ $key ] ) ) { return ps_pen_paper_npc_error(); }
 	}
@@ -150,16 +179,34 @@ function ps_pen_paper_save_npc_locked( $scope, $id, $input, $revision, $image_pa
 	$properties = ps_pen_paper_npc_fields( $input['properties'], false );
 	$values = ps_pen_paper_npc_fields( $input['values'], true );
 	if ( is_wp_error( $properties ) || is_wp_error( $values ) ) { return ps_pen_paper_npc_error(); }
-	$asset_id = null === $image_path ? 0 : ps_pen_paper_store_private_image( $scope->ID, $image_path );
+	$asset_id = null === $image_path ? 0 : ps_pen_paper_store_private_image( $campaign ? $campaign->ID : $scope->ID, $image_path );
 	if ( is_wp_error( $asset_id ) ) { return $asset_id; }
-	$result = ps_pen_paper_npc_transaction( array( $scope ), function () use ( $scope, &$id, $input, $revision, $asset_id, $properties, $values ) {
+	if ( $campaign && $asset_id ) {
+		$temporary = $asset_id;
+		$asset_id = ps_pen_paper_freeze_portrait_asset( $campaign, $scope, $temporary );
+		if ( ! wp_delete_post( $temporary, true ) ) {
+			if ( ! is_wp_error( $asset_id ) && $asset_id && ! wp_delete_post( $asset_id, true ) ) { error_log( 'PS Pen & Paper: unused bestiary image cleanup failed.' ); }
+			return new WP_Error( 'cleanup_failed', __( 'Das vorübergehende Figurenbild konnte nicht entfernt werden.', 'ps-pen-paper' ) );
+		}
+		if ( is_wp_error( $asset_id ) ) { return $asset_id; }
+	}
+	$scopes = $campaign ? array( $scope, $campaign ) : array( $scope );
+	$result = ps_pen_paper_npc_transaction( $scopes, function () use ( $scope, $campaign, &$id, $input, $revision, $asset_id, $properties, $values ) {
 		$scope = ps_pen_paper_get_character_scope( $scope->ID );
-		if ( ! ps_pen_paper_can_read_npcs( $scope ) || ! ps_pen_paper_can_manage_character_scope( $scope ) ) { return ps_pen_paper_npc_error(); }
+		$submission = null !== $campaign;
+		$campaign = $submission ? ps_pen_paper_get_campaign( $campaign->ID ) : null;
+		if ( $submission ? ! ps_pen_paper_npc_submission_allowed( $scope, $campaign ) :
+			! ps_pen_paper_can_read_npcs( $scope ) || ! ps_pen_paper_can_manage_character_scope( $scope ) ) { return ps_pen_paper_npc_error(); }
 		if ( $id ) { clean_post_cache( $id ); }
 		$before = $id ? ps_pen_paper_get_npc( $scope, $id ) : ps_pen_paper_npc_default( $scope );
 		if ( is_wp_error( $before ) || ! is_string( $revision ) || (string) $before['revision'] !== $revision ) { return ps_pen_paper_npc_error(); }
 		$after = $before;
 		$after['revision']++;
+		if ( $campaign ) {
+			$policy = ps_pen_paper_character_policy( $scope->ID );
+			if ( is_wp_error( $policy ) ) { return $policy; }
+			$after['status'] = 'direct' === ( $policy['npc_creation'] ?? 'approval' ) ? 'template' : 'proposed';
+		}
 		$after['npc'] = array(
 			'kind' => $input['kind'], 'name' => sanitize_text_field( $input['name'] ), 'description' => sanitize_textarea_field( $input['description'] ),
 			'secret' => sanitize_textarea_field( $input['secret'] ), 'scene_id' => (int) $input['scene_id'],
@@ -209,7 +256,11 @@ function ps_pen_paper_save_npc_locked( $scope, $id, $input, $revision, $image_pa
 		$loot_id = isset( $input['loot_table_id'] ) ? $input['loot_table_id'] : (string) ( isset( $before['npc']['loot_table_id'] ) ? $before['npc']['loot_table_id'] : 0 );
 		if ( ! is_string( $loot_id ) || ! preg_match( '/^(0|[1-9]\d{0,10})$/D', $loot_id ) ) { return ps_pen_paper_npc_error(); }
 		$after['npc']['loot_table_id'] = (int) $loot_id;
-		if ( $after['npc']['loot_table_id'] && is_wp_error( ps_pen_paper_get_loot_table( $scope, $after['npc']['loot_table_id'] ) ) ) { return ps_pen_paper_npc_error(); }
+		if ( $after['npc']['loot_table_id'] ) {
+			$loot_post = ps_pen_paper_record_post( $after['npc']['loot_table_id'] );
+			if ( ! $loot_post || ( $campaign && (int) $loot_post->post_parent !== (int) $scope->ID ) ||
+				is_wp_error( ps_pen_paper_get_loot_table( $campaign ?: $scope, $after['npc']['loot_table_id'] ) ) ) { return ps_pen_paper_npc_error(); }
+		}
 		if ( ! ps_pen_paper_valid_npc_state( $after ) || ( $after['npc']['scene_id'] && is_wp_error( ps_pen_paper_get_scene( $scope, $after['npc']['scene_id'] ) ) ) ) { return ps_pen_paper_npc_error(); }
 		return ps_pen_paper_write_npc( $scope, $id, $before, $after, 'npc_saved' );
 	} );

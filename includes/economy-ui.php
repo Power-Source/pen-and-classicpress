@@ -13,7 +13,7 @@ function ps_pen_paper_handle_economy_action( $operation ) {
 	if ( 'complete' !== ps_pen_paper_posted_text( 'economy_complete' ) ) { ps_pen_paper_fail( __( 'Das Wirtschaftsformular wurde nicht vollständig übertragen.', 'ps-pen-paper' ) ); }
 	if ( 'save_currency' === $operation ) {
 		$result = ps_pen_paper_save_currency( $scope, isset( $_POST['currency'] ) ? wp_unslash( $_POST['currency'] ) : null, ps_pen_paper_posted_text( 'currency_revision' ) );
-		$url = 'pspp_universe' === $scope->post_type ? ps_pen_paper_universe_url( $id, $page_id ) : ( $page_id ? ps_pen_paper_game_url( $page_id, $id ) : ps_pen_paper_admin_url( $id ) );
+		$url = 'pspp_universe' === $scope->post_type ? ps_pen_paper_universe_url( $id, $page_id, 0, 'settings' ) : ( $page_id ? ps_pen_paper_game_url( $page_id, $id ) : ps_pen_paper_admin_url( $id ) );
 		$url .= '#pspp-settings';
 		if ( 'pspp_universe' === $scope->post_type ) { $url = ps_pen_paper_settings_return_url( $id, $page_id, 'economy' ) ?: $url; }
 	} else {
@@ -70,7 +70,7 @@ function ps_pen_paper_render_currency_settings( $scope, $page_id ) {
 	if ( $source->ID !== $scope->ID ) : ?>
 		<p><?php echo esc_html( $currency['revision'] ? $currency['name'] . ' (' . $currency['symbol'] . ') · ' . ps_pen_paper_wallet_modes()[ $currency['wallet_mode'] ] : __( 'Die Universumsleitung hat noch keine Währung eingerichtet.', 'ps-pen-paper' ) ); ?></p>
 		<p><?php esc_html_e( 'Währung und Guthabenmodell stammen aus dem Universum. Getrennte Konten verwaltet die Kampagnenleitung; gemeinsame Konten ausschließlich die Universumsleitung.', 'ps-pen-paper' ); ?></p>
-		<?php if ( ps_pen_paper_can_manage_universe( $source ) ) : ?><a href="<?php echo esc_url( ps_pen_paper_universe_url( $source->ID, $page_id ) . '#pspp-settings' ); ?>"><?php esc_html_e( 'Währung im Universum einstellen', 'ps-pen-paper' ); ?></a><?php endif; ?>
+		<?php if ( ps_pen_paper_can_manage_universe( $source ) ) : ?><a href="<?php echo esc_url( ps_pen_paper_universe_url( $source->ID, $page_id, 0, 'settings' ) . '#pspp-settings' ); ?>"><?php esc_html_e( 'Währung im Universum einstellen', 'ps-pen-paper' ); ?></a><?php endif; ?>
 	<?php else : ?>
 		<p><?php esc_html_e( 'Nur ganze Einheiten. Guthaben liegen zwischen 0 und 999999999. Keine Nachkommastellen, automatische Umrechnung oder Überziehung.', 'ps-pen-paper' ); ?></p>
 		<?php ps_pen_paper_form_start( 'save_currency', 'pspp_campaign_' . $scope->ID, $scope->ID, $page_id ); ?>

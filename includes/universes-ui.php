@@ -6,6 +6,103 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 require_once __DIR__ . '/character-policy-ui.php';
 
+function ps_pen_paper_handle_universe_chapter_action( $operation ) {
+	$scope_id = ps_pen_paper_posted_id( 'campaign_id' );
+	$page_id = ps_pen_paper_posted_id( 'pspp_frontend_page' );
+	if ( isset( $_POST['pspp_frontend_page'] ) && ! ps_pen_paper_frontend_page( $page_id ) ) {
+		ps_pen_paper_fail( __( 'Die Spielbereich-Seite ist nicht mehr verfügbar.', 'ps-pen-paper' ) );
+	}
+	check_admin_referer( 'pspp_campaign_' . $scope_id );
+	if ( 'complete' !== ps_pen_paper_posted_text( 'chapter_complete' ) ) { ps_pen_paper_fail( __( 'Das Kapitelformular wurde nicht vollständig übertragen.', 'ps-pen-paper' ) ); }
+	if ( 'save_universe_chapter' === $operation ) {
+		$universe_id = $scope_id;
+		$result = ps_pen_paper_save_universe_chapter( $universe_id, ps_pen_paper_posted_text( 'chapter_id' ),
+			ps_pen_paper_posted_text( 'chapter_name' ), ps_pen_paper_posted_text( 'chapter_tags' ), ps_pen_paper_posted_text( 'universe_revision' ) );
+	} else {
+		$universe_id = ps_pen_paper_posted_id( 'universe_id' );
+		$result = ps_pen_paper_set_campaign_chapter( $universe_id, $scope_id, ps_pen_paper_posted_text( 'chapter_id' ),
+			ps_pen_paper_posted_text( 'universe_revision' ), ps_pen_paper_posted_text( 'link_revision' ), ps_pen_paper_posted_text( 'universe_epoch' ) );
+	}
+	if ( is_wp_error( $result ) ) { ps_pen_paper_fail( $result->get_error_message() ); }
+	wp_safe_redirect( add_query_arg( 'pspp_notice', 'universe_chapter_saved', ps_pen_paper_universe_url( $universe_id, $page_id, 0, 'chapters' ) ) . '#pspp-universe-chapters' );
+	exit;
+}
+
+function ps_pen_paper_render_universe_chapters( $universe, $document, $campaigns, $page_id ) {
+	$chapters = $document['chapters'] ?? array();
+	$epoch = ps_pen_paper_scope_epoch( $universe->ID );
+	if ( is_wp_error( $epoch ) ) { echo '<p role="alert">' . esc_html( $epoch->get_error_message() ) . '</p>'; return; }
+	?>
+	<h3><?php esc_html_e( 'Universumskapitel & Kampagnen', 'ps-pen-paper' ); ?></h3>
+	<p><?php esc_html_e( 'Diese Kapitel ordnen Kampagnen im Universum. Kapitel und Szenen innerhalb einer Kampagne bleiben unverändert.', 'ps-pen-paper' ); ?></p>
+	<?php foreach ( $chapters as $id => $chapter ) : ?>
+		<section class="pspp-card" id="<?php echo esc_attr( 'pspp-universe-chapter-' . $id ); ?>">
+			<h4><?php echo esc_html( $chapter['name'] ); ?></h4>
+			<p><?php echo esc_html( implode( ', ', $chapter['tags'] ) ); ?></p>
+			<details><summary><?php esc_html_e( 'Kapitel bearbeiten', 'ps-pen-paper' ); ?></summary>
+			<?php ps_pen_paper_render_universe_chapter_form( $universe, $document, $page_id, $id, $chapter ); ?>
+			</details>
+			<ul>
+				<?php foreach ( $campaigns as $campaign ) :
+					$link = ps_pen_paper_get_universe_link( $campaign->ID );
+					if ( is_wp_error( $link ) ) { echo '<li role="alert">' . esc_html( $link->get_error_message() ) . '</li>'; continue; }
+					if ( ( $link['chapter'] ?? '' ) !== $id ) { continue; }
+					?><li><a href="<?php echo esc_url( ps_pen_paper_universe_campaign_url( $campaign, $page_id ) ); ?>"><?php echo esc_html( $campaign->post_title ); ?></a></li>
+				<?php endforeach; ?>
+			</ul>
+		</section>
+	<?php endforeach; ?>
+	<section class="pspp-card">
+		<h4><?php esc_html_e( 'Ohne Kapitel', 'ps-pen-paper' ); ?></h4>
+		<ul>
+			<?php foreach ( $campaigns as $campaign ) :
+				$link = ps_pen_paper_get_universe_link( $campaign->ID );
+				if ( is_wp_error( $link ) ) { echo '<li role="alert">' . esc_html( $link->get_error_message() ) . '</li>'; continue; }
+				if ( isset( $link['chapter'] ) && isset( $chapters[ $link['chapter'] ] ) ) { continue; }
+				?><li><a href="<?php echo esc_url( ps_pen_paper_universe_campaign_url( $campaign, $page_id ) ); ?>"><?php echo esc_html( $campaign->post_title ); ?></a>
+					<?php if ( isset( $link['chapter'] ) ) { echo ' — ' . esc_html__( 'Gespeichertes Kapitel nicht verfügbar; bitte Zuordnung prüfen.', 'ps-pen-paper' ); } ?></li>
+			<?php endforeach; ?>
+		</ul>
+	</section>
+	<details class="pspp-fold"><summary><?php esc_html_e( 'Neues Universumskapitel', 'ps-pen-paper' ); ?></summary>
+		<?php ps_pen_paper_render_universe_chapter_form( $universe, $document, $page_id, '', array( 'name' => '', 'tags' => array() ) ); ?>
+	</details>
+	<h4><?php esc_html_e( 'Kampagnen einem Kapitel zuordnen', 'ps-pen-paper' ); ?></h4>
+	<p><?php esc_html_e( 'Eine Zuordnung ändert weder Kampagneninhalte noch Mitgliedschaften. Nur Kampagnen, die du auch verwalten darfst, können hier umsortiert werden.', 'ps-pen-paper' ); ?></p>
+	<?php foreach ( $campaigns as $campaign ) :
+		if ( ! ps_pen_paper_can_manage_campaign( $campaign ) ) { continue; }
+		$link = ps_pen_paper_get_universe_link( $campaign->ID );
+		if ( is_wp_error( $link ) ) { echo '<p role="alert">' . esc_html( $link->get_error_message() ) . '</p>'; continue; }
+		ps_pen_paper_form_start( 'set_campaign_chapter', 'pspp_campaign_' . $campaign->ID, $campaign->ID, $page_id );
+		?>
+		<input type="hidden" name="universe_id" value="<?php echo esc_attr( $universe->ID ); ?>">
+		<input type="hidden" name="universe_epoch" value="<?php echo esc_attr( $epoch ); ?>">
+		<input type="hidden" name="universe_revision" value="<?php echo esc_attr( $document['revision'] ); ?>">
+		<input type="hidden" name="link_revision" value="<?php echo esc_attr( $link['revision'] ); ?>">
+		<input type="hidden" name="chapter_complete" value="complete">
+		<label><?php echo esc_html( $campaign->post_title ); ?>
+			<select name="chapter_id">
+				<option value=""><?php esc_html_e( 'Ohne Kapitel', 'ps-pen-paper' ); ?></option>
+				<?php foreach ( $chapters as $id => $chapter ) : ?><option value="<?php echo esc_attr( $id ); ?>" <?php selected( $link['chapter'] ?? '', $id ); ?>><?php echo esc_html( $chapter['name'] ); ?></option><?php endforeach; ?>
+			</select>
+		</label>
+		<button type="submit"><?php esc_html_e( 'Zuordnung speichern', 'ps-pen-paper' ); ?></button></form>
+	<?php endforeach; ?>
+	<?php
+}
+
+function ps_pen_paper_render_universe_chapter_form( $universe, $document, $page_id, $id, $chapter ) {
+	ps_pen_paper_form_start( 'save_universe_chapter', 'pspp_campaign_' . $universe->ID, $universe->ID, $page_id );
+	?>
+	<input type="hidden" name="chapter_id" value="<?php echo esc_attr( $id ); ?>">
+	<input type="hidden" name="universe_revision" value="<?php echo esc_attr( $document['revision'] ); ?>">
+	<input type="hidden" name="chapter_complete" value="complete">
+	<p><label><?php esc_html_e( 'Kapitelname', 'ps-pen-paper' ); ?> <input name="chapter_name" value="<?php echo esc_attr( $chapter['name'] ); ?>" maxlength="200" required></label></p>
+	<p><label><?php esc_html_e( 'Schlagwörter (durch Komma getrennt)', 'ps-pen-paper' ); ?> <input name="chapter_tags" value="<?php echo esc_attr( implode( ', ', $chapter['tags'] ) ); ?>"></label></p>
+	<button type="submit"><?php esc_html_e( 'Kapitel speichern', 'ps-pen-paper' ); ?></button></form>
+	<?php
+}
+
 function ps_pen_paper_handle_universe_action( $operation ) {
 	$page_id = ps_pen_paper_posted_id( 'pspp_frontend_page' );
 	if ( isset( $_POST['pspp_frontend_page'] ) && ! ps_pen_paper_frontend_page( $page_id ) ) {
@@ -101,7 +198,7 @@ function ps_pen_paper_render_universes( $page_id = 0 ) {
 		?>
 		<section class="pspp-card">
 			<h3><?php echo esc_html( $document['name'] ); ?></h3>
-			<p><a class="button" href="<?php echo esc_url( ps_pen_paper_universe_url( $universe->ID, $page_id ) ); ?>"><?php esc_html_e( 'Regelwerk & Basischaraktere', 'ps-pen-paper' ); ?></a></p>
+			<p><a class="button" href="<?php echo esc_url( ps_pen_paper_universe_url( $universe->ID, $page_id ) ); ?>"><?php esc_html_e( 'Universum öffnen', 'ps-pen-paper' ); ?></a></p>
 			<p class="pspp-multiline"><?php echo esc_html( $document['description'] ); ?></p>
 			<h4><?php esc_html_e( 'Zugeordnete Kampagnen', 'ps-pen-paper' ); ?></h4>
 			<ul>

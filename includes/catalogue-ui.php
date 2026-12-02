@@ -11,8 +11,8 @@ function ps_pen_paper_catalogue_filters( $tags, $types ) {
 	echo '</select></label></div>';
 }
 
-function ps_pen_paper_catalogue_entry_start( $name, $description, $kind, $tags, $scope, $asset_id ) {
-	echo '<article class="pspp-catalogue-entry" data-catalogue-entry data-catalogue-search-text="' . esc_attr( $name . ' ' . $description . ' ' . implode( ' ', $tags ) ) .
+function ps_pen_paper_catalogue_entry_start( $name, $description, $kind, $tags, $scope, $asset_id, $anchor = '' ) {
+	echo '<article' . ( $anchor ? ' id="' . esc_attr( $anchor ) . '"' : '' ) . ' class="pspp-catalogue-entry" data-catalogue-entry data-catalogue-search-text="' . esc_attr( $name . ' ' . $description . ' ' . implode( ' ', $tags ) ) .
 		'" data-catalogue-kind-value="' . esc_attr( $kind ) . '" data-catalogue-tags="' . esc_attr( wp_json_encode( $tags ) ) . '">';
 	if ( $asset_id ) {
 		$image = ps_pen_paper_private_image_data( $scope, $asset_id );
@@ -23,6 +23,7 @@ function ps_pen_paper_catalogue_entry_start( $name, $description, $kind, $tags, 
 	echo '<h3>' . esc_html( $name ) . '</h3>';
 }
 
-function ps_pen_paper_catalogue_popup_start( $label ) {
-	echo '<details data-pspp-popup data-close-label="' . esc_attr__( 'Schließen', 'ps-pen-paper' ) . '"><summary>' . esc_html( $label ) . '</summary><div data-pspp-popup-content>';
+function ps_pen_paper_catalogue_popup_start( $label, $icon = '' ) {
+	echo '<details data-pspp-popup data-close-label="' . esc_attr__( 'Schließen', 'ps-pen-paper' ) . '"><summary title="' . esc_attr( $label ) . '">' .
+		$icon . '<span' . ( $icon ? ' class="pspp-visually-hidden"' : '' ) . '>' . esc_html( $label ) . '</span></summary><div data-pspp-popup-content>';
 }

@@ -3,7 +3,7 @@
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 function ps_pen_paper_npc_url( $scope, $page_id, $id = 0 ) {
-	$url = 'pspp_universe' === $scope->post_type ? ps_pen_paper_universe_url( $scope->ID, $page_id )
+	$url = 'pspp_universe' === $scope->post_type ? ps_pen_paper_universe_url( $scope->ID, $page_id, 0, 'bestiary' )
 		: ( $page_id ? ps_pen_paper_game_url( $page_id, $scope->ID ) : ps_pen_paper_admin_url( $scope->ID ) );
 	return add_query_arg( $id ? array( 'pspp_npc' => $id ) : array( 'pspp_npcs' => 1 ), $url ) . ( 'pspp_universe' === $scope->post_type ? '#pspp-npcs' : '#pspp-folio' );
 }
@@ -19,7 +19,7 @@ function ps_pen_paper_handle_npc_action( $operation ) {
 	}
 	$id = ps_pen_paper_posted_id( 'npc_id' );
 	$revision = ps_pen_paper_posted_text( 'npc_revision' );
-	if ( 'save_npc' === $operation ) {
+	if ( in_array( $operation, array( 'save_npc', 'submit_universe_npc' ), true ) ) {
 		if ( 'complete' !== ps_pen_paper_posted_text( 'npc_complete' ) ) { ps_pen_paper_fail( __( 'Das Figurenformular wurde nicht vollständig übertragen.', 'ps-pen-paper' ) ); }
 		$path = null;
 		if ( isset( $_FILES['npc_image'] ) ) {
@@ -30,8 +30,12 @@ function ps_pen_paper_handle_npc_action( $operation ) {
 			}
 			if ( UPLOAD_ERR_OK === $file['error'] ) { $path = $file['tmp_name']; }
 		}
-		$result = ps_pen_paper_save_npc( $scope, $id, isset( $_POST['npc'] ) ? wp_unslash( $_POST['npc'] ) : null, $revision, $path );
-		if ( ! is_wp_error( $result ) ) { $id = $result; }
+		$input = isset( $_POST['npc'] ) ? wp_unslash( $_POST['npc'] ) : null;
+		$result = 'submit_universe_npc' === $operation
+			? ps_pen_paper_submit_universe_npc( $scope, $input, ps_pen_paper_posted_id( 'universe_id' ),
+				ps_pen_paper_posted_text( 'universe_epoch' ), ps_pen_paper_posted_text( 'npc_policy_revision' ), $path )
+			: ps_pen_paper_save_npc( $scope, $id, $input, $revision, $path );
+		if ( ! is_wp_error( $result ) && 'save_npc' === $operation ) { $id = $result; }
 	} elseif ( 'approve_npc' === $operation ) {
 		$result = ps_pen_paper_review_npc( $scope, $id, $revision, ps_pen_paper_posted_text( 'npc_confirmation' ) );
 	} else {
@@ -39,7 +43,7 @@ function ps_pen_paper_handle_npc_action( $operation ) {
 		if ( ! is_wp_error( $result ) && 'copy_npc' === $operation ) { $id = $result; }
 	}
 	if ( is_wp_error( $result ) ) { ps_pen_paper_fail( $result->get_error_message() ); }
-	$notices = array( 'save_npc' => 'npc_saved', 'offer_npc' => 'npc_offered', 'copy_npc' => 'npc_copied', 'approve_npc' => 'npc_approved' );
+	$notices = array( 'save_npc' => 'npc_saved', 'submit_universe_npc' => 'npc_submitted', 'offer_npc' => 'npc_offered', 'copy_npc' => 'npc_copied', 'approve_npc' => 'npc_approved' );
 	wp_safe_redirect( add_query_arg( 'pspp_notice', $notices[ $operation ], ps_pen_paper_npc_url( $scope, $page_id, $id ) ) );
 	exit;
 }
@@ -80,15 +84,30 @@ function ps_pen_paper_render_npc_confirmation( $scope, $page_id, $id, $state, $o
 	<?php
 }
 
-function ps_pen_paper_render_npc_editor( $scope, $page_id, $id, $state ) {
+function ps_pen_paper_render_npc_editor( $scope, $page_id, $id, $state, $submission_campaign = null ) {
 	$universe_scope = 'pspp_universe' === $scope->post_type;
 	$npc = $state['npc'] ?: array( 'kind' => 'npc', 'name' => '', 'description' => '', 'secret' => '', 'properties' => array(), 'values' => array(), 'scene_id' => 0, 'asset_id' => 0 );
 	$policy_scope = ps_pen_paper_portrait_policy_scope( $scope );
 	$policy = is_wp_error( $policy_scope ) ? $policy_scope : ( $policy_scope ? ps_pen_paper_character_policy( $policy_scope->ID ) : null );
 	?>
 	<h3><?php echo esc_html( $id ? __( 'Figur bearbeiten', 'ps-pen-paper' ) : __( 'Figur anlegen', 'ps-pen-paper' ) ); ?></h3>
-	<?php ps_pen_paper_form_start( 'save_npc', 'pspp_campaign_' . $scope->ID, $scope->ID, $page_id, true ); ?>
+	<?php 	$form_scope = $submission_campaign ?: $scope;
+	ps_pen_paper_form_start( $submission_campaign ? 'submit_universe_npc' : 'save_npc', 'pspp_campaign_' . $form_scope->ID, $form_scope->ID, $page_id, true ); ?>
 		<input type="hidden" name="npc_id" value="<?php echo esc_attr( $id ); ?>"><input type="hidden" name="npc_revision" value="<?php echo esc_attr( $state['revision'] ); ?>">
+		<?php if ( $submission_campaign ) :
+			$epoch = ps_pen_paper_scope_epoch( $scope->ID );
+			if ( is_wp_error( $epoch ) || is_wp_error( $policy ) || ! $policy ) {
+				echo '<p role="alert">' . esc_html( is_wp_error( $epoch ) ? $epoch->get_error_message() : ( is_wp_error( $policy ) ? $policy->get_error_message() : __( 'Die Universumsvorgaben sind nicht verfügbar.', 'ps-pen-paper' ) ) ) . '</p></form>';
+				return;
+			}
+			?>
+			<input type="hidden" name="universe_id" value="<?php echo esc_attr( $scope->ID ); ?>">
+			<input type="hidden" name="universe_epoch" value="<?php echo esc_attr( $epoch ); ?>">
+			<input type="hidden" name="npc_policy_revision" value="<?php echo esc_attr( $policy['revision'] ); ?>">
+			<p><?php echo esc_html( 'direct' === ( $policy['npc_creation'] ?? 'approval' )
+				? __( 'Die Vorlage wird direkt im Universumsbestiarium angelegt. Auch Geheimnisse werden mit der Universumsleitung geteilt.', 'ps-pen-paper' )
+				: __( 'Die Vorlage wird der Universumsleitung zur Freigabe vorgeschlagen. Auch Geheimnisse werden dabei geteilt.', 'ps-pen-paper' ) ); ?></p>
+		<?php endif; ?>
 		<label><?php esc_html_e( 'Figurenart', 'ps-pen-paper' ); ?><select name="npc[kind]"><?php foreach ( ps_pen_paper_npc_kinds() as $key => $label ) : ?><option value="<?php echo esc_attr( $key ); ?>" <?php selected( $npc['kind'], $key ); ?>><?php echo esc_html( $label ); ?></option><?php endforeach; ?></select></label>
 		<label><?php esc_html_e( 'Name der Figur', 'ps-pen-paper' ); ?><input type="text" name="npc[name]" maxlength="200" value="<?php echo esc_attr( $npc['name'] ); ?>" required></label>
 		<label><?php esc_html_e( 'Beschreibung / Vita', 'ps-pen-paper' ); ?><textarea name="npc[description]" rows="4" maxlength="20000"><?php echo esc_textarea( $npc['description'] ); ?></textarea></label>
@@ -131,10 +150,13 @@ function ps_pen_paper_render_npc_editor( $scope, $page_id, $id, $state ) {
 				?><option value="<?php echo esc_attr( $scene_post->ID ); ?>" <?php selected( $npc['scene_id'], $scene_post->ID ); ?>><?php echo esc_html( $scene['draft']['title'] ); ?></option>
 			<?php endforeach; ?></select></label>
 		<?php else : ?><input type="hidden" name="npc[scene_id]" value="0"><?php endif; ?>
-		<?php $loot_tables = ps_pen_paper_loot_tables( $scope ); ?>
+		<?php $loot_tables = ps_pen_paper_loot_tables( $submission_campaign ?: $scope ); ?>
 		<label><?php esc_html_e( 'Beutetabelle (optional, nur Vorschlag)', 'ps-pen-paper' ); ?><select name="npc[loot_table_id]"><option value="0"><?php esc_html_e( 'Keine', 'ps-pen-paper' ); ?></option>
 		<?php if ( is_wp_error( $loot_tables ) ) : ?><option disabled><?php echo esc_html( $loot_tables->get_error_message() ); ?></option>
-		<?php else : foreach ( $loot_tables as $loot_id => $loot_table ) : ?><option value="<?php echo esc_attr( $loot_id ); ?>" <?php selected( $npc['loot_table_id'] ?? 0, $loot_id ); ?>><?php echo esc_html( $loot_table['table']['name'] ); ?></option><?php endforeach; endif; ?>
+		<?php else : foreach ( $loot_tables as $loot_id => $loot_table ) :
+			$loot_post = $submission_campaign ? ps_pen_paper_record_post( $loot_id ) : null;
+			if ( $submission_campaign && ( ! $loot_post || (int) $loot_post->post_parent !== (int) $scope->ID ) ) { continue; }
+			?><option value="<?php echo esc_attr( $loot_id ); ?>" <?php selected( $npc['loot_table_id'] ?? 0, $loot_id ); ?>><?php echo esc_html( $loot_table['table']['name'] ); ?></option><?php endforeach; endif; ?>
 		</select></label>
 		<p><?php esc_html_e( 'Universumstabellen bleiben bei der Übernahme verknüpft; eine kampagneneigene Tabelle wird beim Vorschlag ans Universum nicht übernommen.', 'ps-pen-paper' ); ?></p>
 		<label><?php esc_html_e( 'Geschütztes Figurenbild (optional)', 'ps-pen-paper' ); ?><input type="file" name="npc_image" accept="image/png,image/jpeg,image/webp"></label>
@@ -206,6 +228,11 @@ function ps_pen_paper_render_npcs( $scope, $page_id ) {
 			<?php elseif ( $link['universe_id'] ) :
 				$universe = ps_pen_paper_get_universe( $link['universe_id'] );
 				$catalogue = ps_pen_paper_npc_records( $universe, $scope );
+				if ( $universe ) {
+					ps_pen_paper_catalogue_popup_start( __( 'Neue Bestiariumsvorlage anlegen oder vorschlagen', 'ps-pen-paper' ) );
+					ps_pen_paper_render_npc_editor( $universe, $page_id, 0, ps_pen_paper_npc_default( $universe ), $scope );
+					echo '</div></details>';
+				}
 				if ( $id ) { ps_pen_paper_render_npc_confirmation( $scope, $page_id, $id, $state, 'offer_npc',
 					ps_pen_paper_can_manage_universe( $universe ) ? __( 'Ins Universum aufnehmen', 'ps-pen-paper' ) : __( 'Aufnahme ins Universum vorschlagen', 'ps-pen-paper' ),
 					__( 'Beschreibung, Bild, Werte und Geheimnisse ausdrücklich mit der Universumsleitung teilen. Erst nach ihrer Zustimmung steht die Vorlage anderen Kampagnenleitungen zur Verfügung. Spätere Änderungen werden nicht automatisch synchronisiert.', 'ps-pen-paper' ) ); } ?>

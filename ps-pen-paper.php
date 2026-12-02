@@ -74,6 +74,8 @@ require_once __DIR__ . '/includes/play-results.php';
 require_once __DIR__ . '/includes/play-results-ui.php';
 require_once __DIR__ . '/includes/character-contexts-ui.php';
 require_once __DIR__ . '/includes/universes-ui.php';
+require_once __DIR__ . '/includes/universe-help.php';
+require_once __DIR__ . '/includes/universe-toolbar.php';
 require_once __DIR__ . '/includes/dashboard.php';
 require_once __DIR__ . '/includes/export.php';
 require_once __DIR__ . '/includes/import.php';
@@ -89,6 +91,7 @@ require_once __DIR__ . '/includes/admin.php';
 
 add_action( 'plugins_loaded', 'ps_pen_paper_load_textdomain' );
 add_action( 'admin_post_pspp_handout_download', 'ps_pen_paper_download_handout' );
+add_action( 'admin_post_pspp_handbook', 'ps_pen_paper_handbook_page' );
 add_action( 'pre_get_posts', 'ps_pen_paper_scope_queries', PHP_INT_MAX );
 add_action( 'init', 'ps_pen_paper_register_campaign_type' );
 add_action( 'init', 'ps_pen_paper_register_character_type' );

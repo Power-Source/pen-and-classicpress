@@ -78,7 +78,7 @@ function ps_pen_paper_handle_condition_action( $operation, $page_id, $scope_id )
 			ps_pen_paper_posted_text( 'condition_scope' ), ps_pen_paper_posted_text( 'condition_operation' ), ps_pen_paper_posted_text( 'character_revision' ) );
 	}
 	if ( is_wp_error( $result ) ) { ps_pen_paper_fail( $result->get_error_message() ); }
-	$url = 'pspp_universe' === $scope->post_type ? ps_pen_paper_universe_url( $scope->ID, $page_id ) : ps_pen_paper_game_url( $page_id, $scope->ID );
+	$url = 'pspp_universe' === $scope->post_type ? ps_pen_paper_universe_url( $scope->ID, $page_id, 0, 'settings' ) : ps_pen_paper_game_url( $page_id, $scope->ID );
 	if ( 'save_condition_policy' === $operation && 'pspp_universe' === $scope->post_type ) {
 		$url = ps_pen_paper_settings_return_url( $scope_id, $page_id, 'conditions' ) ?: $url;
 	}

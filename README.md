@@ -13,8 +13,8 @@ Kampagnen auf WordPress und ClassicPress.
 
 ## Handbuch und Demorunde
 
-- [Pluginhandbuch mit Screenshots](docs/handbuch.md): Einrichtung, Rollen,
-  Charaktere, Freigaben, Würfel, Ressourcen, Farben und bekannte Grenzen.
+- [Pluginhandbuch mit Screenshots](docs/handbuch.md): thematisch gegliederte
+  Anleitungen zu Einrichtung, Universen, Spielbetrieb und Verwaltung.
 - [Erweiterung: PS Events](docs/erweiterung-ps-events.md): Spieltermine
   verknüpfen, in der Lounge finden und zu- oder absagen, mit Screenshots.
 - [Durchgespielte Demokampagne](docs/demokampagne.md): echte Würfelergebnisse,
@@ -470,7 +470,7 @@ konfigurierte Kosten beziehungsweise Belohnungen. Ein Durchlauf gehört genau
 einem Charakter und kann derzeit nicht zurückgesetzt werden. Gemeinsames Spielen
 verwendet einen getrennten Gruppendurchlauf. Die Spielleitung kann neue Starts pausieren, ohne bestehende Durchläufe
 zu löschen. Details und Grenzen stehen im
-[Pluginhandbuch](docs/handbuch.md#21-soloabenteuer).
+[Pluginhandbuch](docs/handbuch/21-abenteuer.md).
 
 Seit **0.22.0** kann jede Entscheidung zusätzlich einen Mindestwert für ein
 Zahlen- oder Attributfeld verlangen, unabhängig von einer Würfelprobe.
@@ -556,7 +556,7 @@ Schattenkopie.
 
 ## Öffentliches Weltlexikon seit Version 0.19.0
 
-Unter **Universen → Regelwerk & Basischaraktere → Öffentliches Weltlexikon**
+Unter **Universen → Universum öffnen → Einstellungen & Regelwerk → Öffentliches Weltlexikon**
 kann die Universumsleitung PS Wiki optional anbinden. Einrichtung,
 Kategorienänderung und Pausieren benötigen zusätzlich die nativen
 PS-Wiki-Veröffentlichungs- und Kategorienrechte, beispielsweise durch die
@@ -645,7 +645,7 @@ Es gibt keine fest vorgeschriebenen Attribute, Klassen oder Kampfabläufe.
 **Ins Universum aufnehmen** teilt bewusst den gespeicherten Stand samt Bild,
 Werten und Geheimnissen. Leitet der Ersteller nicht auch das Universum,
 entsteht zunächst ein privater Vorschlag. Die Universumsleitung prüft und
-bestätigt ihn unter **Universen → Regelwerk & Basischaraktere → Gegner & NPCs**.
+bestätigt ihn unter **Universen → Universum öffnen → Bestiarium**.
 Erst dann können Spielleitungen anderer zugeordneter Kampagnen die Vorlage
 sehen und als eigenständige Figur übernehmen. Die Universumsleitung kann
 auch direkt Vorlagen anlegen. Erneutes Anbieten derselben lokalen Figur
@@ -668,7 +668,7 @@ bestätigte Universumsvorlagen bewusst mit öffentlichen Wiki-Artikeln verbinden
 ## Währung und Gegenstandsbindung seit Version 0.16.0
 
 Bei aktivem PS Community stellt die Universumsleitung unter **Universen →
-Regelwerk & Basischaraktere → Währung & Guthaben** Name, Kürzel und Kontomodell
+Universum öffnen → Einstellungen & Regelwerk → Währung & Guthaben** Name, Kürzel und Kontomodell
 ein. Die Administration darf diese Einstellungen ebenfalls verwalten:
 
 - **Getrennt je Kampagnencharakter:** Auch bei gemeinsamen Basiswerten hat
@@ -828,7 +828,7 @@ Karte geleiteter Runden bleibt erhalten.
 Teilnahmeverwaltung und vollständige Verläufe sind eingeklappt.
 **Mein Bogen** öffnet direkt die gewählte Rundenfigur mit Porträtbereich und
 Ausrüstungsslots; **Bogen schließen** kehrt zum Tisch zurück.
-Aktuelle [Screenshots und Bedienhinweise](docs/handbuch.md#gemeinsame-spielfläche)
+Aktuelle [Screenshots und Bedienhinweise](docs/handbuch/02-installation-spielbereich.md#gemeinsame-spielfläche)
 stehen im Handbuch.
 
 ### Abenteuerplan und Spielleitung seit Version 0.15.0
@@ -992,7 +992,7 @@ Bestehende Kampagnen werden nicht automatisch zugeordnet. Ihre Regeln, Bögen,
 offenen Anträge und alten Würfe werden nicht verändert oder zusammengeführt.
 Löschen von Universen und zusätzliche Universumsleiter sind noch keine UI-Aktionen.
 
-Seit Version 0.11.0 öffnet **Universen → Regelwerk & Basischaraktere** die
+Unter **Universen → Universum öffnen → Einstellungen & Regelwerk** liegen die
 Regelvorlage und die Basisbögen der Welt. Nur die Universumsleitung bearbeitet
 Basisbögen; ihr Besitzer muss ein leseberechtigtes Website-Mitglied sein.
 Besitz allein öffnet weder die private Weltbeschreibung noch deren Historie.

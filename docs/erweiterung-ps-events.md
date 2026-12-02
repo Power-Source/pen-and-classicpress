@@ -1,6 +1,6 @@
 # Erweiterung: PS Events
 
-[Zum Pluginhandbuch](handbuch.md#24-spieltermine-mit-ps-events)
+[Zum Pluginhandbuch](handbuch/24-spieltermine.md)
 
 Mit **PS Events / Events & Bookings** können Spielgruppen ihre Spielabende
 planen und zu- oder absagen. Pen & Paper zeigt die verknüpften Termine direkt

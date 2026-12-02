@@ -11,7 +11,7 @@ function ps_pen_paper_public_wiki_url( $universe ) {
 }
 
 function ps_pen_paper_wiki_url( $universe, $page_id, $entry_id = 0 ) {
-	$url = add_query_arg( 'pspp_wiki', 1, ps_pen_paper_universe_url( $universe->ID, $page_id ) );
+	$url = add_query_arg( 'pspp_wiki', 1, ps_pen_paper_universe_url( $universe->ID, $page_id, 0, 'tools' ) );
 	if ( $entry_id ) { $url = add_query_arg( 'pspp_wiki_entry', $entry_id, $url ); }
 	return $url . '#pspp-wiki';
 }

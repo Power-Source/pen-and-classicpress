@@ -61,6 +61,17 @@ Die Version 1.0.1 ist eine Beta. Vor dem Testen und vor Änderungen an wichtigen
 
 == Changelog ==
 
+= 1.0.2 =
+* Handbuch in thematisch gegliederte Einzelseiten mit Inhaltsübersicht und Querverweisen aufgeteilt.
+* Universumsansicht um eine Übersicht mit sichtbaren Kampagnen und Spielrunden sowie einen eigenen Einstellungsbereich ergänzt.
+* Einstieg in ein Universum eindeutiger als „Universum öffnen“ bezeichnet.
+* Für jedes verwaltbare Universum einen eigenen Untermenüpunkt im Plugin-Adminmenü mit getrennten Verwaltungsseiten für Kapitel, Kataloge, Regelwerk, Weltwerkzeuge und Einstellungen ergänzt.
+* Kompakte Universums-Toolbar mit Bereichsnavigation, berechtigungsabhängiger Suche und integriertem Bereichsfilter, kontextbezogener Handbuchhilfe sowie Symbol-Schnellaktionen für Gegenstände und Bestiarium ergänzt.
+* Universumseinstellungen in responsive Unterbereiche gegliedert; gemeinsame Charakter-, Freigabe- und Galerievorgaben bleiben beim Bereichswechsel erhalten und werden zusammen gespeichert.
+* Responsive Universumsnavigation mit Symbolen und zugänglichen Beschriftungen ergänzt; auf schmalen Bildschirmen öffnet ein Menü die kompakten Symbole.
+* Universumskapitel mit Schlagwörtern angelegt und Kampagnen organisatorisch zugeordnet, ohne deren Inhalte oder Mitgliedschaften zu verändern.
+* Bestiariumsvorlagen können in der Kampagne vorgeschlagen oder direkt veröffentlicht werden; die Freigabe ist unabhängig von der Itemfreigabe einstellbar.
+
 = 1.0.1 =
 * Plugin in PS Pen & Desktop umbenannt; bestehende technische Kennungen und Shortcodes bleiben erhalten.
 * Universumsansicht um eigene Bereiche für Einstellungen, Itemkatalog und Bestiarium ergänzt.

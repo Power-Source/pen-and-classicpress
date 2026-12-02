@@ -26,7 +26,57 @@
 .pspp-loadout-icon-empty { box-sizing: border-box; border: 1px dashed var(--pspp-border, #64748b); border-radius: .4rem; }
 .pspp-character-tab-nav { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: 1rem; }
 .pspp-character-tab-nav a { display: inline-flex; align-items: center; min-height: 44px; padding-inline: 1rem; border: 1px solid var(--pspp-border, #64748b); border-radius: .4rem; color: var(--pspp-text, inherit); text-decoration: none; }
-.pspp-character-tab-nav [aria-selected="true"] { background: var(--pspp-primary); color: var(--pspp-primary-text); }
+.pspp-character-tab-nav [aria-selected="true"], .pspp-character-tab-nav [aria-current="page"] { background: var(--pspp-primary); color: var(--pspp-primary-text); }
+.pspp-universe-navigation a { gap: .35rem; padding-inline: .5rem; font-size: .875rem; }
+.pspp-universe-icon { width: 1.35rem; height: 1.35rem; flex: none; }
+.pspp-visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.pspp-universe-toolbar, .pspp-universe-quick { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; }
+.pspp-universe-toolbar { position: relative; padding-block: .25rem; border-bottom: 1px solid var(--pspp-border, #64748b); }
+.pspp-universe-search-wrap { flex: 1 1 24rem; min-width: 0; }
+.pspp-universe-search { display: flex; align-items: stretch; min-width: 0; border: 1px solid var(--pspp-border, #64748b); border-radius: .4rem; background: var(--pspp-surface, #fff); }
+:is(.pspp-game, .pspp-admin) .pspp-universe-search-field { flex: 1 1 8rem; min-width: 0; margin: 0; }
+:is(.pspp-game, .pspp-admin) .pspp-universe-search-field input { box-sizing: border-box; width: 100%; min-width: 0; min-height: 44px; margin: 0; padding: .5rem; border: 0; background: transparent; color: inherit; }
+.pspp-universe-search-filter { position: relative; flex: 0 1 10rem; min-width: 5rem; border-left: 1px solid var(--pspp-border, #64748b); }
+:is(.pspp-game, .pspp-admin) .pspp-universe-search-filter > summary { display: flex; justify-content: space-between; align-items: center; gap: .35rem; box-sizing: border-box; height: 100%; min-height: 44px; padding: .35rem .5rem; cursor: pointer; list-style: none; }
+.pspp-universe-search-filter > summary::-webkit-details-marker, .pspp-universe-search-wrap > summary::-webkit-details-marker, .pspp-universe-quick summary::-webkit-details-marker { display: none; }
+.pspp-universe-search-filter [data-universe-filter-label] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pspp-universe-search-filter fieldset { position: absolute; z-index: 100; top: calc(100% + .25rem); right: 0; box-sizing: border-box; width: min(15rem, calc(100vw - 2rem)); max-height: min(60vh, 24rem); overflow: auto; margin: 0; padding: .5rem; border: 1px solid var(--pspp-border, #64748b); border-radius: .4rem; background: var(--pspp-surface, #fff); color: var(--pspp-text, #1d2327); box-shadow: 0 4px 12px rgba(0, 0, 0, .2); transform: translateX(var(--pspp-filter-shift, 0)); }
+.pspp-universe-search-filter[data-placement="above"] fieldset { top: auto; bottom: calc(100% + .25rem); }
+.pspp-universe-search-filter legend { padding-inline: .25rem; }
+:is(.pspp-game, .pspp-admin) .pspp-universe-search-filter label { display: flex; align-items: center; gap: .5rem; min-height: 44px; margin: 0; padding-inline: .25rem; cursor: pointer; }
+.pspp-universe-search-filter label:hover { background: rgba(100, 116, 139, .12); }
+.pspp-universe-search-filter input { flex: none; margin: 0; }
+:is(.pspp-game, .pspp-admin) .pspp-universe-search > button { flex: none; width: 44px; min-height: 44px; margin: 0; padding: 0; border: 0; border-left: 1px solid var(--pspp-border, #64748b); border-radius: 0 .4rem .4rem 0; }
+.pspp-universe-action > button, .pspp-universe-action > details > summary,
+[data-universe-help] > button, [data-universe-help] > details > summary,
+.pspp-universe-search-wrap > summary, .pspp-universe-menu-button { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 44px; min-height: 44px; margin: 0; padding: 0; border: 1px solid transparent; border-radius: .4rem; background: transparent; color: inherit; cursor: pointer; list-style: none; }
+:is(.pspp-game, .pspp-admin) .pspp-universe-search-wrap > summary, .pspp-universe-menu-button[hidden] { display: none; }
+.pspp-universe-navigation { flex: 1 1 100%; margin: .25rem 0 0; }
+.pspp-settings-tabs { display: flex; flex-wrap: wrap; gap: .25rem; margin-block: .75rem; }
+.pspp-settings-tabs[hidden] { display: none; }
+:is(.pspp-game, .pspp-admin) .pspp-settings-tabs button { min-height: 44px; margin: 0; padding: .4rem .7rem; border: 1px solid var(--pspp-border, #64748b); border-radius: .4rem; background: transparent; color: inherit; }
+:is(.pspp-game, .pspp-admin) .pspp-settings-tabs button[aria-selected="true"] { background: var(--pspp-primary); color: var(--pspp-primary-text); }
+.pspp-settings-tabs button[hidden] { display: none; }
+.pspp-universe-toolbar :is(button, summary):hover, .pspp-universe-toolbar :is(button, summary):focus-visible { border-color: var(--pspp-border, #64748b); }
+.pspp-universe-results { padding: .75rem; overflow-wrap: anywhere; }
+.pspp-handbook { max-width: 70rem; overflow-wrap: anywhere; }
+.pspp-handbook img { max-width: 100%; height: auto; }
+.pspp-handbook pre { overflow: auto; }
+@media (max-width: 700px) {
+	.pspp-settings-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
+	.pspp-settings-tabs button { flex: none; }
+	.pspp-universe-search-wrap { flex: 0 0 44px; }
+	.pspp-universe-search-wrap[open] { flex: 1 1 100%; }
+	:is(.pspp-game, .pspp-admin) .pspp-universe-search-wrap > summary { display: inline-flex; }
+	.pspp-universe-search-wrap[open] > summary { margin-bottom: .25rem; }
+	.pspp-universe-search-wrap[data-enhanced][open] { flex: 0 0 44px; }
+	.pspp-universe-search-wrap[data-enhanced][open] > summary { margin-bottom: 0; }
+	.pspp-universe-search-wrap[data-enhanced] > form { position: absolute; z-index: 20; top: calc(100% + .25rem); left: 0; right: 0; box-shadow: 0 4px 12px rgba(0, 0, 0, .2); }
+	.pspp-universe-search-filter { flex-basis: 8rem; }
+	.pspp-universe-navigation[data-collapsed="true"] { display: none; }
+	.pspp-universe-navigation a { width: 48px; min-height: 48px; padding: 0; justify-content: center; box-sizing: border-box; }
+	.pspp-universe-nav-label { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+}
 .pspp-character-level { font-size: 1.2rem; }
 .pspp-character-picker { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; margin-block: 1rem; }
 .pspp-character-picker label { flex: 1 1 240px; min-width: 0; }

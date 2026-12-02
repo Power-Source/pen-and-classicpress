@@ -368,6 +368,25 @@ try {
 		$bound_wallet === array_merge( $local_wallet, array( 'currency_scope_id' => $bound_map[ $campaign ] ) ) &&
 		$bound_wallet['currency_scope_id'] !== $universe,
 		'Bind preparation substituted universe economy data for local campaign wallets/policy.' );
+	$chapter_id = wp_generate_uuid4();
+	$chapter_parsed = $parsed;
+	$chapter_parsed['meta'][ $universe ]['_pspp_universe'][0]['chapters'] = array(
+		$chapter_id => array( 'name' => 'Der Hafen', 'tags' => array( 'hafen' ) ),
+	);
+	$chapter_parsed['meta'][ $campaign ]['_pspp_universe_link'][0]['chapter'] = $chapter_id;
+	$chapter_copy = ps_pen_paper_prepare_import( $chapter_parsed, $options, $map, true );
+	$chapter_bind = ps_pen_paper_prepare_import( $chapter_parsed, $bound_options, $bound_map, true );
+	$check( is_array( $chapter_copy ) && is_array( $chapter_bind ), 'Chapter archive could not be prepared.' );
+	$copy_world_meta = array_column( $chapter_copy[ $universe ]['meta'], 'value', 'key' );
+	$copy_link_meta = array_column( $chapter_copy[ $campaign ]['meta'], 'value', 'key' );
+	$bound_link_meta = array_column( $chapter_bind[ $campaign ]['meta'], 'value', 'key' );
+	$check( isset( $copy_world_meta['_pspp_universe']['chapters'][ $chapter_id ] ) &&
+		$chapter_id === $copy_link_meta['_pspp_universe_link']['chapter'] &&
+		! isset( $bound_link_meta['_pspp_universe_link']['chapter'] ),
+		'Chapter copy or binding to an existing universe was incorrect.' );
+	$chapter_parsed['meta'][ $universe ]['_pspp_universe'][0]['chapters'][ $chapter_id ]['name'] = '';
+	$check( is_wp_error( ps_pen_paper_prepare_import( $chapter_parsed, $options, $map, true ) ),
+		'Invalid imported universe chapter was accepted.' );
 	$bad_local_link = $parsed;
 	$bad_local_link['meta'][ $campaign ]['_pspp_universe_link'][0]['economy_mode'] = 'global';
 	$check( is_wp_error( ps_pen_paper_prepare_import( $bad_local_link, $options, $map, true ) ),

@@ -3,7 +3,7 @@
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 function ps_pen_paper_loot_url( $campaign, $page_id, $table_id = 0, $run_id = 0 ) {
-	$url = 'pspp_universe' === $campaign->post_type ? ps_pen_paper_universe_url( $campaign->ID, $page_id )
+	$url = 'pspp_universe' === $campaign->post_type ? ps_pen_paper_universe_url( $campaign->ID, $page_id, 0, 'tools' )
 		: ( $page_id ? ps_pen_paper_game_url( $page_id, $campaign->ID ) : ps_pen_paper_admin_url( $campaign->ID ) );
 	$args = array( 'pspp_loot' => 1 );
 	if ( $table_id ) { $args['pspp_loot_table'] = $table_id; }

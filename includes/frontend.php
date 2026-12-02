@@ -55,7 +55,8 @@ function ps_pen_paper_handle_frontend_action() {
 		return;
 	}
 	$operation = ps_pen_paper_posted_text( 'pspp_operation' );
-	if ( in_array( $operation, array( 'save_physics_formula', 'preview_physics_formula' ), true ) && ps_pen_paper_posted_id( 'pspp_frontend_page' ) === get_queried_object_id() ) { ps_pen_paper_handle_admin_action(); }
+	if ( in_array( $operation, array( 'save_physics_formula', 'preview_physics_formula', 'execute_physics_formula' ), true ) && ps_pen_paper_posted_id( 'pspp_frontend_page' ) === get_queried_object_id() ) { ps_pen_paper_handle_admin_action(); }
+	if ( in_array( $operation, array( 'preview_campaign_physics', 'execute_campaign_physics' ), true ) && ps_pen_paper_posted_id( 'pspp_frontend_page' ) === get_queried_object_id() ) { ps_pen_paper_handle_admin_action(); }
 	if ( in_array( $operation, array( 'save_condition_policy', 'reset_condition_policy', 'change_character_condition' ), true ) && ps_pen_paper_posted_id( 'pspp_frontend_page' ) === get_queried_object_id() ) { ps_pen_paper_handle_admin_action(); }
 	if ( 'change_booking_link' === $operation && ps_pen_paper_posted_id( 'pspp_frontend_page' ) === get_queried_object_id() ) { ps_pen_paper_handle_admin_action(); }
 	if ( in_array( $operation, array( 'save_play_options', 'create_play_round', 'begin_solo_play', 'begin_group_play', 'change_play_round' ), true ) &&
@@ -159,6 +160,7 @@ function ps_pen_paper_render_workspace_navigation( $page_id, $campaign = null, $
 
 function ps_pen_paper_render_campaign_preparation( $campaign, $page_id ) {
 	if ( ! ps_pen_paper_can_manage_campaign( $campaign ) || ! ps_pen_paper_management_view( $page_id ) ) { return; }
+	$can_physics = ps_pen_paper_can_open_campaign_physics( $campaign );
 	?>
 	<section class="pspp-preparation">
 		<header><span class="pspp-eyebrow"><?php esc_html_e( 'Spielleitung / Kampagnenvorbereitung', 'ps-pen-paper' ); ?></span>
@@ -168,11 +170,12 @@ function ps_pen_paper_render_campaign_preparation( $campaign, $page_id ) {
 		</header>
 		<?php ps_pen_paper_render_notice(); ?>
 		<nav class="pspp-navigation" aria-label="<?php esc_attr_e( 'Kampagnenvorbereitung', 'ps-pen-paper' ); ?>">
-			<?php foreach ( array( 'offers' => __( 'Spielangebote', 'ps-pen-paper' ), 'rulebook' => __( 'Regeln', 'ps-pen-paper' ),
+			<?php foreach ( array( 'offers' => __( 'Spielangebote', 'ps-pen-paper' ), 'rulebook' => __( 'Regeln', 'ps-pen-paper' ), 'campaign-physics' => __( 'Universumsphysik', 'ps-pen-paper' ),
 				'story' => __( 'Szenen & Abläufe', 'ps-pen-paper' ), 'npcs' => __( 'NPCs & Gegner', 'ps-pen-paper' ),
 				'folio' => __( 'Spielleitermappe', 'ps-pen-paper' ), 'sheet' => __( 'Bögen & Freigaben', 'ps-pen-paper' ),
 				'equipment' => __( 'Gegenstände', 'ps-pen-paper' ), 'settings' => __( 'Zugang & Einstellungen', 'ps-pen-paper' ),
 				'log' => __( 'Spielprotokoll', 'ps-pen-paper' ) ) as $id => $label ) : ?>
+				<?php if ( 'campaign-physics' === $id && ! $can_physics ) { continue; } ?>
 				<a href="#pspp-<?php echo esc_attr( $id ); ?>"><?php echo esc_html( $label ); ?></a>
 			<?php endforeach; ?>
 		</nav>
@@ -181,6 +184,7 @@ function ps_pen_paper_render_campaign_preparation( $campaign, $page_id ) {
 			<?php ps_pen_paper_render_play_options( $campaign, $page_id ); ?>
 		</section>
 		<section id="pspp-rulebook"><?php ps_pen_paper_render_rules( $campaign, true, $page_id ); ?></section>
+		<?php if ( $can_physics ) : ?><section id="pspp-campaign-physics"><?php ps_pen_paper_render_campaign_physics( $campaign, $page_id ); ?></section><?php endif; ?>
 		<section id="pspp-story"><?php ps_pen_paper_render_story( $campaign, $page_id ); ?></section>
 		<section id="pspp-npcs"><?php ps_pen_paper_render_npcs( $campaign, $page_id ); ?></section>
 		<section id="pspp-folio"><?php ps_pen_paper_render_folio( $campaign, $page_id ); ?></section>

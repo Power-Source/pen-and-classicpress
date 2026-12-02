@@ -142,7 +142,8 @@ function ps_pen_paper_handle_admin_action() {
 		wp_safe_redirect( ps_pen_paper_game_url( $page_id ) ); exit;
 	}
 	if ( 'save_universe_style' === $operation ) { ps_pen_paper_handle_universe_style_action(); }
-	if ( in_array( $operation, array( 'save_physics_formula', 'preview_physics_formula' ), true ) ) { ps_pen_paper_handle_universe_physics_action( $operation, $page_id, $scope_id ); }
+	if ( in_array( $operation, array( 'save_physics_formula', 'preview_physics_formula', 'execute_physics_formula' ), true ) ) { ps_pen_paper_handle_universe_physics_action( $operation, $page_id, $scope_id ); }
+	if ( in_array( $operation, array( 'preview_campaign_physics', 'execute_campaign_physics' ), true ) ) { ps_pen_paper_handle_campaign_physics_action( $operation, $page_id, $scope_id ); }
 	if ( in_array( $operation, array( 'save_condition_policy', 'reset_condition_policy', 'change_character_condition' ), true ) ) { ps_pen_paper_handle_condition_action( $operation, $page_id, $scope_id ); }
 	if ( in_array( $operation, array( 'profile_create_character', 'save_character_policy', 'member_invitation', 'upload_portrait_preset', 'select_portrait_preset', 'profile_portrait' ), true ) ) {
 		ps_pen_paper_handle_character_policy_action( $operation );
@@ -607,6 +608,7 @@ function ps_pen_paper_render_creator_permissions() {
 
 function ps_pen_paper_render_campaign( $campaign ) {
 	$can_manage = ps_pen_paper_can_manage_campaign( $campaign );
+	$can_physics = ps_pen_paper_can_open_campaign_physics( $campaign );
 	$character_id = isset( $_GET['character_id'] ) && is_scalar( $_GET['character_id'] ) ? absint( $_GET['character_id'] ) : 0;
 	if ( $character_id ) {
 		ps_pen_paper_render_characters( $campaign, $character_id );
@@ -620,6 +622,7 @@ function ps_pen_paper_render_campaign( $campaign ) {
 		<a href="#pspp-characters"><?php esc_html_e( 'Charaktere', 'ps-pen-paper' ); ?></a>
 		<a href="#pspp-rules-heading"><?php esc_html_e( 'Regelwerk', 'ps-pen-paper' ); ?></a>
 		<?php if ( $can_manage ) : ?>
+			<?php if ( $can_physics ) : ?><a href="#pspp-campaign-physics"><?php esc_html_e( 'Universumsphysik', 'ps-pen-paper' ); ?></a><?php endif; ?>
 			<a href="#pspp-style"><?php esc_html_e( 'Style', 'ps-pen-paper' ); ?></a>
 		<?php endif; ?>
 	</nav>
@@ -637,6 +640,7 @@ function ps_pen_paper_render_campaign( $campaign ) {
 	</div>
 	<?php ps_pen_paper_render_characters( $campaign ); ?>
 	<?php ps_pen_paper_render_rules( $campaign, $can_manage ); ?>
+	<?php if ( $can_physics ) : ?><section id="pspp-campaign-physics" class="pspp-game"><?php ps_pen_paper_render_campaign_physics( $campaign ); ?></section><?php endif; ?>
 	<?php if ( $can_manage ) : ?><section id="pspp-story" class="pspp-game"><?php ps_pen_paper_render_story( $campaign, 0 ); ?></section><?php endif; ?>
 	<?php if ( $can_manage ) : ?><section id="pspp-folio" class="pspp-game"><?php ps_pen_paper_render_folio( $campaign, 0 ); ?></section><?php endif; ?>
 	<?php if ( $can_manage ) : ?><section id="pspp-equipment" class="pspp-game"><?php ps_pen_paper_render_equipment_catalogue( $campaign, 0 ); ?></section><?php endif; ?>

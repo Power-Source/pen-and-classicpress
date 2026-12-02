@@ -41,8 +41,10 @@ document.querySelectorAll('[data-physics-term]').forEach((term) => {
 	const type = term.querySelector('[data-physics-type]');
 	const update = () => {
 		const field = type.value === 'actor_field' || type.value === 'target_field';
+		const item = type.value === 'actor_item' || type.value === 'target_item';
 		term.querySelector('[data-physics-value]').hidden = field;
 		term.querySelector('[data-physics-field]').hidden = !field;
+		term.querySelector('[data-physics-slot]').hidden = !item;
 	};
 	type.addEventListener('change', update);
 	update();

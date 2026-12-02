@@ -11,11 +11,12 @@ ps_pen_paper_register_event_type();
 ps_pen_paper_register_campaign_type();
 ps_pen_paper_register_character_type();
 ps_pen_paper_register_item_type();
+ps_pen_paper_register_npc_type();
 global $wpdb;
-$original_user = get_current_user_id(); $users = array(); $universe_id = 0; $campaign_id = 0; $copied_campaign = 0; $copied_universe = 0; $token = '';
+$original_user = get_current_user_id(); $users = array(); $universe_id = 0; $campaign_id = 0; $copied_campaign = 0; $copied_universe = 0; $token = ''; $action_token = ''; $limit_token = '';
 $check = static function ( $condition, $message ) { if ( ! $condition ) { throw new RuntimeException( $message ); } };
 try {
-	foreach ( array( 'owner', 'other' ) as $role ) {
+	foreach ( array( 'owner', 'other', 'campaign' ) as $role ) {
 		$id = wp_insert_user( array( 'user_login' => 'pspp-physics-' . wp_generate_password( 12, false ), 'user_pass' => wp_generate_password( 40 ), 'role' => 'subscriber' ) );
 		$check( ! is_wp_error( $id ), 'Fixture user failed.' ); $users[ $role ] = $id;
 	}
@@ -67,6 +68,7 @@ try {
 		array( 'role' => 'target', 'field' => $resource, 'operator' => 'subtract' ),
 		array( 'role' => 'target', 'field' => $resource, 'operator' => 'add' ),
 	) ) );
+	$sourced['active'] = true;
 	$check( ! is_wp_error( $sourced ) && true === ps_pen_paper_save_universe_physics_formula( $universe_id, '', $sourced, '3' ), 'Sourced formula could not be saved.' );
 	$source_document = ps_pen_paper_universe_document( $universe_id ); end( $source_document['physics_formulas'] ); $sourced_id = key( $source_document['physics_formulas'] );
 	$universe = ps_pen_paper_get_universe( $universe_id );
@@ -105,6 +107,43 @@ try {
 	$check( is_wp_error( ps_pen_paper_universe_physics_resolve_fields( $universe, $sourced['terms'], array( 'actor' => $character, 'target' => $character ) ) ), 'Unauthorized character source accepted.' );
 	$check( is_wp_error( ps_pen_paper_universe_physics_preview_effects( $universe, $sourced, array( 'actor' => $character, 'target' => $target_character ), 2 ) ), 'Unauthorized effect preview accepted.' );
 	wp_set_current_user( $users['owner'] );
+	$executable = $sourced; $executable['name'] = 'Würfelwirkung';
+	$executable['terms'] = array( array( 'operator' => 'add', 'type' => 'dice', 'value' => 'W6' ) );
+	$executable['condition'] = array( 'operator' => 'always', 'value' => 0 );
+	$executable['effects'] = array(
+		array( 'role' => 'actor', 'field' => $attribute, 'operator' => 'add' ),
+		array( 'role' => 'target', 'field' => $attribute, 'operator' => 'add', 'source' => 'constant', 'amount' => 2 ),
+		array( 'role' => 'actor', 'field' => $attribute, 'operator' => 'subtract' ),
+	);
+	$check( true === ps_pen_paper_save_universe_physics_formula( $universe_id, '', $executable, '4' ), 'Executable formula could not be saved.' );
+	$document = ps_pen_paper_universe_document( $universe_id ); end( $document['physics_formulas'] ); $executable_id = key( $document['physics_formulas'] );
+	$action_preview = ps_pen_paper_create_universe_physics_preview( $universe_id, '5', $executable_id,
+		array(), array( 'actor' => $character, 'target' => $target_character ), ps_pen_paper_scope_epoch( $universe_id ) );
+	$check( ! is_wp_error( $action_preview ) && $action_preview['result']['total'] >= 1 && $action_preview['result']['total'] <= 6, 'Executable dice preview failed.' );
+	$action_token = wp_generate_uuid4();
+	$check( set_transient( 'pspp_physics_preview_' . $action_token, $action_preview, 300 ), 'Executable preview was not saved.' );
+	wp_set_current_user( $users['other'] );
+	$check( is_wp_error( ps_pen_paper_execute_universe_physics_preview( $universe_id, $action_token ) ), 'Unauthorized execution accepted.' );
+	wp_set_current_user( $users['owner'] );
+	$fail_second_write = static function ( $result, $object_id, $key ) use ( $target_character ) {
+		return $target_character === $object_id && '_pspp_character' === $key ? false : $result;
+	};
+	add_filter( 'update_post_metadata', $fail_second_write, 10, 3 );
+	try { $failed = ps_pen_paper_execute_universe_physics_preview( $universe_id, $action_token ); }
+	finally { remove_filter( 'update_post_metadata', $fail_second_write, 10 ); }
+	$check( is_wp_error( $failed ) && $before_character === ps_pen_paper_raw_character_state( $character ) &&
+		$before_target === ps_pen_paper_raw_character_state( $target_character ), 'Failed execution did not roll back all characters.' );
+	$check( true === ps_pen_paper_execute_universe_physics_preview( $universe_id, $action_token ), 'Physics execution failed.' );
+	$after_character = ps_pen_paper_raw_character_state( $character );
+	$after_target = ps_pen_paper_raw_character_state( $target_character );
+	$check( 5 === $after_character['active']['values'][ $attribute ] && 7 === $after_target['active']['values'][ $attribute ] &&
+		3 === $after_target['active']['values'][ $resource ]['current'] &&
+		$after_character['revision'] === $before_character['revision'] + 1 && $after_target['revision'] === $before_target['revision'] + 1,
+		'Physics execution did not apply all effects exactly once.' );
+	$check( is_wp_error( ps_pen_paper_execute_universe_physics_preview( $universe_id, $action_token ) ) &&
+		$after_character === ps_pen_paper_raw_character_state( $character ) && $after_target === ps_pen_paper_raw_character_state( $target_character ),
+		'Repeated confirmation applied effects twice.' );
+	delete_transient( 'pspp_physics_preview_' . $action_token );
 	$document = ps_pen_paper_universe_document( $universe_id );
 	$check( ps_pen_paper_prepare_import_validate_known( '_pspp_universe', $document, array( 'parent_id' => 0 ), array() ), 'Formula document rejected on import validation.' );
 	$document['physics_formulas'][ $id ]['terms'][0]['value'] = 'W6;system()';
@@ -114,12 +153,251 @@ try {
 	$check( ! ps_pen_paper_prepare_import_validate_known( '_pspp_universe', $document, array( 'parent_id' => 0 ), array() ), 'Invalid imported effect accepted.' );
 	$events = ps_pen_paper_get_events( ps_pen_paper_get_universe( $universe_id ) );
 	$check( ! is_wp_error( $events ), 'Formula save broke the event journal.' );
+	$executions = array_values( array_filter( $events['events'], static function ( $event ) { return 'physics_executed' === $event['kind']; } ) );
+	$check( 1 === count( $executions ) && $executions[0]['physics']['result'] === $action_preview['result'], 'Execution did not retain the confirmed roll.' );
+	$forged = $executions[0]; $forged['physics']['result']['steps'][0]['roll']['total']++;
+	$check( ! ps_pen_paper_valid_physics_execution_event( $forged ), 'Tampered dice history was accepted.' );
+
+	$stale_preview = ps_pen_paper_create_universe_physics_preview( $universe_id, '5', $executable_id,
+		array(), array( 'actor' => $character, 'target' => $target_character ), ps_pen_paper_scope_epoch( $universe_id ) );
+	$check( ! is_wp_error( $stale_preview ), 'Stale-preview fixture failed.' );
+	$action_token = wp_generate_uuid4();
+	$check( set_transient( 'pspp_physics_preview_' . $action_token, $stale_preview, 300 ), 'Stale preview was not saved.' );
+	$check( $character === ps_pen_paper_save_character( $universe_id, $character, $users['owner'], array( 'name' => 'Physics hero', 'values' => array(
+		$attribute => '5', $resource => array( 'current' => '7', 'maximum' => '20' ),
+	) ), (string) $after_character['revision'], '1' ), 'Could not change preview participant revision.' );
+	$after_character = ps_pen_paper_raw_character_state( $character );
+	$check( is_wp_error( ps_pen_paper_execute_universe_physics_preview( $universe_id, $action_token ) ) &&
+		$after_target === ps_pen_paper_raw_character_state( $target_character ), 'Stale participant preview executed.' );
+	delete_transient( 'pspp_physics_preview_' . $action_token ); $action_token = '';
 
 	$campaign_id = wp_insert_post( array( 'post_type' => 'pspp_campaign', 'post_status' => 'private', 'post_title' => 'Physics export', 'post_author' => $users['owner'] ), true );
 	$check( is_int( $campaign_id ) && $campaign_id > 0, 'Fixture campaign failed.' );
 	add_post_meta( $campaign_id, '_pspp_gm', (string) $users['owner'] );
-	$linked = ps_pen_paper_save_universe_link( $campaign_id, $universe_id, '0', '4', 'confirmed' );
+	$linked = ps_pen_paper_save_universe_link( $campaign_id, $universe_id, '0', '5', 'confirmed' );
 	$check( ! is_wp_error( $linked ), 'Universe link failed.' );
+	$check( ! is_wp_error( ps_pen_paper_adopt_universe_rules( $campaign_id, '1', 'confirmed' ) ), 'Campaign rules could not be adopted.' );
+	$shared_id = wp_insert_post( array( 'post_type' => 'pspp_character', 'post_status' => 'private', 'post_parent' => $campaign_id, 'post_author' => $users['other'] ), true );
+	$check( is_int( $shared_id ) && $shared_id > 0 && add_post_meta( $shared_id, '_pspp_character', array(
+		'revision' => 1, 'active' => $after_target['active'], 'pending' => null,
+		'context' => array( 'universe_id' => $universe_id, 'source_id' => $target_character, 'source_revision' => $after_target['revision'],
+			'mode' => 'shared', 'overrides' => array(), 'note' => '' ),
+	) ), 'Shared-character fixture failed.' );
+	$copy_id = wp_insert_post( array( 'post_type' => 'pspp_character', 'post_status' => 'private', 'post_parent' => $campaign_id, 'post_author' => $users['other'] ), true );
+	$copy_raw = ps_pen_paper_raw_character_state( $shared_id ); $copy_raw['context']['mode'] = 'copy';
+	$check( is_int( $copy_id ) && add_post_meta( $copy_id, '_pspp_character', $copy_raw ), 'Independent copy fixture failed.' );
+	$shared_preview = ps_pen_paper_create_universe_physics_preview( $universe_id, '5', $executable_id,
+		array(), array( 'actor' => $character, 'target' => $target_character ), ps_pen_paper_scope_epoch( $universe_id ) );
+	$check( ! is_wp_error( $shared_preview ) && 1 === count( $shared_preview['shared_aliases'] ) &&
+		isset( $shared_preview['shared_aliases'][ $shared_id ] ), 'Shared-character preview included an independent copy or omitted the shared character.' );
+	$action_token = wp_generate_uuid4();
+	$check( set_transient( 'pspp_physics_preview_' . $action_token, $shared_preview, 300 ), 'Shared preview was not saved.' );
+	$shared_raw = ps_pen_paper_raw_character_state( $shared_id );
+	$new_shared_id = wp_insert_post( array( 'post_type' => 'pspp_character', 'post_status' => 'private', 'post_parent' => $campaign_id, 'post_author' => $users['other'] ), true );
+	$check( is_int( $new_shared_id ) && add_post_meta( $new_shared_id, '_pspp_character', $shared_raw ), 'Second shared-character fixture failed.' );
+	$check( is_wp_error( ps_pen_paper_execute_universe_physics_preview( $universe_id, $action_token ) ) &&
+		$after_target === ps_pen_paper_raw_character_state( $target_character ), 'New shared connection did not invalidate the preview.' );
+	$check( wp_delete_post( $new_shared_id, true ), 'Second shared-character fixture cleanup failed.' );
+	$changed_raw = $shared_raw; $changed_raw['revision']++; $changed_raw['context']['note'] = 'Changed after preview';
+	$check( update_post_meta( $shared_id, '_pspp_character', $changed_raw, $shared_raw ), 'Could not change shared fixture.' );
+	$check( is_wp_error( ps_pen_paper_execute_universe_physics_preview( $universe_id, $action_token ) ) &&
+		$after_character === ps_pen_paper_raw_character_state( $character ) && $after_target === ps_pen_paper_raw_character_state( $target_character ),
+		'Stale shared-character preview was executed.' );
+	delete_transient( 'pspp_physics_preview_' . $action_token );
+	$shared_preview = ps_pen_paper_create_universe_physics_preview( $universe_id, '5', $executable_id,
+		array(), array( 'actor' => $character, 'target' => $target_character ), ps_pen_paper_scope_epoch( $universe_id ) );
+	$action_token = wp_generate_uuid4();
+	$check( ! is_wp_error( $shared_preview ) && set_transient( 'pspp_physics_preview_' . $action_token, $shared_preview, 300 ) &&
+		true === ps_pen_paper_execute_universe_physics_preview( $universe_id, $action_token ), 'Shared-character execution failed.' );
+	$shared_state = ps_pen_paper_resolve_character_state( ps_pen_paper_get_campaign( $campaign_id ), get_post( $shared_id ), false );
+	$check( ! is_wp_error( $shared_state ) && 9 === $shared_state['active']['values'][ $attribute ] &&
+		$changed_raw === ps_pen_paper_raw_character_state( $shared_id ), 'Shared campaign did not reflect the changed basis.' );
+	$copy_state = ps_pen_paper_resolve_character_state( ps_pen_paper_get_campaign( $campaign_id ), get_post( $copy_id ), false );
+	$check( ! is_wp_error( $copy_state ) && 7 === $copy_state['active']['values'][ $attribute ], 'Independent campaign copy changed with the basis.' );
+	$after_character = ps_pen_paper_raw_character_state( $character );
+	$after_target = ps_pen_paper_raw_character_state( $target_character );
+	$changed_raw['context']['resources'] = array( $resource => array( 'mode' => 'shared', 'maximum' => 4 ) );
+	$check( update_post_meta( $shared_id, '_pspp_character', $changed_raw ), 'Could not set shared resource limit.' );
+	$resource_formula = ps_pen_paper_universe_physics_prepare_formula( array(
+		'name' => 'Gemeinsame Ressource', 'terms' => array( array( 'operator' => 'add', 'type' => 'constant', 'value' => '1' ) ),
+		'condition' => array( 'operator' => 'always', 'value' => '0' ),
+		'effects' => array( array( 'role' => 'target', 'field' => $resource, 'operator' => 'add', 'source' => 'constant', 'amount' => '2' ) ),
+		'status' => 'active',
+	) );
+	$check( ! is_wp_error( $resource_formula ) && true === ps_pen_paper_save_universe_physics_formula( $universe_id, '', $resource_formula, '5' ),
+		'Shared resource formula could not be saved.' );
+	$document = ps_pen_paper_universe_document( $universe_id ); end( $document['physics_formulas'] ); $resource_formula_id = key( $document['physics_formulas'] );
+	$resource_preview = ps_pen_paper_create_universe_physics_preview( $universe_id, '6', $resource_formula_id,
+		array(), array( 'target' => $target_character ), ps_pen_paper_scope_epoch( $universe_id ) );
+	$action_token = wp_generate_uuid4();
+	$check( ! is_wp_error( $resource_preview ) && set_transient( 'pspp_physics_preview_' . $action_token, $resource_preview, 300 ) &&
+		is_wp_error( ps_pen_paper_execute_universe_physics_preview( $universe_id, $action_token ) ) &&
+		$after_target === ps_pen_paper_raw_character_state( $target_character ) && $changed_raw === ps_pen_paper_raw_character_state( $shared_id ),
+		'Shared campaign resource limit did not roll back execution.' );
+	delete_transient( 'pspp_physics_preview_' . $action_token );
+	$direct_shared = ps_pen_paper_create_universe_physics_preview( $universe_id, '6', $executable_id, array(),
+		array( 'actor' => $shared_id, 'target' => $shared_id ), ps_pen_paper_scope_epoch( $universe_id ),
+		$campaign_id, ps_pen_paper_scope_epoch( $campaign_id ) );
+	$action_token = wp_generate_uuid4();
+	$check( ! is_wp_error( $direct_shared ) && set_transient( 'pspp_physics_preview_' . $action_token, $direct_shared, 300 ) &&
+		true === ps_pen_paper_execute_universe_physics_preview( $universe_id, $action_token ), 'Direct shared campaign execution failed.' );
+	$shared_after = ps_pen_paper_raw_character_state( $shared_id );
+	$check( 11 === $shared_after['context']['overrides'][ $attribute ] &&
+		$after_target === ps_pen_paper_raw_character_state( $target_character ), 'Shared attribute effect changed the basis instead of the campaign override.' );
+	delete_transient( 'pspp_physics_preview_' . $action_token );
+	$shared_after['context']['resources'][ $resource ] = array( 'mode' => 'local', 'current' => 2, 'maximum' => 4 );
+	$shared_after['revision']++;
+	$check( update_post_meta( $shared_id, '_pspp_character', $shared_after ), 'Shared local resource fixture failed.' );
+	$direct_shared = ps_pen_paper_create_universe_physics_preview( $universe_id, '6', $resource_formula_id, array(),
+		array( 'target' => $shared_id ), ps_pen_paper_scope_epoch( $universe_id ), $campaign_id, ps_pen_paper_scope_epoch( $campaign_id ) );
+	$action_token = wp_generate_uuid4();
+	$check( ! is_wp_error( $direct_shared ) && set_transient( 'pspp_physics_preview_' . $action_token, $direct_shared, 300 ) &&
+		true === ps_pen_paper_execute_universe_physics_preview( $universe_id, $action_token ), 'Shared local resource execution failed.' );
+	$shared_after = ps_pen_paper_raw_character_state( $shared_id );
+	$check( 4 === $shared_after['context']['resources'][ $resource ]['current'] &&
+		$after_target === ps_pen_paper_raw_character_state( $target_character ), 'Shared local resource changed the basis.' );
+	delete_transient( 'pspp_physics_preview_' . $action_token );
+	$shared_after['context']['resources'][ $resource ] = array( 'mode' => 'shared', 'maximum' => 6 );
+	$shared_after['revision']++;
+	$check( update_post_meta( $shared_id, '_pspp_character', $shared_after ), 'Shared resource fixture failed.' );
+	$direct_shared = ps_pen_paper_create_universe_physics_preview( $universe_id, '6', $resource_formula_id, array(),
+		array( 'target' => $shared_id ), ps_pen_paper_scope_epoch( $universe_id ), $campaign_id, ps_pen_paper_scope_epoch( $campaign_id ) );
+	$action_token = wp_generate_uuid4();
+	$check( ! is_wp_error( $direct_shared ) && set_transient( 'pspp_physics_preview_' . $action_token, $direct_shared, 300 ), 'Shared resource preview failed.' );
+	$changed_base = $after_target; $changed_base['revision']++;
+	$check( update_post_meta( $target_character, '_pspp_character', $changed_base, $after_target ) &&
+		is_wp_error( ps_pen_paper_execute_universe_physics_preview( $universe_id, $action_token ) ) &&
+		$shared_after === ps_pen_paper_raw_character_state( $shared_id ), 'Changed shared basis did not invalidate campaign preview.' );
+	$check( update_post_meta( $target_character, '_pspp_character', $after_target, $changed_base ), 'Shared basis fixture restore failed.' );
+	$other_alias = wp_insert_post( array( 'post_type' => 'pspp_character', 'post_status' => 'private', 'post_parent' => $campaign_id, 'post_author' => $users['other'] ), true );
+	$other_raw = $shared_after; $other_raw['context']['resources'][ $resource ]['maximum'] = 4;
+	$check( is_int( $other_alias ) && add_post_meta( $other_alias, '_pspp_character', $other_raw ), 'Second shared alias fixture failed.' );
+	$check( is_wp_error( ps_pen_paper_execute_universe_physics_preview( $universe_id, $action_token ) ),
+		'New shared alias did not invalidate campaign preview.' );
+	$check( is_wp_error( ps_pen_paper_create_universe_physics_preview( $universe_id, '6', $executable_id, array(),
+		array( 'actor' => $shared_id, 'target' => $other_alias ), ps_pen_paper_scope_epoch( $universe_id ),
+		$campaign_id, ps_pen_paper_scope_epoch( $campaign_id ) ) ), 'Two aliases of the same basis were accepted.' );
+	$limit_preview = ps_pen_paper_create_universe_physics_preview( $universe_id, '6', $resource_formula_id, array(),
+		array( 'target' => $shared_id ), ps_pen_paper_scope_epoch( $universe_id ), $campaign_id, ps_pen_paper_scope_epoch( $campaign_id ) );
+	$limit_token = wp_generate_uuid4();
+	$check( ! is_wp_error( $limit_preview ) && set_transient( 'pspp_physics_preview_' . $limit_token, $limit_preview, 300 ) &&
+		is_wp_error( ps_pen_paper_execute_universe_physics_preview( $universe_id, $limit_token ) ) &&
+		$after_target === ps_pen_paper_raw_character_state( $target_character ) &&
+		$shared_after === ps_pen_paper_raw_character_state( $shared_id ), 'Another shared alias limit did not roll back the campaign effect.' );
+	delete_transient( 'pspp_physics_preview_' . $limit_token ); $limit_token = '';
+	$check( wp_delete_post( $other_alias, true ), 'Second shared alias fixture cleanup failed.' );
+	$fail_shared_write = static function ( $result, $object_id, $key ) use ( $shared_id ) {
+		return $shared_id === $object_id && '_pspp_character' === $key ? false : $result;
+	};
+	add_filter( 'update_post_metadata', $fail_shared_write, 10, 3 );
+	try { $failed = ps_pen_paper_execute_universe_physics_preview( $universe_id, $action_token ); }
+	finally { remove_filter( 'update_post_metadata', $fail_shared_write, 10 ); }
+	$check( is_wp_error( $failed ) && $after_target === ps_pen_paper_raw_character_state( $target_character ) &&
+		$shared_after === ps_pen_paper_raw_character_state( $shared_id ), 'Shared resource write failure did not roll back the basis.' );
+	$check( true === ps_pen_paper_execute_universe_physics_preview( $universe_id, $action_token ), 'Shared resource execution failed.' );
+	$after_target = ps_pen_paper_raw_character_state( $target_character );
+	$shared_state = ps_pen_paper_resolve_character_state( ps_pen_paper_get_campaign( $campaign_id ), get_post( $shared_id ), false );
+	$check( 5 === $after_target['active']['values'][ $resource ]['current'] && ! is_wp_error( $shared_state ) &&
+		5 === $shared_state['active']['values'][ $resource ]['current'] &&
+		is_wp_error( ps_pen_paper_execute_universe_physics_preview( $universe_id, $action_token ) ), 'Shared resource was not propagated exactly once.' );
+	delete_transient( 'pspp_physics_preview_' . $action_token );
+	$copy_preview = ps_pen_paper_create_universe_physics_preview( $universe_id, '6', $executable_id, array(),
+		array( 'actor' => $copy_id, 'target' => $copy_id ), ps_pen_paper_scope_epoch( $universe_id ),
+		$campaign_id, ps_pen_paper_scope_epoch( $campaign_id ) );
+	$action_token = wp_generate_uuid4();
+	$check( ! is_wp_error( $copy_preview ) && set_transient( 'pspp_physics_preview_' . $action_token, $copy_preview, 300 ) &&
+		true === ps_pen_paper_execute_universe_physics_preview( $universe_id, $action_token ), 'Independent copy execution failed.' );
+	$copy_state = ps_pen_paper_resolve_character_state( ps_pen_paper_get_campaign( $campaign_id ), get_post( $copy_id ), false );
+	$check( ! is_wp_error( $copy_state ) && 9 === $copy_state['active']['values'][ $attribute ] &&
+		$after_target === ps_pen_paper_raw_character_state( $target_character ), 'Independent copy execution changed its source or lost its result.' );
+	delete_transient( 'pspp_physics_preview_' . $action_token );
+	$copy_raw = ps_pen_paper_raw_character_state( $copy_id );
+	$copy_raw['revision']++; $copy_raw['context']['resources'] = array( $resource => array( 'mode' => 'local', 'current' => 2, 'maximum' => 4 ) );
+	$check( update_post_meta( $copy_id, '_pspp_character', $copy_raw ), 'Could not set copy resource override.' );
+	$copy_preview = ps_pen_paper_create_universe_physics_preview( $universe_id, '6', $resource_formula_id, array(),
+		array( 'target' => $copy_id ), ps_pen_paper_scope_epoch( $universe_id ), $campaign_id, ps_pen_paper_scope_epoch( $campaign_id ) );
+	$action_token = wp_generate_uuid4();
+	$check( ! is_wp_error( $copy_preview ) && set_transient( 'pspp_physics_preview_' . $action_token, $copy_preview, 300 ) &&
+		true === ps_pen_paper_execute_universe_physics_preview( $universe_id, $action_token ), 'Copy resource effect failed.' );
+	$copy_after = ps_pen_paper_raw_character_state( $copy_id );
+	$check( 4 === $copy_after['context']['resources'][ $resource ]['current'] &&
+		$copy_raw['active'] === $copy_after['active'] && $after_target === ps_pen_paper_raw_character_state( $target_character ),
+		'Copy resource effect changed the base instead of the local resource.' );
+	delete_transient( 'pspp_physics_preview_' . $action_token ); $action_token = '';
+	$check( (bool) add_post_meta( $campaign_id, '_pspp_player', (string) $users['campaign'] ), 'Campaign character membership failed.' );
+	$campaign_character = ps_pen_paper_save_character( $campaign_id, 0, $users['campaign'], array( 'name' => 'Campaign hero', 'values' => array(
+		$attribute => '5', $resource => array( 'current' => '7', 'maximum' => '20' ),
+	) ), '0', '1' );
+	$check( is_int( $campaign_character ), 'Campaign character fixture failed' . ( is_wp_error( $campaign_character ) ? ': ' . $campaign_character->get_error_message() : '.' ) );
+	$campaign_before = ps_pen_paper_raw_character_state( $campaign_character );
+	$copy_before = ps_pen_paper_raw_character_state( $copy_id );
+	$multi_preview = ps_pen_paper_create_universe_physics_preview( $universe_id, '6', $executable_id, array(),
+		array( 'actor' => $copy_id, 'target' => $campaign_character ), ps_pen_paper_scope_epoch( $universe_id ),
+		$campaign_id, ps_pen_paper_scope_epoch( $campaign_id ) );
+	$action_token = wp_generate_uuid4();
+	$check( ! is_wp_error( $multi_preview ) && set_transient( 'pspp_physics_preview_' . $action_token, $multi_preview, 300 ), 'Multi-character campaign preview failed.' );
+	$fail_campaign_write = static function ( $result, $object_id, $key ) use ( $campaign_character ) {
+		return $campaign_character === $object_id && '_pspp_character' === $key ? false : $result;
+	};
+	add_filter( 'update_post_metadata', $fail_campaign_write, 10, 3 );
+	try { $failed = ps_pen_paper_execute_universe_physics_preview( $universe_id, $action_token ); }
+	finally { remove_filter( 'update_post_metadata', $fail_campaign_write, 10 ); }
+	$check( is_wp_error( $failed ) && $campaign_before === ps_pen_paper_raw_character_state( $campaign_character ) &&
+		$copy_before === ps_pen_paper_raw_character_state( $copy_id ), 'Campaign write failure did not roll back both participants.' );
+	delete_transient( 'pspp_physics_preview_' . $action_token ); $action_token = '';
+	$check( add_post_meta( $campaign_id, '_pspp_gm', (string) $users['other'] ), 'Campaign-only GM fixture failed.' );
+	wp_set_current_user( $users['other'] );
+	$check( ps_pen_paper_can_manage_campaign( ps_pen_paper_get_campaign( $campaign_id ) ) &&
+		is_wp_error( ps_pen_paper_create_universe_physics_preview( $universe_id, '6', $executable_id, array(),
+			array( 'actor' => $campaign_character, 'target' => $campaign_character ), ps_pen_paper_scope_epoch( $universe_id ),
+			$campaign_id, ps_pen_paper_scope_epoch( $campaign_id ) ) ), 'Campaign-only GM could preview universe physics.' );
+	wp_set_current_user( $users['owner'] );
+	$check( delete_post_meta( $campaign_id, '_pspp_gm', (string) $users['other'] ), 'Campaign-only GM fixture cleanup failed.' );
+	$campaign_rules = get_post_meta( $campaign_id, '_pspp_rules', true );
+	$changed_rules = $campaign_rules; $changed_rules['fields'][0]['max']--;
+	$check( update_post_meta( $campaign_id, '_pspp_rules', $changed_rules, $campaign_rules ) &&
+		is_wp_error( ps_pen_paper_create_universe_physics_preview( $universe_id, '6', $executable_id, array(),
+			array( 'actor' => $campaign_character, 'target' => $campaign_character ), ps_pen_paper_scope_epoch( $universe_id ),
+			$campaign_id, ps_pen_paper_scope_epoch( $campaign_id ) ) ), 'Incompatible campaign schema was accepted.' );
+	$check( update_post_meta( $campaign_id, '_pspp_rules', $campaign_rules, $changed_rules ), 'Campaign rules fixture restore failed.' );
+	$campaign_preview = ps_pen_paper_create_universe_physics_preview( $universe_id, '6', $executable_id, array(),
+		array( 'actor' => $campaign_character, 'target' => $campaign_character ), ps_pen_paper_scope_epoch( $universe_id ),
+		$campaign_id, ps_pen_paper_scope_epoch( $campaign_id ) );
+	$action_token = wp_generate_uuid4();
+	$check( ! is_wp_error( $campaign_preview ) && set_transient( 'pspp_physics_preview_' . $action_token, $campaign_preview, 300 ), 'Campaign preview failed.' );
+	$check( $campaign_id === wp_update_post( array( 'ID' => $campaign_id, 'post_author' => $users['other'] ), true ) &&
+		delete_post_meta( $campaign_id, '_pspp_gm', (string) $users['owner'] ), 'Universe-only owner fixture failed.' );
+	$check( ps_pen_paper_can_manage_universe( ps_pen_paper_get_universe( $universe_id ) ) &&
+		! ps_pen_paper_can_manage_campaign( ps_pen_paper_get_campaign( $campaign_id ) ) &&
+		is_wp_error( ps_pen_paper_execute_universe_physics_preview( $universe_id, $action_token ) ) &&
+		$campaign_before === ps_pen_paper_raw_character_state( $campaign_character ), 'Execution accepted revoked campaign authority.' );
+	$check( $campaign_id === wp_update_post( array( 'ID' => $campaign_id, 'post_author' => $users['owner'] ), true ) &&
+		add_post_meta( $campaign_id, '_pspp_gm', (string) $users['owner'] ), 'Campaign owner fixture restore failed.' );
+	wp_set_current_user( $users['other'] );
+	$check( is_wp_error( ps_pen_paper_execute_universe_physics_preview( $universe_id, $action_token ) ), 'Unauthorized campaign execution accepted.' );
+	wp_set_current_user( $users['owner'] );
+	$check( true === ps_pen_paper_execute_universe_physics_preview( $universe_id, $action_token ) &&
+		7 === ps_pen_paper_raw_character_state( $campaign_character )['active']['values'][ $attribute ] &&
+		is_wp_error( ps_pen_paper_execute_universe_physics_preview( $universe_id, $action_token ) ), 'Campaign execution or replay protection failed.' );
+	$campaign_result = $campaign_preview['result'];
+	delete_transient( 'pspp_physics_preview_' . $action_token ); $action_token = '';
+	$campaign_preview = ps_pen_paper_create_universe_physics_preview( $universe_id, '6', $sourced_id, array( 2 => '2' ),
+		array( 'actor' => $campaign_character, 'target' => $campaign_character ), ps_pen_paper_scope_epoch( $universe_id ),
+		$campaign_id, ps_pen_paper_scope_epoch( $campaign_id ) );
+	$check( ! is_wp_error( $campaign_preview ) && 2 === $campaign_preview['result']['total'], 'Campaign character and resource sources did not resolve.' );
+	$action_token = wp_generate_uuid4();
+	$check( set_transient( 'pspp_physics_preview_' . $action_token, $campaign_preview, 300 ), 'Campaign stale preview was not saved.' );
+	$campaign_state = ps_pen_paper_raw_character_state( $campaign_character );
+	$check( $campaign_character === ps_pen_paper_save_character( $campaign_id, $campaign_character, $users['campaign'], array( 'name' => 'Campaign hero', 'values' => array(
+		$attribute => '6', $resource => array( 'current' => '7', 'maximum' => '20' ),
+	) ), (string) $campaign_state['revision'], '1' ), 'Could not change campaign character.' );
+	$changed_campaign_state = ps_pen_paper_raw_character_state( $campaign_character );
+	$check( is_wp_error( ps_pen_paper_execute_universe_physics_preview( $universe_id, $action_token ) ) &&
+		$changed_campaign_state === ps_pen_paper_raw_character_state( $campaign_character ), 'Stale campaign preview was executed.' );
+	delete_transient( 'pspp_physics_preview_' . $action_token ); $action_token = '';
+	$campaign_events = ps_pen_paper_get_events( ps_pen_paper_get_campaign( $campaign_id ) );
+	$campaign_physics = is_wp_error( $campaign_events ) ? array() : array_values( array_filter( $campaign_events['events'], static function ( $event ) { return 'physics_executed' === $event['kind']; } ) );
+	$check( 6 === count( $campaign_physics ) && in_array( $campaign_result, array_column( array_column( $campaign_physics, 'physics' ), 'result' ), true ), 'Campaign execution journal is unavailable.' );
 	$archive = ps_pen_paper_export_campaign( $campaign_id, 'complete' );
 	$check( ! is_wp_error( $archive ), 'Physics export failed.' );
 	$json = wp_json_encode( $archive, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES );
@@ -141,15 +419,24 @@ try {
 	$copied_universe = ps_pen_paper_get_universe_link( $copied_campaign )['universe_id'];
 	$copied_document = ps_pen_paper_universe_document( $copied_universe );
 	$check( $copied_universe !== $universe_id && ! is_wp_error( $copied_document ) &&
-		isset( $copied_document['physics_formulas'][ $id ], $copied_document['physics_formulas'][ $sourced_id ] ) &&
-		$formula === $copied_document['physics_formulas'][ $id ] && $sourced === $copied_document['physics_formulas'][ $sourced_id ], 'Formula did not survive complete export and independent restore.' );
-	$check( ! is_wp_error( ps_pen_paper_get_events( ps_pen_paper_get_universe( $copied_universe ) ) ), 'Restored universe history cannot be read.' );
+		isset( $copied_document['physics_formulas'][ $id ], $copied_document['physics_formulas'][ $sourced_id ], $copied_document['physics_formulas'][ $executable_id ] ) &&
+		$formula === $copied_document['physics_formulas'][ $id ] && $sourced === $copied_document['physics_formulas'][ $sourced_id ] &&
+		$executable === $copied_document['physics_formulas'][ $executable_id ], 'Formula did not survive complete export and independent restore.' );
+	$copied_events = ps_pen_paper_get_events( ps_pen_paper_get_universe( $copied_universe ) );
+	$check( ! is_wp_error( $copied_events ), 'Restored universe history cannot be read.' );
+	$physics_events = array_values( array_filter( $copied_events['events'], static function ( $event ) { return 'physics_executed' === $event['kind']; } ) );
+	$check( 2 === count( $physics_events ) && in_array( $action_preview['result'], array_column( array_column( $physics_events, 'physics' ), 'result' ), true ),
+		'The confirmed dice roll did not survive execution and restore unchanged.' );
+	$copied_campaign_events = ps_pen_paper_get_events( ps_pen_paper_get_campaign( $copied_campaign ) );
+	$copied_campaign_physics = is_wp_error( $copied_campaign_events ) ? array() : array_values( array_filter( $copied_campaign_events['events'], static function ( $event ) { return 'physics_executed' === $event['kind']; } ) );
+	$check( 6 === count( $copied_campaign_physics ) && in_array( $campaign_result, array_column( array_column( $copied_campaign_physics, 'physics' ), 'result' ), true ),
+		'Campaign physics execution did not survive complete restore.' );
 
 	if ( ! defined( 'CPC_CORE_PLUGINS' ) ) { define( 'CPC_CORE_PLUGINS', 'core-profile,core-activity' ); }
 	require_once dirname( __DIR__, 2 ) . '/ps-community/activity/cpc_profile_tabs.php';
 	$check( true === ps_pen_paper_save_equipment_schema( $universe, array( 'slots' => 'hand | Hand | tool', 'rarities' => 'normal | Normal | #718096' ), '0' ), 'Physics equipment schema failed.' );
 	$item = ps_pen_paper_save_item( $universe, 0, array( 'name' => 'Physics tool', 'description' => '', 'kind' => 'tool', 'rarity' => 'normal',
-		'binding' => 'bound', 'properties' => '', 'bonuses' => array( $attribute => '2' ) ), '0' );
+		'binding' => 'bound', 'properties' => 'Waffenwert | 4', 'bonuses' => array( $attribute => '2' ) ), '0' );
 	$check( is_int( $item ), 'Physics item failed.' );
 	$check( true === ps_pen_paper_save_gear( $universe, $character, 'grant_item', array( 'item_id' => (string) $item, 'item_revision' => '1' ), '0' ), 'Physics item grant failed.' );
 	$gear = ps_pen_paper_gear_state( $character ); $instance = array_key_first( $gear['active']['items'] );
@@ -158,11 +445,86 @@ try {
 		'block_join' => false, 'modifiers' => array( $attribute => -1 ), 'threshold' => null );
 	$policy = ps_pen_paper_condition_policy_default(); $policy['revision'] = 1; $policy['definitions'][ $definition['id'] ] = $definition;
 	$check( true === ps_pen_paper_save_condition_policy( $universe, $policy, '0' ) &&
-		true === ps_pen_paper_change_character_condition( $universe, $character, $definition['id'], 'universe', 'set', '1' ), 'Physics condition fixture failed.' );
+		true === ps_pen_paper_change_character_condition( $universe, $character, $definition['id'], 'universe', 'set', (string) $after_character['revision'] ), 'Physics condition fixture failed.' );
 	$effective = ps_pen_paper_universe_physics_resolve_fields( $universe, $sourced['terms'], array( 'actor' => $character, 'target' => $character ) );
 	$check( ! is_wp_error( $effective ) && 6 === $effective[ 'actor_field:' . $attribute ], 'Physics source ignored equipment or condition modifiers.' );
+	$item_formula = ps_pen_paper_universe_physics_prepare_formula( array(
+		'name' => 'Ausrüstungsprobe',
+		'terms' => array( array( 'operator' => 'add', 'type' => 'actor_item', 'value' => 'Waffenwert', 'slot' => 'hand' ) ),
+		'condition' => array( 'operator' => 'always', 'value' => '0' ),
+		'effects' => array( array( 'role' => 'actor', 'field' => $attribute, 'operator' => 'add', 'source' => 'constant', 'amount' => '1' ) ),
+		'status' => 'active',
+	) );
+	$check( ! is_wp_error( $item_formula ) && true === ps_pen_paper_save_universe_physics_formula( $universe_id, '', $item_formula, '6' ),
+		'Item-sourced formula could not be saved.' );
+	$document = ps_pen_paper_universe_document( $universe_id ); end( $document['physics_formulas'] ); $item_formula_id = key( $document['physics_formulas'] );
+	$item_preview = ps_pen_paper_create_universe_physics_preview( $universe_id, '7', $item_formula_id, array(),
+		array( 'actor' => $character, 'target' => 0 ), ps_pen_paper_scope_epoch( $universe_id ) );
+	$check( ! is_wp_error( $item_preview ) && 4 === $item_preview['result']['total'], 'Equipped item property was not resolved.' );
+	$action_token = wp_generate_uuid4();
+	$check( set_transient( 'pspp_physics_preview_' . $action_token, $item_preview, 300 ), 'Item preview was not saved.' );
+	$check( true === ps_pen_paper_execute_universe_physics_preview( $universe_id, $action_token ) &&
+		6 === ps_pen_paper_raw_character_state( $character )['active']['values'][ $attribute ], 'Item-sourced execution failed.' );
+	delete_transient( 'pspp_physics_preview_' . $action_token );
+	$item_preview = ps_pen_paper_create_universe_physics_preview( $universe_id, '7', $item_formula_id, array(),
+		array( 'actor' => $character, 'target' => 0 ), ps_pen_paper_scope_epoch( $universe_id ) );
+	$check( ! is_wp_error( $item_preview ), 'Second item preview failed.' );
+	$action_token = wp_generate_uuid4();
+	$check( set_transient( 'pspp_physics_preview_' . $action_token, $item_preview, 300 ), 'Second item preview was not saved.' );
+	$check( true === ps_pen_paper_save_gear( $universe, $character, 'equip_items', array( 'slots' => array() ), '2' ), 'Could not change equipment for stale-preview test.' );
+	$check( is_wp_error( ps_pen_paper_universe_physics_resolve_fields( $universe, $item_formula['terms'], array( 'actor' => $character ) ) ),
+		'Missing equipped item was accepted.' );
+	$check( true === ps_pen_paper_save_gear( $universe, $character, 'equip_items', array( 'slots' => array( 'hand' => $instance ) ), '3' ),
+		'Could not restore equipment for stale-preview test.' );
+	$check( is_wp_error( ps_pen_paper_execute_universe_physics_preview( $universe_id, $action_token ) ) &&
+		$item_preview['states'][ $character ] === ps_pen_paper_raw_character_state( $character ), 'Stale item source was executed.' );
+	delete_transient( 'pspp_physics_preview_' . $action_token ); $action_token = '';
+	$npc_input = array( 'kind' => 'enemy', 'name' => 'Physics guard', 'description' => '', 'secret' => '', 'scene_id' => '0',
+		'properties' => '', 'values' => 'Mut | 3', 'level' => '3', 'level_growth' => 'Mut | 2', 'level_steps' => '2 | Mut | 10' );
+	$npc_id = ps_pen_paper_save_npc( $universe, 0, $npc_input, '0' );
+	$check( is_int( $npc_id ), 'Bestiary source fixture failed.' );
+	$npc_formula = ps_pen_paper_universe_physics_prepare_formula( array(
+		'name' => 'Bestiariumsprobe', 'terms' => array( array( 'operator' => 'add', 'type' => 'npc_value', 'value' => 'Mut' ) ),
+		'condition' => array( 'operator' => 'always', 'value' => '0' ),
+		'effects' => array( array( 'role' => 'actor', 'field' => $attribute, 'operator' => 'add', 'source' => 'constant', 'amount' => '1' ) ),
+		'status' => 'active',
+	) );
+	$check( ! is_wp_error( $npc_formula ) && true === ps_pen_paper_save_universe_physics_formula( $universe_id, '', $npc_formula, '7' ),
+		'Bestiary formula could not be saved.' );
+	$document = ps_pen_paper_universe_document( $universe_id ); end( $document['physics_formulas'] ); $npc_formula_id = key( $document['physics_formulas'] );
+	$missing_npc_formula = $npc_formula; $missing_npc_formula['terms'][0]['value'] = 'Unbekannt';
+	$missing_npc_value = ps_pen_paper_universe_physics_resolve_fields( $universe, $missing_npc_formula['terms'], array( 'npc' => $npc_id ) );
+	$check( is_wp_error( $missing_npc_value ) && 'physics_npc_source_missing' === $missing_npc_value->get_error_code(),
+		'Missing bestiary value was accepted.' );
+	wp_set_current_user( $users['other'] );
+	$check( is_wp_error( ps_pen_paper_universe_physics_resolve_fields( $universe, $npc_formula['terms'], array( 'npc' => $npc_id ) ) ),
+		'Unauthorized bestiary source was accepted.' );
+	wp_set_current_user( $users['owner'] );
+	$npc_preview = ps_pen_paper_create_universe_physics_preview( $universe_id, '8', $npc_formula_id, array(),
+		array( 'actor' => $character, 'npc' => $npc_id ), ps_pen_paper_scope_epoch( $universe_id ) );
+	$check( ! is_wp_error( $npc_preview ) && 12 === $npc_preview['result']['total'], 'Level-dependent bestiary value was not resolved.' );
+	$action_token = wp_generate_uuid4();
+	$check( set_transient( 'pspp_physics_preview_' . $action_token, $npc_preview, 300 ) &&
+		true === ps_pen_paper_execute_universe_physics_preview( $universe_id, $action_token ) &&
+		7 === ps_pen_paper_raw_character_state( $character )['active']['values'][ $attribute ], 'Bestiary-sourced execution failed.' );
+	delete_transient( 'pspp_physics_preview_' . $action_token );
+	$npc_preview = ps_pen_paper_create_universe_physics_preview( $universe_id, '8', $npc_formula_id, array(),
+		array( 'actor' => $character, 'npc' => $npc_id ), ps_pen_paper_scope_epoch( $universe_id ) );
+	$check( ! is_wp_error( $npc_preview ), 'Second bestiary preview failed.' );
+	$action_token = wp_generate_uuid4();
+	$check( set_transient( 'pspp_physics_preview_' . $action_token, $npc_preview, 300 ), 'Bestiary preview was not saved.' );
+	$npc_input['level'] = '4';
+	$check( $npc_id === ps_pen_paper_save_npc( $universe, $npc_id, $npc_input, '1' ), 'Could not change bestiary source.' );
+	$check( is_wp_error( ps_pen_paper_execute_universe_physics_preview( $universe_id, $action_token ) ) &&
+		$npc_preview['states'][ $character ] === ps_pen_paper_raw_character_state( $character ), 'Stale bestiary source was executed.' );
+	delete_transient( 'pspp_physics_preview_' . $action_token ); $action_token = '';
+	$item_archive = ps_pen_paper_export_campaign( $campaign_id, 'complete' );
+	$check( ! is_wp_error( $item_archive ) && ! is_wp_error( ps_pen_paper_parse_import( wp_json_encode( $item_archive, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES ) ) ),
+		'Item- and bestiary-sourced executions could not be exported and parsed.' );
 } finally {
 	wp_set_current_user( $original_user );
+	if ( is_string( $action_token ) && '' !== $action_token ) { delete_transient( 'pspp_physics_preview_' . $action_token ); }
+	if ( is_string( $limit_token ) && '' !== $limit_token ) { delete_transient( 'pspp_physics_preview_' . $limit_token ); }
 	if ( is_string( $token ) && '' !== $token ) { delete_transient( ps_pen_paper_import_preview_key( $token ) ); }
 	foreach ( array( $campaign_id, $copied_campaign, $universe_id, $copied_universe ) as $root ) {
 		if ( ! is_int( $root ) || $root < 1 ) { continue; }

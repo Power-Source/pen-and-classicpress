@@ -240,8 +240,10 @@ try {
 
 	define( 'CPC_CORE_PLUGINS', 'core-profile,core-activity' );
 	require_once dirname( __DIR__, 2 ) . '/ps-community/activity/cpc_profile_tabs.php';
-	$check( true === ps_pen_paper_save_equipment_schema( $copy_campaign, array( 'slots' => 'kopf | Kopf | hut', 'rarities' => 'normal | Normal | #718096' ), '0' ), 'Transition gear schema failed.' );
-	$copy_item = ps_pen_paper_save_item( $copy_campaign, 0, array( 'name' => 'Copy hat', 'description' => '', 'kind' => 'hut', 'rarity' => 'normal', 'binding' => 'tradeable', 'properties' => '', 'bonuses' => array( $attribute => '2' ) ), '0' );
+	$gear_schema = array( 'slots' => 'kopf | Kopf | hut', 'rarities' => 'normal | Normal | #718096' );
+	$check( true === ps_pen_paper_save_equipment_schema( $universe, $gear_schema, '0' ) &&
+		true === ps_pen_paper_save_equipment_schema( $copy_campaign, $gear_schema, '0' ), 'Transition gear schema failed.' );
+	$copy_item = ps_pen_paper_save_item( $universe, 0, array( 'name' => 'Copy hat', 'description' => '', 'kind' => 'hut', 'rarity' => 'normal', 'binding' => 'tradeable', 'properties' => '', 'bonuses' => array( $attribute => '2' ) ), '0' );
 	$check( is_int( $copy_item ) && true === ps_pen_paper_save_gear( $copy_campaign, $copy_id, 'grant_item', array( 'item_id' => (string) $copy_item, 'item_revision' => '1' ), '0' ), 'Transition item issuance failed.' );
 	$copy_instance = array_key_first( ps_pen_paper_gear_state( $copy_id )['active']['items'] );
 	$check( true === ps_pen_paper_save_gear( $copy_campaign, $copy_id, 'equip_items', array( 'slots' => array( 'kopf' => $copy_instance ) ), '1' ), 'Transition equipment failed.' );

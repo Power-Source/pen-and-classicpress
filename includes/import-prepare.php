@@ -512,6 +512,12 @@ function ps_pen_paper_prepare_import_validate_event( $event, $record, $parsed ) 
 		! is_array( $event['before'] ) || ! is_array( $event['after'] ) || ! is_array( $event['fields'] ) ||
 		! is_int( $event['rules_revision'] ) || $event['rules_revision'] < 0 ) { return false; }
 	$kind = $event['kind'];
+	if ( isset( $event['physics_execution_id'] ) && ( 'character_saved' !== $kind || ! is_string( $event['physics_execution_id'] ) || ! wp_is_uuid( $event['physics_execution_id'] ) ) ) { return false; }
+	if ( 'physics_executed' === $kind ) {
+		$scope = $parsed['records'][ $record['parent_id'] ] ?? null;
+		return $scope && in_array( $scope['type'], array( 'pspp_universe', 'pspp_campaign' ), true ) && $event['object_id'] === $record['parent_id'] &&
+			ps_pen_paper_valid_physics_execution_event( $event );
+	}
 	if ( array_key_exists( 'migration_rules_before', $event ) || array_key_exists( 'migration_rules_after', $event ) ) {
 		if ( 'character_saved' !== $kind ||
 			! isset( $event['migration_rules_before'], $event['migration_rules_after'] ) ||

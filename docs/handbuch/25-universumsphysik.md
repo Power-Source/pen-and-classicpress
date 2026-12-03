@@ -22,6 +22,13 @@ von oben nach unten ausgeführt; Bedingungen besitzen Bereiche für „Wenn
 erfüllt“ und „Sonst“. Gespeicherte Makros können als Live-Verweis
 hinzugefügt werden. Fehlende und zyklische Verweise werden abgewiesen.
 
+Werte und Wirkungsziele wählst du anhand ihrer Namen aus. Bei Figurenwerten
+unterscheidet der Editor zwischen handelnder und betroffener Figur; welche
+konkreten Figuren gemeint sind, wählst du für die Figurenvorschau darunter.
+Gegenstands- und Bestiariumswerte erscheinen ebenfalls mit ihrem Namen, sind
+aber bislang nur mit eigenen Beispielwerten testbar. Nicht mehr verfügbare
+Verknüpfungen bleiben erhalten und werden zur Prüfung angezeigt.
+
 Die **Figurenvorschau** liest die Werte ausgewählter freigegebener
 Universumsfiguren und prüft die Feld- und Ressourcenlimits. Alternativ
 verwendet die Vorschau unter Beispielwerte eingegebene JSON-Testdaten.
@@ -35,6 +42,37 @@ Kampagnenfiguren, Gegenstände und Bestiariumseinträge werden noch nicht
 automatisch aufgelöst. Automatische Auslöser für freie Makros fehlen noch.
 Die bisherigen Einzelregeln darunter bleiben für vorhandene Gegenstands-
 und NPC-Verknüpfungen zuständig.
+
+Für eine globale Regel füge im Hauptablauf den Baustein **Globale Regel**
+hinzu, wähle **Global: Ja**, einen Auslöser und den Vorrang. „Wert schützen“
+meldet widersprechende spätere Änderungen als kritischen Konflikt;
+„Zuerst ausführen“ erlaubt sie. Globale Regeln laufen in der
+Ereignis-Testvorschau vor dem lokalen Makro, wenn ihr Auslöser zum Ereignis
+passt. Unter **Beispielwerte** kannst du ein Beispielereignis einsetzen und
+Tags oder Eigenschaften anpassen. Mehrere globale Regeln laufen dort nach
+aufsteigender Kennung.
+
+Der Auslöser **Makro manuell ausführen** aktiviert die globale Regel auch
+bei der Figurenvorschau und der verbindlichen Figurenübernahme. Die
+Vorschau zeigt zuerst alle passenden globalen Regeln und anschließend das
+ausgewählte Makro; bei einem kritischen Konflikt wird nichts übernommen.
+Der Beleg hält die verwendeten Fassungen und Würfe fest. Gegenstands- und
+NPC-Aktionen sind noch nicht an globale V2-Regeln angeschlossen. Die
+Beispielwertvorschau ohne Ereignis bleibt eine normale Makrovorschau.
+
+Unter **System · Ereignis** steht der Baustein **Ereigniswert abfragen**.
+Er kann unter anderem Gegenstandseigenschaften, Tags und Kategorien sowie
+Ergebnis und Erfolg einer NPC-Reaktion lesen. Das Ergebnis steht den
+folgenden Bausteinen zur Verfügung. Fehlt der benötigte Ereigniskontext
+oder eine Eigenschaft, meldet die Vorschau den betroffenen Baustein.
+Für die Beispielvorschau wird der Kontext unter **Beispielwerte** eingegeben;
+die automatische Übergabe aus Gegenstands- und NPC-Aktionen fehlt noch.
+
+Der Würfelbaustein unterstützt neben der Summe auch Würfelpool, höchsten
+und niedrigsten Würfel. Die gewählte Mechanik muss im Regelwerk freigegeben
+sein; Pool, höchster und niedrigster Würfel verwenden genau eine Würfelgruppe. Ein Pool zählt
+Würfel ab der einstellbaren Erfolgsschwelle und erlaubt keinen Modifikator.
+Würfe und ihre Auswertung werden für die Wiederholung eingefroren.
 
 ## Bisherige Einzelregeln
 
@@ -178,13 +216,14 @@ Die Vorlagen verändern keine Gegenstände oder Bestiariumseinträge und legen
 keine Zustände wie bewusstlos, tot oder defekt an. Feldgrenzen gelten weiterhin;
 ein Wert wird nicht automatisch auf sein Maximum begrenzt.
 
-## Globaler Geltungsbereich
+## Globaler Geltungsbereich bisheriger Einzelregeln
 
 Unter **System · Regelparameter** lässt sich der Baustein **Global: Ja oder
 Nein** hinzufügen. Eine Regel mit **Ja** erscheint in der Übersicht unter
 **Globale Physikregeln** und kann bisher nur als Entwurf gespeichert werden.
-Die globale Ausführung, Priorität und Konfliktprüfung sind noch nicht
-implementiert; der Baustein aktiviert diese Funktionen nicht.
+Bei diesen bisherigen Einzelregeln aktiviert der Baustein keine globale
+Ausführung. Für den freien Makroeditor gilt der oben beschriebene
+separate globale Baustein.
 
 ## Auslöser verwalten
 

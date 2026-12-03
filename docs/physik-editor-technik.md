@@ -94,6 +94,40 @@ Bestätigung kann nicht zweimal übernommen werden. Kampagnenfiguren,
 Gegenstands- und NPC-Aktionen sowie automatische Auslöser für V2 sind
 weiterhin nicht angeschlossen.
 
+Der optionale Baustein `global` im Hauptablauf enthält `enabled`, eine
+Auslöser-UUID und `priority` (`protect` oder `before`). Ein gesetzter
+Auslöser muss im Universum vorhanden sein. Er wird für künftige
+Ereignisvorschauen live aufgelöst. Der Baustein selbst ist bei einem
+normalen Makroaufruf eine Metadatenmarkierung.
+
+`ps_pen_paper_physics_program_event_preview()` simuliert ein übergebenes
+Gegenstands-, NPC- oder manuelles Makroereignis: passende aktivierte globale Makros laufen
+in aufsteigender UUID-Reihenfolge vor dem lokalen Makro auf gemeinsamem
+Zustand. `protect` meldet spätere Änderungen an ihren Wirkungszielen als
+kritischen Konflikt; `before` erlaubt sie. Die Ausgabe enthält Ereignis,
+Ereignis-Tags, verwendete Auslöser und die einzelnen Programm- und
+Makrofassungen mit Ablaufspuren. Das gemeinsame Würfellimit wird geprüft.
+Im Editor ist diese Simulation mit einem optionalen JSON-Ereignis unter
+„Beispielwerte“ verfügbar. Der Auslöser `program_execution` wird außerdem
+bei manuellen Figurenvorschauen und der verbindlichen Übernahme ausgewertet.
+Die gesamte Folge prüft Feldgrenzen und gemeinsame Bögen und wird atomar
+übernommen. Belege der Version 3 enthalten die Regelfolge, Auslöser und den
+eingefrorenen Programmkatalog. `ps_pen_paper_physics_program_event_replay()`
+prüft die Folge mit den gespeicherten Würfen und erkennt ausgelassene oder
+veränderte Schritte. Bestehende Belege bleiben gültig. Gegenstands- und
+NPC-Aktionen sind noch nicht verbunden; diese benötigen einen berechtigten
+Ereigniskontext, gemeinsame Konfliktprüfung und atomare Belege.
+
+Der Baustein `event` liest aus dem übergebenen Ereigniskontext die
+Ereignisart, Art oder Eintrags-Tag, die Zugehörigkeit zu einem Tag oder
+einer Kategorie, eine Gegenstandseigenschaft oder das Ergebnis
+beziehungsweise den Erfolg einer NPC-Reaktion. Ereignis-Basis-Tags und
+Erfolgs-/Misserfolgs-Tags werden bei der Tagabfrage berücksichtigt.
+Ganzzahlige Gegenstandseigenschaften werden als Zahlen bereitgestellt.
+Fehlende oder ungültige Werte erzeugen einen Fehler am Baustein. Für
+historische Belege wird derselbe eingefrorene Kontext erneut ausgewertet;
+die Simulation allein autorisiert weder Quellen noch Spielaktionen.
+
 `ps_pen_paper_physics_program_preview()` verarbeitet eine typisierte
 Bausteinfolge mit Werten, Rechenoperationen, Bedingungen, Wirkungen,
 Grenzen, Würfeln und Makroaufrufen auf einem übergebenen Zustand. Spätere
@@ -103,6 +137,21 @@ enthält die Programmfassung, aufgelöste Makrofassungen, Eingabewerte,
 Ausgangszustand, Würfel und Ablaufspur. Für die Prüfung eines bearbeiteten
 gespeicherten Makros muss dessen UUID als `program_id` übergeben werden,
 damit Zyklusprüfungen den Entwurf statt einer alten Fassung verwenden.
+
+Die Quellenauswahl zeigt Namen aus dem berechtigten Quellenindex, speichert
+aber weiterhin die technischen Schlüssel. Figurenwerte verwenden die Rollen
+`actor` und `target`; konkrete Figuren werden erst für die Vorschau gewählt.
+Gegenstands- und NPC-Schlüssel benötigen bisher ausdrücklich bereitgestellte
+Beispielwerte. Unbekannte Schlüssel bleiben bearbeitbar, statt beim Öffnen
+einer Regel verworfen zu werden. Die lesbare Vorschau verändert weder die
+API-Antwort noch den gespeicherten Ablauf.
+
+Würfelbausteine mit `mechanic` und `threshold` verwenden die bestehende
+Würfelmechanik für Pool, höchsten oder niedrigsten Würfel und prüfen die
+Freigabe im Regelwerk. Ältere Bausteine ohne diese Schlüssel behalten ihre
+Summen-Semantik. Die Ablaufspur bewahrt die Rohwürfel und ihre Summe;
+`value` enthält das Ergebnis der gewählten Mechanik. Replay prüft beides
+anhand der eingefrorenen Würfel und Regelwerksfassung.
 
 `ps_pen_paper_physics_source_index()` liest für die berechtigte
 Universumsleitung das aktuelle Regelwerk, Feldkennungen, Stufen-/EP-Vorgaben,
@@ -114,13 +163,10 @@ Eigenschafts- und Wertnamen besitzen derzeit keine eigenen stabilen IDs.
 Die Abfrage liefert Fehler bei nicht verfügbarem Katalog statt einen
 unvollständigen Index als vollständig auszugeben.
 
-**Noch nicht angeschlossen:** Der neue Kern prüft noch keine
-universumsweiten Konflikte, individuellen Feldgrenzen, Rechte für einzelne
-Wirkungsziele oder gemeinsame Bögen und schreibt keine Belege. Ein Aufrufer
-muss Quellen und Zustand autorisiert bereitstellen. Eine verbindliche
-V2-Ausführung ist nicht verfügbar. Vor einer Freigabe sind insbesondere
-sichere Belegprüfung, atomare Übernahme und die Anbindung an Gegenstände und
-NPC-Aktionen erforderlich. Die alte Engine bleibt wegen bestehender
+**Noch nicht angeschlossen:** Die eigenständige Ereignissimulation prüft
+keine individuellen Feldgrenzen oder Rechte für Wirkungsziele und schreibt
+keine Belege. Kontextabhängige Grenzen und globale Regeln bei automatischen
+Aktionen fehlen weiterhin. Die alte Engine bleibt wegen bestehender
 Gegenstands- und NPC-Verknüpfungen getrennt.
 
 ## Bisheriger Einzelregel-Editor und Datenfluss

@@ -44,15 +44,19 @@ function ps_pen_paper_render_event_details( $event, $scope = null ) {
 	}
 	if ( 'physics_executed' === $event['kind'] ) {
 		$physics = $event['physics'];
-		if ( 2 === ( $physics['version'] ?? null ) ) {
-			echo '<p>' . esc_html( sprintf( __( 'Makro: %s', 'ps-pen-paper' ), $physics['result']['program']['name'] ) ) . '</p><ol>';
-			foreach ( $physics['result']['trace'] as $step ) {
-				$text = $step['path'] . ' · ' . $step['type'];
-				if ( 'effect' === $step['type'] ) { $text .= ' · ' . $step['target'] . ': ' . $step['before'] . ' → ' . $step['after']; }
-				if ( 'roll' === $step['type'] ) { $text .= ' · ' . $step['roll']['expression'] . ' = ' . $step['roll']['total']; }
-				echo '<li>' . esc_html( $text ) . '</li>';
+		if ( in_array( $physics['version'] ?? null, array( 2, 3 ), true ) ) {
+			$runs = 3 === $physics['version'] ? array_column( $physics['sequence']['global_runs'], 'result' ) : array();
+			$runs[] = $physics['result'];
+			foreach ( $runs as $run ) {
+				echo '<p>' . esc_html( sprintf( __( 'Makro: %s', 'ps-pen-paper' ), $run['program']['name'] ) ) . '</p><ol>';
+				foreach ( $run['trace'] as $step ) {
+					$text = $step['path'] . ' · ' . $step['type'];
+					if ( 'effect' === $step['type'] ) { $text .= ' · ' . $step['target'] . ': ' . $step['before'] . ' → ' . $step['after']; }
+					if ( 'roll' === $step['type'] ) { $text .= ' · ' . $step['roll']['expression'] . ' = ' . $step['roll']['total']; }
+					echo '<li>' . esc_html( $text ) . '</li>';
+				}
+				echo '</ol>';
 			}
-			echo '</ol>';
 			return;
 		}
 		echo '<p>' . esc_html( sprintf( __( 'Regel: %1$s · Ergebnis: %2$d', 'ps-pen-paper' ), $physics['formula']['name'], $physics['result']['total'] ) ) . '</p><ol>';

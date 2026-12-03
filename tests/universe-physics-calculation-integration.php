@@ -248,6 +248,31 @@ $check( is_wp_error( ps_pen_paper_physics_program_preview( $roll, array(), array
 $bad_roll = $rolled['trace'][0]['roll']; $bad_roll['unexpected'] = true;
 $check( is_wp_error( ps_pen_paper_physics_program_preview( $roll, array(), array(), array(), array( '6' ), null, null, array( $bad_roll ) ) ),
 	'Replay accepted an unexpected roll field.' );
+$mechanic_program = $roll;
+$mechanic_roll = array( 'expression' => '4W6', 'modifier' => 0, 'total' => 15,
+	'groups' => array( array( 'sides' => 6, 'rolls' => array( 1, 3, 5, 6 ) ) ) );
+foreach ( array( 'pool' => 2, 'highest' => 6, 'lowest' => 1 ) as $mechanic => $expected ) {
+	$mechanic_program['steps'] = array( array( 'type' => 'roll', 'expression' => '4W6', 'mechanic' => $mechanic, 'threshold' => 'pool' === $mechanic ? 5 : null ) );
+	$result = ps_pen_paper_physics_program_preview( $mechanic_program, array(), array(), array(), array( '6' ), null, null,
+		array( $mechanic_roll ), null, null, null, array( $mechanic ) );
+	$check( ! is_wp_error( $result ) && $expected === $result['value'] && $mechanic_roll === $result['trace'][0]['roll'],
+		'The selected dice mechanic or replay did not use the original dice.' );
+	$check( is_wp_error( ps_pen_paper_physics_program_preview( $mechanic_program, array(), array(), array(), array( '6' ), null, null,
+		array( $mechanic_roll ), null, null, null, array( 'sum' ) ) ), 'A disallowed dice mechanic was accepted.' );
+}
+$mechanic_program['steps'][0] = array( 'type' => 'roll', 'expression' => '4W6', 'mechanic' => 'pool', 'threshold' => 5 );
+$tampered_roll = $mechanic_roll; $tampered_roll['groups'][0]['rolls'][0] = 7;
+$check( is_wp_error( ps_pen_paper_physics_program_preview( $mechanic_program, array(), array(), array(), array( '6' ), null, null,
+	array( $tampered_roll ), null, null, null, array( 'pool' ) ) ), 'Tampered pool dice were accepted.' );
+foreach ( array(
+	array( 'type' => 'roll', 'expression' => '4W6', 'mechanic' => 'pool', 'threshold' => 7 ),
+	array( 'type' => 'roll', 'expression' => '4W6 + 1', 'mechanic' => 'pool', 'threshold' => 5 ),
+	array( 'type' => 'roll', 'expression' => 'W6 + W6', 'mechanic' => 'highest', 'threshold' => null ),
+	array( 'type' => 'roll', 'expression' => 'W6', 'mechanic' => null, 'threshold' => null ),
+) as $invalid_step ) {
+	$mechanic_program['steps'] = array( $invalid_step );
+	$check( ! ps_pen_paper_physics_program_valid( $mechanic_program ), 'An invalid dice mechanic configuration was accepted.' );
+}
 $invalid_program = $program;
 $invalid_program['steps'][1]['then'][0]['operand']['value'] = '';
 $error = ps_pen_paper_physics_program_validation_error( $invalid_program );
@@ -255,5 +280,162 @@ $check( is_wp_error( $error ) && 'root/2/then/1' === $error->get_error_data()['p
 	'Invalid nested block was not located.' );
 $error = ps_pen_paper_physics_program_preview( $roll, array(), array(), array(), array( '6' ), null, microtime( true ) - 1 );
 $check( is_wp_error( $error ), 'Expired preview resource budget was ignored.' );
+
+$triggers = ps_pen_paper_physics_trigger_defaults();
+$item_trigger = 'a10a0001-0000-4000-8000-000000000001';
+$global_id = '00000000-0000-4000-8000-000000000001';
+$second_id = '00000000-0000-4000-8000-000000000002';
+$event = array( 'event' => 'item_use', 'tags' => array(), 'properties' => array(), 'reaction_total' => null,
+	'success' => null, 'kind' => null, 'categories' => array(), 'entry_tag' => null );
+$global = array( 'version' => 2, 'name' => 'Globale Heilung', 'description' => 'Wirkt vor der Aktion.', 'steps' => array(
+	array( 'type' => 'global', 'enabled' => true, 'trigger' => $item_trigger, 'priority' => 'before' ),
+	array( 'type' => 'value', 'operand' => $literal( 2 ) ),
+	array( 'type' => 'effect', 'target' => 'actor:life', 'operator' => 'add' ),
+) );
+$local = array( 'version' => 2, 'name' => 'Aktion', 'description' => 'Verändert Leben.', 'steps' => array(
+	array( 'type' => 'value', 'operand' => $literal( 3 ) ),
+	array( 'type' => 'effect', 'target' => 'actor:life', 'operator' => 'add' ),
+) );
+$simulate = static function ( $program, $programs, $event, $triggers ) {
+	return ps_pen_paper_physics_program_event_preview( $program, $programs, $triggers, ps_pen_paper_physics_event_tag_defaults(),
+		$event, array(), array( 'actor:life' => 4 ), array( '6' ), null, INF );
+};
+$global_preview = $simulate( $local, array( $global_id => $global ), $event, $triggers );
+$check( ! is_wp_error( $global_preview ) && 9 === $global_preview['result']['state']['actor:life'] &&
+	6 === $global_preview['global_runs'][0]['result']['state']['actor:life'] &&
+	$global_preview['global_runs'][0]['trigger'] === $triggers[ $item_trigger ], 'Matching global rule did not run before the local rule.' );
+$rolled_global = $global; $rolled_global['steps'][1] = array( 'type' => 'roll', 'expression' => 'W6' );
+$rolled_local = $local; $rolled_local['steps'][0] = array( 'type' => 'roll', 'expression' => 'W6' );
+$catalog = array( $global_id => $rolled_global );
+$recorded = $simulate( $rolled_local, $catalog, $event, $triggers );
+$replay_event = static function ( $saved, $catalog, $triggers ) use ( $rolled_local, $event ) {
+	return ps_pen_paper_physics_program_event_replay( $rolled_local, $catalog, $triggers, ps_pen_paper_physics_event_tag_defaults(),
+		$event, array(), array( 'actor:life' => 4 ), array( '6' ), null, $saved, INF );
+};
+$check( ! is_wp_error( $recorded ) && $recorded === $replay_event( $recorded, $catalog, $triggers ),
+	'The global and local dice could not be replayed deterministically.' );
+$pool_global = $rolled_global;
+$pool_global['steps'][1] = array( 'type' => 'roll', 'expression' => '4W6', 'mechanic' => 'pool', 'threshold' => 5 );
+$pool_catalog = array( $global_id => $pool_global );
+$pool_sequence = ps_pen_paper_physics_program_event_preview( $local, $pool_catalog, $triggers, ps_pen_paper_physics_event_tag_defaults(),
+	$event, array(), array( 'actor:life' => 4 ), array( '6' ), null, INF, null, array( 'pool' ) );
+$check( ! is_wp_error( $pool_sequence ) && $pool_sequence === ps_pen_paper_physics_program_event_replay( $local, $pool_catalog,
+	$triggers, ps_pen_paper_physics_event_tag_defaults(), $event, array(), array( 'actor:life' => 4 ), array( '6' ),
+	null, $pool_sequence, INF, array( 'pool' ) ), 'A global pool roll could not be replayed.' );
+$pool_tampered = $pool_sequence; $pool_tampered['global_runs'][0]['result']['trace'][1]['value']++;
+$check( is_wp_error( ps_pen_paper_physics_program_event_replay( $local, $pool_catalog, $triggers,
+	ps_pen_paper_physics_event_tag_defaults(), $event, array(), array( 'actor:life' => 4 ), array( '6' ),
+	null, $pool_tampered, INF, array( 'pool' ) ) ), 'A changed global pool result was accepted.' );
+$check( is_wp_error( ps_pen_paper_physics_program_event_preview( $local, $pool_catalog, $triggers,
+	ps_pen_paper_physics_event_tag_defaults(), $event, array(), array( 'actor:life' => 4 ), array( '6' ),
+	null, INF, null, array( 'sum' ) ) ), 'An unapproved global dice mechanic was accepted.' );
+$tampered = $recorded; $tampered['global_runs'][0]['result']['trace'][1]['roll']['total']++;
+$check( is_wp_error( $replay_event( $tampered, $catalog, $triggers ) ), 'An altered global roll was accepted.' );
+$tampered = $recorded; $tampered['result']['trace'][0]['roll']['total']++;
+$check( is_wp_error( $replay_event( $tampered, $catalog, $triggers ) ), 'An altered local roll was accepted.' );
+$tampered = $recorded; $tampered['global_runs'] = array();
+$check( is_wp_error( $replay_event( $tampered, $catalog, $triggers ) ), 'An omitted matching global rule was accepted.' );
+$tampered = $recorded; array_pop( $tampered['global_runs'][0]['result']['trace'] );
+$check( is_wp_error( $replay_event( $tampered, $catalog, $triggers ) ), 'A truncated global trace was accepted.' );
+$changed_catalog = $catalog; $changed_catalog[ $global_id ]['steps'][1] = array( 'type' => 'value', 'operand' => $literal( 1 ) );
+$check( is_wp_error( $replay_event( $recorded, $changed_catalog, $triggers ) ) &&
+	$recorded === $replay_event( $recorded, $catalog, $triggers ), 'Replay failed to preserve the frozen global catalog.' );
+$unmatched = $event; $unmatched['event'] = 'npc_decision'; $unmatched['reaction_total'] = 1; $unmatched['success'] = true;
+$result = $simulate( $local, array( $global_id => $global ), $unmatched, $triggers );
+$check( ! is_wp_error( $result ) && array() === $result['global_runs'] && 7 === $result['result']['state']['actor:life'],
+	'An unmatched global rule was run.' );
+$triggers[ $item_trigger ]['tags'] = array( 'Gift' );
+$result = $simulate( $local, array( $global_id => $global ), $event, $triggers );
+$check( ! is_wp_error( $result ) && array() === $result['global_runs'], 'Global trigger tags were ignored.' );
+$event['tags'] = array( 'Gift' );
+$result = $simulate( $local, array( $global_id => $global ), $event, $triggers );
+$check( ! is_wp_error( $result ) && 9 === $result['result']['state']['actor:life'], 'Matching trigger tags did not activate the global rule.' );
+$property_triggers = $triggers;
+$property_triggers[ $item_trigger ]['property'] = 'Stärke';
+$property_triggers[ $item_trigger ]['operator'] = 'gte';
+$property_triggers[ $item_trigger ]['value'] = 3;
+$check( is_wp_error( $simulate( $local, array( $global_id => $global ), $event, $property_triggers ) ),
+	'Missing trigger property was silently treated as a non-match.' );
+$property_event = $event; $property_event['properties'] = array( 'Stärke' => '3' );
+$result = $simulate( $local, array( $global_id => $global ), $property_event, $property_triggers );
+$check( ! is_wp_error( $result ) && 9 === $result['result']['state']['actor:life'], 'Global trigger property was not evaluated.' );
+$changed_global = $global; $changed_global['steps'][1]['operand']['value'] = 4;
+$result = $simulate( $local, array( $global_id => $changed_global ), $event, $triggers );
+$check( ! is_wp_error( $result ) && 11 === $result['result']['state']['actor:life'] &&
+	9 === $global_preview['result']['state']['actor:life'], 'Future simulation did not use the updated global rule or altered a previous snapshot.' );
+$global['steps'][0]['priority'] = 'protect';
+$error = $simulate( $local, array( $global_id => $global ), $event, $triggers );
+$check( is_wp_error( $error ) && false !== strpos( $error->get_error_message(), 'Globale Heilung' ), 'Protected global value did not report a conflict.' );
+$other = $global; $other['name'] = 'Zweite Regel'; $other['steps'][0]['priority'] = 'before';
+$error = $simulate( $local, array( $second_id => $other, $global_id => $global ), $event, $triggers );
+$check( is_wp_error( $error ) && false !== strpos( $error->get_error_message(), 'Zweite Regel' ), 'Global rules did not conflict in deterministic order.' );
+$global['steps'][0]['enabled'] = false;
+$result = $simulate( $local, array( $global_id => $global ), $event, $triggers );
+$check( ! is_wp_error( $result ) && array() === $result['global_runs'], 'Disabled global rule was executed.' );
+$global['steps'][0]['enabled'] = true;
+$global['steps'][0]['trigger'] = wp_generate_uuid4();
+$check( is_wp_error( $simulate( $local, array( $global_id => $global ), $event, $triggers ) ), 'Missing global trigger was ignored.' );
+$global['steps'][0]['trigger'] = $item_trigger;
+$nested = $local; $nested['steps'][] = array( 'type' => 'condition', 'operator' => 'eq', 'operand' => $literal( 1 ),
+	'then' => array( $global['steps'][0] ), 'else' => array() );
+$duplicate = $global; $duplicate['steps'][] = $global['steps'][0];
+$check( ! ps_pen_paper_physics_program_valid( $nested ) && ! ps_pen_paper_physics_program_valid( $duplicate ),
+	'Nested or duplicate global parameters were accepted.' );
+$local_id = '00000000-0000-4000-8000-000000000003';
+$dependent_global = $global; $dependent_global['steps'][] = array( 'type' => 'macro', 'id' => $local_id );
+$cyclic_local = $local; $cyclic_local['steps'][] = array( 'type' => 'macro', 'id' => $global_id );
+$check( is_wp_error( ps_pen_paper_physics_program_event_preview( $cyclic_local, array( $global_id => $dependent_global, $local_id => $local ),
+	$triggers, ps_pen_paper_physics_event_tag_defaults(), $event, array(), array( 'actor:life' => 4 ), array( '6' ), $local_id, INF ) ),
+	'The unsaved local program was not used to detect a global macro cycle.' );
+$global['steps'][0]['priority'] = 'before';
+$global['steps'][] = array( 'type' => 'roll', 'expression' => '60W6' );
+$local['steps'][] = array( 'type' => 'roll', 'expression' => '41W6' );
+$check( is_wp_error( $simulate( $local, array( $global_id => $global ), $event, $triggers ) ), 'The combined global and local dice limit was ignored.' );
+$invalid_event = $event; $invalid_event['properties'] = 'invalid';
+$check( is_wp_error( $simulate( $local, array(), $invalid_event, $triggers ) ), 'An invalid event context was accepted.' );
+$check( 2 === $global_preview['global_runs'][0]['result']['program']['steps'][1]['operand']['value'],
+	'A later change altered an earlier global snapshot.' );
+
+$event_program = array( 'version' => 2, 'name' => 'Ereigniswert', 'description' => 'Liest die verwendete Eigenschaft.', 'steps' => array(
+	array( 'type' => 'event', 'source' => 'property', 'key' => 'Stärke' ),
+	array( 'type' => 'effect', 'target' => 'actor:life', 'operator' => 'add' ),
+) );
+$item_event = array( 'event' => 'item_use', 'tags' => array( 'Gift' ), 'properties' => array( 'Stärke' => '3' ),
+	'reaction_total' => null, 'success' => null, 'kind' => 'supply', 'categories' => array( 'Trank' ), 'entry_tag' => null );
+$event_tags = ps_pen_paper_physics_event_tag_defaults();
+$event_result = ps_pen_paper_physics_program_event_preview( $event_program, array(), $triggers, $event_tags, $item_event,
+	array(), array( 'actor:life' => 4 ), array( '6' ), null, INF );
+$check( ! is_wp_error( $event_result ) && 7 === $event_result['result']['state']['actor:life'] &&
+	3 === $event_result['result']['trace'][0]['value'], 'Item property was not resolved as an event value.' );
+$check( $event_result === ps_pen_paper_physics_program_event_replay( $event_program, array(), $triggers, $event_tags, $item_event,
+	array(), array( 'actor:life' => 4 ), array( '6' ), null, $event_result, INF ), 'Item event values were not replayed.' );
+$changed_event = $item_event; $changed_event['properties']['Stärke'] = '4';
+$check( is_wp_error( ps_pen_paper_physics_program_event_replay( $event_program, array(), $triggers, $event_tags, $changed_event,
+	array(), array( 'actor:life' => 4 ), array( '6' ), null, $event_result, INF ) ), 'Changed event property was accepted during replay.' );
+$missing_event = $item_event; $missing_event['properties'] = array();
+$missing = ps_pen_paper_physics_program_event_preview( $event_program, array(), $triggers, $event_tags, $missing_event,
+	array(), array( 'actor:life' => 4 ), array( '6' ), null, INF );
+$check( is_wp_error( $missing ) && 'root/1' === $missing->get_error_data()['path'] &&
+	is_wp_error( ps_pen_paper_physics_program_preview( $event_program, array(), array(), array( 'actor:life' => 4 ), array( '6' ) ) ),
+	'An absent event or property did not report the failing block.' );
+$invalid_event_program = $event_program; $invalid_event_program['steps'][0]['key'] = '';
+$check( ! ps_pen_paper_physics_program_valid( $invalid_event_program ), 'Empty event property key was accepted.' );
+$npc_event = array( 'event' => 'npc_decision', 'tags' => array(), 'properties' => array(), 'reaction_total' => 8,
+	'success' => false, 'kind' => 'human', 'categories' => array( 'Wache' ), 'entry_tag' => null );
+$npc_program = array( 'version' => 2, 'name' => 'NPC-Reaktion', 'description' => 'Liest Ereigniswerte.', 'steps' => array(
+	array( 'type' => 'event', 'source' => 'tag', 'key' => 'Misserfolg' ),
+	array( 'type' => 'condition', 'operator' => 'eq', 'operand' => $literal( true ), 'then' => array(
+		array( 'type' => 'event', 'source' => 'npc_total', 'key' => '' ),
+	), 'else' => array() ),
+) );
+$npc_result = ps_pen_paper_physics_program_event_preview( $npc_program, array(), $triggers, $event_tags, $npc_event,
+	array(), array(), array( '6' ), null, INF );
+$check( ! is_wp_error( $npc_result ) && 8 === $npc_result['result']['value'] &&
+	true === $npc_result['result']['trace'][0]['value'], 'NPC outcome tags or total were not available to the engine.' );
+$npc_program['steps'][0] = array( 'type' => 'event', 'source' => 'npc_success', 'key' => '' );
+$npc_program['steps'] = array( $npc_program['steps'][0] );
+$npc_result = ps_pen_paper_physics_program_event_preview( $npc_program, array(), $triggers, $event_tags, $npc_event,
+	array(), array(), array( '6' ), null, INF );
+$check( ! is_wp_error( $npc_result ) && false === $npc_result['result']['value'], 'NPC failure was not represented as false.' );
 
 WP_CLI::success( 'Universe physics calculation validates terms, resolves values and records dice and steps without changing game state.' );

@@ -50,7 +50,8 @@ try {
 	wp_set_current_user( $users['owner'] );
 	$check( $universe_id === ps_pen_paper_save_universe( $universe_id, array( 'name' => 'Renamed', 'description' => '' ), '2' ) &&
 		$formula === ps_pen_paper_universe_document( $universe_id )['physics_formulas'][ $id ], 'Universe edit removed formula.' );
-	$rules = ps_pen_paper_save_rules( $universe_id, array( 'name' => 'Physics rules', 'description' => '', 'dice' => array( '6' ), 'fields' => array(
+	$rules = ps_pen_paper_save_rules( $universe_id, array( 'name' => 'Physics rules', 'description' => '', 'dice' => array( '6' ),
+		'dice_mechanics' => array( 'sum', 'pool', 'highest', 'lowest' ), 'fields' => array(
 		array( 'id' => '', 'label' => 'Geschick', 'type' => 'attribute', 'description' => '', 'min' => '0', 'max' => '20', 'start' => '5' ),
 		array( 'id' => '', 'label' => 'Energie', 'type' => 'resource', 'description' => '', 'min' => '0', 'max' => '20', 'start' => '7' ),
 	) ), '0' );
@@ -1081,8 +1082,17 @@ try {
 	$check( is_wp_error( ps_pen_paper_save_universe_physics_program( $universe_id, $macro_id, $program, (string) $document['revision'] ) ), 'Unauthorized V2 edit was accepted.' );
 	wp_set_current_user( $users['owner'] );
 	$program['steps'][0]['operand']['value'] = 7;
+	$program['steps'][] = array( 'type' => 'global', 'enabled' => true, 'trigger' => wp_generate_uuid4(), 'priority' => 'before' );
+	$check( is_wp_error( ps_pen_paper_save_universe_physics_program( $universe_id, $macro_id, $program, (string) $document['revision'] ) ) &&
+		$document === ps_pen_paper_universe_document( $universe_id ), 'Missing global trigger was saved.' );
+	$program['steps'][1]['trigger'] = 'a10a0001-0000-4000-8000-000000000001';
 	$check( $macro_id === ps_pen_paper_save_universe_physics_program( $universe_id, $macro_id, $program, (string) $document['revision'] ), 'V2 macro update failed.' );
 	$document = ps_pen_paper_universe_document( $universe_id );
+	$check( $document['physics_programs'][ $macro_id ] === $program, 'Global rule parameter did not persist.' );
+	$invalid_trigger_document = $document;
+	$invalid_trigger_document['physics_programs'][ $macro_id ]['steps'][1]['trigger'] = wp_generate_uuid4();
+	$check( ! ps_pen_paper_prepare_import_validate_known( '_pspp_universe', $invalid_trigger_document, array( 'parent_id' => 0 ), array() ),
+		'Import accepted a missing global trigger.' );
 	$preview = ps_pen_paper_physics_program_preview( $caller, $document['physics_programs'], array(), array(), array( '6' ), $caller_id );
 	$check( ! is_wp_error( $preview ) && 7 === $preview['value'], 'Saved macro did not resolve its live version.' );
 	$check( $universe_id === ps_pen_paper_save_universe( $universe_id, array( 'name' => 'Renamed again', 'description' => '' ), (string) $document['revision'] ),
@@ -1091,7 +1101,7 @@ try {
 	$check( $document['physics_programs'] === $updated_document['physics_programs'], 'Universe edit removed V2 programs.' );
 	$document = $updated_document;
 	$run_program = array( 'version' => 2, 'name' => 'Verbindliches Makro', 'description' => 'Würfelt und setzt Figurenwerte.', 'steps' => array(
-		array( 'type' => 'roll', 'expression' => 'W6' ),
+		array( 'type' => 'roll', 'expression' => '2W6', 'mechanic' => 'pool', 'threshold' => 4 ),
 		array( 'type' => 'macro', 'id' => $macro_id ),
 		array( 'type' => 'roll', 'expression' => 'W6' ),
 		array( 'type' => 'limit', 'min' => null, 'max' => 1 ),
@@ -1116,7 +1126,8 @@ try {
 	$receipt_data = array( 'version' => 2, 'id' => $program_token, 'program_id' => $run_id, 'rules' => $details['rules'],
 		'bounds' => $details['bounds'], 'result' => $details['result'] );
 	$receipt_replay = ps_pen_paper_physics_program_preview( $run_program, $details['result']['macros'], $details['result']['facts'],
-		$details['result']['before'], $details['rules']['dice'], $run_id, INF, $program_rolls );
+		$details['result']['before'], $details['rules']['dice'], $run_id, INF, $program_rolls, null, null, null,
+		ps_pen_paper_allowed_dice_mechanics( $details['rules'] ) );
 	$check( $details['result'] === $receipt_replay, 'V2 receipt replay failed: ' . ( is_wp_error( $receipt_replay ) ? $receipt_replay->get_error_message() : 'result mismatch' ) );
 	$check( ps_pen_paper_valid_program_execution_receipt( $receipt_data ), 'V2 preview receipt did not validate before execution.' );
 	$before_actor = ps_pen_paper_raw_character_state( $character ); $before_target = ps_pen_paper_raw_character_state( $target_character );
@@ -1176,6 +1187,94 @@ try {
 		7 === $receipts[0]['physics']['result']['macros'][ $macro_id ]['steps'][0]['operand']['value'],
 		'Changing a live macro invalidated its historical V2 receipt.' );
 	$document = ps_pen_paper_universe_document( $universe_id );
+	$event_program = array( 'version' => 2, 'name' => 'Manuelles Ereignis', 'description' => 'Fragt das Ereignis ab.', 'steps' => array(
+		array( 'type' => 'event', 'source' => 'event', 'key' => '' ),
+		array( 'type' => 'value', 'operand' => array( 'type' => 'literal', 'value' => 0 ) ),
+		array( 'type' => 'effect', 'target' => 'actor:' . $attribute, 'operator' => 'add' ),
+	) );
+	$event_id = ps_pen_paper_save_universe_physics_program( $universe_id, '', $event_program, (string) $document['revision'] );
+	$check( is_string( $event_id ), 'Event-value macro could not be saved.' );
+	$document = ps_pen_paper_universe_document( $universe_id );
+	$event_details = ps_pen_paper_physics_program_character_preview( $universe_id, (string) $document['revision'], $event_id,
+		$event_program, array( 'actor' => $character, 'target' => 0 ), ps_pen_paper_scope_epoch( $universe_id ), INF, true );
+	$check( ! is_wp_error( $event_details ) && array() === $event_details['sequence']['global_runs'] &&
+		'program_execution' === $event_details['result']['trace'][0]['value'], 'Manual event was not available without global rules.' );
+	$event_receipt = array( 'version' => 3, 'id' => wp_generate_uuid4(), 'program_id' => $event_id, 'rules' => $event_details['rules'],
+		'bounds' => $event_details['bounds'], 'result' => $event_details['result'], 'programs' => $event_details['programs'],
+		'triggers' => $event_details['triggers'], 'sequence' => $event_details['sequence'] );
+	$check( ps_pen_paper_valid_program_sequence_receipt( $event_receipt ), 'Event value without global rules could not be replayed.' );
+	$bad_event_receipt = $event_receipt; $bad_event_receipt['sequence']['event']['event'] = 'item_use';
+	$check( ! ps_pen_paper_valid_program_sequence_receipt( $bad_event_receipt ), 'Changed manual event was accepted in receipt.' );
+	$manual_global = array( 'version' => 2, 'name' => 'Global vor Makro', 'description' => 'Setzt einen Figurenwert zuerst.', 'steps' => array(
+		array( 'type' => 'global', 'enabled' => true, 'trigger' => 'b2000001-0000-4000-8000-000000000001', 'priority' => 'protect' ),
+		array( 'type' => 'roll', 'expression' => 'W6' ),
+		array( 'type' => 'value', 'operand' => array( 'type' => 'literal', 'value' => 2 ) ),
+		array( 'type' => 'effect', 'target' => 'target:' . $resource, 'operator' => 'set' ),
+	) );
+	$manual_global_id = ps_pen_paper_save_universe_physics_program( $universe_id, '', $manual_global, (string) $document['revision'] );
+	$check( is_string( $manual_global_id ), 'Manual global rule could not be saved.' );
+	$document = ps_pen_paper_universe_document( $universe_id );
+	$manual_local = array( 'version' => 2, 'name' => 'Makro nach Global', 'description' => 'Erhöht den vorbereiteten Wert.', 'steps' => array(
+		array( 'type' => 'value', 'operand' => array( 'type' => 'literal', 'value' => 1 ) ),
+		array( 'type' => 'effect', 'target' => 'target:' . $resource, 'operator' => 'add' ),
+	) );
+	$manual_local_id = ps_pen_paper_save_universe_physics_program( $universe_id, '', $manual_local, (string) $document['revision'] );
+	$check( is_string( $manual_local_id ), 'Local manual macro could not be saved.' );
+	$document = ps_pen_paper_universe_document( $universe_id );
+	$revision = (string) $document['revision']; $epoch = ps_pen_paper_scope_epoch( $universe_id );
+	$manual_participants = array( 'actor' => $character, 'target' => $target_character );
+	$before_manual = ps_pen_paper_raw_character_state( $target_character );
+	$conflict = ps_pen_paper_physics_program_character_preview( $universe_id, $revision, $manual_local_id,
+		$manual_local, $manual_participants, $epoch, INF, true );
+	$check( is_wp_error( $conflict ) && false !== strpos( $conflict->get_error_message(), 'Kritischer Konflikt' ) &&
+		$before_manual === ps_pen_paper_raw_character_state( $target_character ), 'Protected global value did not block a conflicting manual execution.' );
+	$manual_global['steps'][0]['priority'] = 'before';
+	$check( $manual_global_id === ps_pen_paper_save_universe_physics_program( $universe_id, $manual_global_id, $manual_global, $revision ),
+		'Manual global priority could not be changed.' );
+	$document = ps_pen_paper_universe_document( $universe_id ); $revision = (string) $document['revision'];
+	$manual_details = ps_pen_paper_physics_program_character_preview( $universe_id, $revision, $manual_local_id,
+		$manual_local, $manual_participants, $epoch, INF, true );
+	$check( ! is_wp_error( $manual_details ) && 1 === count( $manual_details['sequence']['global_runs'] ) &&
+		3 === $manual_details['result']['state'][ 'target:' . $resource ] && isset( $manual_details['aliases'][ $shared_id ] ),
+		'Manual global rule did not run before the local program: ' . ( is_wp_error( $manual_details ) ? $manual_details->get_error_message() : '' ) );
+	$program_token = wp_generate_uuid4();
+	$manual_preview = array( 'user_id' => get_current_user_id(), 'universe_id' => $universe_id, 'expires' => time() + 300,
+		'program_id' => $manual_local_id, 'revision' => $revision, 'epoch' => $epoch, 'participants' => $manual_participants, 'details' => $manual_details );
+	$check( set_transient( 'pspp_program_preview_' . $program_token, $manual_preview, 300 ), 'Manual global preview was not stored.' );
+	$tampered_preview = $manual_preview; $tampered_preview['details']['sequence']['global_runs'][0]['result']['trace'][1]['roll']['total']++;
+	$check( set_transient( 'pspp_program_preview_' . $program_token, $tampered_preview, 300 ) &&
+		is_wp_error( ps_pen_paper_execute_program_character_preview( $universe_id, $program_token, $manual_local, $manual_participants, INF ) ) &&
+		$before_manual === ps_pen_paper_raw_character_state( $target_character ) &&
+		set_transient( 'pspp_program_preview_' . $program_token, $manual_preview, 300 ), 'Tampered global preview was executed.' );
+	$fail_manual_write = static function ( $result, $object_id, $key ) use ( $target_character ) {
+		return $target_character === $object_id && '_pspp_character' === $key ? false : $result;
+	};
+	add_filter( 'update_post_metadata', $fail_manual_write, 10, 3 );
+	try { $failed = ps_pen_paper_execute_program_character_preview( $universe_id, $program_token, $manual_local, $manual_participants, INF ); }
+	finally { remove_filter( 'update_post_metadata', $fail_manual_write, 10 ); }
+	$check( is_wp_error( $failed ) && $before_manual === ps_pen_paper_raw_character_state( $target_character ), 'Global sequence did not roll back.' );
+	$executed = ps_pen_paper_execute_program_character_preview( $universe_id, $program_token, $manual_local, $manual_participants, INF );
+	$shared_after = ps_pen_paper_resolve_character_state( ps_pen_paper_get_campaign( $campaign_id ), get_post( $shared_id ), false );
+	$check( true === $executed && 3 === ps_pen_paper_raw_character_state( $target_character )['active']['values'][ $resource ]['current'] &&
+		! is_wp_error( $shared_after ) && 3 === $shared_after['active']['values'][ $resource ]['current'] &&
+		is_wp_error( ps_pen_paper_execute_program_character_preview( $universe_id, $program_token, $manual_local, $manual_participants, INF ) ),
+		'Global manual sequence did not execute atomically or was repeated.' );
+	$events = ps_pen_paper_get_events( ps_pen_paper_get_universe( $universe_id ), 1 );
+	$manual_receipts = is_wp_error( $events ) ? array() : array_values( array_filter( $events['events'], static function ( $event ) use ( $program_token ) {
+		return 'physics_executed' === $event['kind'] && $program_token === ( $event['physics']['id'] ?? null );
+	} ) );
+	$check( 1 === count( $manual_receipts ) && 3 === $manual_receipts[0]['physics']['version'] &&
+		ps_pen_paper_valid_physics_execution_event( $manual_receipts[0] ), 'Global sequence receipt did not validate.' );
+	$bad_global = $manual_receipts[0]; $bad_global['physics']['sequence']['global_runs'][0]['result']['trace'][1]['roll']['total']++;
+	$check( ! ps_pen_paper_valid_physics_execution_event( $bad_global ), 'Tampered global receipt was accepted.' );
+	ob_start(); ps_pen_paper_render_event_details( $manual_receipts[0] ); $manual_html = ob_get_clean();
+	$check( false !== strpos( $manual_html, 'Global vor Makro' ) && false !== strpos( $manual_html, 'Makro nach Global' ),
+		'Global and local macro traces were not rendered.' );
+	delete_transient( 'pspp_program_preview_' . $program_token ); $program_token = '';
+	$manual_global['steps'][2]['operand']['value'] = 4;
+	$check( $manual_global_id === ps_pen_paper_save_universe_physics_program( $universe_id, $manual_global_id, $manual_global, $revision ) &&
+		ps_pen_paper_valid_physics_execution_event( $manual_receipts[0] ), 'A later global edit invalidated a historical receipt.' );
+	$document = ps_pen_paper_universe_document( $universe_id );
 	$invalid_document = $document; $invalid_document['physics_programs'][ $macro_id ] = $cycle;
 	$check( ! ps_pen_paper_prepare_import_validate_known( '_pspp_universe', $invalid_document, array( 'parent_id' => 0 ), array() ),
 		'Import accepted cyclic V2 programs.' );
@@ -1222,16 +1321,20 @@ try {
 	$check( ! is_wp_error( $large_copy_document ) && $document['physics_formulas'] === $large_copy_document['physics_formulas'],
 		'Large collection changed during restoration.' );
 	$check( $document['physics_programs'] === $large_copy_document['physics_programs'], 'V2 programs changed during restoration.' );
-	$copied_receipts = array(); $page = 1;
+	$copied_receipts = array(); $copied_global_receipts = array(); $page = 1;
 	do {
 		$copy_events = ps_pen_paper_get_events( ps_pen_paper_get_universe( $large_copy_universe ), $page++ );
 		$check( ! is_wp_error( $copy_events ), 'Restored V2 history could not be read.' );
 		foreach ( $copy_events['events'] as $event ) {
 			if ( 'physics_executed' === $event['kind'] && 2 === ( $event['physics']['version'] ?? null ) ) { $copied_receipts[] = $event; }
+			if ( 'physics_executed' === $event['kind'] && 3 === ( $event['physics']['version'] ?? null ) ) { $copied_global_receipts[] = $event; }
 		}
 	} while ( $page <= $copy_events['pages'] );
 	$check( 1 === count( $copied_receipts ) && $receipts[0]['physics'] === $copied_receipts[0]['physics'] &&
 		$large_copy_universe === $copied_receipts[0]['object_id'], 'V2 receipt changed or disappeared during restoration.' );
+	$check( 1 === count( $copied_global_receipts ) && $manual_receipts[0]['physics'] === $copied_global_receipts[0]['physics'] &&
+		$large_copy_universe === $copied_global_receipts[0]['object_id'] && ps_pen_paper_valid_physics_execution_event( $copied_global_receipts[0] ),
+		'Global sequence receipt changed or disappeared during restoration.' );
 } finally {
 	wp_set_current_user( $original_user );
 	if ( is_string( $action_token ) && '' !== $action_token ) { delete_transient( 'pspp_physics_preview_' . $action_token ); }

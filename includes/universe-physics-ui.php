@@ -47,7 +47,7 @@ function ps_pen_paper_ajax_physics_program() {
 						'program_id' => $id, 'revision' => $revision, 'epoch' => $epoch, 'participants' => $participants, 'details' => $result );
 					if ( ! set_transient( 'pspp_program_preview_' . $token, $preview, 5 * MINUTE_IN_SECONDS ) ) {
 						$result = ps_pen_paper_physics_program_error( __( 'Die verbindliche Vorschau konnte nicht gespeichert werden. Es wurde nichts übernommen.', 'ps-pen-paper' ) );
-					} else { $result = array( 'result' => $result['result'], 'token' => $token ); }
+					} else { $result = array( 'result' => $result['sequence'] ?? $result['result'], 'token' => $token ); }
 				}
 			}
 		}
@@ -69,8 +69,16 @@ function ps_pen_paper_ajax_physics_program() {
 			} else {
 				$seconds = (int) ini_get( 'max_execution_time' );
 				$deadline = $seconds > 0 ? microtime( true ) + $seconds * 0.8 : INF;
-				$result = ps_pen_paper_physics_program_preview( $program, $document['physics_programs'] ?? array(),
-					$context['facts'], $context['state'], $rules['dice'], '' === $id ? null : $id, $deadline );
+				$raw_event = isset( $_POST['event_context'] ) && is_string( $_POST['event_context'] ) ? trim( wp_unslash( $_POST['event_context'] ) ) : '';
+				if ( '' !== $raw_event ) {
+					$event = json_decode( $raw_event, true );
+					$result = ps_pen_paper_physics_program_event_preview( $program, $document['physics_programs'] ?? array(),
+						ps_pen_paper_physics_program_triggers( $document ), ps_pen_paper_physics_event_tags( $document ), $event,
+						$context['facts'], $context['state'], $rules['dice'], '' === $id ? null : $id, $deadline, null, ps_pen_paper_allowed_dice_mechanics( $rules ) );
+				} else {
+					$result = ps_pen_paper_physics_program_preview( $program, $document['physics_programs'] ?? array(),
+						$context['facts'], $context['state'], $rules['dice'], '' === $id ? null : $id, $deadline, null, null, null, null, ps_pen_paper_allowed_dice_mechanics( $rules ) );
+				}
 			}
 		}
 	} else {
@@ -104,7 +112,7 @@ function ps_pen_paper_render_physics_program_editor( $universe, $document ) {
 			$characters[ $character->ID ] = $state['active']['name'];
 		}
 	}
-	$data = array( 'program' => $program, 'programs' => $programs, 'id' => $id,
+	$data = array( 'program' => $program, 'programs' => $programs, 'triggers' => ps_pen_paper_physics_program_triggers( $document ), 'id' => $id,
 		'index' => $index, 'characters' => $characters, 'universe' => (int) $universe->ID, 'revision' => $document['revision'],
 		'epoch' => $epoch, 'nonce' => wp_create_nonce( 'pspp_campaign_' . $universe->ID ),
 		'url' => admin_url( 'admin-ajax.php' ) );

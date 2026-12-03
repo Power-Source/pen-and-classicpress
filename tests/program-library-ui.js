@@ -42,8 +42,12 @@ for (let index = 0; index < 1000; index++) {
 }
 const config = {
 	program: program('Aktuelle Regel', 'Beschreibung'), programs, id: 'id1',
-	index: { fields: {}, items: {}, npcs: {} }, triggers: { 'trigger-a': { name: 'Gegenstand benutzen' } },
-	characters: {}, universe: 1, revision: 1, epoch: 'epoch', nonce: 'nonce', url: '/ajax'
+	index: { fields: {}, items: {
+		12: { entry_tag: '11111111-1111-4111-8111-111111111111', name: 'Elixier', properties: {}, tags: [] },
+		13: { entry_tag: null, name: 'Alter Gegenstand', properties: {}, tags: [] }
+	}, npcs: {} }, triggers: { 'trigger-a': { name: 'Gegenstand benutzen' } },
+	characters: {}, universe: 1, revision: 1, epoch: 'epoch', nonce: 'nonce', url: '/ajax',
+	restUrl: '/rest/program-execution', restNonce: 'rest-nonce'
 };
 const root = new Element('section');
 root.dataset.programConfig = JSON.stringify(config);
@@ -60,11 +64,27 @@ class FormData {
 	append(key, value) { this.values[key] = value; }
 }
 let resolveSave;
+let previewError = false;
+let savedProgram;
+const restRequests = [];
 const fetch = async (url, options) => {
+	if (url === config.restUrl) {
+		const body = JSON.parse(options.body);
+		restRequests.push({ body, options });
+		if (previewError) return { ok: false, json: async () => ({ message: 'Baustein root/2 ist blockiert.', data: { path: 'root/2' } }) };
+		if (body.operation === 'execute') return { ok: true, json: async () => ({ executed: true }) };
+		return { ok: true, json: async () => ({ token: 'preview', result: {
+			program: config.program, value: 1, state: {}, trace: [{ path: 'root/1', type: 'value', value: 1 }]
+		} }) };
+	}
 	if (options.body.values.program_operation === 'save') {
+		savedProgram = JSON.parse(options.body.values.program);
 		return new Promise((resolve) => { resolveSave = resolve; });
 	}
-	return { json: async () => ({ success: true, data: { token: 'preview', result: { program: config.program, value: 1, state: {}, trace: [] } } }) };
+	if (previewError) return { json: async () => ({ success: false, data: { message: 'Baustein root/2 ist blockiert.', path: 'root/2' } }) };
+	return { json: async () => ({ success: true, data: { token: 'preview', result: {
+		program: config.program, value: 1, state: {}, trace: [{ path: 'root/1', type: 'value', value: 1 }]
+	} } }) };
 };
 vm.runInNewContext(fs.readFileSync(require.resolve('../assets/program-editor.js'), 'utf8'), {
 	document: { createElement: (tag) => new Element(tag), querySelectorAll: () => [root] },
@@ -78,6 +98,7 @@ vm.runInNewContext(fs.readFileSync(require.resolve('../assets/program-editor.js'
 	const status = all(root).find((element) => element.role === 'status' && element.textContent.includes('Makros · Seite'));
 	const list = all(root).find((element) => element.class === 'pspp-program-library-list');
 	const next = byText(root, 'button', 'Weiter');
+	assert.ok(byText(root, 'p', '1 Gegenstandsvorlage und 0 Bestiariumsvorlagen haben noch kein Eintrags-Tag. Speichere die betreffenden Vorlagen erneut, damit sie auswählbar werden.'));
 	assert.equal(status.textContent, '1000 Makros · Seite 1 von 100');
 	assert.equal(list.children.length, 10);
 	next.dispatch('click');
@@ -101,8 +122,30 @@ vm.runInNewContext(fs.readFileSync(require.resolve('../assets/program-editor.js'
 	await new Promise((resolve) => setImmediate(resolve));
 	const execute = byText(root, 'button', 'Vorschau verbindlich übernehmen');
 	assert.equal(execute.disabled, false);
+	assert.equal(restRequests[0].body.operation, 'prepare');
+	assert.equal(restRequests[0].options.headers['X-WP-Nonce'], 'rest-nonce');
+	assert.equal(restRequests[0].body.result_type, 'any');
+	assert.deepEqual(restRequests[0].body.participants, { actor: 0, target: 0 });
+	assert.equal(byText(root, 'li', 'Ablauf → Baustein 1 · Wert oder Quelle · 1').textContent.includes('Baustein 1'), true);
 	search.value = 'Probe 1'; search.dispatch('input');
 	assert.equal(execute.disabled, false);
+	execute.dispatch('click');
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.equal(restRequests[1].body.operation, 'execute');
+	assert.equal(restRequests[1].body.token, 'preview');
+	assert.ok(byText(root, 'p', 'Die Vorschau wurde verbindlich übernommen und protokolliert.'));
+	const resultType = all(root).find((element) => element.tag === 'label' && element.textContent === 'Erwartetes Endergebnis der verbindlichen Vorschau ').querySelector('select');
+	resultType.value = 'number'; resultType.dispatch('change');
+	byText(root, 'button', 'Verbindliche Vorschau vorbereiten').dispatch('click');
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.equal(restRequests[2].body.result_type, 'number');
+	resultType.value = 'text'; resultType.dispatch('change');
+	assert.equal(execute.disabled, true);
+	previewError = true;
+	byText(root, 'button', 'Verbindliche Vorschau vorbereiten').dispatch('click');
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.equal(execute.disabled, true);
+	assert.ok(byText(root, 'p', 'Ablauf → Baustein 2 ist blockiert.'));
 	trigger.value = ''; trigger.dispatch('change');
 	filter.value = 'all'; filter.dispatch('change');
 	search.value = 'Probe 777'; search.dispatch('input');
@@ -112,7 +155,30 @@ vm.runInNewContext(fs.readFileSync(require.resolve('../assets/program-editor.js'
 	windowEvents.beforeunload(changed);
 	assert.equal(changed.defaultPrevented, true);
 
+	byText(root, 'button', 'Wenn / sonst').dispatch('click');
+	let condition = all(root).find((element) => element.class === 'pspp-program-step' && byText(element, 'strong', '2. Wenn / sonst'));
+	let kind = condition.children.find((element) => element.tag === 'label' && element.textContent === 'Quelle ').querySelector('select');
+	kind.value = 'string'; kind.dispatch('change');
+	condition = all(root).find((element) => element.class === 'pspp-program-step' && byText(element, 'strong', '2. Wenn / sonst'));
+	const tagChoice = condition.children.find((element) => element.tag === 'label' && element.textContent === 'Oder Eintrag ').querySelector('select');
+	assert.equal(tagChoice.children[1].textContent, 'Gegenstand · Elixier');
+	tagChoice.value = '11111111-1111-4111-8111-111111111111'; tagChoice.dispatch('change');
+	byText(root, 'button', 'Variable speichern').dispatch('click');
+	let variable = all(root).find((element) => element.class === 'pspp-program-step' && byText(element, 'strong', '3. Variable speichern'));
+	let name = variable.children.find((element) => element.tag === 'label' && element.textContent === 'Variablenname ').querySelector('input');
+	name.value = 'Bonus'; name.dispatch('input');
+	byText(root, 'button', 'Wert oder Quelle').dispatch('click');
+	let value = all(root).find((element) => element.class === 'pspp-program-step' && byText(element, 'strong', '4. Wert oder Quelle'));
+	const valueKind = value.children.find((element) => element.tag === 'label' && element.textContent === 'Quelle ').querySelector('select');
+	valueKind.value = 'variable'; valueKind.dispatch('change');
+	value = all(root).find((element) => element.class === 'pspp-program-step' && byText(element, 'strong', '4. Wert oder Quelle'));
+	name = value.children.find((element) => element.tag === 'label' && element.textContent === 'Variablenname ').querySelector('input');
+	name.value = 'Bonus'; name.dispatch('input');
 	byText(root, 'button', 'Makro speichern').dispatch('click');
+	assert.equal(savedProgram.steps[1].operand.value, '11111111-1111-4111-8111-111111111111');
+	assert.equal(savedProgram.steps[2].name, 'Bonus');
+	assert.equal(savedProgram.steps[3].operand.type, 'variable');
+	assert.equal(savedProgram.steps[3].operand.value, 'Bonus');
 	const title = all(root).find((element) => element.tag === 'input' && element.value === 'Aktuelle Regel');
 	title.value = 'Noch nicht gespeichert'; title.dispatch('input');
 	resolveSave({ json: async () => ({ success: true, data: { id: 'id1', revision: 2 } }) });

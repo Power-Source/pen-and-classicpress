@@ -2,11 +2,12 @@
 'use strict';
 
 (() => {
-	const labels = { value: 'Wert oder Quelle', math: 'Rechnen', condition: 'Wenn / sonst', effect: 'Wert verändern', limit: 'Grenze', roll: 'Würfeln', macro: 'Makro', global: 'Globale Regel', event: 'Ereigniswert abfragen' };
+	const labels = { value: 'Wert oder Quelle', variable: 'Variable speichern', math: 'Rechnen', condition: 'Wenn / sonst', effect: 'Wert verändern', limit: 'Grenze', roll: 'Würfeln', macro: 'Makro', global: 'Globale Regel', event: 'Ereigniswert abfragen' };
 	const operand = () => ({ type: 'literal', value: 0 });
 	const makeStep = (type, id) => {
 		switch (type) {
 			case 'value': return { type, operand: operand() };
+			case 'variable': return { type, name: '' };
 			case 'math': return { type, operator: 'add', operand: operand(), rounding: 'nearest' };
 			case 'condition': return { type, operator: 'eq', operand: operand(), then: [], else: [] };
 			case 'effect': return { type, target: '', operator: 'set' };
@@ -176,17 +177,29 @@
 					card.append(button('↓', () => { if (index + 1 < items.length) { [items[index + 1], items[index]] = [items[index], items[index + 1]]; render(); } }));
 					card.append(button('Entfernen', () => { items.splice(index, 1); render(); }));
 					if (step.operand) {
-						const kind = step.operand.type === 'source' ? 'source' : typeof step.operand.value;
-						card.append(select('Quelle', kind, { number: 'Zahl', string: 'Text', boolean: 'Ja / Nein', source: 'Quelle' }, (v) => {
-							step.operand.type = v === 'source' ? 'source' : 'literal';
+						const kind = step.operand.type === 'literal' ? typeof step.operand.value : step.operand.type;
+						card.append(select('Quelle', kind, { number: 'Zahl', string: 'Text', boolean: 'Ja / Nein', source: 'Quelle', variable: 'Variable im Ablauf' }, (v) => {
+							step.operand.type = ['source', 'variable'].includes(v) ? v : 'literal';
 							step.operand.value = v === 'number' ? 0 : v === 'boolean' ? false : '';
 							render();
 						}));
 						if (kind === 'number') card.append(number('Wert', step.operand.value, (v) => { step.operand.value = v; }));
 						else if (kind === 'boolean') card.append(select('Wert', String(step.operand.value), { true: 'Ja', false: 'Nein' }, (v) => { step.operand.value = v === 'true'; }));
-						else if (kind === 'string') card.append(text('Wert', step.operand.value, (v) => { step.operand.value = v; }));
+						else if (kind === 'string') {
+							card.append(text('Wert', step.operand.value, (v) => { step.operand.value = v; }));
+							if (step.type === 'condition') {
+								const tags = { '': 'Eintrags-Tag auswählen' };
+								Object.values(config.index.items).forEach((item) => { if (item.entry_tag) tags[item.entry_tag] = `Gegenstand · ${item.name}`; });
+								Object.values(config.index.npcs).forEach((npc) => { if (npc.entry_tag) tags[npc.entry_tag] = `Bestiarium · ${npc.name}`; });
+								card.append(select('Oder Eintrag', tags[step.operand.value] ? step.operand.value : '', tags, (v) => {
+									if (v) { step.operand.value = v; render(); }
+								}));
+							}
+						}
+						else if (kind === 'variable') card.append(text('Variablenname', step.operand.value, (v) => { step.operand.value = v; }));
 						else card.append(sourceSelector('Wert auswählen', step.operand.value, (v) => { step.operand.value = v; }));
 					}
+					if (step.type === 'variable') card.append(text('Variablenname', step.name, (v) => { step.name = v; }));
 					if (step.type === 'math') {
 						card.append(select('Rechenart', step.operator, { add: '+', subtract: '−', multiply: '×', divide: '÷' }, (v) => { step.operator = v; }));
 						card.append(select('Rundung', step.rounding, { down: 'Abwärts', nearest: 'Nächste Zahl', up: 'Aufwärts' }, (v) => { step.rounding = v; }));
@@ -329,7 +342,7 @@
 			eventContext.value = JSON.stringify({ event: 'item_use', tags: [], properties: {}, reaction_total: null, success: null, kind: null, categories: [], entry_tag: null }, null, 2);
 			changed();
 		}));
-		let actor = '0', target = '0';
+		let actor = '0', target = '0', resultType = 'any';
 		const characterOptions = { 0: 'Keine Figur', ...config.characters };
 		const sourceLabels = new Map(sourceGroups.flatMap((group) => group.options));
 		const sourceCaption = (key, selection = { actor, target }) => {
@@ -347,6 +360,11 @@
 		const characters = node('fieldset', null);
 		characters.append(node('legend', 'Vorschau mit Universumsfiguren'));
 		characters.append(node('p', 'Die Vorschau liest freigegebene Universumsfiguren und ausgewählte Katalogvorlagen und verändert keine Spielstände. Gegenstandsgebrauch und NPC-Reaktionen sind noch nicht automatisch an freie Makros angeschlossen.'));
+		const untaggedItems = Object.values(config.index.items).filter((item) => !item.entry_tag).length;
+		const untaggedNpcs = Object.values(config.index.npcs).filter((npc) => !npc.entry_tag).length;
+		if (untaggedItems || untaggedNpcs) {
+			characters.append(node('p', `${untaggedItems} ${untaggedItems === 1 ? 'Gegenstandsvorlage' : 'Gegenstandsvorlagen'} und ${untaggedNpcs} ${untaggedNpcs === 1 ? 'Bestiariumsvorlage' : 'Bestiariumsvorlagen'} haben noch kein Eintrags-Tag. Speichere die betreffenden Vorlagen erneut, damit sie auswählbar werden.`, { role: 'status' }));
+		}
 		characters.append(select('Handelnde Figur', actor, characterOptions, (v) => { actor = v; }),
 			select('Betroffene Figur', target, characterOptions, (v) => { target = v; }));
 		const pathLabel = (path) => path.replace(/^root/, 'Ablauf').replace(/\/then/g, ' → Wenn erfüllt')
@@ -359,6 +377,7 @@
 			run.trace.forEach((entry) => {
 				let caption = `${pathLabel(entry.path)} · ${labels[entry.type] || entry.type}`;
 				if (entry.target) caption += ` · ${sourceCaption(entry.target, selection)}: ${shownValue(entry.before)} → ${shownValue(entry.after)}`;
+				else if (entry.type === 'variable') caption += ` · ${entry.name}: ${shownValue(entry.value)}`;
 				else if (entry.type === 'condition') caption += entry.matched ? ' · erfüllt' : ' · nicht erfüllt';
 				else if (entry.type === 'roll') caption += ` · ${entry.roll.expression}: ${shownValue(entry.value)}`;
 				else if (entry.type === 'macro') caption += ` · ${run.macros[entry.macro_id]?.name || 'Makro'}`;
@@ -389,12 +408,24 @@
 				program_operation: operation, program: JSON.stringify(submittedProgram), context: context.value, event_context: eventContext.value,
 				program_actor: actor, program_target: target, program_preview_token: executionToken }).forEach(([key, value]) => form.append(key, value));
 			try {
-				const response = await fetch(config.url, { method: 'POST', credentials: 'same-origin', body: form });
-				const result = await response.json();
+				const rest = ['prepare_execution', 'execute_program'].includes(operation);
+				const response = rest
+					? await fetch(config.restUrl, { method: 'POST', credentials: 'same-origin', cache: 'no-store',
+						headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': config.restNonce },
+						body: JSON.stringify({ operation: operation === 'prepare_execution' ? 'prepare' : 'execute',
+							program_id: config.id, program: submittedProgram, revision: String(config.revision), epoch: config.epoch, result_type: resultType,
+							participants: { actor: Number(actor), target: Number(target) }, token: executionToken }) })
+					: await fetch(config.url, { method: 'POST', credentials: 'same-origin', body: form });
+				const payload = await response.json();
+				const result = rest
+					? (response.ok ? { success: true, data: payload } : { success: false, data: { message: payload.message, path: payload.data && payload.data.path } })
+					: payload;
 				if (!result.success) {
 					const path = result.data.path;
 					let message = displayMessage(result.data.message, submittedCharacters);
-					if (path) message = message.includes(path) ? message.split(path).join(pathLabel(path)) : `${message} (${pathLabel(path)})`;
+					if (path) message = message.includes(path)
+						? message.split(`Baustein ${path}`).join(pathLabel(path)).split(path).join(pathLabel(path))
+						: `${message} (${pathLabel(path)})`;
 					feedback.textContent = message;
 					return;
 				}
@@ -432,6 +463,12 @@
 			finally { pending = false; }
 		};
 		characters.append(button('Figurenvorschau', () => request('preview_characters')));
+		const resultTypeField = select('Erwartetes Endergebnis der verbindlichen Vorschau', resultType,
+			{ any: 'Keine Typvorgabe', number: 'Zahl', text: 'Text oder Tag', boolean: 'Ja / Nein' }, (value) => { resultType = value; });
+		resultTypeField.querySelector('select').addEventListener('change', (event) => {
+			event.stopPropagation(); changeNumber++; previewToken = ''; execute.disabled = true;
+		});
+		characters.append(resultTypeField);
 		characters.append(button('Verbindliche Vorschau vorbereiten', () => request('prepare_execution')), execute);
 		canvas.append(characters, examples, button('Vorschau mit Beispielwerten', () => request('preview')), button('Makro speichern', () => request('save')), feedback, output);
 		edit.append(palette, canvas); app.append(edit); render(); dirty = false;

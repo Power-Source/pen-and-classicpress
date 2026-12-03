@@ -121,6 +121,9 @@ Ersatzregeln ausgeführt.
 
 Am Spieltisch und Bogen bleiben eigene Folgen sichtbar. Unzulässige Aktionen
 sind gesperrt; gültige vorbereitete Rettungsaktionen bleiben nutzbar.
+In einer Spielrunde aktualisiert der Spieltisch die eigenen Folgen regelmäßig
+über seine geschützte Schnittstelle, auch wenn sie anderswo geändert wurden.
+Andere Teilnehmende erhalten darüber keine privaten Folgen deiner Figur.
 **Gewonnen**, **Verloren** und **Neutral abgeschlossen** sind davon unabhängig:
 Ein Ziel kann scheitern, obwohl alle überleben, oder erreicht werden, obwohl
 eine Figur stirbt. Ressourcen, Folgen und Verlauf bleiben nach Abschluss bestehen.

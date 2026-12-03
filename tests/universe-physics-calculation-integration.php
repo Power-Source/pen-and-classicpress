@@ -189,6 +189,34 @@ $check( ! is_wp_error( $preview ) && 8 === $preview['state']['actor:life'] && 8 
 	$original_state === $preview['before'] && array( 'item:poison' => true ) === $preview['facts'] &&
 	4 === $original_state['actor:life'] && $preview['macros'][ $macro_id ] === $macro,
 	'Program did not combine ordered effects, sources, conditions and a frozen macro without changing input.' );
+$variable = static function ( $name ) { return array( 'type' => 'variable', 'value' => $name ); };
+$variable_macro_id = wp_generate_uuid4();
+$variable_macro = array( 'version' => 2, 'name' => 'Bonus', 'description' => 'Verwendet und aktualisiert eine Variable.', 'steps' => array(
+	array( 'type' => 'value', 'operand' => $variable( 'Bonus' ) ),
+	array( 'type' => 'math', 'operator' => 'multiply', 'operand' => $literal( 2 ), 'rounding' => 'nearest' ),
+	array( 'type' => 'variable', 'name' => 'Bonus' ),
+) );
+$variable_program = array( 'version' => 2, 'name' => 'Variable', 'description' => 'Übergibt einen Wert an ein Makro.', 'steps' => array(
+	array( 'type' => 'value', 'operand' => $literal( 3 ) ),
+	array( 'type' => 'variable', 'name' => 'Bonus' ),
+	array( 'type' => 'macro', 'id' => $variable_macro_id ),
+	array( 'type' => 'value', 'operand' => $variable( 'Bonus' ) ),
+	array( 'type' => 'effect', 'target' => 'actor:life', 'operator' => 'add' ),
+) );
+$variable_preview = ps_pen_paper_physics_program_preview( $variable_program, array( $variable_macro_id => $variable_macro ), array(), $original_state, array( '6' ) );
+$check( ! is_wp_error( $variable_preview ) && 10 === $variable_preview['state']['actor:life'] &&
+	6 === $variable_preview['value'] && 4 === $original_state['actor:life'],
+	'Variables were not shared and updated across a macro call, or changed the input.' );
+$variable_replay = ps_pen_paper_physics_program_preview( $variable_program, $variable_preview['macros'], array(), $original_state,
+	array( '6' ), null, null, array(), count( $variable_preview['trace'] ) );
+$check( $variable_preview === $variable_replay, 'Variable-containing macro did not replay deterministically.' );
+$missing_variable = $variable_program; array_shift( $missing_variable['steps'] ); array_shift( $missing_variable['steps'] );
+$error = ps_pen_paper_physics_program_preview( $missing_variable, array( $variable_macro_id => $variable_macro ), array(), $original_state, array( '6' ) );
+$check( is_wp_error( $error ) && 'root/1/macro/1' === $error->get_error_data()['path'],
+	'An unset variable was accepted or not located inside its macro.' );
+$empty_variable = $variable_program; $empty_variable['steps'] = array( array( 'type' => 'variable', 'name' => 'Bonus' ) );
+$check( is_wp_error( ps_pen_paper_physics_program_preview( $empty_variable, array(), array(), array(), array( '6' ) ) ),
+	'Saving a variable without a current value was accepted.' );
 $macro['steps'][0]['operand']['value'] = 3;
 $later = ps_pen_paper_physics_program_preview( $program, array( $macro_id => $macro ), array( 'item:poison' => false ), $original_state, array( '6' ) );
 $check( ! is_wp_error( $later ) && 7 === $later['state']['actor:life'] &&
@@ -225,6 +253,16 @@ $check( ! is_wp_error( $rolled ) && $rolled['value'] === $rolled['trace'][0]['ro
 	'Program dice were not recorded or respected the available dice.' );
 $replayed = ps_pen_paper_physics_program_preview( $roll, array(), array(), array(), array( '6' ), null, null, array( $rolled['trace'][0]['roll'] ) );
 $check( $rolled === $replayed, 'Replay did not retain the original dice and result.' );
+$check( is_wp_error( ps_pen_paper_physics_program_preview( $roll, array(), array(), array(), array( '6' ), null, null,
+	null, null, null, null, array( 'pool' ) ) ) &&
+	is_wp_error( ps_pen_paper_physics_program_preview( $roll, array(), array(), array(), array( '6' ), null, null,
+	array( $rolled['trace'][0]['roll'] ), null, null, null, array( 'pool' ) ) ),
+	'An implicit sum bypassed the dice mechanic settings in a new preview or execution replay.' );
+$check( $rolled === ps_pen_paper_physics_program_preview( $roll, array(), array(), array(), array( '6' ), null, null,
+	array( $rolled['trace'][0]['roll'] ), null, null, null, array( 'pool' ), true ) &&
+	is_wp_error( ps_pen_paper_physics_program_preview( $roll, array(), array(), array(), array( '6' ), null, null,
+	null, null, null, null, array( 'pool' ), true ) ),
+	'Historical implicit sums could not be replayed safely.' );
 $multi_roll = $roll;
 $multi_roll['steps'] = array(
 	array( 'type' => 'value', 'operand' => $literal( 1 ) ),

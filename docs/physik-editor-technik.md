@@ -79,9 +79,12 @@ Die Vorschau kann wahlweise manuell eingegebene JSON-Testdaten oder die Werte
 freigegebener Universumsfiguren verwenden; sie schreibt keine Spielstände.
 Bei der Figurenvorschau werden Feld- und individuelle Ressourcenobergrenzen
 für jede Wirkung geprüft. Dieselbe Figur kann noch nicht beide Rollen
-einnehmen; Kampagnenbögen sind noch nicht angeschlossen. Feldkennungen sowie einige
-Gegenstands- und NPC-Schlüssel sind als Vorschläge verfügbar, werden aber
-nicht automatisch in Vorschauwerte oder Spielkontext aufgelöst.
+einnehmen; Kampagnenbögen sind noch nicht angeschlossen. Katalogquellen
+für Gegenstandseigenschaften und Tags sowie Bestiariumswerte und Tags werden
+über stabile Eintrags-Tags aufgelöst. Die Figurenvorschau liest die
+Vorlagen, nicht die tatsächlichen Inventar- oder NPC-Instanzen.
+Lokale IDs älterer Testquellen werden nicht als Identität geraten und müssen
+neu ausgewählt werden.
 Die AJAX-Vorschau bricht vor Erreichen der konfigurierten PHP-Zeit- oder
 Speichergrenzen mit einer Meldung ab. Ist weder eine Zeit- noch eine
 Speichergrenze konfiguriert, wird die Vorschau aus Sicherheitsgründen
@@ -92,10 +95,27 @@ freigegebene Universumsfiguren angewendet werden. Vor der atomaren Übernahme
 werden Berechtigungen, Revision, Epoche, Figuren, Regeln und gemeinsame
 Bögen erneut geprüft. Würfe werden nicht neu erzeugt. Der V2-Protokollbeleg
 enthält die verwendeten Regel- und Makrofassungen sowie den vollständigen
-Ablauf und wird mit den gespeicherten Würfen deterministisch geprüft. Eine
+Ablauf und wird mit den gespeicherten Würfen deterministisch geprüft.
+Bei Katalogquellen werden zusätzlich die verwendeten Vorlagenstände im
+Beleg eingefroren und vor der Übernahme erneut geprüft. Eine
 Bestätigung kann nicht zweimal übernommen werden. Kampagnenfiguren,
 Gegenstands- und NPC-Aktionen sowie automatische Auslöser für V2 sind
 weiterhin nicht angeschlossen.
+
+Der Editor verwendet für diese Vorbereitung und Bestätigung
+`POST /ps-pen-paper/v1/universes/{id}/program-execution`. Die Anfrage enthält
+die Operation `prepare` oder `execute`, Makrokennung und gespeichertes Makro,
+Universumsrevision und Epoche sowie die beiden Figurenkennungen. `execute`
+benötigt zusätzlich den bei `prepare` ausgestellten Vorschau-Token. Die
+optionale Ergebnisanforderung `result_type` (`any`, `number`, `text` oder
+`boolean`) prüft den letzten Wert der lokalen Makrokette und wird an den
+Vorschau-Token gebunden. Ohne Angabe gilt `any`. Diese Anforderung wird noch
+nicht als Spielregel gespeichert oder bei Spielaktionen ausgewertet. Die
+Schnittstelle ist auf Universumsleitungen beschränkt, prüft das Makro gegen
+den gespeicherten Stand und verwendet die bestehenden Figuren- und
+Belegprüfungen. Sie akzeptiert keine vom Client vorgegebenen Spielwerte.
+Sie ist noch kein Spieltisch-Aktionsendpunkt und führt keine automatischen
+Ereignisse oder kampagnenbezogenen Makros aus.
 
 Der optionale Baustein `global` im Hauptablauf enthält `enabled`, eine
 Auslöser-UUID und `priority` (`protect` oder `before`). Ein gesetzter
@@ -149,12 +169,23 @@ Beispielwerte. Unbekannte Schlüssel bleiben bearbeitbar, statt beim Öffnen
 einer Regel verworfen zu werden. Die lesbare Vorschau verändert weder die
 API-Antwort noch den gespeicherten Ablauf.
 
+Der Baustein `variable` speichert den aktuellen Wert unter einem Namen.
+Operanden vom Typ `variable` lesen ihn wieder. Der Speicher wird bei jeder
+Programmausführung neu angelegt und von verschachtelten Makros desselben
+Ablaufs geteilt; globale Regeln und das lokale Makro haben jeweils ihren
+eigenen Speicher. Variable Werte werden nicht als Figurenwirkungen
+geschrieben. Die Ablaufspur und das deterministische Replay umfassen auch
+das Speichern und Lesen von Variablen.
+
 Würfelbausteine mit `mechanic` und `threshold` verwenden die bestehende
 Würfelmechanik für Pool, höchsten oder niedrigsten Würfel und prüfen die
 Freigabe im Regelwerk. Ältere Bausteine ohne diese Schlüssel behalten ihre
 Summen-Semantik. Die Ablaufspur bewahrt die Rohwürfel und ihre Summe;
 `value` enthält das Ergebnis der gewählten Mechanik. Replay prüft beides
 anhand der eingefrorenen Würfel und Regelwerksfassung.
+Auch ältere Bausteine ohne explizite Mechanik benötigen für neue
+Ausführungen die Freigabe der Würfelsumme. Bereits gespeicherte historische
+Belege bleiben prüfbar, wenn diese Freigabe damals fehlte.
 
 `ps_pen_paper_physics_source_index()` liest für die berechtigte
 Universumsleitung das aktuelle Regelwerk, Feldkennungen, Stufen-/EP-Vorgaben,

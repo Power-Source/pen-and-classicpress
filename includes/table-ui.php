@@ -74,7 +74,9 @@ function ps_pen_paper_render_table_character_status( $campaign, $participant ) {
 		echo '</dd></div>';
 	}
 	echo '</dl>';
+	echo '<div data-table-conditions aria-live="polite">';
 	ps_pen_paper_render_character_conditions( $campaign, $character, 0, true );
+	echo '</div>';
 	echo '<a href="#pspp-sheet">' . esc_html__( 'Charakterbogen öffnen', 'ps-pen-paper' ) . '</a></section>';
 }
 
@@ -99,6 +101,13 @@ function ps_pen_paper_render_table( $campaign, $page_id, $character_id ) {
 		'stopped' => __( 'Anwesenheitsanzeige beendet', 'ps-pen-paper' ),
 		'new' => __( 'Neue Nachrichten', 'ps-pen-paper' ),
 		'gm' => __( 'Spielleitung', 'ps-pen-paper' ), 'player' => __( 'Spieler', 'ps-pen-paper' ),
+		'conditions' => __( 'Charakterfolgen', 'ps-pen-paper' ),
+		'condition_local' => __( 'Nur dieser Kampagnen-/Rundenbogen', 'ps-pen-paper' ),
+		'condition_universe' => __( 'Dauerhaft am Universumscharakter', 'ps-pen-paper' ),
+		'condition_threshold' => __( 'Solange die Ressourcengrenze erreicht ist', 'ps-pen-paper' ),
+		'condition_also_local' => __( 'Zusätzlich lokal gespeichert; getrennt aufheben', 'ps-pen-paper' ),
+		'condition_block_actions' => __( 'Nur vorbereitete Rettungsaktionen', 'ps-pen-paper' ),
+		'condition_block_join' => __( 'Keine neue Runde', 'ps-pen-paper' ),
 	);
 	?>
 	<div class="pspp-table" data-table-initial-view="<?php echo $character_id ? 'sheet' : 'play'; ?>" data-table-player-view="<?php echo $player_view ? '1' : '0'; ?>" data-table-endpoint="<?php echo esc_url( rest_url( 'ps-pen-paper/v1/campaigns/' . $campaign->ID . '/table' ) ); ?>" data-table-epoch="<?php echo esc_attr( $epoch ); ?>" data-table-nonce="<?php echo esc_attr( wp_create_nonce( 'wp_rest' ) ); ?>" data-table-user="<?php echo esc_attr( get_current_user_id() ); ?>" data-table-labels="<?php echo esc_attr( wp_json_encode( $labels ) ); ?>">

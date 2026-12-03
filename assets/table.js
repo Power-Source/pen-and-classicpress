@@ -21,6 +21,7 @@
 	let stopped = false;
 	let initialized = false;
 	let timer;
+	let conditionSnapshot;
 	const portraits = new Map();
 
 	function renderPortrait(portrait, member) {
@@ -94,6 +95,34 @@
 	}
 
 	function render(state) {
+		const conditions = table.querySelector('[data-table-conditions]');
+		if (conditions && (Array.isArray(state.own_conditions) || state.own_conditions === null) && JSON.stringify(state.own_conditions) !== conditionSnapshot) {
+			conditionSnapshot = JSON.stringify(state.own_conditions);
+			const content = document.createDocumentFragment();
+			if (state.own_conditions && state.own_conditions.length) {
+				const container = document.createElement('div');
+				container.className = 'pspp-character-conditions';
+				const title = document.createElement('h4');
+				title.textContent = labels.conditions;
+				const list = document.createElement('ul');
+				state.own_conditions.forEach(function (condition) {
+					const item = document.createElement('li');
+					const name = document.createElement('strong');
+					name.textContent = condition.label;
+					const details = document.createElement('span');
+					const parts = [labels['condition_' + condition.scope]];
+					if (condition.also_local) parts.push(labels.condition_also_local);
+					if (condition.block_actions) parts.push(labels.condition_block_actions);
+					if (condition.block_join) parts.push(labels.condition_block_join);
+					details.textContent = ' · ' + parts.join(' · ');
+					item.append(name, details);
+					list.append(item);
+				});
+				container.append(title, list);
+				content.append(container);
+			}
+			conditions.replaceChildren(content);
+		}
 		const messages = table.querySelector('[data-physics-messages]');
 		if (messages && state.physics_messages) {
 			const current = Array.from(messages.children).map(function (item) { return Number(item.dataset.physicsMessageId); });

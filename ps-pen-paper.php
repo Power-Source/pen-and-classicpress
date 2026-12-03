@@ -127,6 +127,7 @@ add_action( 'template_redirect', 'ps_pen_paper_handle_frontend_action', 5 );
 add_action( 'wp_enqueue_scripts', 'ps_pen_paper_enqueue_frontend' );
 add_action( 'rest_api_init', 'ps_pen_paper_register_table_routes' );
 add_action( 'rest_api_init', 'ps_pen_paper_register_map_routes' );
+add_action( 'rest_api_init', 'ps_pen_paper_register_program_routes' );
 add_shortcode( 'ps_pen_paper', 'ps_pen_paper_frontend_shortcode' );
 add_filter( 'theme_page_templates', 'ps_pen_paper_page_templates' );
 add_filter( 'template_include', 'ps_pen_paper_frontend_template' );

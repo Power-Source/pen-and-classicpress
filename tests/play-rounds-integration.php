@@ -175,6 +175,12 @@ try {
 		false !== strpos( $guided_table, 'class="pspp-table-character-status"' ) &&
 		false === strpos( $guided_table, 'SECRET_ROUND_NOTE' ), 'Guided play lost its shared table, compact own character or private projection.' );
 	$alias_id = ps_pen_paper_play_round( $a )['participants'][0]['character_id'];
+	$table_request = new WP_REST_Request( 'GET', '/ps-pen-paper/v1/campaigns/' . $a . '/table' );
+	$table_request->set_param( 'id', $a );
+	$table_request->set_param( 'scope_epoch', ps_pen_paper_scope_epoch( $a ) );
+	$table_initial = $success( ps_pen_paper_table_request( $table_request ), 'Initial own condition request failed' );
+	$check( array() === $table_initial->get_data()['own_conditions'] && false !== strpos( $guided_table, 'data-table-conditions' ),
+		'The table did not expose an empty own condition projection.' );
 	$frontend_page = $success( wp_insert_post( array( 'post_type' => 'page', 'post_status' => 'publish',
 		'post_author' => $users['gm'], 'post_title' => 'Round sheet routing fixture', 'post_content' => '[ps_pen_paper]' ), true ), 'Frontend page fixture failed' );
 	$saved_query = $GLOBALS['wp_query']; $saved_get = $_GET;
@@ -302,6 +308,15 @@ try {
 	$success( ps_pen_paper_save_condition_policy( $world, $changed_policy, '3' ), 'Changed blocking condition failed' );
 	$success( ps_pen_paper_change_character_condition( $round_a, $alias_id, $injury_id, 'local', 'set',
 		(string) ps_pen_paper_raw_character_state( $alias_id )['revision'] ), 'Round injury failed' );
+	$gm_table = $success( ps_pen_paper_table_request( $table_request ), 'GM condition request failed' );
+	$check( null === $gm_table->get_data()['own_conditions'], 'The GM table exposed a participant’s private conditions.' );
+	wp_set_current_user( $users['player'] );
+	$player_table = $success( ps_pen_paper_table_request( $table_request ), 'Updated own condition request failed' );
+	$check( array( array( 'label' => 'Round injury', 'scope' => 'local', 'also_local' => false, 'block_actions' => false, 'block_join' => false ) ) === $player_table->get_data()['own_conditions'],
+		'The table did not return the actual own condition with the round’s frozen definition.' );
+	wp_set_current_user( $users['other'] );
+	$check( is_wp_error( ps_pen_paper_table_request( $table_request ) ), 'An unrelated round participant could read the table.' );
+	wp_set_current_user( $users['gm'] );
 	$check( true === ps_pen_paper_require_character_conditions( $round_a, $alias_id ),
 		'Updated universe condition blocked an existing round instead of using its prepared definition.' );
 	$condition_policy['revision'] = 5;

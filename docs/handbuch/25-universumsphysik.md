@@ -22,6 +22,13 @@ von oben nach unten ausgeführt; Bedingungen besitzen Bereiche für „Wenn
 erfüllt“ und „Sonst“. Gespeicherte Makros können als Live-Verweis
 hinzugefügt werden. Fehlende und zyklische Verweise werden abgewiesen.
 
+Mit **Variable speichern** kannst du den zuletzt ermittelten Wert benennen
+und später als **Variable im Ablauf** wiederverwenden. Aufgerufene Makros
+teilen diese Variablen mit ihrem aufrufenden Ablauf. Sie gelten nur für
+diesen Ablauf, verändern keine Figurenwerte und sind beim nächsten Lauf
+nicht mehr vorhanden. Eine noch nicht gespeicherte Variable meldet einen
+Fehler am betreffenden Baustein.
+
 Die Bibliothek zeigt gespeicherte Makros seitenweise. Suche nach Name oder
 Beschreibung und filtere nach globaler Geltung oder Auslöser. Mit **Bearbeiten**
 öffnest du ein Makro; **Als Baustein hinzufügen** verweist darauf im aktuellen
@@ -32,21 +39,34 @@ nicht automatisch in Makros umgewandelt.
 Werte und Wirkungsziele wählst du anhand ihrer Namen aus. Bei Figurenwerten
 unterscheidet der Editor zwischen handelnder und betroffener Figur; welche
 konkreten Figuren gemeint sind, wählst du für die Figurenvorschau darunter.
-Gegenstands- und Bestiariumswerte erscheinen ebenfalls mit ihrem Namen, sind
-aber bislang nur mit eigenen Beispielwerten testbar. Nicht mehr verfügbare
-Verknüpfungen bleiben erhalten und werden zur Prüfung angezeigt.
+Eigenschaften und Tags von Gegenstandsvorlagen sowie Werte und Tags von
+Bestiariumsvorlagen sind über deren Eintrags-Tags auswählbar. Die
+Figurenvorschau liest die aktuellen Katalogwerte; ältere Verknüpfungen mit
+lokaler ID müssen über den Namen des Eintrags neu ausgewählt werden.
+Fehlende Verknüpfungen bleiben erhalten und werden zur Prüfung angezeigt.
 
 Die **Figurenvorschau** liest die Werte ausgewählter freigegebener
 Universumsfiguren und prüft die Feld- und Ressourcenlimits. Alternativ
 verwendet die Vorschau unter Beispielwerte eingegebene JSON-Testdaten.
-Beide verändern keine Spielstände. Für ein gespeichertes Makro kannst du
+Der Ablauf wird mit Ergebnissen und verständlichen Konfliktmeldungen
+angezeigt. Bei Figurenwirkungen prüft die Vorschau auch verbundene
+Kampagnenbögen auf passende Ressourcenlimits und Ausrüstung.
+Beide Vorschauen verändern keine Spielstände. Für ein gespeichertes Makro kannst du
 eine **verbindliche Vorschau vorbereiten** und anschließend ausdrücklich
 übernehmen. Die ausgewählten Universumsfiguren werden gemeinsam geändert;
 das Protokoll hält Makrofassungen, Würfel und Ablauf fest. Ändern sich
 Regeln oder beteiligte Bögen vor der Übernahme, ist eine neue Vorschau nötig.
+Vorbereitung und Übernahme laufen über eine geschützte Schnittstelle für die
+Universumsleitung; Spielwerte werden dabei serverseitig gelesen.
+Für die verbindliche Vorschau kannst du einen erwarteten Ergebnistyp wählen.
+Stimmt der letzte Wert der Makrokette nicht dazu, wird keine Übernahme
+vorbereitet. Diese Auswahl gilt nur für die aktuelle Vorschau; sie ist noch
+keine gespeicherte Regel für Spielaktionen.
 Die gleiche Figur kann noch nicht beide Rollen einnehmen;
-Kampagnenfiguren, Gegenstände und Bestiariumseinträge werden noch nicht
-automatisch aufgelöst. Automatische Auslöser für freie Makros fehlen noch.
+Kampagnenfiguren und tatsächliche Ausrüstungs- oder NPC-Instanzen werden
+noch nicht automatisch aufgelöst. Die Katalogwerte sind keine Simulation
+einer ausgerüsteten Instanz. Automatische Auslöser für freie Makros fehlen
+noch; eine Vorschau bildet daher noch nicht alle Spieltischaktionen ab.
 Die bisherigen Einzelregeln darunter bleiben für vorhandene Gegenstands-
 und NPC-Verknüpfungen zuständig.
 
@@ -77,7 +97,9 @@ die automatische Übergabe aus Gegenstands- und NPC-Aktionen fehlt noch.
 
 Der Würfelbaustein unterstützt neben der Summe auch Würfelpool, höchsten
 und niedrigsten Würfel. Die gewählte Mechanik muss im Regelwerk freigegeben
-sein; Pool, höchster und niedrigster Würfel verwenden genau eine Würfelgruppe. Ein Pool zählt
+sein; dies gilt auch für ältere Würfelbausteine ohne ausdrücklich gewählte
+Mechanik, die als Würfelsumme gelten. Frühere Belege bleiben prüfbar.
+Pool, höchster und niedrigster Würfel verwenden genau eine Würfelgruppe. Ein Pool zählt
 Würfel ab der einstellbaren Erfolgsschwelle und erlaubt keinen Modifikator.
 Würfe und ihre Auswertung werden für die Wiederholung eingefroren.
 

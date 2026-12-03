@@ -2,6 +2,67 @@
 
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
+function ps_pen_paper_program_execution_permission( $request ) {
+	$universe = ps_pen_paper_get_universe( (int) $request['id'] );
+	return current_user_can( 'read' ) && ps_pen_paper_can_manage_universe( $universe )
+		? true : new WP_Error( 'forbidden', __( 'Dieses Universum darfst du nicht verwalten.', 'ps-pen-paper' ), array( 'status' => 403 ) );
+}
+
+function ps_pen_paper_program_execution_request( $request ) {
+	$allowed = ps_pen_paper_program_execution_permission( $request );
+	if ( is_wp_error( $allowed ) ) { return $allowed; }
+	$id = (int) $request['id'];
+	$input = $request->get_json_params();
+	$result_type = is_array( $input ) && array_key_exists( 'result_type', $input ) ? $input['result_type'] : 'any';
+	if ( ! is_array( $input ) || ! isset( $input['operation'], $input['program_id'], $input['program'], $input['revision'], $input['epoch'], $input['participants'] ) ||
+		! in_array( $input['operation'], array( 'prepare', 'execute' ), true ) || ! is_string( $input['program_id'] ) || ! wp_is_uuid( $input['program_id'] ) ||
+		! in_array( $result_type, array( 'any', 'number', 'text', 'boolean' ), true ) ||
+		! ps_pen_paper_physics_program_valid( $input['program'] ) || ! is_string( $input['revision'] ) || ! is_string( $input['epoch'] ) ||
+		! is_array( $input['participants'] ) || array( 'actor', 'target' ) !== array_keys( $input['participants'] ) ||
+		! is_int( $input['participants']['actor'] ) || ! is_int( $input['participants']['target'] ) ||
+		$input['participants']['actor'] < 0 || $input['participants']['target'] < 0 ||
+		( 'execute' === $input['operation'] && ( ! is_string( $input['token'] ?? null ) || ! wp_is_uuid( $input['token'] ) ) ) ) {
+		return new WP_Error( 'invalid_program_request', __( 'Die Makroanfrage ist unvollständig oder ungültig.', 'ps-pen-paper' ), array( 'status' => 400 ) );
+	}
+	$epoch = ps_pen_paper_scope_epoch( $id );
+	if ( is_wp_error( $epoch ) ) { return $epoch; }
+	if ( $epoch !== $input['epoch'] ) {
+		return new WP_Error( 'scope_changed', __( 'Das Universum wurde wiederhergestellt. Bitte lade die Seite neu.', 'ps-pen-paper' ), array( 'status' => 409 ) );
+	}
+	$document = ps_pen_paper_universe_document( $id );
+	if ( is_wp_error( $document ) ) { return $document; }
+	if ( (string) $document['revision'] !== $input['revision'] ||
+		( $document['physics_programs'][ $input['program_id'] ] ?? null ) !== $input['program'] ) {
+		return new WP_Error( 'conflict', __( 'Das Universum oder Makro wurde geändert. Speichere das Makro und berechne die Vorschau erneut.', 'ps-pen-paper' ), array( 'status' => 409 ) );
+	}
+	if ( (int) ini_get( 'max_execution_time' ) <= 0 && wp_convert_hr_to_bytes( ini_get( 'memory_limit' ) ) <= 0 ) {
+		return new WP_Error( 'program_limits_missing', __( 'Die Ausführung benötigt ein konfiguriertes PHP-Zeit- oder Speicherlimit.', 'ps-pen-paper' ), array( 'status' => 500 ) );
+	}
+	$seconds = (int) ini_get( 'max_execution_time' );
+	$deadline = $seconds > 0 ? microtime( true ) + $seconds * 0.8 : INF;
+	if ( 'prepare' === $input['operation'] ) {
+		$result = ps_pen_paper_prepare_program_character_execution( $id, $input['revision'], $input['program_id'], $input['program'], $input['participants'], $epoch, $deadline, $result_type );
+	} else {
+		$result = ps_pen_paper_execute_program_character_preview( $id, $input['token'], $input['program'], $input['participants'], $deadline, $input['program_id'], $result_type );
+		if ( true === $result ) { $result = array( 'executed' => true ); }
+	}
+	if ( is_wp_error( $result ) ) {
+		$data = $result->get_error_data();
+		$data = is_array( $data ) ? $data : array();
+		if ( ! isset( $data['status'] ) ) { $data['status'] = 'physics_conflict' === $result->get_error_code() ? 409 : 400; }
+		return new WP_Error( $result->get_error_code(), $result->get_error_message(), $data );
+	}
+	$response = rest_ensure_response( $result );
+	$response->header( 'Cache-Control', 'no-store, private' );
+	return $response;
+}
+
+function ps_pen_paper_register_program_routes() {
+	register_rest_route( 'ps-pen-paper/v1', '/universes/(?P<id>[1-9]\d*)/program-execution', array(
+		'methods' => 'POST', 'callback' => 'ps_pen_paper_program_execution_request', 'permission_callback' => 'ps_pen_paper_program_execution_permission',
+	) );
+}
+
 function ps_pen_paper_ajax_physics_program() {
 	$universe_id = ps_pen_paper_posted_id( 'campaign_id' );
 	$universe = ps_pen_paper_get_universe( $universe_id );
@@ -39,16 +100,10 @@ function ps_pen_paper_ajax_physics_program() {
 			$participants = array( 'actor' => ps_pen_paper_posted_id( 'program_actor' ), 'target' => ps_pen_paper_posted_id( 'program_target' ) );
 			if ( 'execute_program' === $operation ) {
 				$result = ps_pen_paper_execute_program_character_preview( $universe_id, ps_pen_paper_posted_text( 'program_preview_token' ), $program, $participants, $deadline );
+			} elseif ( 'prepare_execution' === $operation ) {
+				$result = ps_pen_paper_prepare_program_character_execution( $universe_id, $revision, $id, $program, $participants, $epoch, $deadline );
 			} else {
-				$result = ps_pen_paper_physics_program_character_preview( $universe_id, $revision, $id, $program, $participants, $epoch, $deadline, 'prepare_execution' === $operation );
-				if ( 'prepare_execution' === $operation && ! is_wp_error( $result ) ) {
-					$token = wp_generate_uuid4();
-					$preview = array( 'user_id' => get_current_user_id(), 'universe_id' => $universe_id, 'expires' => time() + 5 * MINUTE_IN_SECONDS,
-						'program_id' => $id, 'revision' => $revision, 'epoch' => $epoch, 'participants' => $participants, 'details' => $result );
-					if ( ! set_transient( 'pspp_program_preview_' . $token, $preview, 5 * MINUTE_IN_SECONDS ) ) {
-						$result = ps_pen_paper_physics_program_error( __( 'Die verbindliche Vorschau konnte nicht gespeichert werden. Es wurde nichts übernommen.', 'ps-pen-paper' ) );
-					} else { $result = array( 'result' => $result['sequence'] ?? $result['result'], 'token' => $token ); }
-				}
+				$result = ps_pen_paper_physics_program_character_preview( $universe_id, $revision, $id, $program, $participants, $epoch, $deadline );
 			}
 		}
 	} elseif ( 'preview' === $operation ) {
@@ -115,7 +170,8 @@ function ps_pen_paper_render_physics_program_editor( $universe, $document ) {
 	$data = array( 'program' => $program, 'programs' => $programs, 'triggers' => ps_pen_paper_physics_program_triggers( $document ), 'id' => $id,
 		'index' => $index, 'characters' => $characters, 'universe' => (int) $universe->ID, 'revision' => $document['revision'],
 		'epoch' => $epoch, 'nonce' => wp_create_nonce( 'pspp_campaign_' . $universe->ID ),
-		'url' => admin_url( 'admin-ajax.php' ) );
+		'url' => admin_url( 'admin-ajax.php' ), 'restUrl' => rest_url( 'ps-pen-paper/v1/universes/' . $universe->ID . '/program-execution' ),
+		'restNonce' => wp_create_nonce( 'wp_rest' ) );
 	echo '<section class="pspp-card" id="pspp-program-editor" data-program-editor data-program-config="' . esc_attr( wp_json_encode( $data ) ) . '">';
 	echo '<h4>' . esc_html__( 'Freier Makroeditor', 'ps-pen-paper' ) . '</h4>';
 	echo '<p>' . esc_html__( 'Bausteine laufen von oben nach unten. Gespeicherte Makros können nach einer verbindlichen Vorschau auf Universumsfiguren angewendet werden. Automatische Aktionen und Kampagnenfiguren sind noch nicht angeschlossen.', 'ps-pen-paper' ) . '</p>';

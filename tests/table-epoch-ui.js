@@ -147,6 +147,54 @@ async function checkPortrait(endpoint) {
 	assert.equal(portrait.children.length, 0, 'Revoked portrait remained visible after polling.');
 }
 
+async function checkConditions() {
+	function element() {
+		return { children: [], append(...children) { this.children.push(...children); },
+			replaceChildren(...children) { this.children = children; } };
+	}
+	const conditions = element();
+	const feedback = { textContent: '' };
+	const table = {
+		dataset: { tableEndpoint: 'https://example.test/table', tableUser: '7',
+			tableLabels: JSON.stringify({ conditions: 'Folgen', condition_local: 'Lokal', condition_block_actions: 'Gesperrt' }) },
+		classList: { add() {} }, addEventListener() {},
+		querySelector(selector) { return selector === '[data-table-conditions]' ? conditions : selector === '[data-table-feedback]' ? feedback : null; },
+		querySelectorAll() { return []; }
+	};
+	let tick;
+	let ownConditions = [];
+	vm.runInNewContext(fs.readFileSync(require.resolve('../assets/table.js'), 'utf8'), {
+		URL,
+		document: { querySelector() { return table; }, createElement: element, createDocumentFragment: element, hidden: false },
+		window: { location: { href: 'https://example.test/game' }, setInterval(callback) { tick = callback; return 1; }, clearInterval() {} },
+		async fetch() { return { ok: true, async json() { return { members: [], turn: {}, own_conditions: ownConditions }; } }; }
+	});
+	await new Promise(resolve => setImmediate(resolve));
+	assert.equal(conditions.children[0].children.length, 0);
+	ownConditions = [{ label: '<b>Gefangen</b>', scope: 'local', also_local: false, block_actions: true, block_join: false }];
+	tick();
+	await new Promise(resolve => setImmediate(resolve));
+	const container = conditions.children[0].children[0];
+	const item = container.children[1].children[0];
+	assert.equal(item.children[0].textContent, '<b>Gefangen</b>');
+	assert.equal(item.children[1].textContent, ' · Lokal · Gesperrt');
+	tick();
+	await new Promise(resolve => setImmediate(resolve));
+	assert.equal(conditions.children[0].children[0], container, 'Unchanged consequences should not be re-rendered.');
+	ownConditions = [];
+	tick();
+	await new Promise(resolve => setImmediate(resolve));
+	assert.equal(conditions.children[0].children.length, 0, 'Removed consequences remained visible.');
+	ownConditions = [{ label: 'Gefangen', scope: 'local', block_actions: true }];
+	tick();
+	await new Promise(resolve => setImmediate(resolve));
+	ownConditions = null;
+	tick();
+	await new Promise(resolve => setImmediate(resolve));
+	assert.equal(conditions.children[0].children.length, 0, 'Consequences remained visible after losing the participant.');
+	assert.equal(feedback.textContent, '');
+}
+
 (async function () {
 	await check('11111111-1111-4111-8111-111111111111');
 	await check('');
@@ -154,5 +202,6 @@ async function checkPortrait(endpoint) {
 	await checkSheetNavigation();
 	await checkPortrait('https://example.test/?rest_route=/ps-pen-paper/v1/campaigns/5/table');
 	await checkPortrait('https://example.test/ps-pen-paper/v1/campaigns/5/table');
+	await checkConditions();
 	console.log('Table requests retain REST query parameters and epoch; replaced contexts stop polling and edits.');
 }()).catch(error => { console.error(error); process.exitCode = 1; });

@@ -94,6 +94,30 @@ function ps_pen_paper_table_turn( $campaign_id ) {
 	return $turn ? $turn : array( 'revision' => 0, 'user_id' => 0, 'name' => __( 'Freies Spiel', 'ps-pen-paper' ) );
 }
 
+function ps_pen_paper_table_own_conditions( $campaign ) {
+	$round = ps_pen_paper_play_round( $campaign->ID );
+	if ( is_wp_error( $round ) ) { return $round; }
+	$participant = $round ? ps_pen_paper_play_participant( $round, get_current_user_id() ) : null;
+	if ( ! $participant ) { return null; }
+	$character = ps_pen_paper_get_character( $campaign, $participant['character_id'] );
+	if ( ! $character || (int) $character->post_author !== get_current_user_id() ) {
+		return new WP_Error( 'table_character_unavailable', __( 'Dein Charakterstand ist nicht mehr verfügbar. Bitte lade den Spieltisch neu.', 'ps-pen-paper' ), array( 'status' => 409 ) );
+	}
+	$state = ps_pen_paper_resolve_character_state( $campaign, $character, false );
+	if ( is_wp_error( $state ) ) { return $state; }
+	if ( ! $state['active'] ) { return null; }
+	$conditions = ps_pen_paper_character_conditions( $campaign, $character, $state );
+	if ( is_wp_error( $conditions ) ) { return $conditions; }
+	$result = array();
+	foreach ( $conditions as $condition ) {
+		$definition = $condition['definition'];
+		$result[] = array( 'label' => $definition['label'], 'scope' => $condition['scope'],
+			'also_local' => ! empty( $condition['also_local'] ), 'block_actions' => $definition['block_actions'],
+			'block_join' => $definition['block_join'] );
+	}
+	return $result;
+}
+
 function ps_pen_paper_table_state( $campaign, $player_view = false ) {
 	$epoch = ps_pen_paper_scope_epoch( $campaign->ID );
 	if ( is_wp_error( $epoch ) ) { return $epoch; }
@@ -118,6 +142,8 @@ function ps_pen_paper_table_state( $campaign, $player_view = false ) {
 	if ( is_wp_error( $rolls ) ) { return $rolls; }
 	$journal = ps_pen_paper_get_events( $campaign, 1, $player_view || ! ps_pen_paper_can_manage_campaign( $campaign ) );
 	if ( is_wp_error( $journal ) ) { return $journal; }
+	$own_conditions = ps_pen_paper_table_own_conditions( $campaign );
+	if ( is_wp_error( $own_conditions ) ) { return $own_conditions; }
 	$messages = array();
 	foreach ( $journal['events'] as $event ) {
 		if ( 'physics_output' === $event['kind'] ) {
@@ -125,7 +151,8 @@ function ps_pen_paper_table_state( $campaign, $player_view = false ) {
 			if ( count( $messages ) >= 5 ) { break; }
 		}
 	}
-	return array( 'members' => array_values( $members ), 'turn' => $turn, 'game_round' => $round, 'chat_rolls' => $rolls, 'physics_messages' => $messages );
+	return array( 'members' => array_values( $members ), 'turn' => $turn, 'game_round' => $round, 'chat_rolls' => $rolls, 'physics_messages' => $messages,
+		'own_conditions' => $own_conditions );
 }
 
 function ps_pen_paper_table_permission( $request ) {

@@ -107,6 +107,50 @@ $output_input['output_text'] = '';
 $without_output = ps_pen_paper_universe_physics_prepare_formula( $output_input );
 $check( ! is_wp_error( $without_output ) && ! isset( $without_output['output'] ), 'Empty output should not add an output configuration.' );
 
+$global_input = array( 'name' => 'Globaler Entwurf', 'terms' => array(
+	array( 'operator' => 'add', 'type' => 'constant', 'value' => '1' ),
+), 'condition' => array( 'operator' => 'always', 'value' => '0' ), 'effects' => array(
+	array( 'role' => 'actor', 'field' => wp_generate_uuid4(), 'operator' => 'add' ),
+), 'status' => 'draft', 'global' => 'yes' );
+$global_draft = ps_pen_paper_universe_physics_prepare_formula( $global_input );
+$check( ! is_wp_error( $global_draft ) && true === $global_draft['global'] && ps_pen_paper_universe_physics_valid_formula( $global_draft ), 'Global draft was not preserved.' );
+$global_input['status'] = 'active';
+$global_active = ps_pen_paper_universe_physics_prepare_formula( $global_input );
+$check( is_wp_error( $global_active ) && 'physics_global_unavailable' === $global_active->get_error_code(), 'Unsupported global activation was not rejected.' );
+$forged_global = $global_draft; $forged_global['active'] = true;
+$check( ! ps_pen_paper_universe_physics_valid_formula( $forged_global ), 'Unsupported active global formula was accepted.' );
+$global_input['global'] = 'no';
+$local_active = ps_pen_paper_universe_physics_prepare_formula( $global_input );
+$check( ! is_wp_error( $local_active ) && false === $local_active['global'], 'Explicit non-global active formula was rejected.' );
+$global_input['global'] = 'invalid';
+$check( is_wp_error( ps_pen_paper_universe_physics_prepare_formula( $global_input ) ), 'Invalid global value was accepted.' );
+$global_input['global'] = null;
+$check( is_wp_error( ps_pen_paper_universe_physics_prepare_formula( $global_input ) ), 'Null global value was silently ignored.' );
+$category_input = array( 'name' => 'Kategorie', 'terms' => array(
+	array( 'operator' => 'add', 'type' => 'constant', 'value' => '1' ),
+), 'category' => 'Heilung & Schutz' );
+$categorized = ps_pen_paper_universe_physics_prepare_formula( $category_input );
+$check( ! is_wp_error( $categorized ) && 'Heilung & Schutz' === $categorized['category'] &&
+	ps_pen_paper_universe_physics_valid_formula( $categorized ), 'Rule category was not preserved.' );
+$category_input['category'] = str_repeat( 'ä', 41 );
+$check( is_wp_error( ps_pen_paper_universe_physics_prepare_formula( $category_input ) ), 'Oversized category was accepted.' );
+$category_input['category'] = null;
+$check( is_wp_error( ps_pen_paper_universe_physics_prepare_formula( $category_input ) ), 'Invalid category was silently ignored.' );
+
+$bounded_input = array( 'name' => 'Begrenzte Wirkung', 'terms' => array(
+	array( 'operator' => 'add', 'type' => 'constant', 'value' => '1' ),
+), 'condition' => array( 'operator' => 'always', 'value' => '0' ), 'effects' => array(
+	array( 'role' => 'actor', 'field' => wp_generate_uuid4(), 'operator' => 'add', 'minimum' => '0', 'maximum' => '10' ),
+) );
+$bounded = ps_pen_paper_universe_physics_prepare_formula( $bounded_input );
+$check( ! is_wp_error( $bounded ) && array( 'min' => 0, 'max' => 10 ) === ( $bounded['effects'][0]['bounds'] ?? null ),
+	'Bounds without optional source fields were silently discarded.' );
+$many_formulas = array();
+for ( $i = 0; $i < 250; $i++ ) { $many_formulas[ wp_generate_uuid4() ] = $categorized; }
+$check( ps_pen_paper_universe_physics_valid_formulas( $many_formulas ), 'More than 50 valid rules were rejected.' );
+$many_formulas[ wp_generate_uuid4() ] = array( 'name' => 'Broken', 'terms' => array() );
+$check( ! ps_pen_paper_universe_physics_valid_formulas( $many_formulas ), 'An invalid rule in a large collection was accepted.' );
+
 $entry_tag = wp_generate_uuid4();
 $input = array( 'name' => 'Einzelner Gegenstand', 'event' => 'item_use', 'tags' => '', 'property' => '', 'operator' => 'any', 'value' => '0',
 	'any_tags' => '', 'exclude_tags' => '', 'kind' => '', 'categories' => '', 'entry_tag' => $entry_tag );

@@ -2,6 +2,21 @@
 'use strict';
 
 const psppDirtyForms = new Set();
+const psppPackPhysicsRows = (payload) => {
+	const rows = { terms: [], effects: [] };
+	const names = [];
+	for (const [name, value] of payload.entries()) {
+		const match = name.match(/^physics_formula\[(terms|effects)\]\[(\d+)\]\[([a-z_]+)\]$/);
+		if (!match) continue;
+		const list = rows[match[1]];
+		const index = Number(match[2]);
+		if (!list[index]) list[index] = {};
+		list[index][match[3]] = value;
+		names.push(name);
+	}
+	names.forEach((name) => payload.delete(name));
+	payload.set('physics_formula_rows', JSON.stringify(rows));
+};
 const openRuleAnchor = () => {
 	if (!['#pspp-rules-fields', '#pspp-rules-progression'].includes(window.location.hash)) return;
 	const target = document.getElementById(window.location.hash.slice(1));
@@ -142,11 +157,11 @@ document.querySelectorAll('[data-physics-wizard]').forEach((wizard) => {
 		input.addEventListener('invalid', showError);
 	});
 	[
-		{ kind: 'term', step: steps[1], selector: '[data-physics-term]', limit: 20,
+		{ kind: 'term', step: steps[1], selector: '[data-physics-term]',
 			occupied: (row) => row.querySelector('[name$="[value]"]').value || row.querySelector('[name$="[reference]"]').value },
-		{ kind: 'effect', step: steps[3], selector: '[data-physics-effect]', limit: 10,
+		{ kind: 'effect', step: steps[3], selector: '[data-physics-effect]',
 			occupied: (row) => row.querySelector('[name$="[field]"]').value }
-	].forEach(({ kind, step, selector, limit, occupied }) => {
+	].forEach(({ kind, step, selector, occupied }) => {
 		const button = step.querySelector(`[data-physics-add="${kind}"]`);
 		const rows = Array.from(step.querySelectorAll(selector));
 		const blank = rows.find((row) => !occupied(row) && !row.hasAttribute('data-physics-preset-effect'));
@@ -159,12 +174,12 @@ document.querySelectorAll('[data-physics-wizard]').forEach((wizard) => {
 		});
 		const choice = step.querySelector('[data-physics-add-choice]');
 		if (choice) choice.hidden = false;
-		const update = () => { button.disabled = !step.querySelector(`${selector}[hidden]`) && (!template || step.querySelectorAll(selector).length >= limit); };
+		const update = () => { button.disabled = !step.querySelector(`${selector}[hidden]`) && !template; };
 		button.hidden = false;
 		update();
 		button.addEventListener('click', () => {
 			let row = step.querySelector(`${selector}[hidden]`);
-			if (!row && template && step.querySelectorAll(selector).length < limit) {
+			if (!row && template) {
 				row = template.cloneNode(true);
 				const index = step.querySelectorAll(selector).length;
 				row.querySelectorAll('[name]').forEach((input) => { input.name = input.name.replace(/\[(terms|effects)\]\[\d+\]/, `[$1][${index}]`); });
@@ -190,6 +205,7 @@ document.querySelectorAll('[data-physics-wizard]').forEach((wizard) => {
 			const row = remove.closest(selector);
 			row.querySelectorAll('[required]').forEach((input) => { input.required = false; });
 			row.removeAttribute('data-physics-preset-effect');
+			row.removeAttribute('data-physics-bound-preset');
 			row.querySelectorAll('input').forEach((input) => { input.value = input.name.endsWith('[amount]') ? '0' : ''; });
 			row.querySelectorAll('textarea').forEach((input) => { input.value = ''; });
 			row.querySelectorAll('select').forEach((input) => { input.selectedIndex = 0; });
@@ -207,33 +223,26 @@ document.querySelectorAll('[data-physics-wizard]').forEach((wizard) => {
 		});
 	});
 	const palette = form.querySelector('[data-physics-palette]');
-	const tablist = palette.querySelector('[data-physics-palette-tabs]');
-	const tabs = Array.from(tablist.querySelectorAll('[role="tab"]'));
-	const panels = Array.from(palette.querySelectorAll('[data-physics-palette-panel]'));
-	const activateTab = (index, focus = false) => {
-		tabs.forEach((tab, i) => {
-			tab.setAttribute('aria-selected', String(i === index));
-			tab.tabIndex = i === index ? 0 : -1;
-			panels[i].hidden = i !== index;
+	const search = palette.querySelector('[data-physics-palette-search]');
+	palette.querySelector('[data-physics-palette-search-wrap]').hidden = false;
+	search.addEventListener('input', () => {
+		const query = search.value.trim().toLocaleLowerCase();
+		let hasMatches = false;
+		palette.querySelectorAll('[data-physics-palette-group]').forEach((group) => {
+			const groupMatches = group.querySelector('summary').textContent.toLocaleLowerCase().includes(query);
+			let found = false;
+			group.querySelectorAll('button').forEach((item) => {
+				const matches = !query || groupMatches || `${item.textContent} ${item.title}`.toLocaleLowerCase().includes(query);
+				item.hidden = !matches;
+				found ||= matches;
+			});
+			group.hidden = Boolean(query) && !found;
+			hasMatches ||= found;
+			if (query && found) group.open = true;
 		});
-		if (focus) tabs[index].focus();
-	};
-	tabs.forEach((tab, index) => {
-		tab.addEventListener('click', () => activateTab(index));
-		tab.addEventListener('keydown', (event) => {
-			let next = index;
-			if (event.key === 'ArrowRight') next = (index + 1) % tabs.length;
-			else if (event.key === 'ArrowLeft') next = (index + tabs.length - 1) % tabs.length;
-			else if (event.key === 'Home') next = 0;
-			else if (event.key === 'End') next = tabs.length - 1;
-			else return;
-			event.preventDefault();
-			activateTab(next, true);
-		});
+		palette.querySelector('[data-physics-palette-no-results]').hidden = !query || hasMatches;
 	});
-	activateTab(0);
-	tablist.hidden = false;
-	palette.querySelectorAll('[data-physics-palette-field], [data-physics-palette-die], [data-physics-palette-operator]').forEach((button) => {
+	palette.querySelectorAll('[data-physics-palette-field], [data-physics-palette-die], [data-physics-palette-operator], [data-physics-palette-source]').forEach((button) => {
 		button.hidden = false;
 		button.addEventListener('click', () => {
 			const step = steps[1];
@@ -264,13 +273,49 @@ document.querySelectorAll('[data-physics-wizard]').forEach((wizard) => {
 				return;
 			}
 			const field = button.dataset.physicsPaletteField;
-			type.value = field ? palette.querySelector('[data-physics-palette-role]').value : 'dice';
+			type.value = field ? palette.querySelector('[data-physics-palette-role]').value : (button.dataset.physicsPaletteSource || 'dice');
 			type.dispatchEvent(new Event('change', { bubbles: true }));
 			const input = row.querySelector(field ? '[name$="[reference]"]' : '[name$="[value]"]');
-			input.value = field || button.dataset.physicsPaletteDie;
+			input.value = field || button.dataset.physicsPaletteDie || '';
 			input.dispatchEvent(new Event('change', { bubbles: true }));
 			feedback.textContent = '';
 			input.focus();
+		});
+	});
+	palette.querySelectorAll('[data-physics-palette-trigger]').forEach((button) => {
+		button.hidden = false;
+		button.addEventListener('click', () => {
+			const trigger = wizard.querySelector('[name="physics_formula[trigger]"]');
+			trigger.value = button.dataset.physicsPaletteTrigger;
+			trigger.dispatchEvent(new Event('change', { bubbles: true }));
+			trigger.focus();
+		});
+	});
+	palette.querySelectorAll('[data-physics-palette-effect]').forEach((button) => {
+		button.hidden = false;
+		button.addEventListener('click', () => {
+			const step = steps[3];
+			const add = step.querySelector('[data-physics-add="effect"]');
+			const feedback = palette.querySelector('[data-physics-palette-feedback]');
+			if (add.disabled) { feedback.textContent = feedback.dataset.effectLimit; return; }
+			const hidden = step.querySelector('[data-physics-effect][hidden]');
+			add.click();
+			const rows = step.querySelectorAll('[data-physics-effect]');
+			const row = hidden || rows[rows.length - 1];
+			const field = row.querySelector('[name$="[field]"]');
+			row.setAttribute('data-physics-preset-effect', '');
+			if (button.hasAttribute('data-physics-palette-bounds')) {
+				row.setAttribute('data-physics-bound-preset', '');
+				row.querySelector('[data-physics-effect-bounds]').open = true;
+			}
+			field.required = true;
+			row.querySelector('[name$="[role]"]').value = 'target';
+			row.querySelector('[name$="[source]"]').value = 'result';
+			const operator = row.querySelector('[name$="[operator]"]');
+			operator.value = button.dataset.physicsPaletteEffect;
+			operator.dispatchEvent(new Event('change', { bubbles: true }));
+			feedback.textContent = '';
+			field.focus();
 		});
 	});
 	const validate = () => {
@@ -336,6 +381,16 @@ document.querySelectorAll('[data-physics-wizard]').forEach((wizard) => {
 			}
 			if (!used) return fail(wizard.dataset.termsError, steps[current].querySelector('[data-physics-term]:not([hidden]) [name$="[value]"]'));
 		}
+		if (current === 3) {
+			for (const row of steps[3].querySelectorAll('[data-physics-effect][data-physics-bound-preset]:not([hidden])')) {
+				const min = row.querySelector('[name$="[minimum]"]');
+				const max = row.querySelector('[name$="[maximum]"]');
+				if (!min.value && !max.value) {
+					row.querySelector('[data-physics-effect-bounds]').open = true;
+					return fail(wizard.dataset.boundsError, min);
+				}
+			}
+		}
 		if (current === 4) {
 			const hasEffect = Array.from(steps[3].querySelectorAll('[name$="[field]"]')).some((field) => field.value);
 			const trigger = steps[0].querySelector('[name="physics_formula[trigger]"]').value;
@@ -385,6 +440,7 @@ document.querySelectorAll('[data-physics-ajax-url]').forEach((editor, index) => 
 		clearFieldError();
 		error.hidden = true;
 		const payload = new FormData(form);
+		if (editor.hasAttribute('data-physics-wizard')) psppPackPhysicsRows(payload);
 		payload.set('action', editor.dataset.physicsAjaxAction || 'pspp_save_universe_physics');
 		button.disabled = true;
 		form.inert = true;
@@ -422,16 +478,51 @@ document.querySelectorAll('[data-physics-ajax-url]').forEach((editor, index) => 
 document.querySelectorAll('[data-physics-search]').forEach((input) => {
 	const overview = input.closest('.pspp-physics-overview');
 	const filter = overview.querySelector('[data-physics-filter]');
-	const update = () => {
+	const category = overview.querySelector('[data-physics-category]');
+	const ruleGroup = overview.querySelector('[data-physics-rule-group]');
+	const sort = overview.querySelector('[data-physics-sort]');
+	const grid = overview.querySelector('[data-physics-grid]');
+	const rules = Array.from(grid.querySelectorAll('[data-physics-rule]'));
+	const count = overview.querySelector('[data-physics-count]');
+	const pagination = overview.querySelector('[data-physics-pagination]');
+	const previous = pagination.querySelector('[data-physics-prev]');
+	const next = pagination.querySelector('[data-physics-next]');
+	const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
+	const pageSize = 9;
+	let page = 0;
+	const update = (resetPage = false) => {
+		if (resetPage) page = 0;
 		const needle = input.value.trim().toLocaleLowerCase();
-		overview.querySelectorAll('[data-physics-rule]').forEach((rule) => {
-			rule.hidden = !rule.dataset.physicsSearchText.toLocaleLowerCase().includes(needle) ||
-				(filter.value !== 'all' && rule.dataset.physicsStatus !== filter.value);
+		rules.sort((a, b) => {
+			const name = collator.compare(a.dataset.physicsName, b.dataset.physicsName);
+			if (sort.value === 'name-desc') return -name;
+			if (sort.value === 'category') return collator.compare(a.dataset.physicsCategoryLabel, b.dataset.physicsCategoryLabel) || name;
+			if (sort.value === 'status') return collator.compare(a.dataset.physicsStatus, b.dataset.physicsStatus) || name;
+			return name;
 		});
+		rules.forEach((rule) => grid.append(rule));
+		const matches = rules.filter((rule) =>
+			rule.dataset.physicsSearchText.toLocaleLowerCase().includes(needle) &&
+			(filter.value === 'all' || rule.dataset.physicsStatus === filter.value) &&
+			(category.value === 'all' || rule.dataset.physicsCategory === category.value) &&
+			(!ruleGroup.value || rule.dataset.physicsRuleGroup === ruleGroup.value));
+		const pages = Math.ceil(matches.length / pageSize);
+		page = Math.min(page, Math.max(0, pages - 1));
+		const visible = new Set(matches.slice(page * pageSize, (page + 1) * pageSize));
+		rules.forEach((rule) => { rule.hidden = !visible.has(rule); });
+		count.textContent = matches.length ? count.dataset.template.replace(/%([123])\$d/g, (_, index) =>
+			[matches.length, page + 1, pages][Number(index) - 1]) : count.dataset.empty;
+		pagination.hidden = pages <= 1;
+		previous.disabled = page === 0;
+		next.disabled = page >= pages - 1;
 	};
-	filter.closest('label').hidden = false;
-	input.addEventListener('input', update);
-	filter.addEventListener('change', update);
+	input.addEventListener('input', () => update(true));
+	[filter, category, ruleGroup, sort].forEach((control) => control.addEventListener('change', () => update(true)));
+	previous.addEventListener('click', () => { page--; update(); });
+	next.addEventListener('click', () => { page++; update(); });
+	overview.querySelector('[data-physics-controls]').hidden = false;
+	count.hidden = false;
+	update();
 });
 document.querySelectorAll('[data-physics-tag]').forEach((button) => {
 	button.hidden = false;

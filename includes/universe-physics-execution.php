@@ -21,7 +21,7 @@ function ps_pen_paper_valid_physics_roll_event( $event ) {
 		( 'private' === $event['visibility'] ? $event['recipient_id'] < 1 : 0 !== $event['recipient_id'] ) ||
 		array( 'revision' => 0 ) !== ( $event['before'] ?? null ) || array( 'revision' => 0 ) !== ( $event['after'] ?? null ) ||
 		array() !== ( $event['fields'] ?? null ) || ! isset( $event['physics_rolls'] ) || ! is_array( $event['physics_rolls'] ) ||
-		! $event['physics_rolls'] || count( $event['physics_rolls'] ) > 20 || array_values( $event['physics_rolls'] ) !== $event['physics_rolls'] ) { return false; }
+		! $event['physics_rolls'] || array_values( $event['physics_rolls'] ) !== $event['physics_rolls'] ) { return false; }
 	$dice_count = 0;
 	foreach ( $event['physics_rolls'] as $roll ) {
 		if ( ! is_array( $roll ) || array( 'expression', 'modifier', 'total', 'groups' ) !== array_keys( $roll ) ||

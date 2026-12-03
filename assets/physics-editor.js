@@ -3,8 +3,8 @@
 
 (() => {
 	const rootFields = {
-		name: 'name', beschreibung: 'description', ausloeser: 'trigger',
-		wuerfelsichtbarkeit: 'roll_visibility', status: 'status',
+		name: 'name', beschreibung: 'description', kategorie: 'category', ausloeser: 'trigger',
+		wuerfelsichtbarkeit: 'roll_visibility', status: 'status', global: 'global',
 		ausgabetext: 'output_text', ausgabesichtbarkeit: 'output_visibility'
 	};
 	const termFields = {
@@ -13,7 +13,8 @@
 	};
 	const effectFields = {
 		rolle: 'role', feld: 'field', operator: 'operator', quelle: 'source',
-		betrag: 'amount', bezug: 'basis', rundung: 'rounding', kommentar: 'comment'
+		betrag: 'amount', bezug: 'basis', rundung: 'rounding', kommentar: 'comment',
+		untergrenze: 'minimum', obergrenze: 'maximum'
 	};
 	const conditionFields = { operator: 'operator', wert: 'value' };
 	const own = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
@@ -29,10 +30,10 @@
 	function validOutput(text, names) {
 		return !/[{}]/.test(text.replace(/\{([a-z0-9_]+)\}/g, (match, name) => names.includes(name) ? '' : match));
 	}
-	function remapPlaceholders(text, oldRows, newRows, prefix) {
+	function remapPlaceholders(text, oldRows, newRows, prefix, invalidateRemoved = false) {
 		return text.replace(new RegExp(`\\{${prefix}_(\\d+)([^}]*)\\}`, 'g'), (match, number, suffix) => {
 			const index = newRows.indexOf(oldRows[Number(number) - 1]);
-			return index < 0 ? match : `{${prefix}_${index + 1}${suffix}}`;
+			return index < 0 ? (invalidateRemoved && oldRows[Number(number) - 1] ? `{entfernt_${prefix}_${number}${suffix}}` : match) : `{${prefix}_${index + 1}${suffix}}`;
 		});
 	}
 
@@ -109,13 +110,14 @@
 		};
 		if (!model.name.trim() || model.name.includes('\n') || !textFits(model.name, 200)) return ['value', 'name'];
 		if (!model.beschreibung.trim() || !textFits(model.beschreibung, 2000)) return ['value', 'beschreibung'];
+		if (model.kategorie.includes('\n') || !textFits(model.kategorie, 80)) return ['value', 'kategorie'];
 		let error = shape(model.bedingung, conditionFields, 'bedingung');
 		if (error) return ['shape', error];
 		if (!allowed.condition.operator.includes(model.bedingung.operator)) return ['value', 'bedingung.operator'];
 		const integer = (value) => /^-?(0|[1-9][0-9]{0,6})$/.test(value) && Math.abs(Number(value)) <= 1000000;
 		if (model.bedingung.operator !== 'always' && !integer(model.bedingung.wert)) return ['value', 'bedingung.wert'];
-		for (const [key, fields, limit] of [['berechnung', termFields, 20], ['wirkungen', effectFields, 10]]) {
-			if (!Array.isArray(model[key]) || model[key].length > limit) return ['shape', key];
+		for (const [key, fields] of [['berechnung', termFields], ['wirkungen', effectFields]]) {
+			if (!Array.isArray(model[key])) return ['shape', key];
 			let used = 0;
 			let diceCount = 0;
 			for (let i = 0; i < model[key].length; i++) {
@@ -135,6 +137,10 @@
 				if (key === 'wirkungen' && row.kommentar && !row.feld) return ['value', `${path}.kommentar`];
 				if (key === 'wirkungen') {
 					if (!integer(row.betrag)) return ['value', `${path}.betrag`];
+					if (row.untergrenze && !integer(row.untergrenze)) return ['value', `${path}.untergrenze`];
+					if (row.obergrenze && !integer(row.obergrenze)) return ['value', `${path}.obergrenze`];
+					if ((row.untergrenze || row.obergrenze) && !row.feld) return ['value', `${path}.feld`];
+					if (row.untergrenze && row.obergrenze && Number(row.untergrenze) > Number(row.obergrenze)) return ['value', `${path}.untergrenze`];
 					if (row.feld) used++;
 					continue;
 				}
@@ -216,6 +222,27 @@
 			return root;
 		};
 		const output = element(wizard, 'output_text');
+		const global = element(wizard, 'global');
+		const globalBlock = wizard.querySelector('[data-physics-global-block]');
+		const globalButton = form.querySelector('[data-physics-palette-global]');
+		const removeGlobal = globalBlock.querySelector('[data-physics-global-remove]');
+		const setGlobalVisible = (visible) => {
+			globalBlock.hidden = !visible;
+			globalButton.setAttribute('aria-pressed', String(visible));
+		};
+		globalButton.hidden = false;
+		removeGlobal.hidden = false;
+		setGlobalVisible(Boolean(global.value));
+		globalButton.addEventListener('click', () => {
+			setGlobalVisible(true);
+			global.focus();
+		});
+		removeGlobal.addEventListener('click', () => {
+			global.value = '';
+			setGlobalVisible(false);
+			global.dispatchEvent(new Event('change', { bubbles: true }));
+			globalButton.focus();
+		});
 		const outputBlock = wizard.querySelector('[data-physics-output-block]');
 		const outputButton = form.querySelector('[data-physics-palette-output]');
 		const removeOutput = outputBlock.querySelector('[data-physics-output-remove]');
@@ -239,7 +266,7 @@
 			outputButton.focus();
 		});
 		const palette = form.querySelector('[data-physics-palette]');
-		const draggable = palette.querySelectorAll('[data-physics-palette-field], [data-physics-palette-die], [data-physics-palette-operator], [data-physics-palette-output]');
+		const draggable = palette.querySelectorAll('[data-physics-palette-field], [data-physics-palette-die], [data-physics-palette-operator], [data-physics-palette-source], [data-physics-palette-trigger], [data-physics-palette-effect], [data-physics-palette-global], [data-physics-palette-output]');
 		let dragged = null;
 		draggable.forEach((button) => {
 			button.draggable = true;
@@ -256,7 +283,22 @@
 		wizard.addEventListener('drop', (event) => {
 			if (!dragged) return;
 			event.preventDefault();
+			const target = event.target.closest('[data-physics-term], [data-physics-effect]');
+			const bounds = target && target.getBoundingClientRect();
+			const insertBefore = bounds && event.clientY < bounds.top + bounds.height / 2;
+			const step = event.target.closest('[data-physics-step]');
+			const isEffect = dragged.hasAttribute('data-physics-palette-effect');
+			const isTerm = dragged.matches('[data-physics-palette-field], [data-physics-palette-die], [data-physics-palette-operator], [data-physics-palette-source]');
+			if ((isTerm || isEffect) && step && step !== steps[isEffect ? 3 : 1]) {
+				palette.querySelector('[data-physics-palette-feedback]').textContent = palette.querySelector('[data-physics-palette-feedback]').dataset.dropError;
+				dragged = null;
+				return;
+			}
 			dragged.click();
+			const inserted = document.activeElement && document.activeElement.closest('[data-physics-term], [data-physics-effect]');
+			if (target && inserted && target !== inserted && target.parentElement === inserted.parentElement) {
+				moveRow(inserted, insertBefore ? target : target.nextSibling);
+			}
 			dragged = null;
 		});
 		const placeholderBox = wizard.querySelector('[data-physics-placeholders]');
@@ -280,16 +322,27 @@
 		const orderControls = () => {
 			wizard.querySelectorAll('[data-physics-order-controls]').forEach((controls) => { controls.hidden = false; });
 		};
+		const occupiedRows = (step, selector, term) => Array.from(step.querySelectorAll(selector)).filter((item) =>
+			!item.hidden && (term ? usedTerm(readFields(item, termFields)) : Boolean(readFields(item, effectFields).feld)));
+		const currentRows = () => ({
+			terms: occupiedRows(steps[1], '[data-physics-term]', true),
+			effects: occupiedRows(steps[3], '[data-physics-effect]', false)
+		});
+		let trackedRows = currentRows();
+		const syncReferences = () => {
+			if (applying) return;
+			const current = currentRows();
+			output.value = remapPlaceholders(output.value, trackedRows.terms, current.terms, 'schritt', true);
+			output.value = remapPlaceholders(output.value, trackedRows.effects, current.effects, 'wirkung', true);
+			trackedRows = current;
+		};
+		wizard.addEventListener('input', syncReferences);
+		wizard.addEventListener('change', syncReferences);
 		const moveRow = (row, before) => {
 			const step = row.parentElement;
 			const term = row.hasAttribute('data-physics-term');
 			const selector = term ? '[data-physics-term]' : '[data-physics-effect]';
-			const occupied = (item) => term ? usedTerm(readFields(item, termFields)) : Boolean(readFields(item, effectFields).feld);
-			const oldRows = Array.from(step.querySelectorAll(selector)).filter((item) => !item.hidden && occupied(item));
 			step.insertBefore(row, before);
-			const newRows = Array.from(step.querySelectorAll(selector)).filter((item) => !item.hidden && occupied(item));
-			const prefix = term ? 'schritt' : 'wirkung';
-			output.value = remapPlaceholders(output.value, oldRows, newRows, prefix);
 			step.querySelectorAll(selector).forEach((item, index) => {
 				item.querySelectorAll('[name]').forEach((control) => { control.name = control.name.replace(/\[(terms|effects)\]\[\d+\]/, `[$1][${index}]`); });
 				item.querySelector('legend').textContent = item.querySelector('legend').textContent.replace(/\d+$/, String(index + 1));
@@ -410,11 +463,13 @@
 				return false;
 			}
 			writeFields(wizard, rootFields, model);
+			setGlobalVisible(Boolean(model.global));
 			setOutputVisible(Boolean(model.ausgabetext.trim()));
 			writeFields(steps[2], conditionFields, model.bedingung);
 			rows('[data-physics-term]').forEach((row, index) => writeFields(row, termFields, model.berechnung[index]));
 			rows('[data-physics-effect]').forEach((row, index) => writeFields(row, effectFields, model.wirkungen[index]));
 			dirty = false;
+			trackedRows = currentRows();
 			applying = false;
 			lock(false);
 			feedback.textContent = editor.dataset.applied;

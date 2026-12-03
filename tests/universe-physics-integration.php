@@ -13,7 +13,7 @@ ps_pen_paper_register_character_type();
 ps_pen_paper_register_item_type();
 ps_pen_paper_register_npc_type();
 global $wpdb;
-$original_user = get_current_user_id(); $users = array(); $universe_id = 0; $campaign_id = 0; $copied_campaign = 0; $copied_universe = 0; $token = ''; $action_token = ''; $limit_token = '';
+$original_user = get_current_user_id(); $users = array(); $universe_id = 0; $campaign_id = 0; $copied_campaign = 0; $copied_universe = 0; $large_copy_campaign = 0; $large_copy_universe = 0; $token = ''; $action_token = ''; $limit_token = '';
 $check = static function ( $condition, $message ) { if ( ! $condition ) { throw new RuntimeException( $message ); } };
 try {
 	foreach ( array( 'owner', 'other', 'campaign' ) as $role ) {
@@ -25,7 +25,7 @@ try {
 	$universe_id = wp_insert_post( array( 'post_type' => 'pspp_universe', 'post_status' => 'private', 'post_title' => 'Physics fixture', 'post_author' => $users['owner'] ), true );
 	$check( is_int( $universe_id ) && $universe_id > 0, 'Fixture universe failed.' );
 	add_post_meta( $universe_id, '_pspp_universe', array( 'revision' => 1, 'name' => 'Physics fixture', 'description' => '' ) );
-	$input = array( 'name' => 'Angriff', 'terms' => array(
+	$input = array( 'name' => 'Angriff', 'category' => 'Kampf', 'terms' => array(
 		array( 'operator' => 'add', 'type' => 'dice', 'value' => 'W6' ),
 		array( 'operator' => 'add', 'type' => 'variable', 'value' => 'Waffenwert' ),
 		array( 'operator' => 'subtract', 'type' => 'constant', 'value' => '2' ),
@@ -775,7 +775,78 @@ try {
 	$archive = ps_pen_paper_export_campaign( $campaign_id, 'complete' );
 	$check( ! is_wp_error( $archive ) && ! is_wp_error( ps_pen_paper_parse_import( wp_json_encode( $archive, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES ) ) ),
 		'Percent formula or receipt could not be exported and parsed.' );
+	$bounded_input = array( 'name' => 'Begrenzte Energie', 'terms' => array(
+		array( 'operator' => 'add', 'type' => 'constant', 'value' => '1' ),
+	), 'condition' => array( 'operator' => 'always', 'value' => '0' ), 'effects' => array(
+		array( 'role' => 'actor', 'field' => $resource, 'operator' => 'add', 'source' => 'constant', 'amount' => '30', 'minimum' => '3', 'maximum' => '8' ),
+		array( 'role' => 'actor', 'field' => $resource, 'operator' => 'subtract', 'source' => 'constant', 'amount' => '20', 'minimum' => '3', 'maximum' => '8' ),
+		array( 'role' => 'actor', 'field' => $resource, 'operator' => 'add', 'source' => 'constant', 'amount' => '2', 'minimum' => '3', 'maximum' => '8' ),
+	), 'status' => 'active' );
+	$bounded_formula = ps_pen_paper_universe_physics_prepare_formula( $bounded_input );
+	$check( ! is_wp_error( $bounded_formula ) && array( 'min' => 3, 'max' => 8 ) === $bounded_formula['effects'][0]['bounds'], 'Effect bounds were not preserved.' );
+	$invalid_bounds = $bounded_input; $invalid_bounds['effects'][0]['minimum'] = '9';
+	$check( is_wp_error( ps_pen_paper_universe_physics_prepare_formula( $invalid_bounds ) ), 'Reversed bounds were accepted.' );
+	$invalid_bounds = $bounded_input; $invalid_bounds['effects'][0]['field'] = '';
+	$check( is_wp_error( ps_pen_paper_universe_physics_prepare_formula( $invalid_bounds ) ), 'Bounds without a field were silently discarded.' );
+	$document = ps_pen_paper_universe_document( $universe_id );
+	$check( true === ps_pen_paper_save_universe_physics_formula( $universe_id, '', $bounded_formula, (string) $document['revision'] ), 'Bounded formula save failed.' );
+	$document = ps_pen_paper_universe_document( $universe_id ); end( $document['physics_formulas'] ); $bounded_id = key( $document['physics_formulas'] );
+	$preview = ps_pen_paper_create_universe_physics_preview( $universe_id, (string) $document['revision'], $bounded_id, array(),
+		array( 'actor' => $percent_character ), ps_pen_paper_scope_epoch( $universe_id ) );
+	$check( ! is_wp_error( $preview ) && array( 8, 3, 5 ) === array_column( $preview['effects']['steps'], 'after' ),
+		'Bounds did not clamp both sides or allow a later permitted change.' );
+	$action_token = wp_generate_uuid4();
+	$check( set_transient( 'pspp_physics_preview_' . $action_token, $preview, 300 ) &&
+		true === ps_pen_paper_execute_universe_physics_preview( $universe_id, $action_token ) &&
+		5 === ps_pen_paper_raw_character_state( $percent_character )['active']['values'][ $resource ]['current'], 'Bounded execution failed.' );
+	delete_transient( 'pspp_physics_preview_' . $action_token ); $action_token = '';
+	$events = ps_pen_paper_get_events( $universe );
+	$bounded_events = is_wp_error( $events ) ? array() : array_values( array_filter( $events['events'], static function ( $event ) use ( $bounded_id ) {
+		return 'physics_executed' === $event['kind'] && $bounded_id === $event['physics']['formula_id'];
+	} ) );
+	$check( 1 === count( $bounded_events ) && ps_pen_paper_valid_physics_execution_event( $bounded_events[0] ), 'Bounded execution receipt invalid.' );
+	$forged = $bounded_events[0]; $forged['physics']['effects'][0]['after'] = 9;
+	$check( ! ps_pen_paper_valid_physics_execution_event( $forged ), 'Tampered bounded execution was accepted.' );
+	$outside_field = $bounded_formula;
+	$outside_field['effects'][0]['bounds'] = array( 'min' => 30, 'max' => null );
+	$rejected = ps_pen_paper_universe_physics_preview_effects( $universe, $outside_field, array( 'actor' => $percent_character ), 1 );
+	$check( is_wp_error( $rejected ) && 'physics_effect_out_of_bounds' === $rejected->get_error_code(),
+		'Configured bounds bypassed the character field limits.' );
+	$archive = ps_pen_paper_export_campaign( $campaign_id, 'complete' );
+	$check( ! is_wp_error( $archive ) && ! is_wp_error( ps_pen_paper_parse_import( wp_json_encode( $archive, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES ) ) ),
+		'Bounded rule or receipt could not be exported and parsed.' );
 	$original_get = $_GET; $original_post = $_POST;
+	unset( $_GET['pspp_physics_rule'], $_GET['pspp_physics_template'] );
+	$document = ps_pen_paper_universe_document( $universe_id );
+	ob_start();
+	ps_pen_paper_render_universe_physics( $universe, 0, $document );
+	$overview_html = ob_get_clean();
+	$dom = new DOMDocument(); $previous_errors = libxml_use_internal_errors( true );
+	$dom->loadHTML( '<?xml encoding="UTF-8">' . $overview_html );
+	libxml_clear_errors(); libxml_use_internal_errors( $previous_errors );
+	$xpath = new DOMXPath( $dom );
+	$check( count( $document['physics_formulas'] ) === $xpath->query( '//*[@data-physics-rule]' )->length &&
+		1 === $xpath->query( '//*[@data-physics-wizard]' )->length &&
+		count( $document['physics_formulas'] ) === $xpath->query( '//*[@data-physics-rule]//*[contains(@class,"pspp-physics-rule-description")]' )->length,
+		'Overview did not render compact cards and a single new-rule editor.' );
+	$check( 2 === $xpath->query( '//*[@id="pspp-physics-new"]//*[@data-physics-palette]//*[@data-physics-palette-effect and not(@data-physics-palette-bounds)]' )->length &&
+		1 === $xpath->query( '//*[@id="pspp-physics-new"]//*[@data-physics-palette]//*[@data-physics-palette-bounds]' )->length &&
+		4 === $xpath->query( '//*[@id="pspp-physics-new"]//*[@data-physics-palette]//*[@data-physics-palette-trigger]' )->length &&
+		0 === $xpath->query( '//*[contains(@class,"pspp-physics-templates")]' )->length,
+		'Starter templates and trigger defaults were not placed in the editor palette.' );
+	$_GET['pspp_physics_rule'] = $percent_id;
+	ob_start();
+	ps_pen_paper_render_universe_physics( $universe, 0, $document );
+	$selected_html = ob_get_clean();
+	$dom = new DOMDocument(); $previous_errors = libxml_use_internal_errors( true );
+	$dom->loadHTML( '<?xml encoding="UTF-8">' . $selected_html );
+	libxml_clear_errors(); libxml_use_internal_errors( $previous_errors );
+	$xpath = new DOMXPath( $dom );
+	$check( 2 === $xpath->query( '//*[@data-physics-wizard]' )->length &&
+		2 === $xpath->query( '//*[@id="pspp-physics-selected"]//input[@name="physics_formula_id" and @value="' . $percent_id . '"]' )->length &&
+		1 === $xpath->query( '//*[@id="pspp-physics-selected"]//input[@name="pspp_operation" and @value="preview_physics_formula"]' )->length,
+		'Selected rule did not expose its editor and simulation.' );
+	unset( $_GET['pspp_physics_rule'] );
 	foreach ( array( 'heal' => 1, 'attack' => -1 ) as $template => $change ) {
 		$document = ps_pen_paper_universe_document( $universe_id );
 		$before = ps_pen_paper_raw_character_state( $target_character );
@@ -851,12 +922,139 @@ try {
 	wp_set_current_user( $users['owner'] );
 	$check( ! is_wp_error( ps_pen_paper_get_event( $campaign, $message_id ) ) &&
 		! in_array( $message_id, array_column( ps_pen_paper_table_state( $campaign, true )['physics_messages'], 'id' ), true ), 'GM or player-view visibility is incorrect.' );
+	$document = ps_pen_paper_universe_document( $universe_id );
+	$_POST = wp_slash( array( 'physics_formula_complete' => 'complete', 'physics_formula' => array(
+		'name' => 'Globaler Test', 'description' => 'Globaler Entwurf', 'terms' => array(
+			array( 'operator' => 'add', 'type' => 'constant', 'value' => '1' ),
+		), 'condition' => array( 'operator' => 'always', 'value' => '0' ), 'effects' => array(
+			array( 'role' => 'actor', 'field' => $attribute, 'operator' => 'add' ),
+		), 'status' => 'draft', 'trigger' => array_key_first( ps_pen_paper_physics_trigger_defaults() ), 'global' => 'yes', 'category' => 'Heilung & Schutz',
+	) ) );
+	$check( true === ps_pen_paper_save_posted_physics_formula( $universe_id, (string) $document['revision'], '' ), 'Global draft with trigger was not saved.' );
+	$document = ps_pen_paper_universe_document( $universe_id ); end( $document['physics_formulas'] ); $global_id = key( $document['physics_formulas'] );
+	$check( true === $document['physics_formulas'][ $global_id ]['global'] &&
+		isset( $document['physics_formulas'][ $global_id ]['trigger_definition'] ) &&
+		'Heilung & Schutz' === $document['physics_formulas'][ $global_id ]['category'], 'Global draft, category or its trigger was lost.' );
+	ob_start(); ps_pen_paper_render_universe_physics( $universe, 0, $document ); $global_html = ob_get_clean();
+	$dom = new DOMDocument(); $previous_errors = libxml_use_internal_errors( true );
+	$dom->loadHTML( '<?xml encoding="UTF-8">' . $global_html );
+	libxml_clear_errors(); libxml_use_internal_errors( $previous_errors );
+	$xpath = new DOMXPath( $dom );
+	$check( 1 === $xpath->query( '//*[@data-physics-rule and @data-physics-category="global"]' )->length,
+		'Global draft was not listed in the global category.' );
+	$check( 1 === $xpath->query( '//*[@data-physics-rule and @data-physics-rule-group="Heilung & Schutz"]' )->length &&
+		$xpath->query( '//datalist/option[@value="Heilung & Schutz"]' )->length > 0 &&
+		$xpath->query( '//details[@data-physics-palette-group]/button[@disabled and contains(text(), "Globaler Test")]' )->length > 0,
+		'Rule category or disabled sidebar entry was not rendered.' );
+	$_POST['physics_formula']['status'] = 'active';
+	$activation = ps_pen_paper_save_posted_physics_formula( $universe_id, (string) $document['revision'], $global_id );
+	$check( is_wp_error( $activation ) && 'physics_global_unavailable' === $activation->get_error_code() &&
+		$document === ps_pen_paper_universe_document( $universe_id ), 'Global activation was not safely rejected.' );
+	$large_terms = array(); $large_effects = array();
+	for ( $i = 0; $i < 150; $i++ ) {
+		$large_terms[] = array( 'operator' => 'add', 'type' => $i < 25 ? 'dice' : 'constant', 'value' => $i < 25 ? 'W6' : '0',
+			'reference' => '', 'slot' => '', 'rounding' => 'nearest', 'comment' => 149 === $i ? 'Ende \\ "Ä"' : '' );
+	}
+	for ( $i = 0; $i < 70; $i++ ) {
+		$large_effects[] = array( 'role' => 'actor', 'field' => $attribute, 'operator' => 'add', 'source' => 'constant',
+			'amount' => 69 === $i ? '1' : '0', 'basis' => 'current', 'rounding' => 'nearest', 'comment' => '', 'minimum' => '', 'maximum' => '' );
+	}
+	$large_input = array( 'physics_formula_complete' => 'complete', 'physics_formula' => array(
+		'name' => 'Große Regel', 'description' => 'Viele Rechenschritte und Wirkungen.',
+		'condition' => array( 'operator' => 'always', 'value' => '0' ), 'status' => 'active', 'roll_visibility' => 'group',
+	), 'physics_formula_rows' => wp_json_encode( array( 'terms' => $large_terms, 'effects' => $large_effects ) ) );
+	$_POST = wp_slash( $large_input );
+	$_POST['physics_formula_rows'] = '{';
+	$check( is_wp_error( ps_pen_paper_save_posted_physics_formula( $universe_id, (string) $document['revision'], '' ) ) &&
+		$document === ps_pen_paper_universe_document( $universe_id ), 'Malformed packed rows were accepted.' );
+	$_POST = wp_slash( $large_input );
+	$_POST['physics_formula']['terms'] = array();
+	$check( is_wp_error( ps_pen_paper_save_posted_physics_formula( $universe_id, (string) $document['revision'], '' ) ),
+		'Mixed packed and ordinary rows were accepted.' );
+	$_POST = wp_slash( $large_input );
+	unset( $_POST['physics_formula_complete'] );
+	$check( is_wp_error( ps_pen_paper_save_posted_physics_formula( $universe_id, (string) $document['revision'], '' ) ),
+		'Incomplete packed form was accepted.' );
+	parse_str( http_build_query( $large_input ), $parsed_post );
+	$_POST = wp_slash( $parsed_post );
+	$check( true === ps_pen_paper_save_posted_physics_formula( $universe_id, (string) $document['revision'], '' ), 'Large packed rule could not be saved.' );
+	$document = ps_pen_paper_universe_document( $universe_id ); end( $document['physics_formulas'] ); $large_id = key( $document['physics_formulas'] );
+	$large_formula = $document['physics_formulas'][ $large_id ];
+	$check( 150 === count( $large_formula['terms'] ) && 70 === count( $large_formula['effects'] ) &&
+		'Ende \\ "Ä"' === $large_formula['editor_comments']['terms'][149], 'Large rule lost rows or escaped text.' );
+	$preview = ps_pen_paper_create_universe_physics_preview( $universe_id, (string) $document['revision'], $large_id, array(),
+		array( 'actor' => $character ), ps_pen_paper_scope_epoch( $universe_id ) );
+	$action_token = wp_generate_uuid4();
+	$check( ! is_wp_error( $preview ), 'Large rule preview failed: ' . ( is_wp_error( $preview ) ? $preview->get_error_message() : '' ) );
+	$check( 150 === count( $preview['result']['steps'] ) && 70 === count( $preview['effects']['steps'] ), 'Large rule preview lost steps.' );
+	$check( set_transient( 'pspp_physics_preview_' . $action_token, $preview, 300 ), 'Large rule preview could not be stored.' );
+	$before_large = ps_pen_paper_raw_character_state( $character );
+	$executed = ps_pen_paper_execute_universe_physics_preview( $universe_id, $action_token );
+	$check( true === $executed, 'Large rule execution failed: ' . ( is_wp_error( $executed ) ? $executed->get_error_message() : '' ) );
+	$after_large = ps_pen_paper_raw_character_state( $character );
+	$check( $before_large['active']['values'][ $attribute ] + 1 === $after_large['active']['values'][ $attribute ],
+		'Large rule did not apply its final effect.' );
+	delete_transient( 'pspp_physics_preview_' . $action_token ); $action_token = '';
+	$roll_events = array(); $universe = ps_pen_paper_get_universe( $universe_id ); $page = 1;
+	do {
+		$events = ps_pen_paper_get_events( $universe, $page++ );
+		$check( ! is_wp_error( $events ), 'Large rule event history could not be read: ' . ( is_wp_error( $events ) ? $events->get_error_message() : '' ) );
+		foreach ( $events['events'] as $event ) {
+			if ( 'physics_roll' === $event['kind'] && 25 === count( $event['physics_rolls'] ) ) { $roll_events[] = $event; }
+		}
+	} while ( $page <= $events['pages'] );
+	$check( 1 === count( $roll_events ), 'Roll history count with more than 20 rolls: ' . count( $roll_events ) );
+	$check( ps_pen_paper_valid_physics_roll_event( get_post_meta( $roll_events[0]['id'], '_pspp_event', true ) ),
+		'Large roll event did not validate after reading.' );
+	$_POST = $original_post;
+	$bulk = $document;
+	while ( count( $bulk['physics_formulas'] ) < 250 ) {
+		$bulk_formula = $formula;
+		$bulk_formula['name'] = 'Mengenprüfung ' . count( $bulk['physics_formulas'] );
+		$bulk['physics_formulas'][ wp_generate_uuid4() ] = $bulk_formula;
+	}
+	$bulk['revision']++;
+	$check( update_post_meta( $universe_id, '_pspp_universe', wp_slash( $bulk ), $document ),
+		'Large-rule fixture could not be prepared.' );
+	$document = ps_pen_paper_universe_document( $universe_id );
+	$check( ! is_wp_error( $document ) && 250 === count( $document['physics_formulas'] ) &&
+		true === ps_pen_paper_save_universe_physics_formula( $universe_id, '', $formula, (string) $document['revision'] ),
+		'Saving beyond 250 rules failed.' );
+	$document = ps_pen_paper_universe_document( $universe_id );
+	$check( ! is_wp_error( $document ) && 251 === count( $document['physics_formulas'] ), 'Large rule collection did not persist.' );
+	ob_start(); ps_pen_paper_render_universe_physics( $universe, 0, $document ); $bulk_html = ob_get_clean();
+	$dom = new DOMDocument(); $previous_errors = libxml_use_internal_errors( true );
+	$dom->loadHTML( '<?xml encoding="UTF-8">' . $bulk_html );
+	libxml_clear_errors(); libxml_use_internal_errors( $previous_errors );
+	$xpath = new DOMXPath( $dom );
+	$check( 251 === $xpath->query( '//*[@data-physics-rule]' )->length, 'Large rule collection was not rendered.' );
+	$archive = ps_pen_paper_export_campaign( $campaign_id, 'complete' );
+	$json = is_wp_error( $archive ) ? '' : wp_json_encode( $archive, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES );
+	$parsed = ps_pen_paper_parse_import( $json );
+	$check( ! is_wp_error( $parsed ), 'Large rule collection could not be exported and parsed.' );
+	$token = ps_pen_paper_create_import_preview( $json );
+	$check( is_string( $token ), 'Large collection import preview failed.' );
+	$options = array( 'operation' => 'copy', 'target_id' => 0, 'universe_mode' => 'copy', 'universe_id' => 0, 'users' => array(), 'bases' => array() );
+	foreach ( $parsed['users'] as $user_id => $required ) { $options['users'][ $user_id ] = $users['owner']; }
+	$stored = ps_pen_paper_get_import_preview( $token );
+	$check( ! is_wp_error( $stored ), 'Large collection import preview disappeared.' );
+	$stored['options'] = $options;
+	$check( set_transient( ps_pen_paper_import_preview_key( $token ), $stored, $stored['expires'] - time() ), 'Large collection import configuration failed.' );
+	$plan = ps_pen_paper_import_configuration( $parsed, $options );
+	$check( ! is_wp_error( $plan ) && ! $plan['conflicts'], 'Large collection import plan failed.' );
+	$restored = ps_pen_paper_restore_campaign( $token, ps_pen_paper_restore_fingerprint( $parsed, $options, $plan ), false, 'private' );
+	$check( ! is_wp_error( $restored ), 'Large collection restore failed.' );
+	$large_copy_campaign = $restored['campaign_id'];
+	$large_copy_universe = ps_pen_paper_get_universe_link( $large_copy_campaign )['universe_id'];
+	$large_copy_document = ps_pen_paper_universe_document( $large_copy_universe );
+	$check( ! is_wp_error( $large_copy_document ) && $document['physics_formulas'] === $large_copy_document['physics_formulas'],
+		'Large collection changed during restoration.' );
 } finally {
 	wp_set_current_user( $original_user );
 	if ( is_string( $action_token ) && '' !== $action_token ) { delete_transient( 'pspp_physics_preview_' . $action_token ); }
 	if ( is_string( $limit_token ) && '' !== $limit_token ) { delete_transient( 'pspp_physics_preview_' . $limit_token ); }
 	if ( is_string( $token ) && '' !== $token ) { delete_transient( ps_pen_paper_import_preview_key( $token ) ); }
-	foreach ( array( $campaign_id, $copied_campaign, $universe_id, $copied_universe ) as $root ) {
+	foreach ( array( $campaign_id, $copied_campaign, $large_copy_campaign, $universe_id, $copied_universe, $large_copy_universe ) as $root ) {
 		if ( ! is_int( $root ) || $root < 1 ) { continue; }
 		$children = $wpdb->get_col( $wpdb->prepare( "SELECT ID FROM $wpdb->posts WHERE post_parent=%d AND post_type LIKE %s", $root, $wpdb->esc_like( 'pspp_' ) . '%' ) );
 		foreach ( $children as $child ) { wp_delete_post( (int) $child, true ); }

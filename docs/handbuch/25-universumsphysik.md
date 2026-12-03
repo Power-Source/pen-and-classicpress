@@ -14,8 +14,12 @@ eine gespeicherte Regel auslösen. Vorbereitete NPC-Reaktionen in Solo- und
 Gruppenabenteuern können eine dafür freigegebene Universumsregel auslösen.
 Selbstständige NPC-Routinen und weitere automatische Auslöser fehlen noch.
 
-Die Übersicht **Vorhandene Physiken** zeigt gespeicherte Regeln und bietet
-eine Suche und einen Statusfilter. Über **Neue Physikregel hinzufügen**
+Die Übersicht **Vorhandene Physikregeln** zeigt kompakte Karten mit Beschreibung.
+Suche, Status, Auslöser und Regelkategorie sowie Sortierung helfen bei der Auswahl;
+je Seite erscheinen höchstens neun passende Karten. Über **Details und
+Simulation** öffnest du die vollständige Beschreibung, den Editor und die
+Simulation einer Regel. Ohne JavaScript sind alle Karten und ihre Details
+weiterhin über die Links zugänglich. Über **Neue Physikregel hinzufügen**
 öffnest du den Makro-Editor. Im Makro-Editor stehen Auslöser, Berechnung, Bedingung,
 Wirkungen und Freigabe untereinander. Für einen Rechenschritt zuerst den Baustein wählen und mit
 **+ Rechenschritt hinzufügen** ergänzen. Weitere Figurenwirkungen erscheinen
@@ -25,6 +29,8 @@ Wirkung kann einen Kommentar erhalten. Kommentare dienen der Dokumentation,
 werden mit der Regelfassung gespeichert und exportiert und beeinflussen die
 Berechnung nicht. Sie können auch in gespeicherten Regelfassungen und Belegen
 enthalten sein; vertrauliche Informationen gehören nicht hinein.
+Die Anzahl der Physikregeln ist nicht durch eine feste Plugin-Grenze
+beschränkt; die Ressourcen und Sicherungsgrößen des Servers gelten weiterhin.
 Ohne JavaScript erscheint
 das gesamte Formular mit zusätzlichen leeren Zeilen. Die
 Auswahl enthält derzeit nur tatsächlich angeschlossene Auslöser; etwa ein
@@ -32,10 +38,24 @@ automatischer Rettungswurf oder frei definierbare Engine-Ereignisse sind
 noch nicht verfügbar. Frei verknüpfbare Zustände und mehrere wählbare
 Textvarianten pro Regel sind ebenfalls noch nicht verfügbar.
 
-Die rechte Leiste **Berechnungsbausteine** bietet die numerischen
-Charakterfelder nach Typ und die im Universum erlaubten Würfel an. Ein Klick
+Im Editor kannst du eine vorhandene **Regelkategorie** auswählen oder einen
+neuen Namen eingeben. Die Kategorie wird mit der Regel gespeichert; die
+Vorschlagsliste entsteht aus den Kategorien gespeicherter Regeln. Wird eine
+Kategorie von keiner Regel mehr verwendet, entfällt sie aus der Vorschlagsliste.
+Sie ist unabhängig vom Auslöser und beeinflusst die Ausführung nicht.
+
+Die rechte Bausteinleiste bietet aufklappbare Kategorien und eine Suche.
+Gespeicherte Regeln erscheinen dort nach Regelkategorie, aber noch deaktiviert:
+Ihre Wiederverwendung als Live-Bausteine ist nicht angeschlossen.
+Sie enthält numerische Charakterfelder nach Typ, erlaubte Würfel, Zahlenquellen
+für Ausrüstung, verwendete Gegenstände und Bestiariumseinträge sowie Ausgabe
+und Rechenzeichen. Für Gegenstände und Bestiarium muss der Name der benötigten
+Eigenschaft im eingefügten Schritt eingegeben werden; die Leiste listet noch
+keine einzelnen Katalogeinträge oder deren Eigenschaften auf. Die Quelle
+„Verwendeter Gegenstand“ steht nur beim automatischen Gegenstandsgebrauch zur
+Verfügung. Ein Klick
 fügt einen Rechenschritt ein; bei Figurenwerten kann vorher zwischen
-handelnder und betroffener Figur gewählt werden. Im Tab **Rechenschritte** stehen Plus, Minus, Mal und
+handelnder und betroffener Figur gewählt werden. Unter **System · Rechenzeichen** stehen Plus, Minus, Mal und
 Geteilt durch als unveränderliche technische Rechenzeichen bereit. Ein Klick
 fügt einen Schritt mit dem gewählten Rechenzeichen ein; anschließend wird sein
 Wert oder seine Quelle gewählt. Das ersetzt keine universelle Tag-Engine.
@@ -67,13 +87,26 @@ wie bisher serverseitig geprüft. Weder der Texteditor noch das Speichern
 führen die Regel aus. Der Text ist ein begrenztes Datenformat, kein
 ausführbarer PHP- oder JavaScript-Code.
 
-Berechnungsbausteine lassen sich aus der rechten Leiste auch in den
-Regelaufbau ziehen; per Klick funktioniert es ebenso. Rechenschritte und
+Berechnungsbausteine und Figurenwirkungen lassen sich aus der rechten Leiste
+an eine Position im jeweiligen Bereich ziehen; per Klick werden sie ergänzt.
+Auslöser und Ausgabe haben derzeit feste Bereiche. Rechenschritte und
 Wirkungen können mit **Ziehen** oder den Schaltflächen **Nach oben** und
 **Nach unten** innerhalb ihres jeweiligen Bereichs sortiert werden. Dabei
 werden Ausgabetext-Platzhalter auf den verschobenen Baustein angepasst.
-Die Ausführungsreihenfolge ändert sich entsprechend. Eine freie Kombination
-beliebiger eigener Regeln als verschachtelte Bausteine ist noch nicht verfügbar.
+Die Ausführungsreihenfolge ändert sich entsprechend innerhalb der Berechnung
+beziehungsweise der Wirkungen. Eine frei gemischte Abfolge dieser Bereiche
+und eine Kombination eigener Regeln als verschachtelte Bausteine sind noch
+nicht verfügbar.
+
+Für eine Figurenwirkung können unter **Optionale feste Grenzen** eine Unter-
+und/oder Obergrenze eingetragen werden. Die Wirkung begrenzt ihr Ergebnis
+auf diese Werte; die regulären Grenzen des Charakterfelds bleiben zusätzlich
+verbindlich. Die Grenzen gelten nur, wenn die Ergebnisbedingung der Regel
+erfüllt ist. Es handelt sich noch nicht um frei kombinierbare, tagabhängige
+Grenzbausteine oder eine globale Konfliktauflösung.
+In der Seitenleiste fügt **System · Figurenwirkungen → Figurenwirkung mit
+festen Grenzen** eine solche Wirkung hinzu. Wähle ihr Figurenfeld und trage
+mindestens eine Grenze ein.
 
 ## Optionale Frontend-Nachricht
 
@@ -105,21 +138,32 @@ verborgen. Das gilt auch, wenn die Nachricht selbst für die Gruppe sichtbar
 ist. Der fertige Text wird bei der Ausführung gespeichert und ändert sich
 bei späteren Regeländerungen nicht.
 
-## Einfache Regelvorlagen
+## Figurenwirkungen
 
-Die Vorlagen **Heilen** und **Angriff** öffnen einen bearbeitbaren Entwurf
-mit einer Addition beziehungsweise Subtraktion um zunächst einen Punkt.
-Wähle das passende Figurenfeld selbst und passe bei Bedarf Ziel, Wert,
-Berechnung und Auslöser an. Speichern und Aktivieren erfolgen ausdrücklich.
+In der rechten Bausteinleiste unter **System · Figurenwirkungen** fügen
+**Heilen** und **Angriff** eine Wirkung zur aktuellen Regel hinzu. Sie
+addieren beziehungsweise subtrahieren das Berechnungsergebnis; wähle das
+passende Figurenfeld und passe bei Bedarf Figur und Wert an. Speichern und
+Aktivieren erfolgen ausdrücklich.
 Für automatische Gegenstands- oder NPC-Auslöser muss die Wirkung auf die
 handelnde Figur eingestellt und die Regel dem Inhalt zugeordnet werden.
 Die Vorlagen verändern keine Gegenstände oder Bestiariumseinträge und legen
 keine Zustände wie bewusstlos, tot oder defekt an. Feldgrenzen gelten weiterhin;
 ein Wert wird nicht automatisch auf sein Maximum begrenzt.
 
+## Globaler Geltungsbereich
+
+Unter **System · Regelparameter** lässt sich der Baustein **Global: Ja oder
+Nein** hinzufügen. Eine Regel mit **Ja** erscheint in der Übersicht unter
+**Globale Physikregeln** und kann bisher nur als Entwurf gespeichert werden.
+Die globale Ausführung, Priorität und Konfliktprüfung sind noch nicht
+implementiert; der Baustein aktiviert diese Funktionen nicht.
+
 ## Auslöser verwalten
 
-Unter **Auslöser und Basis-Tags verwalten** stehen bearbeitbare Vorlagen für
+In der rechten Bausteinleiste wählt **System · Auslöservorgaben** eine
+Auslöservorgabe direkt für die aktuelle Regel. Unter **Auslöser und
+Basis-Tags verwalten** stehen bearbeitbare Vorlagen für
 Gegenstandsgebrauch und NPC-Reaktionen bereit. Eigene Auslöser können dieselben
 Ereignisse mit Tags und einem optionalen Zahlenvergleich kombinieren. Die
 Liste **Alle Tags** verlangt jeden eingetragenen Begriff; bei **Mindestens
@@ -272,8 +316,10 @@ weiterhin nur für die Universumsleitung zugänglich.
 Ältere Regeln ohne diese Einstellung behalten ihre bisherige Darstellung.
 
 Die Formel wird von oben nach unten berechnet, ohne Punkt-vor-Strich-Regel:
-`Plus 2`, `Mal 3`, `Plus 1` ergibt 7. Es sind höchstens 20
-Schritte und insgesamt 100 Würfel erlaubt. Jeder Zwischenwert muss zwischen
+`Plus 2`, `Mal 3`, `Plus 1` ergibt 7. Für Rechenschritte und Wirkungen gibt
+es keine feste Anzahlgrenze. Insgesamt sind 100 Würfel erlaubt; außerdem
+gelten die Größen- und Speichergrenzen des Servers. Die Textansicht
+verarbeitet höchstens 131.072 Zeichen. Jeder Zwischenwert muss zwischen
 −1000000 und 1000000 liegen. Die Würfelnotation folgt den bestehenden
 [Würfelregeln](06-wuerfeln.md); beim Test sind nur Würfel erlaubt, die im
 Universumsregelwerk freigegeben sind.

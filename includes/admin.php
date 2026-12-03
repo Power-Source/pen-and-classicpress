@@ -42,7 +42,6 @@ function ps_pen_paper_enqueue_admin_assets( $hook ) {
 	wp_enqueue_style( 'ps-pen-paper-admin', $url . 'assets/admin.css', array(), '0.7.1' );
 	wp_enqueue_style( 'ps-pen-paper-game', $url . 'assets/frontend.css', array(), '0.29.6' );
 	wp_enqueue_script( 'ps-pen-paper-admin', $url . 'assets/admin.js', array(), '1.0.40', true );
-	wp_enqueue_script( 'ps-pen-paper-physics-editor', $url . 'assets/physics-editor.js', array( 'ps-pen-paper-admin' ), '0.1.12', true );
 	wp_enqueue_script( 'ps-pen-paper-program-editor', $url . 'assets/program-editor.js', array(), '0.1.27', true );
 	wp_enqueue_script( 'ps-pen-paper-style', $url . 'assets/styles.js', array(), '0.7.0', true );
 	wp_enqueue_script( 'ps-pen-paper-dice', $url . 'assets/dice.js', array( 'ps-pen-paper-admin' ), '0.7.0', true );
@@ -167,8 +166,6 @@ function ps_pen_paper_handle_admin_action() {
 		wp_safe_redirect( ps_pen_paper_game_url( $page_id ) ); exit;
 	}
 	if ( 'save_universe_style' === $operation ) { ps_pen_paper_handle_universe_style_action(); }
-	if ( in_array( $operation, array( 'save_physics_event_tags', 'save_physics_trigger', 'save_physics_formula', 'preview_physics_formula', 'execute_physics_formula' ), true ) ) { ps_pen_paper_handle_universe_physics_action( $operation, $page_id, $scope_id ); }
-	if ( in_array( $operation, array( 'preview_campaign_physics', 'execute_campaign_physics' ), true ) ) { ps_pen_paper_handle_campaign_physics_action( $operation, $page_id, $scope_id ); }
 	if ( in_array( $operation, array( 'save_condition_policy', 'reset_condition_policy', 'change_character_condition' ), true ) ) { ps_pen_paper_handle_condition_action( $operation, $page_id, $scope_id ); }
 	if ( in_array( $operation, array( 'profile_create_character', 'save_character_policy', 'member_invitation', 'upload_portrait_preset', 'select_portrait_preset', 'profile_portrait' ), true ) ) {
 		ps_pen_paper_handle_character_policy_action( $operation );

@@ -1,9 +1,9 @@
-/* global document, window, fetch, FormData, URL */
+/* global document, window, fetch, URL */
 'use strict';
 
 (() => {
 	let editorCount = 0;
-	const labels = { value: 'Wert oder Quelle', variable: 'Variable speichern', math: 'Rechnen', condition: 'Wenn / sonst', effect: 'Wert verändern', limit: 'Grenze', roll: 'Würfeln', macro: 'Physikregel aufrufen', global: 'Globale Regel', event: 'Ereigniswert abfragen' };
+	const labels = { value: 'Wert oder Quelle', variable: 'Variable speichern', math: 'Rechnen', condition: 'Wenn / sonst', effect: 'Wert verändern', limit: 'Grenze', roll: 'Würfeln', macro: 'Physikregel aufrufen', message: 'Frontend-Ausgabe', global: 'Globale Regel', event: 'Ereigniswert abfragen' };
 	const operand = () => ({ type: 'literal', value: 0 });
 	const makeStep = (type, id) => {
 		switch (type) {
@@ -15,6 +15,7 @@
 			case 'limit': return { type, min: 0, max: null };
 			case 'roll': return { type, expression: 'W6', mechanic: 'sum', threshold: null };
 			case 'macro': return { type, id };
+			case 'message': return { type, text: '', visibility: 'group' };
 			case 'global': return { type, enabled: true, trigger: '', priority: 'protect' };
 			case 'event': return { type, source: 'event', key: '' };
 		}
@@ -40,13 +41,13 @@
 		const edit = node('div', null, { class: 'pspp-physics-workspace' });
 		const canvas = node('div', null);
 		const palette = node('aside', null, { class: 'pspp-trigger-palette', 'aria-label': 'Baustein- und Regelbibliothek' });
-		let drag = null, dirty = false, ruleDirty = false, changeNumber = 0, pending = false, previewToken = '';
+		let drag = null, dirty = false, changeNumber = 0, pending = false, previewToken = '';
 		const openSteps = new WeakSet();
 		const changed = () => { dirty = true; changeNumber++; previewToken = ''; execute.disabled = true; };
 		canvas.addEventListener('input', changed);
 		canvas.addEventListener('change', changed);
 		window.addEventListener('beforeunload', (event) => {
-			if (dirty || ruleDirty) { event.preventDefault(); event.returnValue = ''; }
+			if (dirty) { event.preventDefault(); event.returnValue = ''; }
 		});
 		const feedback = node('p', '', { role: 'status', 'aria-live': 'polite' });
 		const output = node('div', null, { 'aria-label': 'Vorschauergebnis', 'aria-live': 'polite' });
@@ -59,6 +60,15 @@
 			{ label: 'Bestiariumsvorlagen', options: [] },
 			{ label: 'Spielervorschau', options: [['actor:name', 'Spielercharakter · Name'], ['actor:avatar:present', 'Spielercharakter · Avatar vorhanden']] }
 		];
+		const symbols = config.index.symbols || [];
+		const sourceId = (key) => symbols.find((symbol) => symbol.kind === 'source' && symbol.value === key)?.id || '';
+		const symbolId = (kind, value, scope) => symbols.find((symbol) => symbol.kind === kind && symbol.value === value &&
+			(!scope || symbol.scope === scope) && symbol.active)?.id || '';
+		const addSource = (group, key, caption) => {
+			const id = sourceId(key);
+			if (id) sourceGroups[group].options.push([id, caption]);
+		};
+		sourceGroups[4].options = [];
 		const utf8Length = (value) => new TextEncoder().encode(value).length;
 		const npcSourceIssue = (tag, kind, entry) => {
 			if (utf8Length(`npc:${tag}:${kind}:${entry.label}`) > 200) return 'Die Quellenkennung ist länger als 200 Bytes.';
@@ -67,37 +77,43 @@
 		};
 		Object.values(config.index.fields).filter((field) => ['number', 'attribute', 'resource'].includes(field.type)).forEach((field) => {
 			[['actor', 'Handelnde Figur'], ['target', 'Betroffene Figur']].forEach(([role, caption], index) => {
-				sourceGroups[index].options.push([`${role}:${field.id}`, `${caption} · ${field.label}`]);
+				addSource(index, `${role}:${field.id}`, `${caption} · ${field.label}`);
 			});
 		});
 		Object.values(config.index.items).forEach((item) => {
 			if (!item.entry_tag) return;
-			sourceGroups[2].options.push([`item:${item.entry_tag}:entry_tag`, `${item.name} · Eintrags-Tag`]);
-			Object.keys(item.properties).forEach((name) => sourceGroups[2].options.push([`item:${item.entry_tag}:property:${name}`, `${item.name} · Eigenschaft: ${name}`]));
-			item.tags.forEach((tag) => sourceGroups[2].options.push([`item:${item.entry_tag}:tag:${tag}`, `${item.name} · Tag: ${tag}`]));
+			addSource(2, `item:${item.entry_tag}:entry_tag`, `${item.name} · Eintrags-Tag`);
+			Object.keys(item.properties).forEach((name) => addSource(2, `item:${item.entry_tag}:property:${name}`, `${item.name} · Eigenschaft: ${name}`));
+			item.tags.forEach((tag) => addSource(2, `item:${item.entry_tag}:tag:${tag}`, `${item.name} · Tag: ${tag}`));
 		});
 		Object.values(config.index.npcs).forEach((npc) => {
 			if (!npc.entry_tag) return;
-			sourceGroups[3].options.push([`npc:${npc.entry_tag}:entry_tag`, `${npc.name} · Eintrags-Tag`]);
-			if (npc.level !== null && npc.level !== undefined) sourceGroups[3].options.push([`npc:${npc.entry_tag}:level`, `${npc.name} · Stufe`]);
+			addSource(3, `npc:${npc.entry_tag}:entry_tag`, `${npc.name} · Eintrags-Tag`);
+			if (npc.level !== null && npc.level !== undefined) addSource(3, `npc:${npc.entry_tag}:level`, `${npc.name} · Stufe`);
 			npc.properties.forEach((entry) => {
-				if (!npcSourceIssue(npc.entry_tag, 'property', entry)) sourceGroups[3].options.push([`npc:${npc.entry_tag}:property:${entry.label}`, `${npc.name} · Eigenschaft: ${entry.label}`]);
+				if (!npcSourceIssue(npc.entry_tag, 'property', entry)) addSource(3, `npc:${npc.entry_tag}:property:${entry.label}`, `${npc.name} · Eigenschaft: ${entry.label}`);
 			});
 			npc.values.forEach((entry) => {
-				if (!npcSourceIssue(npc.entry_tag, 'value', entry)) sourceGroups[3].options.push([`npc:${npc.entry_tag}:value:${entry.label}`, `${npc.name} · Wert: ${entry.label}`]);
+				if (!npcSourceIssue(npc.entry_tag, 'value', entry)) addSource(3, `npc:${npc.entry_tag}:value:${entry.label}`, `${npc.name} · Wert: ${entry.label}`);
 			});
-			npc.tags.forEach((tag) => sourceGroups[3].options.push([`npc:${npc.entry_tag}:tag:${tag}`, `${npc.name} · Tag: ${tag}`]));
+			npc.tags.forEach((tag) => addSource(3, `npc:${npc.entry_tag}:tag:${tag}`, `${npc.name} · Tag: ${tag}`));
 		});
-		Object.entries(config.index.player_slots || {}).forEach(([id, slot]) => sourceGroups[4].options.push([`actor:slot:${id}:occupied`, `Slot ${slot.label} · belegt`]));
-		Object.values(config.index.fields).filter((field) => field.type === 'resource').forEach((field) => sourceGroups[4].options.push([`actor:resource:${field.id}:maximum`, `${field.label} · Maximum`]));
-		Object.values(config.index.items).filter((item) => item.entry_tag).forEach((item) => sourceGroups[4].options.push([`actor:inventory:entry:${item.entry_tag}`, `Inventar · ${item.name}`]));
+		addSource(4, 'actor:name', 'Spielercharakter · Name');
+		addSource(4, 'actor:avatar:present', 'Spielercharakter · Avatar vorhanden');
+		Object.entries(config.index.player_slots || {}).forEach(([id, slot]) => addSource(4, `actor:slot:${id}:occupied`, `Slot ${slot.label} · belegt`));
+		Object.values(config.index.fields).filter((field) => field.type === 'resource').forEach((field) => addSource(4, `actor:resource:${field.id}:maximum`, `${field.label} · Maximum`));
+		Object.values(config.index.items).filter((item) => item.entry_tag).forEach((item) => addSource(4, `actor:inventory:entry:${item.entry_tag}`, `Inventar · ${item.name}`));
 		const inventoryTags = new Set(Object.values(config.index.items).flatMap((item) => item.tags || []));
-		[...inventoryTags].sort((a, b) => a.localeCompare(b, 'de')).forEach((tag) => sourceGroups[4].options.push([`actor:inventory:tag:${tag}`, `Inventar · Tag ${tag}`]));
+		[...inventoryTags].sort((a, b) => a.localeCompare(b, 'de')).forEach((tag) => addSource(4, `actor:inventory:tag:${tag}`, `Inventar · Tag ${tag}`));
 		sourceGroups.forEach((group) => {
 			const counts = new Map();
 			group.options.forEach(([, caption]) => counts.set(caption, (counts.get(caption) || 0) + 1));
 			group.options.forEach((option) => {
-				if (counts.get(option[1]) > 1) option[1] += ` · Kennung ${option[0].split(':')[1]}`;
+				if (counts.get(option[1]) > 1) {
+					const source = symbols.find((symbol) => symbol.id === option[0]);
+					const identity = source?.value || option[0];
+					option[1] += ` · Kennung ${identity.split(':')[1] || identity}`;
+				}
 			});
 		});
 		const sourceSelector = (label, value, change, target = false) => {
@@ -106,6 +122,7 @@
 			const input = node('select', null);
 			const groups = target ? sourceGroups.slice(0, 2) : sourceGroups;
 			const known = groups.some((group) => group.options.some(([key]) => key === value));
+			const legacy = groups.flatMap((group) => group.options).find(([id]) => symbols.some((symbol) => symbol.id === id && symbol.value === value));
 			input.append(node('option', 'Bitte auswählen', { value: '' }));
 			groups.forEach((group) => {
 				if (!group.options.length) return;
@@ -121,8 +138,8 @@
 				customLabel.hidden = !show;
 				warning.hidden = !show || !/^(actor|target|item|npc):/.test(customLabel.querySelector('input').value);
 			};
-			input.value = known ? value : value ? custom : '';
-			showCustom(Boolean(value) && !known);
+			input.value = known ? value : legacy ? legacy[0] : value ? custom : '';
+			showCustom(Boolean(value) && !known && !legacy);
 			input.addEventListener('change', () => {
 				const isCustom = input.value === custom;
 				if (isCustom) customLabel.querySelector('input').value = '';
@@ -133,9 +150,40 @@
 			wrap.append(input); container.append(wrap, customLabel, warning);
 			return container;
 		};
+		const migrateReferences = (items) => items.forEach((step) => {
+			if (step.operand?.type === 'source') {
+				const id = sourceId(step.operand.value);
+				if (id) step.operand = { type: 'symbol', value: id };
+			} else if (step.operand?.type === 'literal' && typeof step.operand.value === 'string') {
+				const symbol = symbols.find((entry) => entry.active && entry.value === step.operand.value &&
+					['tag', 'category', 'item', 'bestiary_entry', 'physics_rule', 'event_trigger', 'group'].includes(entry.kind));
+				if (symbol) step.operand = { type: 'symbol', value: symbol.id };
+			}
+			if (step.type === 'effect') {
+				const id = sourceId(step.target);
+				if (id) step.target = id;
+			}
+			if (step.type === 'event' && ['tag', 'category'].includes(step.source) && !/^[0-9a-f-]{36}$/i.test(step.key)) {
+				const id = symbolId(step.source, step.key, step.source === 'tag' ? 'universe' : undefined);
+				if (id) step.key = id;
+			}
+			if (step.type === 'condition') {
+				migrateReferences(step.then);
+				migrateReferences(step.else);
+			}
+		});
+		migrateReferences(program.steps);
 		const text = (label, value, change, attrs = {}) => {
 			const wrap = node('label', `${label} `);
 			const input = node('input', null, Object.assign({ type: 'text' }, attrs));
+			input.value = value;
+			input.addEventListener('input', () => change(input.value));
+			wrap.append(input);
+			return wrap;
+		};
+		const multiline = (label, value, change) => {
+			const wrap = node('label', `${label} `);
+			const input = node('textarea', null, { rows: '3' });
 			input.value = value;
 			input.addEventListener('input', () => change(input.value));
 			wrap.append(input);
@@ -164,6 +212,7 @@
 			if (step.type === 'macro') return config.programs[step.id]?.name || `${step.id} (nicht verfügbar)`;
 			if (step.type === 'variable') return step.name || 'Name fehlt';
 			if (step.type === 'roll') return step.expression;
+			if (step.type === 'message') return step.text || 'Mitteilung eingeben';
 			if (step.type === 'event') return step.key || step.source;
 			if (step.type === 'global') return config.triggers[step.trigger] ? triggerCaption(config.triggers[step.trigger]) : 'Auslöser auswählen';
 			if (step.type === 'effect') return step.target || 'Ziel auswählen';
@@ -181,6 +230,34 @@
 			function list(items, title) {
 				const area = node('section', null, { class: 'pspp-program-list' });
 				if (title) area.append(node('strong', title));
+				const choices = {};
+				Object.entries(labels).forEach(([type, caption]) => {
+					if (type !== 'global' || items === program.steps) choices[type] = caption;
+				});
+				const insertion = node('select', null, { 'aria-label': `Baustein in ${title || 'Ablauf'} einfügen` });
+				insertion.append(node('option', 'Baustein auswählen', { value: '' }));
+				Object.entries(choices).forEach(([type, caption]) => insertion.append(node('option', caption, { value: type })));
+				const macroChoice = node('select', null, { 'aria-label': `Makro für ${title || 'Ablauf'} auswählen`, hidden: 'hidden' });
+				insertion.addEventListener('change', () => {
+					const isMacro = insertion.value === 'macro';
+					macroChoice.hidden = !isMacro;
+					if (isMacro) {
+						macroChoice.replaceChildren(node('option', 'Gespeichertes Makro auswählen', { value: '' }));
+						Object.entries(config.programs).filter(([id]) => id !== config.id).forEach(([id, saved]) => {
+							macroChoice.append(node('option', saved.name, { value: id }));
+						});
+					}
+				});
+				area.append(insertion, macroChoice, button('Hier einfügen', () => {
+					const selected = insertion.value;
+					if (!selected) { feedback.textContent = 'Wähle zuerst einen Baustein aus.'; return; }
+					const id = selected === 'macro' ? macroChoice.value : undefined;
+					if (selected === 'macro' && !id) { feedback.textContent = 'Wähle das aufzurufende Makro aus.'; return; }
+					if (selected === 'global' && program.steps.some((step) => step.type === 'global')) {
+						feedback.textContent = 'Der globale Parameter darf nur einmal im Hauptablauf stehen.'; return;
+					}
+					items.push(makeStep(selected, id)); render();
+				}));
 				area.addEventListener('dragover', (event) => { event.preventDefault(); event.stopPropagation(); });
 				area.addEventListener('drop', (event) => {
 					event.preventDefault(); event.stopPropagation();
@@ -244,6 +321,14 @@
 						else card.append(sourceSelector('Wert auswählen', step.operand.value, (v) => { step.operand.value = v; }));
 					}
 					if (step.type === 'variable') card.append(text('Variablenname', step.name, (v) => { step.name = v; }));
+					if (step.type === 'message') {
+						card.append(multiline('Mitteilung', step.text, (v) => { step.text = v; }));
+						card.append(node('p', 'Der Platzhalter {Ergebnis} wird beim Ausführen durch den aktuellen Wert ersetzt.'));
+						card.append(select('Sichtbarkeit', step.visibility, {
+							group: 'Im Spiel sichtbar', actor: 'Nur für handelnde Figur', target: 'Nur für betroffene Figur', gm: 'Nur für Spielleitung'
+						}, (v) => { step.visibility = v; }));
+						card.append(node('p', 'Wähle die Sichtbarkeit passend zu den verwendeten Quellen. Werte aus Figuren- oder Bestiariumseinträgen können vertraulich sein.'));
+					}
 					if (step.type === 'math') {
 						card.append(select('Rechenart', step.operator, { add: '+', subtract: '−', multiply: '×', divide: '÷' }, (v) => { step.operator = v; }));
 						card.append(select('Rundung', step.rounding, { down: 'Abwärts', nearest: 'Nächste Zahl', up: 'Aufwärts' }, (v) => { step.rounding = v; }));
@@ -307,7 +392,7 @@
 							card.append(text(step.source === 'property' ? 'Eigenschaft' : step.source === 'tag' ? 'Tag' : 'Kategorie',
 								step.key, (v) => { step.key = v; }));
 						}
-						card.append(node('p', 'Benötigt einen passenden Ereigniskontext. Gegenstands- und NPC-Aktionen sind noch nicht automatisch angeschlossen.'));
+						card.append(node('p', 'Wird anhand des aktiven Spielereignisses ausgewertet.'));
 					}
 					area.append(card);
 				});
@@ -341,18 +426,18 @@
 		const paletteTabs = node('div', null, { class: 'pspp-settings-tabs', role: 'tablist', 'aria-label': 'Bausteinbereiche' });
 		const palettePanels = node('div', null);
 		const paletteId = `pspp-program-palette-${++editorCount}`;
-		const sectionDefinitions = [
-			['basic', 'Grundbausteine'], ['player', 'Spieler'], ['math', 'Berechnungen'], ['npcs', 'Bestiarium'],
-			['items', 'Gegenstände'], ['tags', 'Tags']
-		];
-		if (config.index.currency) sectionDefinitions.push(['currency', 'Währung']);
-		const sections = sectionDefinitions.map(([key, title]) => {
+		const libraries = config.index.libraries || {};
+		const sectionDefinitions = Object.entries(libraries).filter(([, library]) => library.available)
+			.map(([key, library]) => [key, library.label, library.description]);
+		palette.append(node('p', 'Wähle eine Basisbibliothek und füge ihre Bausteine in den Ablauf ein. Gespeicherte Physikregeln lassen sich anschließend als Makros kombinieren.'));
+		const sections = sectionDefinitions.map(([key, title, description]) => {
 			const tab = button(title, () => activateTab(key, false));
 			tab.setAttribute('role', 'tab'); tab.setAttribute('id', `${paletteId}-${key}-tab`);
 			tab.setAttribute('aria-controls', `${paletteId}-${key}`);
 			const panel = node('section', null, { id: `${paletteId}-${key}`, role: 'tabpanel', 'aria-labelledby': `${paletteId}-${key}-tab` });
+			panel.append(node('p', description));
 			paletteTabs.append(tab); palettePanels.append(panel);
-			return { key, tab, panel };
+			return { key, tab, panel, description };
 		});
 		const activateTab = (key, focus) => {
 			sections.forEach((section) => {
@@ -371,11 +456,17 @@
 			else return;
 			event.preventDefault(); activateTab(sections[next].key, true);
 		}));
-		const panel = (key) => sections.find((section) => section.key === key).panel;
-		['value', 'variable', 'condition', 'effect', 'global', 'event'].forEach((type) => addPalette(panel('basic'), labels[type], makeStep(type)));
+		const unusedPanels = new Map();
+		const panel = (key) => sections.find((section) => section.key === key)?.panel ||
+			(unusedPanels.get(key) || (() => {
+				const value = node('section', null, { hidden: 'hidden' });
+				unusedPanels.set(key, value);
+				return value;
+			})());
+		['value', 'variable', 'condition', 'effect', 'message', 'global', 'event'].forEach((type) => addPalette(panel('basic'), labels[type], makeStep(type)));
 		const playerPanel = panel('player');
-		playerPanel.append(node('p', 'Die handelnde Figur liefert ihre Zahlenwerte. Name, Avatar, Ressourcenmaximum, Inventar und Slots sind bisher nur in der lesenden Spielervorschau verfügbar; Spielaktionen und Wirkungen sind dort noch nicht angeschlossen.'));
-		const playerSource = (key) => ({ type: 'value', operand: { type: 'source', value: key } });
+		const playerSource = (key) => ({ type: 'value', operand: sourceId(key)
+			? { type: 'symbol', value: sourceId(key) } : { type: 'source', value: key } });
 		addPalette(playerPanel, 'Name des Spielercharakters', playerSource('actor:name'));
 		addPalette(playerPanel, 'Avatar vorhanden', playerSource('actor:avatar:present'));
 		Object.values(config.index.fields).filter((field) => ['number', 'attribute', 'resource'].includes(field.type)).forEach((field) => {
@@ -394,7 +485,7 @@
 		Object.values(config.index.items).filter((item) => item.entry_tag).forEach((item) => {
 			addPalette(playerPanel, `Inventar enthält „${item.name}“`, playerSource(`actor:inventory:entry:${item.entry_tag}`));
 		});
-		['math', 'limit', 'roll'].forEach((type) => {
+		['math', 'limit', ...(config.index.dice.length ? ['roll'] : [])].forEach((type) => {
 			const step = makeStep(type);
 			if (type === 'roll') {
 				if (config.index.dice.length) step.expression = `W${config.index.dice[0]}`;
@@ -405,12 +496,19 @@
 			}
 			addPalette(panel('math'), labels[type], step);
 		});
-		const tagValueStep = (value) => ({ type: 'value', operand: { type: 'literal', value } });
-		const eventTagStep = (source, key) => ({ type: 'event', source, key });
+		const symbolValueStep = (id) => ({ type: 'value', operand: { type: 'symbol', value: id } });
+		const tagValueStep = (value, kind = 'tag', scope = 'universe') => {
+			const id = symbolId(kind, value, scope);
+			return id ? symbolValueStep(id) : { type: 'value', operand: { type: 'literal', value } };
+		};
+		const eventTagStep = (source, key, scope) => ({
+			type: 'event', source, key: ['tag', 'category'].includes(source)
+				? symbolId(source, key, source === 'tag' ? 'universe' : scope) || key : key
+		});
 		const addEntryCheck = (container, caption, entryTag) => {
 			container.append(button(caption, () => {
 				program.steps.push(eventTagStep('entry_tag', ''), {
-					type: 'condition', operator: 'eq', operand: { type: 'literal', value: entryTag }, then: [], else: []
+					type: 'condition', operator: 'eq', operand: symbolValueStep(entryTag).operand, then: [], else: []
 				});
 				render();
 			}));
@@ -435,8 +533,9 @@
 				[...groups.entries()].sort((a, b) => (a[0] ?? 'Ohne Kategorie').localeCompare(b[0] ?? 'Ohne Kategorie', 'de')).forEach(([category, records]) => {
 					const group = node('details', null); group.append(node('summary', category ?? 'Ohne Kategorie'));
 					if (category !== null) {
-						addPalette(group, `Kategorie „${category}“ als Wert`, tagValueStep(category));
-						addPalette(group, `Kategorie „${category}“ im Ereignis prüfen`, eventTagStep('category', category));
+						const categoryScope = kind === 'items' ? 'item' : 'npc';
+						addPalette(group, `Kategorie „${category}“ als Wert`, tagValueStep(category, 'category', categoryScope));
+						addPalette(group, `Kategorie „${category}“ im Ereignis prüfen`, eventTagStep('category', category, categoryScope));
 					}
 					const counts = new Map();
 					records.forEach((entry) => counts.set(entry.name, (counts.get(entry.name) || 0) + 1));
@@ -444,7 +543,7 @@
 						const caption = counts.get(entry.name) > 1 ? `${entry.name} · ${entry.entry_tag || 'Tag fehlt'}` : entry.name;
 						const row = node('div', null); row.append(node('strong', caption));
 						if (entry.entry_tag) {
-							addPalette(row, `Eintrags-Tag von „${caption}“ als Wert`, tagValueStep(entry.entry_tag));
+							addPalette(row, `Eintrags-Tag von „${caption}“ als Wert`, symbolValueStep(entry.entry_tag));
 							addEntryCheck(row, `Eintrag „${caption}“ im Ereignis prüfen`, entry.entry_tag);
 						} else row.append(node('p', 'Eintrags-Tag fehlt: Vorlage erneut speichern.'));
 						(entry.tags || []).forEach((tag) => {
@@ -456,7 +555,7 @@
 							(entry.values || []).forEach((value) => row.append(node('p', `${value.label}: ${value.value}`)));
 							(entry.properties || []).forEach((property) => row.append(node('p', `${property.label}: ${property.value}`)));
 							if (entry.entry_tag) {
-								const sourceStep = (key) => ({ type: 'value', operand: { type: 'source', value: `npc:${entry.entry_tag}:${key}` } });
+								const sourceStep = (key) => playerSource(`npc:${entry.entry_tag}:${key}`);
 								if (entry.level !== null && entry.level !== undefined) addPalette(row, 'Stufe als Quelle', sourceStep('level'));
 								[['value', entry.values || [], 'Wert'], ['property', entry.properties || [], 'Eigenschaft']].forEach(([kind, fields, label]) => {
 									fields.forEach((field) => {
@@ -481,40 +580,75 @@
 		if (config.index.currency) {
 			const currency = config.index.currency, currencyPanel = panel('currency');
 			currencyPanel.append(node('p', `${currency.name} (${currency.symbol}). Währungswerte können als Textwerte eingefügt werden. Buchungen und Guthaben sind noch nicht an die Universumsphysik angeschlossen.`));
-			addPalette(currencyPanel, 'Währungskennung als Wert', tagValueStep(currency.id));
-			addPalette(currencyPanel, 'Währungsname als Wert', tagValueStep(currency.name));
-			addPalette(currencyPanel, 'Währungssymbol als Wert', tagValueStep(currency.symbol));
+			addPalette(currencyPanel, 'Währungskennung als Wert', { type: 'value', operand: { type: 'literal', value: currency.id } });
+			addPalette(currencyPanel, 'Währungsname als Wert', { type: 'value', operand: { type: 'literal', value: currency.name } });
+			addPalette(currencyPanel, 'Währungssymbol als Wert', { type: 'value', operand: { type: 'literal', value: currency.symbol } });
 		}
 		const tagPanel = panel('tags');
-		tagPanel.append(node('p', 'Tags können als Werte oder als Prüfung im Ereigniskontext eingefügt werden. Eigene Tags werden in der Physikregel gespeichert; automatische Spielaktionen sind noch nicht angeschlossen.'));
+		tagPanel.append(node('p', 'Tags erhalten eine stabile Kennung und können als Werte oder Ereignisbedingungen eingefügt werden. Ereignisbedingungen werden mit den aktiven Spielereignissen abgeglichen.'));
 		const customTag = node('input', null, { 'aria-label': 'Eigenes Tag', placeholder: 'Tag eingeben' });
-		const addCustomTag = (asEvent) => {
+		const addCustomTag = async (asEvent) => {
 			const value = customTag.value.trim();
 			if (!value) { feedback.textContent = 'Gib ein Tag ein.'; return; }
-			program.steps.push(asEvent ? eventTagStep('tag', value) : tagValueStep(value)); render();
+			if (pending) return;
+			pending = true;
+			feedback.textContent = '';
+			try {
+				const response = await fetch(config.restUrl, {
+					method: 'POST', credentials: 'same-origin', cache: 'no-store',
+					headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': config.restNonce },
+					body: JSON.stringify({ operation: 'create_symbol', kind: 'tag', scope: 'universe',
+						key: value, label: value, revision: String(config.revision), epoch: config.epoch })
+				});
+				const payload = await response.json();
+				if (!response.ok) throw new Error(payload.message || 'Das Tag konnte nicht im Symbolindex angelegt werden.');
+				config.revision = payload.universe_revision;
+				symbols.splice(0, symbols.length, ...payload.symbols);
+				config.index.symbols = symbols;
+				const symbol = payload.symbols.find((entry) => entry.kind === 'tag' &&
+					(entry.value === value || entry.label === value || entry.aliases?.includes(value)));
+				if (!symbol) throw new Error('Das gespeicherte Tag fehlt in der Antwort des Symbolindex.');
+				program.steps.push(asEvent
+					? { type: 'event', source: 'tag', key: symbol.id }
+					: symbolValueStep(symbol.id));
+				customTag.value = '';
+				render();
+			} catch (error) {
+				feedback.textContent = error instanceof Error ? error.message : 'Das Tag konnte nicht im Symbolindex angelegt werden.';
+			} finally {
+				pending = false;
+			}
 		};
 		tagPanel.append(customTag, button('Eigenes Tag als Wert hinzufügen', () => addCustomTag(false)),
 			button('Eigenes Tag im Ereignis prüfen', () => addCustomTag(true)));
 		const tagSources = new Map();
-		const addTagSource = (source, value, caption) => tagSources.set(`${source}\0${value}`, { source, value, caption });
+		const addTagSource = (source, value, caption, scope = 'universe') =>
+			tagSources.set(`${source}\0${scope}\0${value}`, { source, value, caption, scope });
 		(config.index.gallery_tags || []).forEach((tag) => addTagSource('tag', tag, tag));
 		(config.index.chapter_tags || []).forEach((tag) => addTagSource('tag', tag, tag));
-		Object.values(config.index.items).concat(Object.values(config.index.npcs)).forEach((entry) => {
+		Object.values(config.index.items).forEach((entry) => {
 			(entry.tags || []).forEach((tag) => addTagSource('tag', tag, tag));
-			(entry.categories || []).forEach((category) => addTagSource('category', category, `Kategorie · ${category}`));
+			(entry.categories || []).forEach((category) => addTagSource('category', category, `Kategorie · ${category}`, 'item'));
 			if (entry.entry_tag) addTagSource('entry_tag', entry.entry_tag, `Eintrag · ${entry.name}`);
 		});
-		Object.values(config.index.categories || {}).forEach((categories) => categories.forEach((category) => addTagSource('category', category, `Kategorie · ${category}`)));
+		Object.values(config.index.npcs).forEach((entry) => {
+			(entry.tags || []).forEach((tag) => addTagSource('tag', tag, tag));
+			(entry.categories || []).forEach((category) => addTagSource('category', category, `Kategorie · ${category}`, 'npc'));
+			if (entry.entry_tag) addTagSource('entry_tag', entry.entry_tag, `Eintrag · ${entry.name}`);
+		});
+		Object.entries(config.index.categories || {}).forEach(([scope, categories]) =>
+			categories.forEach((category) => addTagSource('category', category, `Kategorie · ${category}`, scope)));
 		Object.values(config.index.event_tags || {}).forEach((tags) => tags.forEach((tag) => addTagSource('tag', tag, tag)));
 		if (config.index.currency) addTagSource('currency', config.index.currency.id, `Währung · ${config.index.currency.name}`);
 		const tagCounts = new Map();
 		tagSources.forEach(({ caption }) => tagCounts.set(caption, (tagCounts.get(caption) || 0) + 1));
-		[...tagSources.values()].sort((a, b) => a.caption.localeCompare(b.caption, 'de')).forEach(({ source, value, caption }) => {
+		[...tagSources.values()].sort((a, b) => a.caption.localeCompare(b.caption, 'de')).forEach(({ source, value, caption, scope }) => {
 			if (tagCounts.get(caption) > 1) caption += ` · ${value}`;
 			const row = node('div', null); row.append(node('strong', caption));
-			addPalette(row, `„${caption}“ als Wert`, tagValueStep(value));
+			addPalette(row, `„${caption}“ als Wert`, source === 'entry_tag'
+				? symbolValueStep(value) : tagValueStep(value, source, scope));
 			if (source === 'entry_tag') addEntryCheck(row, `„${caption}“ im Ereignis prüfen`, value);
-			else if (source !== 'currency') addPalette(row, `„${caption}“ im Ereignis prüfen`, eventTagStep(source, value));
+			else if (source !== 'currency') addPalette(row, `„${caption}“ im Ereignis prüfen`, eventTagStep(source, value, scope));
 			tagPanel.append(row);
 		});
 		activateTab('basic', false);
@@ -558,7 +692,7 @@
 				if (id === config.id) entry.append(node('span', 'Wird bearbeitet', { 'aria-current': 'true' }));
 				else entry.append(node('a', 'Bearbeiten', { href: editorUrl(id), 'aria-label': `${saved.name} bearbeiten` }));
 				if (id !== config.id) addPalette(entry, 'Als Baustein hinzufügen', makeStep('macro', id));
-				addPalette(entry, 'Kennung als Wert', tagValueStep(id));
+				addPalette(entry, 'Kennung als Wert', tagValueStep(id, 'physics_rule'));
 				libraryList.append(entry);
 			});
 			previousPage.disabled = libraryPage === 0;
@@ -571,22 +705,15 @@
 		libraryTrigger.addEventListener('change', filterLibrary);
 		palette.append(librarySearch, libraryFilter, libraryTrigger, libraryStatus, libraryList, libraryNav);
 		renderLibrary();
-		const examples = node('details', null);
-		examples.append(node('summary', 'Beispielwerte für die Vorschau'));
-		examples.append(node('p', 'Nur Testdaten als JSON: Quellen unter „facts“, veränderliche Ziele unter „state“. Keine echten Spielstände.'));
-		const context = node('textarea', null, { rows: '6', 'aria-label': 'Beispielwerte' });
-		context.value = '{\n  "facts": {},\n  "state": {}\n}'; examples.append(context);
-		examples.append(node('p', 'Optionaler Ereigniskontext als JSON: Nur diese Testvorschau führt passende globale Regeln aus. Leer lassen für die normale Regelvorschau.'));
-		const eventContext = node('textarea', null, { rows: '6', 'aria-label': 'Ereigniskontext für die Testvorschau', placeholder: '{"event":"item_use","tags":[],"properties":{},"reaction_total":null,"success":null,"kind":null,"categories":[],"entry_tag":null}' });
-		examples.append(eventContext, button('Beispiel für Gegenstandsnutzung einsetzen', () => {
-			eventContext.value = JSON.stringify({ event: 'item_use', tags: [], properties: {}, reaction_total: null, success: null, kind: null, categories: [], entry_tag: null }, null, 2);
-			changed();
-		}));
 		let actor = '0', target = '0', resultType = 'any';
 		const playerRounds = config.playerRounds || {};
 		let playerRound = Object.keys(playerRounds)[0] || '';
 		const characterOptions = { 0: 'Keine Figur', ...config.characters };
 		const sourceLabels = new Map(sourceGroups.flatMap((group) => group.options));
+		sourceGroups.forEach((group) => group.options.forEach(([id, caption]) => {
+			const source = symbols.find((symbol) => symbol.id === id);
+			if (source) sourceLabels.set(source.value, caption);
+		}));
 		const sourceCaption = (key, selection = { actor, target }) => {
 			let caption = sourceLabels.get(key) || key;
 			if (key.startsWith('actor:') && config.characters[selection.actor]) caption = caption.replace('Handelnde Figur ·', `${config.characters[selection.actor]} (handelnd) ·`);
@@ -622,6 +749,7 @@
 				else if (entry.type === 'variable') caption += ` · ${entry.name}: ${shownValue(entry.value)}`;
 				else if (entry.type === 'condition') caption += entry.matched ? ' · erfüllt' : ' · nicht erfüllt';
 				else if (entry.type === 'roll') caption += ` · ${entry.roll.expression}: ${shownValue(entry.value)}`;
+				else if (entry.type === 'message') caption += ` · ${entry.message}`;
 				else if (entry.type === 'macro') caption += ` · ${run.macros[entry.macro_id]?.name || 'Physikregel'}`;
 				else if (entry.type !== 'global') caption += ` · ${shownValue(entry.value)}`;
 				trace.append(node('li', caption));
@@ -644,31 +772,25 @@
 			const executionToken = previewToken;
 			previewToken = ''; execute.disabled = true;
 			feedback.textContent = ''; output.textContent = '';
-			const form = new FormData();
-			Object.entries({ action: 'pspp_physics_program', campaign_id: config.universe, _wpnonce: config.nonce,
-				pspp_scope_epoch: config.epoch, universe_revision: config.revision, program_id: config.id,
-				program_operation: operation, program: JSON.stringify(submittedProgram), context: context.value, event_context: eventContext.value,
-				program_actor: actor, program_target: target, program_preview_token: executionToken }).forEach(([key, value]) => form.append(key, value));
 			try {
 				const player = operation === 'preview_player';
-				const rest = player || ['prepare_execution', 'execute_program'].includes(operation);
 				const round = playerRounds[playerRound];
 				if (player && !round) { feedback.textContent = 'Wähle eine eigene aktive Spielrunde aus.'; return; }
 				const response = player
 					? await fetch(round.url, { method: 'POST', credentials: 'same-origin', cache: 'no-store',
 						headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': config.restNonce },
 						body: JSON.stringify({ epoch: round.epoch, program: submittedProgram }) })
-					: rest
-					? await fetch(config.restUrl, { method: 'POST', credentials: 'same-origin', cache: 'no-store',
+					: await fetch(config.restUrl, { method: 'POST', credentials: 'same-origin', cache: 'no-store',
 						headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': config.restNonce },
-						body: JSON.stringify({ operation: operation === 'prepare_execution' ? 'prepare' : 'execute',
-							program_id: config.id, program: submittedProgram, revision: String(config.revision), epoch: config.epoch, result_type: resultType,
-							participants: { actor: Number(actor), target: Number(target) }, token: executionToken }) })
-					: await fetch(config.url, { method: 'POST', credentials: 'same-origin', body: form });
+						body: JSON.stringify({ operation: {
+							save: 'save', preview_characters: 'preview', prepare_execution: 'prepare', execute_program: 'execute'
+						}[operation], program_id: config.id, program: submittedProgram, revision: String(config.revision),
+						epoch: config.epoch, result_type: resultType, participants: { actor: Number(actor), target: Number(target) },
+						token: executionToken }) });
 				const payload = await response.json();
-				const result = rest
-					? (response.ok ? { success: true, data: payload } : { success: false, data: { message: payload.message, path: payload.data && payload.data.path } })
-					: payload;
+				const result = response.ok
+					? { success: true, data: payload }
+					: { success: false, data: { message: payload.message, path: payload.data && payload.data.path } };
 				if (!result.success) {
 					const path = result.data.path;
 					let message = displayMessage(result.data.message, submittedCharacters);
@@ -680,7 +802,7 @@
 				}
 				if (operation === 'save') {
 					config.id = result.data.id; config.revision = result.data.revision;
-					config.programs[config.id] = submittedProgram; renderLibrary(); refreshRuleMacros();
+					config.programs[config.id] = submittedProgram; renderLibrary();
 					if (submittedChange === changeNumber) {
 						dirty = false;
 						feedback.textContent = 'Physikregel gespeichert. Andere geöffnete Formulare benötigen einen Seitenneuladevorgang.';
@@ -728,163 +850,9 @@
 			playerPreview.append(select('Eigene Spielrunde', playerRound, Object.fromEntries(Object.entries(playerRounds).map(([id, round]) => [id, round.name])), (value) => { playerRound = value; }),
 				button('Spielervorschau', () => request('preview_player')));
 		} else playerPreview.append(node('p', 'Keine eigene aktive Teilnahme in diesem Universum gefunden.'));
-		examples.append(button('Vorschau mit Beispielwerten', () => request('preview')));
-		canvas.append(button('Physikregel speichern', () => request('save')), characterPreview, playerPreview, examples, feedback, output);
+		canvas.append(button('Physikregel speichern', () => request('save')), characterPreview, playerPreview, feedback, output);
 		edit.append(palette, canvas); app.append(edit);
-		const rulePanel = node('section', null, { class: 'pspp-card', 'aria-label': 'Regelcontainer' });
-		rulePanel.append(node('p', 'Diese früher gespeicherten Container bleiben getrennt erhalten. Neue Physikregeln werden oben direkt als Ablauf erstellt.'));
-		config.ruleContainers ||= {};
-		let ruleId = '', ruleVersion = 0, rulePending = false;
-		const blankRule = () => ({ version: 1, name: '', description: '', macros: [], result_type: 'any' });
-		let rule = blankRule();
-		const ruleFeedback = node('p', '', { role: 'status', 'aria-live': 'polite' });
-		const ruleOutput = node('div', null, { 'aria-label': 'Regelvorschau', 'aria-live': 'polite' });
-		const ruleSelector = node('select', null, { 'aria-label': 'Regel auswählen' });
-		const refreshRuleSelector = () => {
-			ruleSelector.replaceChildren(node('option', 'Neue Regel', { value: '' }));
-			Object.entries(config.ruleContainers).sort((a, b) => a[1].name.localeCompare(b[1].name, 'de')).forEach(([id, saved]) => {
-				ruleSelector.append(node('option', saved.name, { value: id }));
-			});
-			ruleSelector.value = ruleId;
-		};
-		const ruleName = node('input', null, { 'aria-label': 'Name der Regel' });
-		const ruleDescription = node('textarea', null, { 'aria-label': 'Beschreibung der Regel', rows: '3' });
-		const ruleResult = node('select', null, { 'aria-label': 'Ergebnistyp der Regel' });
-		Object.entries({ any: 'Keine Typvorgabe', number: 'Zahl', text: 'Text oder Tag', boolean: 'Ja / Nein' })
-			.forEach(([value, caption]) => ruleResult.append(node('option', caption, { value })));
-		const ruleMacro = node('select', null, { 'aria-label': 'Physikregel für den Container auswählen' });
-		const ruleSteps = node('ol', null, { class: 'pspp-rule-steps', 'aria-label': 'Physikregeln des Containers' });
-		const markRuleChanged = () => { ruleDirty = true; ruleVersion++; ruleOutput.replaceChildren(); };
-		const dropRuleMacro = (index) => {
-			if (!drag || drag.step.type !== 'macro' || !config.programs[drag.step.id]) {
-				ruleFeedback.textContent = 'Ziehe eine gespeicherte Physikregel in den Container.'; return;
-			}
-			if (drag.ruleIndex !== undefined) {
-				const from = drag.ruleIndex;
-				if (from < index) index--;
-				rule.macros.splice(from, 1);
-			}
-			rule.macros.splice(index, 0, drag.step.id);
-			drag = null; ruleFeedback.textContent = ''; markRuleChanged(); renderRuleSteps();
-		};
-		ruleSteps.addEventListener('dragover', (event) => { event.preventDefault(); event.stopPropagation(); });
-		ruleSteps.addEventListener('drop', (event) => {
-			event.preventDefault(); event.stopPropagation(); dropRuleMacro(rule.macros.length);
-		});
-		const refreshRuleMacros = () => {
-			const current = ruleMacro.value;
-			ruleMacro.replaceChildren(node('option', 'Physikregel auswählen', { value: '' }));
-			Object.entries(config.programs).sort((a, b) => a[1].name.localeCompare(b[1].name, 'de')).forEach(([id, macro]) => {
-				ruleMacro.append(node('option', macro.name, { value: id }));
-			});
-			ruleMacro.value = current;
-		};
-		const renderRuleSteps = () => {
-			ruleSteps.replaceChildren();
-			rule.macros.forEach((id, index) => {
-				const row = node('li', null, { draggable: 'true' });
-				row.addEventListener('dragstart', (event) => {
-					event.stopPropagation(); drag = { step: makeStep('macro', id), ruleIndex: index };
-					event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', 'macro');
-				});
-				row.addEventListener('dragend', () => { drag = null; });
-				row.addEventListener('dragover', (event) => { event.preventDefault(); event.stopPropagation(); });
-				row.addEventListener('drop', (event) => { event.preventDefault(); event.stopPropagation(); dropRuleMacro(index); });
-				row.append(node('span', config.programs[id]?.name || 'Physikregel nicht verfügbar'));
-				const up = button('Nach oben', () => {
-					[rule.macros[index - 1], rule.macros[index]] = [rule.macros[index], rule.macros[index - 1]];
-					markRuleChanged(); renderRuleSteps();
-				});
-				up.disabled = index === 0;
-				const down = button('Nach unten', () => {
-					[rule.macros[index + 1], rule.macros[index]] = [rule.macros[index], rule.macros[index + 1]];
-					markRuleChanged(); renderRuleSteps();
-				});
-				down.disabled = index === rule.macros.length - 1;
-				row.append(up, down, button('Entfernen', () => { rule.macros.splice(index, 1); markRuleChanged(); renderRuleSteps(); }));
-				ruleSteps.append(row);
-			});
-		};
-		const loadRule = () => {
-			rule = ruleId ? structuredClone(config.ruleContainers[ruleId]) : blankRule();
-			ruleName.value = rule.name; ruleDescription.value = rule.description; ruleResult.value = rule.result_type;
-			ruleDirty = false; ruleVersion++; ruleOutput.replaceChildren(); renderRuleSteps();
-		};
-		ruleSelector.addEventListener('change', () => {
-			if (rulePending) { ruleSelector.value = ruleId; ruleFeedback.textContent = 'Warte, bis die laufende Anfrage abgeschlossen ist.'; return; }
-			if (ruleDirty) { ruleSelector.value = ruleId; ruleFeedback.textContent = 'Speichere oder verwirf zuerst die Änderungen an der Regel.'; return; }
-			ruleId = ruleSelector.value; loadRule(); ruleFeedback.textContent = '';
-		});
-		ruleName.addEventListener('input', () => { rule.name = ruleName.value; markRuleChanged(); });
-		ruleDescription.addEventListener('input', () => { rule.description = ruleDescription.value; markRuleChanged(); });
-		ruleResult.addEventListener('change', () => { rule.result_type = ruleResult.value; markRuleChanged(); });
-		const ruleContext = node('textarea', null, { rows: '4', 'aria-label': 'Testwerte der Regel' });
-		ruleContext.value = '{\n  "facts": {},\n  "state": {}\n}';
-		ruleContext.addEventListener('input', () => { ruleOutput.replaceChildren(); });
-		const ruleRequest = async (operation) => {
-			if (rulePending) return;
-			if (operation === 'preview' && (!ruleId || ruleDirty)) {
-				ruleFeedback.textContent = 'Speichere die Regel vor der Vorschau.'; return;
-			}
-			let context;
-			if (operation === 'preview') {
-				try { context = JSON.parse(ruleContext.value); }
-				catch (error) { ruleFeedback.textContent = 'Die Testwerte sind kein gültiges JSON.'; return; }
-			}
-			const submittedVersion = ruleVersion, submittedRule = structuredClone(rule), submittedId = ruleId, submittedContext = ruleContext.value;
-			rulePending = true; ruleFeedback.textContent = ''; ruleOutput.replaceChildren();
-			try {
-				const response = await fetch(config.ruleUrl, { method: 'POST', credentials: 'same-origin', cache: 'no-store',
-					headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': config.restNonce },
-					body: JSON.stringify({ operation, rule_id: submittedId, revision: String(config.revision), epoch: config.epoch,
-						...(operation === 'save' ? { container: submittedRule } : { context }) }) });
-				const data = await response.json();
-				if (!response.ok) {
-					ruleFeedback.textContent = data.data?.path ? `${data.message} (${pathLabel(data.data.path)})` : data.message;
-					return;
-				}
-				if (operation === 'save') {
-					ruleId = data.id; config.revision = data.revision; config.ruleContainers[ruleId] = submittedRule;
-					ruleDirty = submittedVersion !== ruleVersion; refreshRuleSelector();
-					ruleFeedback.textContent = ruleDirty ? 'Regel gespeichert; spätere Änderungen sind noch nicht gespeichert.' : 'Regel gespeichert.';
-				} else {
-					if (submittedVersion !== ruleVersion || submittedContext !== ruleContext.value) {
-						ruleFeedback.textContent = 'Die Eingaben wurden während der Vorschau geändert. Bitte prüfe die Regel erneut.'; return;
-					}
-					ruleFeedback.textContent = 'Regelvorschau abgeschlossen. Es wurden keine Spielstände verändert.';
-					ruleOutput.append(node('p', `Endergebnis: ${shownValue(data.value)}`));
-					const trace = node('ol', null);
-					data.trace.forEach((entry) => trace.append(node('li', `${pathLabel(entry.path)} · ${labels[entry.type]} · ${shownValue(entry.value)}`)));
-					ruleOutput.append(trace);
-				}
-			} catch (error) {
-				ruleFeedback.textContent = operation === 'save'
-					? 'Die Antwort zum Speichern fehlt. Prüfe den gespeicherten Stand, bevor du es erneut versuchst.'
-					: 'Die Vorschauantwort konnte nicht empfangen werden.';
-			} finally { rulePending = false; }
-		};
-		const ruleField = (caption, input) => {
-			const label = node('label', `${caption} `); label.append(input); return label;
-		};
-		const ruleDetails = node('details', null);
-		ruleDetails.append(node('summary', 'Beschreibung (erforderlich) und Ergebnistyp'), ruleField('Beschreibung der Regel', ruleDescription), ruleField('Ergebnistyp', ruleResult));
-		const ruleTest = node('details', null);
-		ruleTest.append(node('summary', 'Regel mit Testwerten prüfen'), ruleField('Testwerte als JSON', ruleContext),
-			button('Regel mit Testwerten prüfen', () => ruleRequest('preview')));
-		rulePanel.append(ruleField('Regel auswählen', ruleSelector), ruleField('Name der Regel', ruleName), ruleDetails,
-			node('p', 'Gespeicherte Physikregeln aus der Bibliothek hierher ziehen oder unten auswählen. Die Reihenfolge lässt sich auch mit den Pfeilen ändern.'),
-			ruleSteps, ruleField('Physikregel', ruleMacro),
-			button('Physikregel zum Container hinzufügen', () => {
-				if (!ruleMacro.value || !config.programs[ruleMacro.value]) { ruleFeedback.textContent = 'Wähle eine gespeicherte Physikregel.'; return; }
-				rule.macros.push(ruleMacro.value); markRuleChanged(); renderRuleSteps();
-			}), button('Änderungen an der Regel verwerfen', () => { loadRule(); ruleFeedback.textContent = 'Änderungen verworfen.'; }),
-			button('Container speichern', () => ruleRequest('save')), ruleTest, ruleFeedback, ruleOutput);
-		if (Object.keys(config.ruleContainers).length) {
-			const legacy = node('details', null);
-			legacy.append(node('summary', 'Bisherige Regelcontainer verwalten'), rulePanel);
-			app.append(legacy);
-		}
-		refreshRuleSelector(); refreshRuleMacros(); loadRule(); render(); dirty = false;
+		render(); dirty = false;
 	}
 	document.querySelectorAll('[data-program-editor]').forEach(start);
 })();

@@ -457,23 +457,6 @@ try {
 	$physics_base = $cost_base_id; $physics_character = $context_characters['shared'];
 	$physics_fixture = $cost_base_before; $physics_fixture['revision']++; $physics_fixture['active']['values'][ $base_resource ]['current'] = 4;
 	$check( update_post_meta( $physics_base, '_pspp_character', $physics_fixture ), 'Reaction physics fixture reset failed.' );
-	$formula = array( 'name' => 'Keeper physics', 'terms' => array(
-		array( 'operator' => 'add', 'type' => 'npc_value', 'value' => 'Mut' ),
-		array( 'operator' => 'add', 'type' => 'dice', 'value' => 'W6' ) ),
-		'condition' => array( 'operator' => 'always', 'value' => 0 ),
-		'effects' => array( array( 'role' => 'actor', 'field' => $base_resource, 'operator' => 'add', 'source' => 'constant', 'amount' => 1 ) ),
-		'active' => true, 'trigger' => 'npc_success' );
-	$physics_document = ps_pen_paper_universe_document( $cost_universe_id );
-	$npc_trigger_id = 'a10a0001-0000-4000-8000-000000000003';
-	$npc_trigger = array( 'name' => 'Erfolgreiche Aktion', 'event' => 'npc_success', 'tags' => array( 'Aktion', 'NPC', 'Erfolg' ),
-		'property' => '', 'operator' => 'gte', 'value' => 2, 'kind' => 'npc', 'categories' => array( 'Bosse' ) );
-	$check( true === ps_pen_paper_save_physics_trigger( $cost_universe_id, $npc_trigger_id, $npc_trigger, (string) $physics_document['revision'] ), 'Could not save NPC trigger.' );
-	$physics_document = ps_pen_paper_universe_document( $cost_universe_id );
-	$formula['trigger_definition'] = array( 'id' => $npc_trigger_id, 'definition' => $npc_trigger );
-	$formula['output'] = array( 'visibility' => 'group', 'text' => 'NPC: {schritt_1}; Wurf: {schritt_2}; Ergebnis: {ergebnis}' );
-	$check( true === ps_pen_paper_save_universe_physics_formula( $cost_universe_id, '', $formula, (string) $physics_document['revision'] ), 'Reaction formula fixture failed.' );
-	$physics_document = ps_pen_paper_universe_document( $cost_universe_id );
-	end( $physics_document['physics_formulas'] ); $formula_id = key( $physics_document['physics_formulas'] );
 	$physics_scene = ps_pen_paper_save_scene( $physics_campaign, 0, array( 'title' => 'Physics reaction scene', 'text' => '', 'secret' => '', 'grid' => '0' ), '0' );
 	$check( is_int( $physics_scene ) && true === ps_pen_paper_publish_scene( $physics_campaign, $physics_scene, '1', 'confirmed' ), 'Reaction scene fixture failed.' );
 	$check( true === ps_pen_paper_save_character_policy( $cost_universe_id, array( 'max_characters' => '1', 'creation_access' => 'site',
@@ -483,17 +466,24 @@ try {
 		'secret' => 'PRIVATE_REACTION_VALUE', 'scene_id' => '0', 'properties' => '', 'values' => 'Mut | 2',
 		'categories_complete' => 'complete', 'categories' => array( 'Bosse' ) ), '0' );
 	$npc_entry_tag = ps_pen_paper_get_npc( $physics_campaign, $physics_npc )['npc']['entry_tag'];
-	$formula['trigger_definition']['definition']['entry_tag'] = $npc_entry_tag;
 	$physics_document = ps_pen_paper_universe_document( $cost_universe_id );
-	$check( true === ps_pen_paper_save_physics_trigger( $cost_universe_id, $npc_trigger_id, $formula['trigger_definition']['definition'], (string) $physics_document['revision'] ), 'NPC identity trigger fixture failed.' );
+	$npc_trigger_id = wp_generate_uuid4();
+	$npc_trigger = array( 'name' => 'Erfolgreiche NPC-Aktion', 'event' => 'npc_success', 'tags' => array(),
+		'property' => '', 'operator' => 'any', 'value' => 0, 'kind' => 'npc', 'categories' => array( 'Bosse' ), 'entry_tag' => $npc_entry_tag );
+	$check( true === ps_pen_paper_save_physics_trigger( $cost_universe_id, $npc_trigger_id, $npc_trigger, (string) $physics_document['revision'] ), 'Could not save NPC trigger.' );
 	$physics_document = ps_pen_paper_universe_document( $cost_universe_id );
-	$check( true === ps_pen_paper_save_universe_physics_formula( $cost_universe_id, $formula_id, $formula, (string) $physics_document['revision'] ), 'NPC identity formula fixture failed.' );
+	$program = array( 'version' => 2, 'name' => 'Wächterreaktion', 'description' => 'Reagiert auf den erfolgreichen NPC-Wurf.', 'steps' => array(
+		array( 'type' => 'global', 'enabled' => true, 'trigger' => $npc_trigger_id, 'priority' => 'before' ),
+		array( 'type' => 'value', 'operand' => array( 'type' => 'literal', 'value' => 1 ) ),
+		array( 'type' => 'effect', 'target' => 'actor:' . $base_resource, 'operator' => 'add' ),
+	) );
+	$program_id = ps_pen_paper_save_universe_physics_program( $cost_universe_id, '', $program, (string) $physics_document['revision'] );
+	$check( is_string( $program_id ), 'Could not save NPC V2 program.' );
 	$physics_adventure = ps_pen_paper_save_adventure( $physics_campaign, 0, 'Physics reaction adventure', (string) $physics_scene, '0' );
 	$physics_edge = array( 'from_scene' => (string) $physics_scene, 'choice' => 'Trigger keeper', 'expression' => '', 'attribute' => '', 'threshold' => '0',
 		'success_scene' => '0', 'failure_scene' => '0', 'cost_resource' => $base_resource, 'cost_amount' => '1', 'cost_timing' => 'attempt',
 		'reaction' => array( 'npc' => $physics_npc . ':1:0', 'expression' => '', 'threshold' => '2', 'when' => 'decision',
-			'success_text' => 'The keeper reacts.', 'failure_text' => '', 'confirmation' => 'confirmed', 'effects' => array(),
-			'physics_formula' => $formula_id ) );
+			'success_text' => 'The keeper reacts.', 'failure_text' => '', 'confirmation' => 'confirmed', 'effects' => array() ) );
 	$invalid_edge = $physics_edge; $invalid_edge['reaction']['npc'] = $physics_npc . ':1:none';
 	$check( is_wp_error( ps_pen_paper_save_adventure_edge( $physics_campaign, $physics_adventure, $invalid_edge, '1' ) ), 'Unreleased NPC value accepted.' );
 	wp_update_post( array( 'ID' => $cost_universe_id, 'post_author' => $users['other'] ) );
@@ -518,20 +508,20 @@ try {
 		$base_before === ps_pen_paper_raw_character_state( $physics_base ) &&
 		$alias_before === ps_pen_paper_raw_character_state( $physics_character ), 'Reaction rollback failed.' );
 	$physics_result = ps_pen_paper_advance_adventure_run( $physics_campaign, $physics_run, $edge_id, '1' );
-	$check( true === $physics_result, 'Reaction physics execution failed: ' . ( is_wp_error( $physics_result ) ? $physics_result->get_error_message() : wp_json_encode( $physics_result ) ) );
+	$check( true === $physics_result, 'Reaction V2 execution failed: ' . ( is_wp_error( $physics_result ) ? $physics_result->get_error_message() : wp_json_encode( $physics_result ) ) );
 	$physics_run_after = get_post_meta( $physics_run, '_pspp_adventure_run', true );
 	$receipt = $physics_run_after['history'][0]['reaction']['physics'];
-	$reaction_events = ps_pen_paper_get_events( $physics_campaign, 1, true );
-	$reaction_messages = is_wp_error( $reaction_events ) ? array() : array_values( array_filter( $reaction_events['events'], static function ( $event ) { return 'physics_output' === $event['kind']; } ) );
-	$check( 1 === count( $reaction_messages ) && 'NPC: verborgen; Wurf: verborgen; Ergebnis: verborgen' === $reaction_messages[0]['physics_output']['text'],
-		'NPC output was missing or exposed its NPC source or unspecified roll visibility.' );
-	$check( ps_pen_paper_valid_adventure_run( $physics_run_after ) && 2 === $receipt['result']['steps'][0]['value'] &&
-		3 === $receipt['effects'][0]['before'] && 4 === $receipt['effects'][0]['after'] &&
+	$global_result = $receipt['sequence']['global_runs'][0]['result'] ?? array();
+	$effect_step = $global_result['trace'][2] ?? array();
+	$check( ps_pen_paper_valid_adventure_run( $physics_run_after ) && 'npc_decision' === $receipt['sequence']['event']['event'] &&
+		true === $receipt['sequence']['event']['success'] && 1 === count( $receipt['sequence']['global_runs'] ) &&
+		3 === ( $effect_step['before'] ?? null ) && 4 === ( $effect_step['after'] ?? null ) &&
 		4 === ps_pen_paper_raw_character_state( $physics_base )['active']['values'][ $base_resource ]['current'] &&
 		false === strpos( wp_json_encode( $physics_run_after ), 'PRIVATE_REACTION_VALUE' ) &&
-		is_wp_error( ps_pen_paper_advance_adventure_run( $physics_campaign, $physics_run, $edge_id, '1' ) ), 'Reaction physics receipt, cost order or replay failed.' );
-	$forged_physics = $physics_run_after; $forged_physics['history'][0]['reaction']['physics']['result']['steps'][0]['value']++;
-	$check( ! ps_pen_paper_valid_adventure_run( $forged_physics ), 'Forged reaction physics receipt accepted.' );
+		is_wp_error( ps_pen_paper_advance_adventure_run( $physics_campaign, $physics_run, $edge_id, '1' ) ),
+		'NPC V2 receipt, cost order or replay failed.' );
+	$forged_physics = $physics_run_after; $forged_physics['history'][0]['reaction']['physics']['sequence']['global_runs'][0]['result']['trace'][2]['after']++;
+	$check( ! ps_pen_paper_valid_adventure_run( $forged_physics ), 'Forged NPC V2 receipt accepted.' );
 	$forged_kind = $physics_run_after; $forged_kind['snapshot']['edges'][0]['reaction']['npc']['kind'] = 'enemy';
 	$check( ! ps_pen_paper_valid_adventure_run( $forged_kind ), 'NPC physics receipt ignored the fixed bestiary kind.' );
 	$forged_category = $physics_run_after; $forged_category['snapshot']['edges'][0]['reaction']['npc']['categories'] = array();
@@ -562,8 +552,9 @@ try {
 		$group_base_before === ps_pen_paper_raw_character_state( $physics_base ), 'Reaction group rollback failed.' );
 	$check( true === $group_action( 'execute' ), 'Reaction physics group execution failed.' );
 	$group_after = get_post_meta( $physics_group, '_pspp_adventure_group', true );
+	$group_physics_trace = $group_after['history'][0]['decision']['reaction']['physics']['sequence']['global_runs'][0]['result']['trace'] ?? array();
 	$check( ps_pen_paper_valid_adventure_group( $group_after ) &&
-		3 === $group_after['history'][0]['decision']['reaction']['physics']['effects'][0]['before'] &&
+		3 === ( $group_physics_trace[2]['before'] ?? null ) &&
 		4 === ps_pen_paper_raw_character_state( $physics_base )['active']['values'][ $base_resource ]['current'] &&
 		is_wp_error( $group_action( 'execute' ) ), 'Reaction group receipt or replay failed.' );
 	wp_set_current_user( $users['gm'] );
@@ -576,9 +567,12 @@ try {
 	wp_set_current_user( $users['player'] );
 	$skip_run = ps_pen_paper_start_adventure_run( $physics_campaign, $skip_adventure, $physics_character, '3', (string) ps_pen_paper_raw_character_state( $physics_character )['revision'] );
 	$skip_before = ps_pen_paper_raw_character_state( $physics_base );
-	$check( is_int( $skip_run ) && true === ps_pen_paper_advance_adventure_run( $physics_campaign, $skip_run, $skip_edge_id, '1' ) &&
-		null === get_post_meta( $skip_run, '_pspp_adventure_run', true )['history'][0]['reaction']['physics'] &&
-		$skip_before === ps_pen_paper_raw_character_state( $physics_base ), 'NPC failure incorrectly triggered success-only physics.' );
+	$check( is_int( $skip_run ) && true === ps_pen_paper_advance_adventure_run( $physics_campaign, $skip_run, $skip_edge_id, '1' ),
+		'NPC failure action did not complete.' );
+	$skip_physics = get_post_meta( $skip_run, '_pspp_adventure_run', true )['history'][0]['reaction']['physics'] ?? null;
+	$check( is_array( $skip_physics ) && false === $skip_physics['sequence']['event']['success'] &&
+		array() === $skip_physics['sequence']['global_runs'] && $skip_before === ps_pen_paper_raw_character_state( $physics_base ),
+		'NPC failure incorrectly triggered a success-only V2 rule.' );
 	$check( update_post_meta( $physics_base, '_pspp_character', $cost_base_before ), 'Reaction physics fixture restore failed.' );
 	wp_set_current_user( $users['gm'] );
 	$condition_input = array( 'mode' => 'all', 'rows' => array( array( 'target' => $attribute . ':value', 'operator' => 'eq', 'value' => '6' ) ) );

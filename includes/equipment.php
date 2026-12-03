@@ -368,9 +368,10 @@ function ps_pen_paper_get_item( $scope, $id ) {
 	return $state;
 }
 
-function ps_pen_paper_item_catalogue( $scope ) {
-	if ( is_wp_error( $gate = ps_pen_paper_require_community() ) ) { return $gate; }
-	if ( ! ps_pen_paper_can_access_site() || ! ps_pen_paper_can_manage_character_scope( $scope ) ) { return ps_pen_paper_equipment_error( 'forbidden' ); }
+function ps_pen_paper_item_catalogue( $scope, $internal = false ) {
+	if ( $internal && ( ! $scope || 'pspp_universe' !== $scope->post_type ) ) { return ps_pen_paper_equipment_error( 'forbidden' ); }
+	if ( ! $internal && is_wp_error( $gate = ps_pen_paper_require_community() ) ) { return $gate; }
+	if ( ! $internal && ( ! ps_pen_paper_can_access_site() || ! ps_pen_paper_can_manage_character_scope( $scope ) ) ) { return ps_pen_paper_equipment_error( 'forbidden' ); }
 	$scopes = array( $scope->ID => $scope );
 	if ( 'pspp_campaign' === $scope->post_type ) {
 		$link = ps_pen_paper_get_universe_link( $scope->ID );
@@ -502,7 +503,7 @@ function ps_pen_paper_save_item_locked( $scope, $id, $input, $revision, $image_p
 	if ( isset( $input['outside'] ) ) { $item['outside'] = $input['outside']; }
 	elseif ( $before['item'] && isset( $before['item']['outside'] ) ) { $item['outside'] = $before['item']['outside']; }
 	if ( isset( $input['use'] ) ) {
-		$use = ps_pen_paper_parse_item_use_rule( $scope, $input['use'], $before['item']['use_rule'] ?? null );
+		$use = ps_pen_paper_parse_item_use_rule( $scope, $input['use'] );
 		if ( is_wp_error( $use ) ) { return $use; }
 		if ( null !== $use ) { $item['use_rule'] = $use; }
 	} elseif ( $before['item'] && isset( $before['item']['use_rule'] ) ) { $item['use_rule'] = $before['item']['use_rule']; }

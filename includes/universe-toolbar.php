@@ -81,11 +81,6 @@ function ps_pen_paper_universe_search( $universe, $page_id, $query, $type ) {
 	if ( '' === $type || 'rules' === $type ) {
 		$add( 'rules', __( 'Universumsregelwerk', 'ps-pen-paper' ), ps_pen_paper_get_rules( $universe->ID ), $url( 'rules', 'pspp-universe-rules' ) );
 	}
-	if ( '' === $type || 'physics' === $type ) {
-		foreach ( $document['physics_formulas'] ?? array() as $formula ) {
-			$add( 'physics', $formula['name'], $formula, $url( 'physics', 'pspp-universe-physics' ) );
-		}
-	}
 	if ( '' === $type || 'settings' === $type ) {
 		$character_policy = ps_pen_paper_character_policy( $universe->ID );
 		$policy_group = static function ( $keys ) use ( $character_policy ) {

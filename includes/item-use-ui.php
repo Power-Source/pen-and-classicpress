@@ -67,22 +67,6 @@ function ps_pen_paper_render_item_use_rule_form( $scope, $item ) {
 	echo '</select></label><label>' . esc_html__( 'Zielwert (Probe besteht ab diesem Wert)', 'ps-pen-paper' ) . '<input type="number" name="equipment[use][threshold]" min="-1000000" max="1000000" value="' . esc_attr( $rule['threshold'] ) . '"></label><label>' . esc_html__( 'Fehlgeschlagene Probe', 'ps-pen-paper' ) . '<select name="equipment[use][failure]">';
 	foreach ( array( 'keep' => __( 'Kein Verbrauch, keine Wirkung', 'ps-pen-paper' ), 'consume' => __( 'Verbrauchen, aber keine Wirkung', 'ps-pen-paper' ) ) as $key => $label ) { echo '<option value="' . esc_attr( $key ) . '" ' . selected( $rule['failure'], $key, false ) . '>' . esc_html( $label ) . '</option>'; }
 	echo '</select></label><label>' . esc_html__( 'Wirkungsdauer', 'ps-pen-paper' ) . '<select name="equipment[use][temporary]"><option value="permanent" ' . selected( $rule['temporary'], false, false ) . '>' . esc_html__( 'Dauerhafte native Werteänderung', 'ps-pen-paper' ) . '</option><option value="temporary" ' . selected( $rule['temporary'], true, false ) . '>' . esc_html__( 'Temporärer additiver Effekt (SL beendet)', 'ps-pen-paper' ) . '</option></select></label><label>' . esc_html__( 'Zusätzliche automatische Dauer in Spielrunden (0 = nur SL-Ende)', 'ps-pen-paper' ) . '<input type="number" name="equipment[use][rounds]" min="0" max="1000" value="' . esc_attr( $rule['rounds'] ) . '"></label>';
-	if ( ps_pen_paper_can_manage_universe( $scope ) ) {
-		$document = ps_pen_paper_universe_document( (int) $scope->ID );
-		if ( is_wp_error( $document ) ) { echo '<p role="alert">' . esc_html( $document->get_error_message() ) . '</p>'; }
-		else {
-			echo '<label>' . esc_html__( 'Universumsphysik bei Verbrauch', 'ps-pen-paper' ) . '<select name="equipment[use][physics_formula]"><option value="">' . esc_html__( 'Keine Physikregel', 'ps-pen-paper' ) . '</option>';
-			if ( isset( $rule['physics'] ) ) {
-				echo '<option value="keep" selected>' . esc_html( sprintf( __( 'Gespeicherte Fassung beibehalten: %s', 'ps-pen-paper' ), $rule['physics']['formula']['name'] ) ) . '</option>';
-			}
-			foreach ( $document['physics_formulas'] ?? array() as $id => $formula ) {
-				if ( ps_pen_paper_valid_item_physics( array( 'formula_id' => $id, 'formula' => $formula ) ) ) {
-					echo '<option value="' . esc_attr( $id ) . '">' . esc_html( $formula['name'] ) . '</option>';
-				}
-			}
-			echo '</select></label><p>' . esc_html__( 'Nur aktive Regeln für die handelnde Figur und ihre Ausrüstung. Eine Fassung wird im Gegenstand gespeichert; bereits ausgegebene Exemplare bleiben unverändert. Einfache Wirkungen und Ergebnisbereiche müssen leer und die Dauer dauerhaft sein.', 'ps-pen-paper' ) . '</p>';
-		}
-	}
 	foreach ( $fields as $id => $field ) {
 		echo '<label>' . esc_html( $field['label'] . ( 'resource' === $field['type'] ? ' (aktueller Ressourcenwert)' : '' ) ) . '<input type="number" name="equipment[use][effects][' . esc_attr( $id ) . ']" min="-1000000" max="1000000" step="1" value="' . esc_attr( $rule['effects'][ $id ] ?? 0 ) . '"></label>';
 	}
@@ -101,39 +85,11 @@ function ps_pen_paper_render_item_use_rule_form( $scope, $item ) {
 	echo '<p>' . esc_html__( 'Nur native Zahlen, Attribute und aktuelle Ressourcenwerte; keine Skripte. Feldgrenzen, Maximum und Fortschrittsregeln gelten unverändert. Bei der einfachen Probe ist nur ein Versuch pro Exemplar erlaubt. Bei Ergebnisbereichen bleiben nicht verbrauchte Gegenstände erneut verwendbar.', 'ps-pen-paper' ) . '</p></fieldset>';
 }
 
-function ps_pen_paper_render_item_use_summary( $campaign, $rule, $context = 'game', $permission = 'allow', $owner_id = 0 ) {
+function ps_pen_paper_render_item_use_summary( $campaign, $rule, $context = 'game', $permission = 'allow' ) {
 	$labels = array( 'immediate' => __( 'Sofort', 'ps-pen-paper' ), 'approval' => __( 'SL-Freigabe', 'ps-pen-paper' ), 'test' => __( 'Probe', 'ps-pen-paper' ), 'round' => __( 'Eine Spielrunde aussetzen', 'ps-pen-paper' ) );
 	$fields = ps_pen_paper_item_use_effect_fields( ps_pen_paper_get_rules( $campaign->ID ) );
 	$condition = 'profile' === $context ? ( 'approval' === $permission ? 'approval' : 'immediate' ) : $rule['condition'];
 	echo '<p>' . esc_html( __( 'Voraussetzung:', 'ps-pen-paper' ) . ' ' . $labels[ $condition ] ) . '</p>';
-	if ( isset( $rule['physics'] ) ) {
-		echo '<p>' . esc_html( sprintf( __( 'Universumsphysik: %s. Bei erfolgreicher Verwendung wird die gespeicherte Regel ausgeführt; Würfel und Wirkungen werden protokolliert.', 'ps-pen-paper' ), $rule['physics']['formula']['name'] ) ) . '</p>';
-		$formula = $rule['physics']['formula'];
-		$details_visible = ps_pen_paper_physics_details_visible( $campaign, $formula, $owner_id );
-		if ( $details_visible ) {
-			echo '<ul>';
-			foreach ( $formula['terms'] as $term ) {
-				$value = 'actor_field' === $term['type'] ? ( $fields[ $term['value'] ]['label'] ?? $term['value'] ) : $term['value'];
-				if ( isset( $term['slot'] ) ) { $value = $term['slot'] . ' · ' . $value; }
-				$operators = array( 'add' => '+ ', 'subtract' => '− ', 'multiply' => '× ', 'divide' => '÷ ' );
-				echo '<li>' . esc_html( $operators[ $term['operator'] ] . $value ) . '</li>';
-			}
-			echo '</ul>';
-		} else {
-			echo '<p>' . esc_html__( 'Der Rechenweg ist verborgen.', 'ps-pen-paper' ) . '</p>';
-		}
-		echo '<ul>';
-		foreach ( $formula['effects'] as $effect ) {
-			$amount = isset( $effect['amount'] ) ? (string) $effect['amount'] : __( 'Formelergebnis', 'ps-pen-paper' );
-			$plus = in_array( $effect['operator'], array( 'add', 'percent_add' ), true );
-			$percent = isset( $effect['basis'] ) ? ( ' · % ' . ( 'current' === $effect['basis'] ? __( 'des aktuellen Werts', 'ps-pen-paper' ) : __( 'des Maximalwerts', 'ps-pen-paper' ) ) ) : '';
-			echo '<li>' . esc_html( ( $fields[ $effect['field'] ]['label'] ?? $effect['field'] ) . ': ' . ( $plus ? '+ ' : '− ' ) . $amount . $percent ) . '</li>';
-		}
-		echo '</ul>';
-		if ( $details_visible && 'always' !== $formula['condition']['operator'] ) {
-			echo '<p>' . esc_html( __( 'Wirkung nur bei Ergebnis', 'ps-pen-paper' ) . ' ' . ( 'gte' === $formula['condition']['operator'] ? '≥' : '≤' ) . ' ' . $formula['condition']['value'] ) . '</p>';
-		}
-	}
 	if ( isset( $rule['outcomes'] ) ) {
 		echo '<p>' . esc_html( __( 'Probe:', 'ps-pen-paper' ) . ' ' . ( $rule['expression'] ?: '0' ) . ' + ' . ( $rule['attribute'] ? ( $fields[ $rule['attribute'] ]['label'] ?? $rule['attribute'] ) : '0' ) ) . '</p><ul>';
 		foreach ( $rule['outcomes'] as $outcome ) {
@@ -170,7 +126,7 @@ function ps_pen_paper_render_item_use_actions( $campaign, $character, $uuid, $ge
 	$request = $uses['pending'][ $uuid ] ?? null;
 	$action_context = $request ? $request['context'] : $context;
 	$permission = ps_pen_paper_item_action_permission( $campaign, $action_context, 'use', array( $item ), (int) $character->ID );
-	ps_pen_paper_render_item_use_summary( $campaign, $item['use_rule'], $action_context, is_wp_error( $permission ) ? 'approval' : $permission, (int) $character->post_author );
+	ps_pen_paper_render_item_use_summary( $campaign, $item['use_rule'], $action_context, is_wp_error( $permission ) ? 'approval' : $permission );
 	if ( is_wp_error( $permission ) ) {
 		echo '<p>' . esc_html( $permission->get_error_message() ) . '</p>';
 		if ( 'profile' === $context || ! ps_pen_paper_management_view( $page_id ) || ! $request || 'approval' !== $request['condition'] || ! ps_pen_paper_can_manage_character_scope( $campaign ) ) { return; }
@@ -196,23 +152,28 @@ function ps_pen_paper_render_item_use_actions( $campaign, $character, $uuid, $ge
 }
 
 function ps_pen_paper_render_item_effects( $campaign, $character, $gear, $page_id, $context = 'game' ) {
-	$results = array_filter( $gear['uses']['receipts'] ?? array(), static function ( $receipt ) { return isset( $receipt['result'] ) || isset( $receipt['physics'] ) || isset( $receipt['physics_skipped'] ); } );
+	$results = array_filter( $gear['uses']['receipts'] ?? array(), static function ( $receipt ) { return isset( $receipt['result'] ) || isset( $receipt['physics'] ); } );
 	if ( $results ) {
 		echo '<details class="pspp-fold" open><summary>' . esc_html__( 'Ergebnisse von Gegenstandsaktionen', 'ps-pen-paper' ) . '</summary><ul>';
 		$fields = ps_pen_paper_item_effect_fields( ps_pen_paper_get_rules( $campaign->ID ) );
 		foreach ( array_reverse( $results, true ) as $id => $receipt ) {
-			if ( ! empty( $receipt['physics_skipped'] ) ) {
-				echo '<li>' . esc_html__( 'Universumsphysik: Auslöserbedingungen nicht erfüllt; keine Physikwirkung.', 'ps-pen-paper' ) . '</li>';
-				continue;
-			}
 			if ( isset( $receipt['physics'] ) ) {
 				echo '<li><strong>' . esc_html__( 'Universumsphysik', 'ps-pen-paper' ) . '</strong>';
-				if ( ps_pen_paper_physics_details_visible( $campaign, $receipt['physics']['formula'], $character->post_author ) ) {
-					ps_pen_paper_render_event_details( array( 'kind' => 'physics_executed', 'physics' => $receipt['physics'] ) );
+				$physics = $receipt['physics'];
+				if ( ps_pen_paper_can_manage_character_scope( $campaign ) ) {
+					ps_pen_paper_render_event_details( array( 'kind' => 'physics_executed', 'physics' => $physics ), $campaign );
 				} else {
 					echo '<p>' . esc_html__( 'Wurf und Rechenweg sind verborgen.', 'ps-pen-paper' ) . '</p><ul>';
-					foreach ( $receipt['physics']['effects'] as $effect ) {
-						echo '<li>' . esc_html( sprintf( __( '%1$s – %2$s: %3$d → %4$d', 'ps-pen-paper' ), $effect['name'], $effect['field'], $effect['before'], $effect['after'] ) ) . '</li>';
+					$runs = in_array( $physics['version'] ?? null, array( 3, 4 ), true )
+						? array_column( $physics['sequence']['global_runs'], 'result' ) : array();
+					$runs[] = $physics['result'];
+					foreach ( $runs as $run ) {
+						foreach ( $run['trace'] as $step ) {
+							if ( 'effect' !== $step['type'] || 0 !== strpos( $step['target'], 'actor:' ) ) { continue; }
+							$field_id = substr( $step['target'], 6 );
+							echo '<li>' . esc_html( sprintf( __( '%1$s: %2$d → %3$d', 'ps-pen-paper' ),
+								$fields[ $field_id ]['label'] ?? $field_id, $step['before'], $step['after'] ) ) . '</li>';
+						}
 					}
 					echo '</ul>';
 				}

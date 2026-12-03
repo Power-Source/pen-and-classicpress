@@ -49,6 +49,32 @@ function ps_pen_paper_valid_universe_chapters( $chapters ) {
 	return true;
 }
 
+function ps_pen_paper_valid_physics_symbols( $symbols ) {
+	if ( ! is_array( $symbols ) || count( $symbols ) > 10000 ) { return false; }
+	$keys = array();
+	foreach ( $symbols as $id => $symbol ) {
+		if ( ! is_string( $id ) || ! wp_is_uuid( $id ) || ! is_array( $symbol ) ||
+			array( 'kind', 'scope', 'label', 'keys' ) !== array_keys( $symbol ) ||
+			! in_array( $symbol['kind'], array( 'tag', 'category', 'group', 'source' ), true ) ||
+			! is_string( $symbol['scope'] ) || ! preg_match( '/^[a-z][a-z0-9_-]{0,39}$/D', $symbol['scope'] ) ||
+			! is_string( $symbol['label'] ) || '' === trim( $symbol['label'] ) || strlen( $symbol['label'] ) > 200 ||
+			sanitize_text_field( $symbol['label'] ) !== $symbol['label'] ||
+			! is_array( $symbol['keys'] ) || ! $symbol['keys'] || count( $symbol['keys'] ) > 1000 ||
+			array_values( $symbol['keys'] ) !== $symbol['keys'] ) { return false; }
+		foreach ( $symbol['keys'] as $key ) {
+			if ( ! is_string( $key ) || '' === trim( $key ) || strlen( $key ) > 200 ||
+				( in_array( $symbol['kind'], array( 'tag', 'category' ), true ) && ! ps_pen_paper_valid_gallery_tags( array( $key ) ) ) ||
+				( 'source' === $symbol['kind'] && ( '' === trim( $key ) || strlen( $key ) > 200 ||
+					wp_check_invalid_utf8( $key ) !== $key || false !== strpos( $key, "\0" ) ) ) ||
+				( 'group' === $symbol['kind'] && ! preg_match( '/^[a-z][a-z0-9_-]{0,39}$/D', $key ) ) ) { return false; }
+			$identity = $symbol['kind'] . ':' . $symbol['scope'] . ':' . $key;
+			if ( isset( $keys[ $identity ] ) ) { return false; }
+			$keys[ $identity ] = true;
+		}
+	}
+	return true;
+}
+
 function ps_pen_paper_universe_document( $id ) {
 	$document = get_post_meta( $id, '_pspp_universe', true );
 	if ( ! is_array( $document ) || ! isset( $document['revision'], $document['name'], $document['description'] ) ||
@@ -56,14 +82,15 @@ function ps_pen_paper_universe_document( $id ) {
 		! is_string( $document['name'] ) || '' === $document['name'] || ! is_string( $document['description'] ) ||
 		( array_key_exists( 'introduction', $document ) && ( ! is_string( $document['introduction'] ) || strlen( $document['introduction'] ) > 20000 ) ) ||
 		( array_key_exists( 'chapters', $document ) && ! ps_pen_paper_valid_universe_chapters( $document['chapters'] ) ) ||
-		( array_key_exists( 'physics_formulas', $document ) && ! ps_pen_paper_universe_physics_valid_formulas( $document['physics_formulas'] ) ) ||
 		( array_key_exists( 'physics_programs', $document ) && ! ps_pen_paper_physics_programs_valid( $document['physics_programs'] ) ) ||
-		( array_key_exists( 'physics_rule_containers', $document ) && ! ps_pen_paper_physics_rule_containers_valid( $document['physics_rule_containers'], $document['physics_programs'] ?? array() ) ) ||
 		( array_key_exists( 'physics_triggers', $document ) && ! ps_pen_paper_valid_physics_triggers( $document['physics_triggers'] ) ) ||
 		( isset( $document['physics_programs'] ) && ! ps_pen_paper_physics_program_triggers_valid( $document['physics_programs'], $document ) ) ||
-		( array_key_exists( 'physics_event_tags', $document ) && ! ps_pen_paper_valid_physics_event_tags( $document['physics_event_tags'] ) ) ) {
+		( array_key_exists( 'physics_event_tags', $document ) && ! ps_pen_paper_valid_physics_event_tags( $document['physics_event_tags'] ) ) ||
+		( array_key_exists( 'physics_symbols', $document ) && ! ps_pen_paper_valid_physics_symbols( $document['physics_symbols'] ) ) ) {
 		return new WP_Error( 'invalid_universe', __( 'Das Universum ist unvollständig. Bitte informiere den Administrator.', 'ps-pen-paper' ) );
 	}
+	unset( $document['physics_formulas'] );
+	unset( $document['physics_rule_containers'] );
 	return $document;
 }
 
@@ -90,11 +117,10 @@ function ps_pen_paper_save_universe( $id, $input, $revision ) {
 		$after['introduction'] = sanitize_textarea_field( $input['introduction'] ?? $before['introduction'] );
 	}
 	if ( isset( $before['chapters'] ) ) { $after['chapters'] = $before['chapters']; }
-	if ( isset( $before['physics_formulas'] ) ) { $after['physics_formulas'] = $before['physics_formulas']; }
 	if ( isset( $before['physics_programs'] ) ) { $after['physics_programs'] = $before['physics_programs']; }
-	if ( isset( $before['physics_rule_containers'] ) ) { $after['physics_rule_containers'] = $before['physics_rule_containers']; }
 	if ( isset( $before['physics_triggers'] ) ) { $after['physics_triggers'] = $before['physics_triggers']; }
 	if ( isset( $before['physics_event_tags'] ) ) { $after['physics_event_tags'] = $before['physics_event_tags']; }
+	if ( isset( $before['physics_symbols'] ) ) { $after['physics_symbols'] = $before['physics_symbols']; }
 	$creating = ! $id;
 	if ( $creating ) {
 		$id = wp_insert_post( array( 'post_type' => 'pspp_universe', 'post_status' => 'draft', 'post_author' => get_current_user_id(), 'post_title' => 'PS Pen & Paper Universe' ), true );

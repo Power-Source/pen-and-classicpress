@@ -48,11 +48,19 @@ const config = {
 	}, npcs: {
 		20: { entry_tag: '22222222-2222-4222-8222-222222222222', name: 'Wolf', properties: [{ label: 'Rolle', value: 'Jäger' }],
 			values: [{ label: 'Mut', value: 12 }], level: 3, tags: ['Wald'], categories: ['Tiere'] }
-	}, gallery_tags: ['Heilung'], chapter_tags: ['123'], categories: { item: ['Waffen'], npc: ['Tiere'] }, event_tags: { item_use: ['Aktion'] } },
+	}, gallery_tags: ['Heilung'], chapter_tags: ['123'], categories: { item: ['Waffen'], npc: ['Tiere'] }, event_tags: { item_use: ['Aktion'] },
+		libraries: {
+			basic: { label: 'Grundbausteine', description: 'Grundfunktionen.', available: true },
+			player: { label: 'Figuren', description: 'Figurenwerte.', available: true },
+			math: { label: 'Berechnungen', description: 'Rechnen.', available: true },
+			npcs: { label: 'Bestiarium', description: 'Bestiariumwerte.', available: true },
+			items: { label: 'Gegenstände', description: 'Gegenstandswerte.', available: true },
+			tags: { label: 'Tags', description: 'Tags.', available: true },
+			currency: { label: 'Währung', description: 'Währung.', available: false }
+		} },
 	triggers: { 'trigger-a': { name: 'Gegenstand benutzen' } },
-	characters: {}, universe: 1, revision: 1, epoch: 'epoch', nonce: 'nonce', url: '/ajax',
-	restUrl: '/rest/program-execution', ruleUrl: '/rest/rule-containers', restNonce: 'rest-nonce',
-	ruleContainers: { existing: { version: 1, name: 'Alter Container', description: 'Bestehende Daten', macros: ['id2'], result_type: 'any' } }
+	characters: {}, universe: 1, revision: 1, epoch: 'epoch',
+	restUrl: '/rest/physics-engine', restNonce: 'rest-nonce'
 };
 const root = new Element('section');
 root.dataset.programConfig = JSON.stringify(config);
@@ -64,46 +72,42 @@ const window = {
 	history: { replaceState() {} },
 	addEventListener: (type, handler) => { windowEvents[type] = handler; }
 };
-class FormData {
-	constructor() { this.values = {}; }
-	append(key, value) { this.values[key] = value; }
-}
 let resolveSave;
 let previewError = false;
 let savedProgram;
 const restRequests = [];
-const ruleRequests = [];
 const fetch = async (url, options) => {
-	if (url === '/player-preview') {
+	if (url === '/campaign/physics-engine') {
 		restRequests.push({ body: JSON.parse(options.body), options, url });
 		return { ok: true, json: async () => ({ program: config.program, value: true, trace: [], state: {} }) };
-	}
-	if (url === config.ruleUrl) {
-		const body = JSON.parse(options.body); ruleRequests.push(body);
-		if (body.operation === 'save') return { ok: true, json: async () => ({ id: 'rule1', revision: 2 }) };
-		return { ok: true, json: async () => ({ value: 15, trace: [{ path: 'root/1/macro/1', type: 'value', value: 15 }] }) };
 	}
 	if (url === config.restUrl) {
 		const body = JSON.parse(options.body);
 		restRequests.push({ body, options });
+		if (body.operation === 'create_symbol') {
+			config.index.symbols ||= [];
+			const symbol = {
+				id: '88888888-8888-4888-8888-888888888888', kind: body.kind, scope: body.scope,
+				label: body.label, value: body.key, active: false
+			};
+			config.index.symbols.push(symbol);
+			return { ok: true, json: async () => ({ universe_revision: Number(body.revision) + 1, symbols: config.index.symbols }) };
+		}
+		if (body.operation === 'save') {
+			savedProgram = body.program;
+			return new Promise((resolve) => { resolveSave = resolve; });
+		}
 		if (previewError) return { ok: false, json: async () => ({ message: 'Baustein root/2 ist blockiert.', data: { path: 'root/2' } }) };
 		if (body.operation === 'execute') return { ok: true, json: async () => ({ executed: true }) };
 		return { ok: true, json: async () => ({ token: 'preview', result: {
 			program: config.program, value: 1, state: {}, trace: [{ path: 'root/1', type: 'value', value: 1 }]
 		} }) };
 	}
-	if (options.body.values.program_operation === 'save') {
-		savedProgram = JSON.parse(options.body.values.program);
-		return new Promise((resolve) => { resolveSave = resolve; });
-	}
-	if (previewError) return { json: async () => ({ success: false, data: { message: 'Baustein root/2 ist blockiert.', path: 'root/2' } }) };
-	return { json: async () => ({ success: true, data: { token: 'preview', result: {
-		program: config.program, value: 1, state: {}, trace: [{ path: 'root/1', type: 'value', value: 1 }]
-	} } }) };
+	throw new Error(`Unexpected physics API URL: ${url}`);
 };
 vm.runInNewContext(fs.readFileSync(require.resolve('../assets/program-editor.js'), 'utf8'), {
 	document: { createElement: (tag) => new Element(tag), querySelectorAll: () => [root] },
-	window, URL, FormData, fetch, structuredClone, TextEncoder
+	window, URL, fetch, structuredClone, TextEncoder
 });
 
 (async () => {
@@ -114,7 +118,8 @@ vm.runInNewContext(fs.readFileSync(require.resolve('../assets/program-editor.js'
 	const list = all(root).find((element) => element.class === 'pspp-program-library-list');
 	const next = byText(root, 'button', 'Weiter');
 	assert.ok(byText(root, 'p', '1 Gegenstandsvorlage und 0 Bestiariumsvorlagen haben noch kein Eintrags-Tag. Speichere die betreffenden Vorlagen erneut, damit sie auswählbar werden.'));
-	assert.ok(byText(root, 'summary', 'Bisherige Regelcontainer verwalten'));
+	assert.equal(byText(root, 'summary', 'Bisherige Regelcontainer verwalten'), undefined);
+	assert.equal(byText(root, 'button', 'Währung'), undefined);
 	assert.equal(status.textContent, '1000 Physikregeln · Seite 1 von 100');
 	assert.equal(list.children.length, 10);
 	next.dispatch('click');
@@ -138,49 +143,11 @@ vm.runInNewContext(fs.readFileSync(require.resolve('../assets/program-editor.js'
 	windowEvents.beforeunload(unchanged);
 	assert.equal(unchanged.defaultPrevented, undefined);
 
-	const ruleName = byLabel(root, 'Name der Regel');
-	const ruleDescription = byLabel(root, 'Beschreibung der Regel');
-	const ruleMacro = byLabel(root, 'Physikregel für den Container auswählen');
-	byLabel(root, 'Regel auswählen').value = 'existing'; byLabel(root, 'Regel auswählen').dispatch('change');
-	assert.equal(ruleName.value, 'Alter Container');
-	assert.equal(ruleDescription.value, 'Bestehende Daten');
-	byLabel(root, 'Regel auswählen').value = ''; byLabel(root, 'Regel auswählen').dispatch('change');
-	ruleName.value = 'Kosten'; ruleName.dispatch('input');
-	ruleDescription.value = 'Berechnet Kosten.'; ruleDescription.dispatch('input');
-	ruleMacro.value = 'id2'; byText(root, 'button', 'Physikregel zum Container hinzufügen').dispatch('click');
-	ruleMacro.value = 'id3'; byText(root, 'button', 'Physikregel zum Container hinzufügen').dispatch('click');
-	const ruleSteps = byLabel(root, 'Physikregeln des Containers');
-	const transfer = { setData() {} };
-	ruleSteps.children[0].dispatch('dragstart', { dataTransfer: transfer });
-	ruleSteps.dispatch('drop', { dataTransfer: transfer });
-	assert.equal(ruleSteps.children[0].children[0].textContent, 'Makro 0003');
 	trigger.value = ''; trigger.dispatch('change'); filter.value = 'all'; filter.dispatch('change');
 	search.value = 'Probe 4'; search.dispatch('input');
-	byText(list.children[0], 'button', 'Als Baustein hinzufügen').dispatch('dragstart', { dataTransfer: transfer });
-	ruleSteps.children[0].dispatch('drop', { dataTransfer: transfer });
-	assert.equal(ruleSteps.children[0].children[0].textContent, 'Makro 0004');
-	byText(ruleSteps.children[0], 'button', 'Entfernen').dispatch('click');
-	byLabel(root, 'Ergebnistyp der Regel').value = 'number';
-	byLabel(root, 'Ergebnistyp der Regel').dispatch('change');
-	byText(root, 'button', 'Regel mit Testwerten prüfen').dispatch('click');
-	assert.ok(byText(root, 'p', 'Speichere die Regel vor der Vorschau.'));
-	byText(root, 'button', 'Container speichern').dispatch('click');
-	await new Promise((resolve) => setImmediate(resolve));
-	assert.equal(ruleRequests[0].operation, 'save');
-	assert.deepEqual(ruleRequests[0].container.macros, ['id3', 'id2']);
-	assert.equal(ruleRequests[0].container.result_type, 'number');
-	byText(root, 'button', 'Regel mit Testwerten prüfen').dispatch('click');
-	await new Promise((resolve) => setImmediate(resolve));
-	assert.equal(ruleRequests[1].rule_id, 'rule1');
-	assert.ok(byText(root, 'p', 'Endergebnis: 15'));
-	ruleName.value = 'Geändert'; ruleName.dispatch('input');
-	byLabel(root, 'Regel auswählen').value = ''; byLabel(root, 'Regel auswählen').dispatch('change');
-	assert.ok(byText(root, 'p', 'Speichere oder verwirf zuerst die Änderungen an der Regel.'));
-	byText(root, 'button', 'Änderungen an der Regel verwerfen').dispatch('click');
-	assert.equal(ruleName.value, 'Kosten');
-	const afterLegacyEdit = {};
-	windowEvents.beforeunload(afterLegacyEdit);
-	assert.equal(afterLegacyEdit.defaultPrevented, undefined);
+	const transfer = { setData() {} };
+	const insertion = byLabel(root, 'Baustein in Ablauf einfügen');
+	assert.ok(insertion);
 
 	byText(root, 'button', 'Verbindliche Vorschau vorbereiten').dispatch('click');
 	await new Promise((resolve) => setImmediate(resolve));
@@ -231,6 +198,17 @@ vm.runInNewContext(fs.readFileSync(require.resolve('../assets/program-editor.js'
 	const tagChoice = condition.children.find((element) => element.tag === 'label' && element.textContent === 'Oder Eintrag ').querySelector('select');
 	assert.equal(tagChoice.children[1].textContent, 'Gegenstand · Elixier');
 	tagChoice.value = '11111111-1111-4111-8111-111111111111'; tagChoice.dispatch('change');
+	const elseArea = all(condition).find((element) => element.tag === 'section' && byText(element, 'strong', 'Sonst'));
+	const nestedType = byLabel(elseArea, 'Baustein in Sonst einfügen');
+	nestedType.value = 'message'; nestedType.dispatch('change');
+	byText(elseArea, 'button', 'Hier einfügen').dispatch('click');
+	condition = all(root).find((element) => element.class === 'pspp-program-step' && byText(element, 'strong', '2. Wenn / sonst'));
+	let message = all(condition).find((element) => element.class === 'pspp-program-step' && byText(element, 'strong', '1. Frontend-Ausgabe'));
+	message.open = true; message.dispatch('toggle');
+	condition = all(root).find((element) => element.class === 'pspp-program-step' && byText(element, 'strong', '2. Wenn / sonst'));
+	message = all(condition).find((element) => element.class === 'pspp-program-step' && byText(element, 'strong', '1. Frontend-Ausgabe'));
+	const messageText = all(message).find((element) => element.tag === 'textarea');
+	messageText.value = 'Schaden: {Ergebnis}'; messageText.dispatch('input');
 	byText(root, 'button', 'Variable speichern').dispatch('click');
 	let variable = all(root).find((element) => element.class === 'pspp-program-step' && byText(element, 'strong', '3. Variable speichern'));
 	let name = variable.children.find((element) => element.tag === 'label' && element.textContent === 'Variablenname ').querySelector('input');
@@ -244,12 +222,15 @@ vm.runInNewContext(fs.readFileSync(require.resolve('../assets/program-editor.js'
 	name.value = 'Bonus'; name.dispatch('input');
 	byText(root, 'button', 'Physikregel speichern').dispatch('click');
 	assert.equal(savedProgram.steps[1].operand.value, '11111111-1111-4111-8111-111111111111');
+	assert.equal(savedProgram.steps[1].else[0].type, 'message');
+	assert.equal(savedProgram.steps[1].else[0].text, 'Schaden: {Ergebnis}');
+	assert.equal(savedProgram.steps[1].else[0].visibility, 'group');
 	assert.equal(savedProgram.steps[2].name, 'Bonus');
 	assert.equal(savedProgram.steps[3].operand.type, 'variable');
 	assert.equal(savedProgram.steps[3].operand.value, 'Bonus');
 	const title = all(root).find((element) => element.tag === 'input' && element.value === 'Aktuelle Regel');
 	title.value = 'Noch nicht gespeichert'; title.dispatch('input');
-	resolveSave({ json: async () => ({ success: true, data: { id: 'id1', revision: 2 } }) });
+	resolveSave({ ok: true, json: async () => ({ id: 'id1', revision: 2 }) });
 	await new Promise((resolve) => setImmediate(resolve));
 	search.value = 'Aktuelle Regel'; search.dispatch('input');
 	assert.equal(list.children[0].children[0].textContent, 'Aktuelle Regel');
@@ -285,6 +266,7 @@ vm.runInNewContext(fs.readFileSync(require.resolve('../assets/program-editor.js'
 	assert.ok(byText(tagsPanel, 'button', '„Eintrag · Wolf“ als Wert'));
 	byLabel(root, 'Eigenes Tag').value = 'Mondnacht';
 	byText(tagsPanel, 'button', 'Eigenes Tag im Ereignis prüfen').dispatch('click');
+	await new Promise((resolve) => setImmediate(resolve));
 	byText(root, 'button', 'Berechnungen').dispatch('click');
 	byText(root, 'button', 'Rechnen').dispatch('click');
 	byText(root, 'button', 'Physikregel speichern').dispatch('click');
@@ -292,15 +274,19 @@ vm.runInNewContext(fs.readFileSync(require.resolve('../assets/program-editor.js'
 	assert.deepEqual(savedProgram.steps.slice(-6).map((step) => step.type), ['event', 'condition', 'event', 'value', 'event', 'math']);
 	assert.equal(savedProgram.steps.at(-5).operand.value, '22222222-2222-4222-8222-222222222222');
 	assert.equal(savedProgram.steps.at(-4).key, 'Tiere');
-	assert.equal(savedProgram.steps.at(-2).key, 'Mondnacht');
-	resolveSave({ json: async () => ({ success: true, data: { id: 'id1', revision: 3 } }) });
+	assert.equal(savedProgram.steps.at(-2).key, '88888888-8888-4888-8888-888888888888');
+	resolveSave({ ok: true, json: async () => ({ id: 'id1', revision: 3 }) });
 	await new Promise((resolve) => setImmediate(resolve));
 	assert.equal(byText(root, 'button', 'Währung'), undefined);
 	const currencyConfig = structuredClone(config);
-	currencyConfig.ruleContainers = {};
-	currencyConfig.playerRounds = { 7: { name: 'Eigene Runde', epoch: 'round-epoch', url: '/player-preview' } };
+	currencyConfig.playerRounds = { 7: { name: 'Eigene Runde', epoch: 'round-epoch', url: '/campaign/physics-engine' } };
+	currencyConfig.index.libraries.currency.available = true;
 	currencyConfig.index.currency = { id: '33333333-3333-4333-8333-333333333333', name: 'Taler', symbol: 'T' };
 	currencyConfig.index.fields = { xp: { id: '55555555-5555-4555-8555-555555555555', label: 'EP', type: 'number' } };
+	currencyConfig.index.symbols = [{
+		id: '66666666-6666-4666-8666-666666666666', kind: 'source', scope: 'runtime',
+		label: 'Spielercharakter · EP', value: `actor:${currencyConfig.index.fields.xp.id}`, active: true
+	}];
 	currencyConfig.index.progression = { experience_field: currencyConfig.index.fields.xp.id, level_field: 'level' };
 	currencyConfig.index.player_slots = { kopf: { label: 'Kopf' } };
 	currencyConfig.index.npcs[21] = { entry_tag: null, name: 'Alte Wache', tags: ['avatar'], categories: [],
@@ -313,7 +299,7 @@ vm.runInNewContext(fs.readFileSync(require.resolve('../assets/program-editor.js'
 	currencyRoot.app = new Element('div'); currencyRoot.append(currencyRoot.app);
 	vm.runInNewContext(fs.readFileSync(require.resolve('../assets/program-editor.js'), 'utf8'), {
 		document: { createElement: (tag) => new Element(tag), querySelectorAll: () => [currencyRoot] },
-		window, URL, FormData, fetch, structuredClone, TextEncoder
+		window, URL, fetch, structuredClone, TextEncoder
 	});
 	assert.equal(byText(currencyRoot, 'summary', 'Bisherige Regelcontainer verwalten'), undefined);
 	assert.ok(all(currencyRoot).find((element) => element.tag === 'label' && element.textContent === 'Name der Physikregel '));
@@ -356,10 +342,10 @@ vm.runInNewContext(fs.readFileSync(require.resolve('../assets/program-editor.js'
 	byText(currencyRoot, 'button', 'Kennung als Wert').dispatch('click');
 	assert.ok(all(currencyRoot).some((element) => element.tag === 'input' && element.value === 'id0'));
 	byText(playerPanel, 'button', 'EP · Erfahrung').dispatch('click');
-	assert.ok(all(currencyRoot).some((element) => element.tag === 'select' && element.value === `actor:${currencyConfig.index.fields.xp.id}`));
+	assert.ok(all(currencyRoot).some((element) => element.tag === 'select' && element.value === '66666666-6666-4666-8666-666666666666'));
 	byText(currencyRoot, 'button', 'Spielervorschau').dispatch('click');
 	await new Promise((resolve) => setTimeout(resolve, 0));
-	assert.equal(restRequests.at(-1).url, '/player-preview');
+	assert.equal(restRequests.at(-1).url, '/campaign/physics-engine');
 	assert.equal(restRequests.at(-1).body.epoch, 'round-epoch');
 	assert.ok(byText(currencyRoot, 'p', 'Ergebnis: Ja'));
 	const diceConfig = structuredClone(config);
@@ -369,7 +355,7 @@ vm.runInNewContext(fs.readFileSync(require.resolve('../assets/program-editor.js'
 	diceRoot.dataset.programConfig = JSON.stringify(diceConfig); diceRoot.app = new Element('div'); diceRoot.append(diceRoot.app);
 	vm.runInNewContext(fs.readFileSync(require.resolve('../assets/program-editor.js'), 'utf8'), {
 		document: { createElement: (tag) => new Element(tag), querySelectorAll: () => [diceRoot] },
-		window, URL, FormData, fetch, structuredClone, TextEncoder
+		window, URL, fetch, structuredClone, TextEncoder
 	});
 	let oldRoll = all(diceRoot).find((element) => element.class === 'pspp-program-step');
 	assert.ok(byText(oldRoll, 'p', 'Diese Würfelmechanik ist im Universum nicht freigegeben.'));

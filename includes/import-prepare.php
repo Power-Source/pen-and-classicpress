@@ -506,8 +506,7 @@ function ps_pen_paper_prepare_import_validate_event( $event, $record, $parsed ) 
 	if ( ! is_array( $event ) || ! isset( $event['version'], $event['kind'], $event['visibility'], $event['recipient_id'],
 		$event['actor_name'], $event['object_id'], $event['before'], $event['after'], $event['fields'], $event['rules_revision'] ) ||
 		1 !== $event['version'] || ! is_string( $event['kind'] ) || ! isset( ps_pen_paper_event_labels()[ $event['kind'] ] ) ||
-		! in_array( $event['visibility'], array( 'group', 'owner', 'gm', 'private' ), true ) ||
-		( 'private' === $event['visibility'] && 'physics_roll' !== $event['kind'] ) ||
+		! in_array( $event['visibility'], array( 'group', 'owner', 'gm' ), true ) ||
 		! is_int( $event['recipient_id'] ) || $event['recipient_id'] < 0 ||
 		! is_string( $event['actor_name'] ) || ! is_int( $event['object_id'] ) || $event['object_id'] < 1 ||
 		! is_array( $event['before'] ) || ! is_array( $event['after'] ) || ! is_array( $event['fields'] ) ||
@@ -518,11 +517,6 @@ function ps_pen_paper_prepare_import_validate_event( $event, $record, $parsed ) 
 		$scope = $parsed['records'][ $record['parent_id'] ] ?? null;
 		return $scope && in_array( $scope['type'], array( 'pspp_universe', 'pspp_campaign' ), true ) &&
 			$event['object_id'] === $record['parent_id'] && ps_pen_paper_valid_physics_output_event( $event );
-	}
-	if ( 'physics_roll' === $kind ) {
-		$scope = $parsed['records'][ $record['parent_id'] ] ?? null;
-		return $scope && in_array( $scope['type'], array( 'pspp_universe', 'pspp_campaign' ), true ) &&
-			$event['object_id'] === $record['parent_id'] && ps_pen_paper_valid_physics_roll_event( $event );
 	}
 	if ( 'physics_executed' === $kind ) {
 		$scope = $parsed['records'][ $record['parent_id'] ] ?? null;
@@ -650,12 +644,11 @@ function ps_pen_paper_prepare_import_validate_known( $key, $value, $record, $par
 				'' !== $value['name'] && is_string( $value['description'] ) &&
 				( ! array_key_exists( 'introduction', $value ) || ( is_string( $value['introduction'] ) && strlen( $value['introduction'] ) <= 20000 ) ) &&
 				( ! array_key_exists( 'chapters', $value ) || ps_pen_paper_valid_universe_chapters( $value['chapters'] ) ) &&
-				( ! array_key_exists( 'physics_formulas', $value ) || ps_pen_paper_universe_physics_valid_formulas( $value['physics_formulas'] ) ) &&
 				( ! array_key_exists( 'physics_programs', $value ) || ps_pen_paper_physics_programs_valid( $value['physics_programs'] ) ) &&
-				( ! array_key_exists( 'physics_rule_containers', $value ) || ps_pen_paper_physics_rule_containers_valid( $value['physics_rule_containers'], $value['physics_programs'] ?? array() ) ) &&
 				( ! array_key_exists( 'physics_triggers', $value ) || ps_pen_paper_valid_physics_triggers( $value['physics_triggers'] ) ) &&
 				( ! isset( $value['physics_programs'] ) || ps_pen_paper_physics_program_triggers_valid( $value['physics_programs'], $value ) ) &&
-				( ! array_key_exists( 'physics_event_tags', $value ) || ps_pen_paper_valid_physics_event_tags( $value['physics_event_tags'] ) );
+				( ! array_key_exists( 'physics_event_tags', $value ) || ps_pen_paper_valid_physics_event_tags( $value['physics_event_tags'] ) ) &&
+				( ! array_key_exists( 'physics_symbols', $value ) || ps_pen_paper_valid_physics_symbols( $value['physics_symbols'] ) );
 		case '_pspp_character':
 			$rules = ps_pen_paper_import_meta( $parsed, $parent_id, '_pspp_rules' );
 			return ps_pen_paper_import_rules_valid( $rules ) && ps_pen_paper_import_character_valid( $value, $rules );

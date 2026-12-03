@@ -2,6 +2,7 @@
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const { TextEncoder } = require('node:util');
 const vm = require('node:vm');
 
 class Element {
@@ -23,33 +24,50 @@ class Element {
 const source = fs.readFileSync(require.resolve('../assets/program-editor.js'), 'utf8');
 const helpers = source.slice(source.indexOf('\tconst node = '), source.indexOf('\tfunction start(root)'));
 const selectors = source.slice(source.indexOf('\t\tconst sourceGroups = '), source.indexOf('\t\tconst number = '));
-const config = { index: {
+const config = { program: { steps: [
+	{ type: 'value', operand: { type: 'source', value: 'actor:a' } },
+	{ type: 'effect', target: 'actor:a', operator: 'add' },
+	{ type: 'event', source: 'tag', key: 'Wache' }
+] }, index: {
 	fields: {
 		a: { id: 'a', label: 'Geschick', type: 'attribute' },
 		b: { id: 'b', label: 'Geschick', type: 'attribute' },
 		c: { id: 'c', label: 'Notiz', type: 'text' }
 	},
 	items: { 12: { entry_tag: '11111111-1111-4111-8111-111111111111', name: 'Elixier', properties: { Stärke: '2' }, tags: ['Trank'] } },
-	npcs: { 34: { entry_tag: '22222222-2222-4222-8222-222222222222', name: 'Nebelwache', values: [{ label: 'Mut' }], tags: ['Wache'] } }
+	npcs: { 34: { entry_tag: '22222222-2222-4222-8222-222222222222', name: 'Nebelwache', properties: [], values: [{ label: 'Mut' }], tags: ['Wache'] } },
+	symbols: [
+		{ id: '33333333-3333-4333-8333-333333333333', kind: 'source', value: 'actor:a', label: 'Handelnde Figur · Geschick', active: true },
+		{ id: '44444444-4444-4444-8444-444444444444', kind: 'source', value: 'target:a', label: 'Betroffene Figur · Geschick', active: true },
+		{ id: '55555555-5555-4555-8555-555555555555', kind: 'source', value: 'actor:b', label: 'Handelnde Figur · Geschick', active: true },
+		{ id: '66666666-6666-4666-8666-666666666666', kind: 'source', value: 'item:11111111-1111-4111-8111-111111111111:entry_tag', label: 'Elixier · Eintrags-Tag', active: true },
+		{ id: '77777777-7777-4777-8777-777777777777', kind: 'source', value: 'item:11111111-1111-4111-8111-111111111111:property:Stärke', label: 'Elixier · Eigenschaft: Stärke', active: true },
+		{ id: '88888888-8888-4888-8888-888888888888', kind: 'source', value: 'npc:22222222-2222-4222-8222-222222222222:value:Mut', label: 'Nebelwache · Wert: Mut', active: true },
+		{ id: '99999999-9999-4999-8999-999999999999', kind: 'tag', scope: 'universe', value: 'Wache', active: true }
+	]
 } };
 const display = source.slice(source.indexOf("\t\tlet actor = '0'"), source.indexOf('\t\tconst characters = '));
 config.characters = { 7: 'Mira', 8: 'Ada' };
 const { sourceSelector, displayState, displayTrace, displayMessage, selectActor } = vm.runInNewContext(
-	`(() => { ${helpers} ${selectors} ${display} return { sourceSelector, displayState, displayTrace, displayMessage, selectActor: (id) => { actor = id; } }; })()`, {
-	config, document: { createElement: (tag) => new Element(tag) }
+	`(() => { ${helpers} const program = config.program; ${selectors} ${display} return { sourceSelector, displayState, displayTrace, displayMessage, selectActor: (id) => { actor = id; } }; })()`, {
+	config, document: { createElement: (tag) => new Element(tag) }, TextEncoder
 });
+assert.equal(config.program.steps[0].operand.type, 'symbol');
+assert.equal(config.program.steps[0].operand.value, '33333333-3333-4333-8333-333333333333');
+assert.equal(config.program.steps[1].target, '33333333-3333-4333-8333-333333333333');
+assert.equal(config.program.steps[2].key, '99999999-9999-4999-8999-999999999999');
 const options = (select) => select.children.flatMap((child) => child.tag === 'optgroup' ? child.children : [child]);
 let current = 'actor:a';
 let ui = sourceSelector('Wert auswählen', current, (value) => { current = value; });
 let select = ui.querySelector('select');
-assert.equal(select.value, 'actor:a');
-assert.equal(options(select).find((option) => option.value === current).textContent, 'Handelnde Figur · Geschick · Kennung a');
+assert.equal(select.value, '33333333-3333-4333-8333-333333333333');
+assert.equal(options(select).find((option) => option.value === select.value).textContent, 'Handelnde Figur · Geschick · Kennung a');
 assert.equal(options(select).some((option) => option.value === 'actor:c'), false);
-assert.equal(options(select).find((option) => option.value === 'item:11111111-1111-4111-8111-111111111111:entry_tag').textContent, 'Elixier · Eintrags-Tag');
-assert.equal(options(select).find((option) => option.value === 'item:11111111-1111-4111-8111-111111111111:property:Stärke').textContent, 'Elixier · Eigenschaft: Stärke');
-assert.equal(options(select).find((option) => option.value === 'npc:22222222-2222-4222-8222-222222222222:value:Mut').textContent, 'Nebelwache · Wert: Mut');
-select.value = 'npc:22222222-2222-4222-8222-222222222222:value:Mut'; select.dispatch('change');
-assert.equal(current, 'npc:22222222-2222-4222-8222-222222222222:value:Mut');
+assert.equal(options(select).find((option) => option.value === '66666666-6666-4666-8666-666666666666').textContent, 'Elixier · Eintrags-Tag');
+assert.equal(options(select).find((option) => option.value === '77777777-7777-4777-8777-777777777777').textContent, 'Elixier · Eigenschaft: Stärke');
+assert.equal(options(select).find((option) => option.value === '88888888-8888-4888-8888-888888888888').textContent, 'Nebelwache · Wert: Mut');
+select.value = '88888888-8888-4888-8888-888888888888'; select.dispatch('change');
+assert.equal(current, '88888888-8888-4888-8888-888888888888');
 assert.equal(ui.children[1].hidden, true);
 
 current = 'actor:removed';
@@ -75,9 +93,9 @@ assert.equal(ui.children[2].hidden, true);
 
 ui = sourceSelector('Figurenwert auswählen', '', (value) => { current = value; }, true);
 select = ui.querySelector('select');
-assert.equal(options(select).some((option) => option.value.startsWith('item:')), false);
-select.value = 'target:a'; select.dispatch('change');
-assert.equal(current, 'target:a');
+assert.equal(options(select).some((option) => option.value === '66666666-6666-4666-8666-666666666666'), false);
+select.value = '44444444-4444-4444-8444-444444444444'; select.dispatch('change');
+assert.equal(current, '44444444-4444-4444-8444-444444444444');
 select.value = '__pspp_custom_source__'; select.dispatch('change');
 assert.equal(current, '');
 assert.equal(ui.children[1].hidden, false);

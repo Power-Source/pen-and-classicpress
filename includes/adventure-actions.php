@@ -7,10 +7,14 @@ function ps_pen_paper_adventure_action_locks( $campaign, $character_id, $edge, $
 	$condition_locks = ps_pen_paper_condition_lock_ids( $campaign, ps_pen_paper_record_post( $character_id ) );
 	if ( is_wp_error( $condition_locks ) ) { return $condition_locks; }
 	$locks = array_merge( $locks, $condition_locks );
-	if ( isset( $edge['reaction']['physics'] ) ) {
-		$physics = ps_pen_paper_adventure_physics_context( $campaign, $character_id );
-		if ( is_wp_error( $physics ) ) { return $physics; }
-		$locks = array_merge( $locks, $physics['locks'] );
+	if ( isset( $edge['reaction']['npc'] ) ) {
+		$link = ps_pen_paper_get_universe_link( (int) $campaign->ID );
+		if ( is_wp_error( $link ) ) { return $link; }
+		if ( is_array( $link ) && ! empty( $link['universe_id'] ) ) {
+			$physics = ps_pen_paper_adventure_physics_context( $campaign, $character_id );
+			if ( is_wp_error( $physics ) ) { return $physics; }
+			$locks = array_merge( $locks, $physics['locks'] );
+		}
 	}
 	if ( isset( $edge['resource_cost'] ) ) {
 		$character = ps_pen_paper_get_character( $campaign, $character_id );
@@ -169,18 +173,19 @@ function ps_pen_paper_execute_adventure_edge( $campaign, $character, $snapshot, 
 	if ( isset( $edge['reaction'] ) ) {
 		$entry['reaction'] = ps_pen_paper_adventure_reaction_result( $edge['reaction'], $snapshot, $history, $entry );
 		if ( is_wp_error( $entry['reaction'] ) ) { return $entry['reaction']; }
-		if ( null !== $entry['reaction'] && isset( $edge['reaction']['physics'] ) ) {
-			$binding = $edge['reaction']['physics'];
-			$triggered = ps_pen_paper_physics_matches_game_event( 'npc_decision', $binding['formula'], $edge['reaction']['npc']['tags'] ?? array(), array(), $entry['reaction']['total'], $entry['reaction']['success'], $edge['reaction']['npc']['kind'], $edge['reaction']['npc']['categories'] ?? null, $edge['reaction']['npc']['entry_tag'] ?? null );
-			if ( is_wp_error( $triggered ) ) { return $triggered; }
-			$entry['reaction']['physics'] = null;
-			if ( $triggered ) {
+		if ( null !== $entry['reaction'] && isset( $edge['reaction']['npc'] ) ) {
+			$link = ps_pen_paper_get_universe_link( (int) $campaign->ID );
+			if ( is_wp_error( $link ) ) { return $link; }
+			if ( is_array( $link ) && ! empty( $link['universe_id'] ) ) {
 				$context = ps_pen_paper_adventure_physics_context( $campaign, (int) $character['post']->ID );
 				if ( is_wp_error( $context ) ) { return $context; }
 				if ( array_diff( $context['locks'], $locks ) ) { return ps_pen_paper_physics_conflict(); }
-				$gear = ps_pen_paper_gear_state( (int) $character['post']->ID );
-				if ( is_wp_error( $gear ) ) { return $gear; }
-				$physics = ps_pen_paper_execute_automatic_physics_locked( $campaign, $character['post'], $context['raw'], $gear, $binding, $context, $edge['reaction']['npc'] );
+				$npc = $edge['reaction']['npc'];
+				$event = array( 'event' => 'npc_decision', 'tags' => $npc['tags'] ?? array(), 'properties' => array(),
+					'reaction_total' => $entry['reaction']['total'], 'success' => $entry['reaction']['success'],
+					'kind' => $npc['kind'], 'categories' => $npc['categories'] ?? null, 'entry_tag' => $npc['entry_tag'] ?? null );
+				$physics = ps_pen_paper_execute_physics_game_event_locked( $campaign, $context['universe'], $character['post'],
+					$context['raw'], $event, $context );
 				if ( is_wp_error( $physics ) ) { return $physics; }
 				$entry['reaction']['physics'] = $physics;
 			}

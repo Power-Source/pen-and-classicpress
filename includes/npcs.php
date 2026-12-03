@@ -135,25 +135,25 @@ function ps_pen_paper_can_read_npcs( $scope, $campaign = null ) {
 	return ! is_wp_error( $link ) && $scope->ID === $link['universe_id'];
 }
 
-function ps_pen_paper_get_npc( $scope, $id, $campaign = null ) {
-	if ( ! ps_pen_paper_can_read_npcs( $scope, $campaign ) ) { return ps_pen_paper_npc_error(); }
+function ps_pen_paper_get_npc( $scope, $id, $campaign = null, $internal = false ) {
+	if ( $internal ? ( ! $scope || 'pspp_universe' !== $scope->post_type ) : ! ps_pen_paper_can_read_npcs( $scope, $campaign ) ) { return ps_pen_paper_npc_error(); }
 	$post = ps_pen_paper_record_post( $id );
 	$state = get_post_meta( $id, '_pspp_npc', true );
 	if ( ! $post || 'pspp_npc' !== $post->post_type || 'private' !== $post->post_status || (int) $post->post_parent !== (int) $scope->ID ||
 		! ps_pen_paper_valid_npc_state( $state ) || $state['revision'] < 1 ||
 		( 'pspp_campaign' === $scope->post_type ? 'figure' !== $state['status'] : 'figure' === $state['status'] ) ||
-		( 'proposed' === $state['status'] && ! ps_pen_paper_can_manage_universe( $scope ) ) ) { return ps_pen_paper_npc_error(); }
+		( 'proposed' === $state['status'] && ! $internal && ! ps_pen_paper_can_manage_universe( $scope ) ) ) { return ps_pen_paper_npc_error(); }
 	return $state;
 }
 
-function ps_pen_paper_npc_records( $scope, $campaign = null ) {
-	if ( ! ps_pen_paper_can_read_npcs( $scope, $campaign ) ) { return ps_pen_paper_npc_error(); }
+function ps_pen_paper_npc_records( $scope, $campaign = null, $internal = false ) {
+	if ( $internal ? ( ! $scope || 'pspp_universe' !== $scope->post_type ) : ! ps_pen_paper_can_read_npcs( $scope, $campaign ) ) { return ps_pen_paper_npc_error(); }
 	$records = array();
 	foreach ( get_posts( array( 'post_type' => 'pspp_npc', 'post_status' => 'private', 'post_parent' => $scope->ID, 'posts_per_page' => -1, 'orderby' => 'ID', 'order' => 'ASC' ) ) as $post ) {
 		$state = get_post_meta( $post->ID, '_pspp_npc', true );
 		if ( ! ps_pen_paper_valid_npc_state( $state ) || $state['revision'] < 1 ) { return ps_pen_paper_npc_error(); }
-		if ( 'pspp_universe' === $scope->post_type && ! ps_pen_paper_can_manage_universe( $scope ) && 'proposed' === $state['status'] ) { continue; }
-		$state = ps_pen_paper_get_npc( $scope, $post->ID, $campaign );
+		if ( ! $internal && 'pspp_universe' === $scope->post_type && ! ps_pen_paper_can_manage_universe( $scope ) && 'proposed' === $state['status'] ) { continue; }
+		$state = ps_pen_paper_get_npc( $scope, $post->ID, $campaign, $internal );
 		if ( is_wp_error( $state ) ) { return $state; }
 		$records[ $post->ID ] = $state;
 	}

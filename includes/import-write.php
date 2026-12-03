@@ -204,7 +204,12 @@ function ps_pen_paper_restore_campaign_locked( $token, $fingerprint, $archive_un
 				'post_date' => get_date_from_gmt( $record['date_gmt'] ), 'post_modified' => get_date_from_gmt( $record['modified_gmt'] ),
 			), array( 'ID' => $id ) ) ) { return ps_pen_paper_restore_error(); }
 			foreach ( $record['meta'] as $entry ) {
-				if ( ! ps_pen_paper_import_insert_meta( $id, $entry['key'], $entry['value'] ) ) { return ps_pen_paper_restore_error(); }
+				$value = $entry['value'];
+				if ( 'pspp_universe' === $record['type'] && '_pspp_universe' === $entry['key'] && is_array( $value ) ) {
+					unset( $value['physics_formulas'] );
+					unset( $value['physics_rule_containers'] );
+				}
+				if ( ! ps_pen_paper_import_insert_meta( $id, $entry['key'], $value ) ) { return ps_pen_paper_restore_error(); }
 			}
 		}
 		$universe_id = 'bind' === $options['universe_mode'] ? $options['universe_id'] :

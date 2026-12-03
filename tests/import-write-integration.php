@@ -270,21 +270,6 @@ try {
 	$assert_result( ps_pen_paper_review_adventure_run( $rich, $run, $rich_edge_id, '1' ), 'Rich review request failed' );
 	wp_set_current_user( $users['gm'] );
 	$assert_result( ps_pen_paper_review_adventure_run( $rich, $run, $rich_edge_id, '2', 'approved' ), 'Rich review approval failed' );
-	$physics = $assert_result( ps_pen_paper_universe_physics_prepare_formula( array(
-		'name' => 'Restored physics', 'terms' => array( array( 'operator' => 'add', 'type' => 'dice', 'value' => 'W6' ) ),
-		'condition' => array( 'operator' => 'always', 'value' => '0' ),
-		'effects' => array( array( 'role' => 'actor', 'field' => $world_rules['fields'][0]['id'], 'operator' => 'add', 'source' => 'constant', 'amount' => '1' ) ),
-		'status' => 'active',
-	) ), 'Rich physics formula invalid' );
-	$world_document = $assert_result( ps_pen_paper_universe_document( $world ), 'Rich universe unavailable' );
-	$assert_result( ps_pen_paper_save_universe_physics_formula( $world, '', $physics, (string) $world_document['revision'] ), 'Rich physics formula failed' );
-	$world_document = ps_pen_paper_universe_document( $world ); end( $world_document['physics_formulas'] ); $physics_id = key( $world_document['physics_formulas'] );
-	$physics_preview = $assert_result( ps_pen_paper_create_universe_physics_preview( $world, (string) $world_document['revision'], $physics_id,
-		array(), array( 'actor' => $alias ), ps_pen_paper_scope_epoch( $world ), $rich_id, ps_pen_paper_scope_epoch( $rich_id ) ), 'Rich physics preview failed' );
-	$physics_token = wp_generate_uuid4();
-	$check( set_transient( 'pspp_physics_preview_' . $physics_token, $physics_preview, 300 ), 'Rich physics preview was not saved.' );
-	try { $assert_result( ps_pen_paper_execute_universe_physics_preview( $world, $physics_token ), 'Rich physics execution failed' ); }
-	finally { delete_transient( 'pspp_physics_preview_' . $physics_token ); }
 	$rich_archive = $assert_result( ps_pen_paper_export_campaign( $rich_id, 'complete' ), 'Rich full export failed' );
 	$rich_copy = $preview( $encode( $rich_archive ), 'copy', 0, 'copy' );
 	$duplicate_tag_import = $rich_copy[2];
@@ -298,8 +283,6 @@ try {
 	$new_campaign = ps_pen_paper_get_campaign( $rich_result['campaign_id'] );
 	$new_world = ps_pen_paper_get_universe_link( $new_campaign->ID )['universe_id'];
 	$check( $new_world !== $world && ps_pen_paper_get_universe( $new_world ), 'Complete copy did not create an independent universe.' );
-	$copied_world_document = $assert_result( ps_pen_paper_universe_document( $new_world ), 'Copied physics universe unavailable' );
-	$check( ( $copied_world_document['physics_formulas'][ $physics_id ] ?? null ) === $physics, 'Complete restore lost the physics formula.' );
 	$new_aliases = $wpdb->get_col( $wpdb->prepare( "SELECT ID FROM $wpdb->posts WHERE post_parent=%d AND post_type='pspp_character'", $new_campaign->ID ) );
 	$check( 1 === count( $new_aliases ), 'Rich copy lost its shared alias.' ); $new_alias = (int) $new_aliases[0];
 	$new_context = ps_pen_paper_raw_character_state( $new_alias )['context'];
@@ -328,24 +311,8 @@ try {
 		'profile' === $gear['uses']['receipts'][ $consumables['immediate'] ]['context'] &&
 		4 === ps_pen_paper_character_state( $new_campaign, get_post( $new_alias ) )['active']['values'][ $world_rules['fields'][0]['id'] ],
 		'Restore lost pending context, actors, consumption receipt or temporary effect.' );
-	$physics_history = $assert_result( ps_pen_paper_get_events( $new_campaign ), 'Copied physics history unavailable' );
-	$physics_events = array_values( array_filter( $physics_history['events'], static function ( $event ) { return 'physics_executed' === $event['kind']; } ) );
-	$check( 1 === count( $physics_events ) && $physics_preview['result'] === $physics_events[0]['physics']['result'] &&
-		$physics === $physics_events[0]['physics']['formula'], 'Complete restore lost the confirmed physics roll or rule.' );
 	$original_alias_state = ps_pen_paper_raw_character_state( $alias );
-	wp_set_current_user( $users['new_gm'] );
-	$check( is_wp_error( ps_pen_paper_create_universe_physics_preview( $new_world, (string) $copied_world_document['revision'],
-		$physics_id, array(), array( 'actor' => $new_alias ), ps_pen_paper_scope_epoch( $new_world ), (int) $new_campaign->ID,
-		ps_pen_paper_scope_epoch( (int) $new_campaign->ID ) ) ), 'Imported campaign GM without universe authority could preview physics.' );
-	wp_set_current_user( $users['gm'] );
-	$copied_preview = $assert_result( ps_pen_paper_create_universe_physics_preview( $new_world, (string) $copied_world_document['revision'],
-		$physics_id, array(), array( 'actor' => $new_alias ), ps_pen_paper_scope_epoch( $new_world ), (int) $new_campaign->ID,
-		ps_pen_paper_scope_epoch( (int) $new_campaign->ID ) ), 'Restored physics preview failed' );
-	$physics_token = wp_generate_uuid4();
-	$check( set_transient( 'pspp_physics_preview_' . $physics_token, $copied_preview, 300 ), 'Restored physics preview was not saved.' );
-	try { $assert_result( ps_pen_paper_execute_universe_physics_preview( $new_world, $physics_token ), 'Restored physics execution failed' ); }
-	finally { delete_transient( 'pspp_physics_preview_' . $physics_token ); }
-	$check( 5 === ps_pen_paper_character_state( $new_campaign, get_post( $new_alias ) )['active']['values'][ $world_rules['fields'][0]['id'] ] &&
+	$check( 4 === ps_pen_paper_character_state( $new_campaign, get_post( $new_alias ) )['active']['values'][ $world_rules['fields'][0]['id'] ] &&
 		$original_alias_state === ps_pen_paper_raw_character_state( $alias ), 'Restored physics changed the original campaign or did not apply.' );
 	$new_policy = $assert_result( ps_pen_paper_character_policy( $new_world ), 'Copied character policy unreadable' );
 	$check( array( 'avatar', 'item' ) === $new_policy['gallery']['tags'] && 'item' === $new_policy['gallery']['item_tag'] &&

@@ -512,7 +512,7 @@ function ps_pen_paper_prepare_import_validate_event( $event, $record, $parsed ) 
 		! is_array( $event['before'] ) || ! is_array( $event['after'] ) || ! is_array( $event['fields'] ) ||
 		! is_int( $event['rules_revision'] ) || $event['rules_revision'] < 0 ) { return false; }
 	$kind = $event['kind'];
-	if ( isset( $event['physics_execution_id'] ) && ( 'character_saved' !== $kind || ! is_string( $event['physics_execution_id'] ) || ! wp_is_uuid( $event['physics_execution_id'] ) ) ) { return false; }
+	if ( isset( $event['physics_execution_id'] ) && ( ! in_array( $kind, array( 'character_saved', 'item_saved', 'npc_saved' ), true ) || ! is_string( $event['physics_execution_id'] ) || ! wp_is_uuid( $event['physics_execution_id'] ) ) ) { return false; }
 	if ( 'physics_output' === $kind ) {
 		$scope = $parsed['records'][ $record['parent_id'] ] ?? null;
 		return $scope && in_array( $scope['type'], array( 'pspp_universe', 'pspp_campaign' ), true ) &&
@@ -648,7 +648,8 @@ function ps_pen_paper_prepare_import_validate_known( $key, $value, $record, $par
 				( ! array_key_exists( 'physics_triggers', $value ) || ps_pen_paper_valid_physics_triggers( $value['physics_triggers'] ) ) &&
 				( ! isset( $value['physics_programs'] ) || ps_pen_paper_physics_program_triggers_valid( $value['physics_programs'], $value ) ) &&
 				( ! array_key_exists( 'physics_event_tags', $value ) || ps_pen_paper_valid_physics_event_tags( $value['physics_event_tags'] ) ) &&
-				( ! array_key_exists( 'physics_symbols', $value ) || ps_pen_paper_valid_physics_symbols( $value['physics_symbols'] ) );
+				( ! array_key_exists( 'physics_symbols', $value ) || ps_pen_paper_valid_physics_symbols( $value['physics_symbols'] ) ) &&
+				( ! array_key_exists( 'time', $value ) || ps_pen_paper_valid_universe_time( $value['time'] ) );
 		case '_pspp_character':
 			$rules = ps_pen_paper_import_meta( $parsed, $parent_id, '_pspp_rules' );
 			return ps_pen_paper_import_rules_valid( $rules ) && ps_pen_paper_import_character_valid( $value, $rules );

@@ -20,8 +20,19 @@ function ps_pen_paper_physics_program_character_preview( $universe_id, $revision
 	$compiled['steps'][0]['operand'] = array( 'type' => 'source', 'value' => 'actor:life' );
 	return array( 'result' => array( 'program' => $compiled, 'trace' => array() ), 'states' => array(), 'aliases' => array() );
 }
+function ps_pen_paper_record_post( $id ) { return (object) array( 'ID' => $id, 'post_type' => 'pspp_universe' ); }
+function ps_pen_paper_adventure_locks( $locks, $callback ) { return $callback(); }
+function ps_pen_paper_scope_lock( $id, $callback ) {
+	$result = $callback(); $GLOBALS['transaction_order'][] = 'unlock'; return $result;
+}
+function ps_pen_paper_scope_observe( $id ) { return true; }
+function ps_pen_paper_atomic_event( $id, $callback ) {
+	$result = $callback(); $GLOBALS['transaction_order'][] = is_wp_error( $result ) ? 'rollback' : 'commit'; return $result;
+}
+function clean_post_cache( $id ) { $GLOBALS['transaction_order'][] = 'clean:' . $id; }
 
 require dirname( __DIR__ ) . '/includes/universe-physics-execution.php';
+require dirname( __DIR__ ) . '/includes/adventure-actions.php';
 
 function check_preflight( $condition, $message ) {
 	if ( ! $condition ) { throw new RuntimeException( $message ); }
@@ -40,5 +51,17 @@ check_preflight( 1 === $GLOBALS['universe_checks'], 'An unchanged UUID-based pro
 $changed = $program; $changed['name'] = 'Geändert';
 ps_pen_paper_execute_program_character_preview( 1, $prepared['token'], $changed, $participants, null, $program_id );
 check_preflight( 1 === $GLOBALS['universe_checks'], 'A changed program passed the preview preflight.' );
+
+foreach ( array( true, false ) as $success ) {
+	$GLOBALS['transaction_order'] = array();
+	$result = ps_pen_paper_adventure_action_transaction( (object) array( 'ID' => 1 ), array( 1 ), 1,
+		static function ( &$cache_ids ) use ( $success ) {
+			$cache_ids[] = 21; $cache_ids[] = 21;
+			return $success ? 1 : new WP_Error( 'write_failed' );
+		} );
+	check_preflight( ( $success ? 1 === $result : is_wp_error( $result ) ) &&
+		array( $success ? 'commit' : 'rollback', 'clean:21', 'unlock' ) === $GLOBALS['transaction_order'],
+		'Catalogue cache invalidation did not follow transaction completion while the scope was locked.' );
+}
 
 echo "Physics execution preflight passed.\n";

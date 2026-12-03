@@ -120,6 +120,9 @@ function ps_pen_paper_render_settings_directory( $page_id = 0 ) {
 				<?php $form_context = static function () { echo '<input type="hidden" name="pspp_settings_return" value="universe">'; }; add_action( 'pspp_form_context', $form_context ); ?>
 				<details class="pspp-fold" <?php if ( $open_universe === (int) $universe_id && 'world' === $panel ) { echo 'open'; } ?>><summary><?php esc_html_e( 'Universum bearbeiten', 'ps-pen-paper' ); ?></summary>
 					<?php ps_pen_paper_render_universe_form( $group['universe']->ID, $group['document'], $page_id ); ?>
+					<details class="pspp-fold"><summary><?php esc_html_e( 'Universumszeit', 'ps-pen-paper' ); ?></summary>
+						<?php ps_pen_paper_render_universe_time( $group['universe'], $group['document'], $page_id ); ?>
+					</details>
 				</details>
 				<details class="pspp-fold" <?php if ( $open_universe === (int) $universe_id && 'style' === $panel ) { echo 'open'; } ?>><summary><?php esc_html_e( 'UI-Farben des Universums (optional)', 'ps-pen-paper' ); ?></summary>
 					<?php ps_pen_paper_render_style_settings( $group['universe'], $page_id ); ?>

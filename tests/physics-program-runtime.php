@@ -19,9 +19,11 @@ function sanitize_text_field( $text ) { return $text; }
 function sanitize_textarea_field( $text ) { return $text; }
 function wp_check_invalid_utf8( $text ) { return $text; }
 function wp_is_uuid( $value ) { return is_string( $value ) && (bool) preg_match( '/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i', $value ); }
+function wp_rand( $min, $max ) { $GLOBALS['roll_count'] = ( $GLOBALS['roll_count'] ?? 0 ) + 1; return $min; }
 function ps_pen_paper_valid_gallery_tags( $tags ) { return is_array( $tags ); }
 
 require dirname( __DIR__ ) . '/includes/dice.php';
+require dirname( __DIR__ ) . '/includes/loot.php';
 require dirname( __DIR__ ) . '/includes/universe-physics-triggers.php';
 require dirname( __DIR__ ) . '/includes/universe-physics-program.php';
 
@@ -49,6 +51,12 @@ $cases = array(
 	array( -5, 'divide', -2, 'up', 3 ),
 	array( 4, 'divide', 2, 'up', 2 ),
 	array( 4, 'divide', 3, 'nearest', 1 ),
+	array( 1000000, 'percent', 100, 'nearest', 1000000 ),
+	array( 7, 'percent', 50, 'down', 3 ),
+	array( 7, 'percent', 50, 'up', 4 ),
+	array( -7, 'percent', 50, 'nearest', -4 ),
+	array( 7, 'percent', -50, 'down', -4 ),
+	array( 7, 'percent', 0, 'up', 0 ),
 );
 foreach ( $cases as list( $left, $operator, $right, $rounding, $expected ) ) {
 	$program = arithmetic_program( $left, $operator, $right, $rounding );
@@ -62,6 +70,21 @@ check_runtime( is_wp_error( $result ) && 'physics_division_by_zero' === $result-
 	'root/2' === $result->get_error_data()['path'], 'Division by zero did not report its step.' );
 $result = ps_pen_paper_physics_program_preview( arithmetic_program( 1000000, 'multiply', 2 ), array(), array(), array(), array() );
 check_runtime( is_wp_error( $result ) && 'root/2' === $result->get_error_data()['path'], 'Out-of-range result was accepted.' );
+$result = ps_pen_paper_physics_program_preview( arithmetic_program( 1000000, 'percent', 101 ), array(), array(), array(), array() );
+check_runtime( is_wp_error( $result ) && 'root/2' === $result->get_error_data()['path'], 'Out-of-range percentage was accepted.' );
+
+$percentage = array( 'version' => 2, 'name' => 'Lebensverlust', 'description' => 'Anteil des Maximums', 'steps' => array(
+	array( 'type' => 'value', 'operand' => array( 'type' => 'source', 'value' => 'actor:resource:life:maximum' ) ),
+	array( 'type' => 'math', 'operator' => 'percent', 'operand' => array( 'type' => 'literal', 'value' => 25 ), 'rounding' => 'nearest' ),
+	array( 'type' => 'effect', 'target' => 'actor:life', 'operator' => 'subtract' ),
+) );
+$result = ps_pen_paper_physics_program_preview( $percentage, array(), array( 'actor:resource:life:maximum' => 20 ),
+	array( 'actor:life' => 8 ), array() );
+check_runtime( ! is_wp_error( $result ) && 3 === $result['state']['actor:life'],
+	'The percentage effect did not use the explicitly selected maximum as its basis.' );
+$replay = ps_pen_paper_physics_program_preview( $percentage, $result['macros'], array( 'actor:resource:life:maximum' => 20 ),
+	array( 'actor:life' => 8 ), array(), null, null, array(), count( $result['trace'] ) );
+check_runtime( $result === $replay, 'The percentage effect could not be replayed.' );
 
 $macro_id = '00000000-0000-4000-8000-000000000001';
 $macro = arithmetic_program( 3, 'multiply', 2 );
@@ -136,5 +159,117 @@ check_runtime( ! is_wp_error( $sequence ) && true === $sequence['result']['value
 $replay = ps_pen_paper_physics_program_event_replay( $event_program, array(), array(), $event_tags, $event,
 	array(), array(), array(), null, $sequence, null, array( 'sum' ), false, $symbols );
 check_runtime( $sequence === $replay, 'Symbolic event did not replay with the same symbol snapshot.' );
+
+$item_source = '00000000-0000-4000-8000-000000000020';
+$npc_source = '00000000-0000-4000-8000-000000000021';
+$world_source = '00000000-0000-4000-8000-000000000022';
+$world_symbols = array(
+	array( 'id' => $item_source, 'kind' => 'source', 'value' => 'item:example:damage', 'active' => true ),
+	array( 'id' => $npc_source, 'kind' => 'source', 'value' => 'npc:example:attack', 'active' => true ),
+	array( 'id' => $world_source, 'kind' => 'source', 'value' => 'world:weather:strength', 'active' => true ),
+);
+$world_program = array( 'version' => 2, 'name' => 'Wechselwirkung', 'description' => 'Verändert verschiedene Quellen.', 'steps' => array(
+	array( 'type' => 'value', 'operand' => array( 'type' => 'literal', 'value' => 2 ) ),
+	array( 'type' => 'effect', 'target' => $item_source, 'operator' => 'add' ),
+	array( 'type' => 'value', 'operand' => array( 'type' => 'symbol', 'value' => $item_source ) ),
+	array( 'type' => 'effect', 'target' => $npc_source, 'operator' => 'subtract' ),
+	array( 'type' => 'value', 'operand' => array( 'type' => 'symbol', 'value' => $npc_source ) ),
+	array( 'type' => 'effect', 'target' => $world_source, 'operator' => 'set' ),
+) );
+$world_before = array( 'item:example:damage' => 3, 'npc:example:attack' => 9, 'world:weather:strength' => 0 );
+$world_result = ps_pen_paper_physics_program_preview( $world_program, array(), array(), $world_before, array(),
+	null, null, null, null, null, null, array( 'sum' ), false, $world_symbols );
+check_runtime( is_array( $world_result ) && array( 'item:example:damage' => 5, 'npc:example:attack' => 4, 'world:weather:strength' => 4 ) === $world_result['state'],
+	'Symbolic effects did not share state across different object domains.' );
+$world_replay = ps_pen_paper_physics_program_preview( $world_program, array(), array(), $world_before, array(),
+	null, null, array(), count( $world_result['trace'] ), null, null, array( 'sum' ), false, $world_symbols );
+check_runtime( $world_replay === $world_result, 'Cross-domain symbolic effects did not replay.' );
+$missing_state = $world_before; unset( $missing_state['npc:example:attack'] );
+$failure = ps_pen_paper_physics_program_preview( $world_program, array(), array(), $missing_state, array(),
+	null, null, null, null, null, null, array( 'sum' ), false, $world_symbols );
+check_runtime( is_wp_error( $failure ) && 'root/4' === $failure->get_error_data()['path'],
+	'An unavailable cross-domain effect target was accepted.' );
+
+$life_id = '00000000-0000-4000-8000-000000000031';
+$mana_id = '00000000-0000-4000-8000-000000000032';
+$first_id = '00000000-0000-4000-8000-000000000033';
+$second_id = '00000000-0000-4000-8000-000000000034';
+$watch_trigger = 'b2000001-0000-4000-8000-000000000002';
+$chain_symbols = array(
+	array( 'id' => $life_id, 'kind' => 'source', 'value' => 'actor:life', 'active' => true ),
+	array( 'id' => $mana_id, 'kind' => 'source', 'value' => 'actor:mana', 'active' => true ),
+);
+$start = array( 'version' => 2, 'name' => 'Start', 'description' => 'Startet die Kette.', 'steps' => array(
+	array( 'type' => 'value', 'operand' => array( 'type' => 'literal', 'value' => 1 ) ),
+	array( 'type' => 'effect', 'target' => $life_id, 'operator' => 'add' ),
+) );
+$first = array( 'version' => 2, 'name' => 'Erste Regel', 'description' => 'Reagiert auf Leben.', 'steps' => array(
+	array( 'type' => 'global', 'enabled' => true, 'trigger' => $watch_trigger, 'priority' => 'before', 'watch' => $life_id ),
+	array( 'type' => 'event', 'source' => 'changed_after', 'key' => '' ),
+	array( 'type' => 'effect', 'target' => $mana_id, 'operator' => 'add' ),
+) );
+$second = array( 'version' => 2, 'name' => 'Zweite Regel', 'description' => 'Reagiert auf Mana.', 'steps' => array(
+	array( 'type' => 'global', 'enabled' => true, 'trigger' => $watch_trigger, 'priority' => 'before', 'watch' => $mana_id ),
+	array( 'type' => 'value', 'operand' => array( 'type' => 'symbol', 'value' => $life_id ) ),
+	array( 'type' => 'condition', 'operator' => 'lt', 'operand' => array( 'type' => 'literal', 'value' => 6 ),
+		'then' => array( array( 'type' => 'value', 'operand' => array( 'type' => 'literal', 'value' => 1 ) ),
+			array( 'type' => 'effect', 'target' => $life_id, 'operator' => 'add' ) ), 'else' => array() ),
+) );
+$chain_programs = array( $second_id => $second, $first_id => $first );
+$chain_triggers = ps_pen_paper_physics_program_triggers( array() );
+$manual_event = array( 'event' => 'program_execution', 'tags' => array(), 'properties' => array(), 'reaction_total' => null,
+	'success' => null, 'kind' => null, 'categories' => array(), 'entry_tag' => null );
+$initial = ps_pen_paper_physics_program_event_preview( $start, $chain_programs, $chain_triggers, $event_tags, $manual_event,
+	array(), array( 'actor:life' => 4, 'actor:mana' => 0 ), array(), null, null, null, array( 'sum' ), false, $chain_symbols );
+$chain = ps_pen_paper_physics_program_chain_preview( $initial, $chain_programs, $chain_triggers, array(), array(), null, $chain_symbols, array( 'sum' ) );
+check_runtime( is_array( $chain ) && array( 'actor:life' => 6, 'actor:mana' => 11 ) === $chain['final_state'] &&
+	array( $first_id, $second_id, $first_id, $second_id ) === array_column( $chain['chain_runs'], 'id' ),
+	'The change chain did not re-run listeners deterministically until stable.' );
+$also_watches_life = $first;
+$also_watches_life['steps'][1] = array( 'type' => 'value', 'operand' => array( 'type' => 'literal', 'value' => 1 ) );
+$ordered = ps_pen_paper_physics_program_chain_preview( $initial,
+	array( $second_id => $also_watches_life, $first_id => $first ), $chain_triggers, array(), array(), null, $chain_symbols, array( 'sum' ) );
+check_runtime( is_array( $ordered ) && array( $first_id, $second_id ) === array_column( $ordered['chain_runs'], 'id' ) &&
+	6 === $ordered['final_state']['actor:mana'], 'Listeners for the same change did not run in UUID order on shared state.' );
+$replay = ps_pen_paper_physics_program_chain_preview( $initial, $chain_programs, $chain_triggers, array(), array(), null,
+	$chain_symbols, array( 'sum' ), $chain['chain_runs'] );
+check_runtime( $replay === $chain, 'The change chain did not replay.' );
+$tampered = $chain['chain_runs']; $tampered[0]['event']['properties']['after'] = '8';
+check_runtime( is_wp_error( ps_pen_paper_physics_program_chain_preview( $initial, $chain_programs, $chain_triggers, array(), array(),
+	null, $chain_symbols, array( 'sum' ), $tampered ) ), 'A tampered chain was accepted during replay.' );
+$loop = $first;
+$loop['steps'][1] = array( 'type' => 'value', 'operand' => array( 'type' => 'literal', 'value' => 1 ) );
+$loop['steps'][2]['target'] = $life_id;
+check_runtime( is_wp_error( ps_pen_paper_physics_program_chain_preview( $initial, array( $first_id => $loop ), $chain_triggers,
+	array(), array(), null, $chain_symbols, array( 'sum' ) ) ), 'A self-triggering chain did not stop at its execution limit.' );
+$no_change = $start;
+$no_change['steps'][0]['operand']['value'] = 4;
+$no_change['steps'][1]['operator'] = 'set';
+$unchanged = ps_pen_paper_physics_program_event_preview( $no_change, $chain_programs, $chain_triggers, $event_tags, $manual_event,
+	array(), array( 'actor:life' => 4, 'actor:mana' => 0 ), array(), null, null, null, array( 'sum' ), false, $chain_symbols );
+$unchanged = ps_pen_paper_physics_program_chain_preview( $unchanged, $chain_programs, $chain_triggers, array(), array(), null,
+	$chain_symbols, array( 'sum' ) );
+check_runtime( is_array( $unchanged ) && array() === $unchanged['chain_runs'], 'An unchanged value triggered a chained rule.' );
+$protect = $start;
+array_unshift( $protect['steps'], array( 'type' => 'global', 'enabled' => true,
+	'trigger' => 'b2000001-0000-4000-8000-000000000001', 'priority' => 'protect' ) );
+$empty = $start; $empty['steps'] = array();
+$protected_programs = array( $second_id => $protect, $first_id => $loop );
+$protected = ps_pen_paper_physics_program_event_preview( $empty, $protected_programs, $chain_triggers, $event_tags, $manual_event,
+	array(), array( 'actor:life' => 4, 'actor:mana' => 0 ), array(), null, null, null, array( 'sum' ), false, $chain_symbols );
+check_runtime( is_wp_error( ps_pen_paper_physics_program_chain_preview( $protected, $protected_programs, $chain_triggers,
+	array(), array(), null, $chain_symbols, array( 'sum' ) ) ), 'A chained rule changed a protected value.' );
+$rolling = $first;
+$rolling['steps'][1] = array( 'type' => 'roll', 'expression' => 'W6' );
+$GLOBALS['roll_count'] = 0;
+$rolled = ps_pen_paper_physics_program_chain_preview( $initial, array( $first_id => $rolling ), $chain_triggers, array(),
+	array( '6' ), null, $chain_symbols, array( 'sum' ) );
+$rolled_replay = ps_pen_paper_physics_program_chain_preview( $initial, array( $first_id => $rolling ), $chain_triggers, array(),
+	array( '6' ), null, $chain_symbols, array( 'sum' ), $rolled['chain_runs'] );
+check_runtime( $rolled === $rolled_replay && 1 === $GLOBALS['roll_count'] && 1 === $rolled['final_state']['actor:mana'],
+	'A chained die roll was not replayed without rolling again.' );
+$tampered_roll = $rolled['chain_runs']; $tampered_roll[0]['result']['trace'][1]['roll']['total']++;
+check_runtime( is_wp_error( ps_pen_paper_physics_program_chain_preview( $initial, array( $first_id => $rolling ), $chain_triggers,
+	array(), array( '6' ), null, $chain_symbols, array( 'sum' ), $tampered_roll ) ), 'A tampered chained die roll was accepted.' );
 
 echo "Physics program runtime passed.\n";

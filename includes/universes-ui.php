@@ -6,6 +6,67 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 require_once __DIR__ . '/character-policy-ui.php';
 
+function ps_pen_paper_handle_universe_time_action() {
+	$id = ps_pen_paper_posted_id( 'campaign_id' );
+	$page_id = ps_pen_paper_posted_id( 'pspp_frontend_page' );
+	if ( isset( $_POST['pspp_frontend_page'] ) && ! ps_pen_paper_frontend_page( $page_id ) ) {
+		ps_pen_paper_fail( __( 'Die Spielbereich-Seite ist nicht mehr verfügbar.', 'ps-pen-paper' ) );
+	}
+	check_admin_referer( 'pspp_campaign_' . $id );
+	$result = ps_pen_paper_save_universe_time( $id, isset( $_POST['universe_time'] ) ? wp_unslash( $_POST['universe_time'] ) : null,
+		ps_pen_paper_posted_text( 'universe_revision' ), ps_pen_paper_posted_text( 'pspp_scope_epoch' ) );
+	if ( is_wp_error( $result ) ) { ps_pen_paper_fail( $result->get_error_message() ); }
+	$url = ps_pen_paper_settings_return_url( $id, $page_id, 'world' );
+	wp_safe_redirect( add_query_arg( 'pspp_notice', 'universe_saved', $url ?: ps_pen_paper_universe_url( $id, $page_id, 0, 'settings' ) ) );
+	exit;
+}
+
+function ps_pen_paper_render_universe_time( $universe, $document, $page_id ) {
+	$clock = $document['time'] ?? null;
+	$units = array(); $cycles = array(); $position = null;
+	if ( null !== $clock ) {
+		$current = ps_pen_paper_universe_time_read( $clock, time() );
+		if ( is_wp_error( $current ) ) {
+			echo '<p role="alert">' . esc_html( $current->get_error_message() ) . ' ' .
+				esc_html__( 'Bitte gib eine neue Zeit ein.', 'ps-pen-paper' ) . '</p>';
+		} else {
+			$position = ps_pen_paper_universe_time_position( $clock, $current['tick'] );
+			if ( is_wp_error( $position ) ) { echo '<p role="alert">' . esc_html( $position->get_error_message() ) . '</p>'; return; }
+		}
+		foreach ( $clock['units'] as $unit ) {
+			$units[] = $unit['name'] . ( null === $unit['length'] ? '' : ' | ' . $unit['length'] );
+		}
+		foreach ( $clock['cycles'] as $cycle ) {
+			$cycles[] = implode( ' | ', array( $cycle['name'], $cycle['unit'], $cycle['length'], $cycle['offset'] ) );
+		}
+	}
+	ps_pen_paper_form_start( 'save_universe_time', 'pspp_campaign_' . $universe->ID, $universe->ID, $page_id );
+	?>
+	<input type="hidden" name="universe_revision" value="<?php echo esc_attr( $document['revision'] ); ?>">
+	<?php if ( null !== $position ) : ?>
+		<p><?php esc_html_e( 'Aktuelle Universumszeit:', 'ps-pen-paper' ); ?>
+		<?php foreach ( $clock['units'] as $index => $unit ) : ?>
+			<?php echo esc_html( $unit['name'] . ': ' . $position['units'][ $index ] . ' ' ); ?>
+		<?php endforeach; ?></p>
+		<?php if ( $position['cycles'] ) : ?><p><?php foreach ( $position['cycles'] as $name => $value ) { echo esc_html( $name . ': ' . $value . ' ' ); } ?></p><?php endif; ?>
+	<?php endif; ?>
+	<p><?php esc_html_e( 'Eine Einheit je Zeile, von klein nach groß: Name | Anzahl bis zur nächsten Einheit. Die größte Einheit hat keine Anzahl. Beispiel: Stunde | 24, dann Tag | 30, dann Monat | 12, zuletzt Jahr; jede Angabe steht in einer eigenen Zeile.', 'ps-pen-paper' ); ?></p>
+	<p><label><?php esc_html_e( 'Zeiteinheiten', 'ps-pen-paper' ); ?><br>
+		<textarea name="universe_time[units]" rows="5" class="large-text" required><?php echo esc_textarea( implode( "\n", $units ) ); ?></textarea></label></p>
+	<p><label><?php esc_html_e( 'Zusätzliche Zyklen (optional): Name | Einheit | Länge | Verschiebung, je ein Zyklus pro Zeile', 'ps-pen-paper' ); ?><br>
+		<textarea name="universe_time[cycles]" rows="3" class="large-text"><?php echo esc_textarea( implode( "\n", $cycles ) ); ?></textarea></label></p>
+	<p><label><?php esc_html_e( 'Neue Zeit (optional): Werte von klein nach groß, durch | getrennt. Leer lassen, um die aktuelle Zeit beizubehalten.', 'ps-pen-paper' ); ?><br>
+		<input name="universe_time[position]" type="text" class="regular-text"></label></p>
+	<p><?php esc_html_e( 'Die Werte beginnen bei 0; die größte Einheit darf negativ sein. Beim Ändern der Einheiten bleibt die Zahl der kleinsten Einheiten unverändert, sofern keine neue Zeit eingegeben wird.', 'ps-pen-paper' ); ?></p>
+	<p><label><?php esc_html_e( 'Echtzeitsynchronisierung: kleinste Einheiten', 'ps-pen-paper' ); ?>
+		<input name="universe_time[numerator]" type="number" min="0" max="1000000" value="<?php echo esc_attr( $clock['rate']['numerator'] ?? 0 ); ?>" required></label>
+		<label><?php esc_html_e( 'pro Echtzeitsekunden', 'ps-pen-paper' ); ?>
+		<input name="universe_time[denominator]" type="number" min="1" max="1000000" value="<?php echo esc_attr( $clock['rate']['denominator'] ?? 1 ); ?>" required></label></p>
+	<p><?php esc_html_e( 'Bei 0 läuft die Zeit nur durch manuelles Stellen. Die Zeitrechnung ist noch nicht mit zeitgesteuerten Physikregeln verbunden.', 'ps-pen-paper' ); ?></p>
+	<button type="submit"><?php esc_html_e( 'Universumszeit speichern', 'ps-pen-paper' ); ?></button></form>
+	<?php
+}
+
 function ps_pen_paper_handle_universe_chapter_action( $operation ) {
 	$scope_id = ps_pen_paper_posted_id( 'campaign_id' );
 	$page_id = ps_pen_paper_posted_id( 'pspp_frontend_page' );

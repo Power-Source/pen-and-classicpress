@@ -37,10 +37,30 @@ außerdem Ergebnis und Erfolg berücksichtigen. Passende Regeln werden im
 Ereigniskontext der Aktion ausgeführt. Änderungen und V2-Belege gehören zur
 gleichen Transaktion wie die Aktion.
 
-**Wichtige Grenze:** Der Gegenstandsgebrauch führt weiterhin zuerst die
-bisherige native Nutzungsprüfung und native Effekte aus. Die Physikregeln
-reagieren anschließend auf das erfolgreiche Ereignis; sie ersetzen diese
-native Nutzungslogik noch nicht vollständig.
+Für eine Wechselwirkung wählst du bei einer globalen Regel den Auslöser
+**Wertänderung** und den zu überwachenden Zahlenwert. Der Ereignisbaustein
+kann den vorherigen Wert, den neuen Wert oder das Ziel abfragen. Die Regel
+reagiert nur auf tatsächliche Änderungen. Bedingungen und Wirkungen können
+weitere Regeln auslösen, auch mehrfach.
+
+Zuerst laufen die zum ursprünglichen Ereignis passenden globalen Regeln und
+die lokale Regel. Ihre Änderungen werden danach in Ausführungsreihenfolge
+abgearbeitet; passende Folgeregeln laufen nach ihrer Kennung sortiert und
+teilen den aktuellen Zustand. Geschützte Werte bleiben dabei geschützt. Bei
+mehr als 100 Folgeregelausführungen oder 100 Würfeln wird die gesamte Aktion
+mit einer Fehlermeldung abgebrochen, statt einen Teilstand zu speichern.
+Der Auslöser überwacht bislang einen konkret ausgewählten Wert, nicht
+automatisch alle Exemplare einer Gruppe.
+
+**Gegenstandsnutzung:** Du kannst für einen Gegenstand „Wirkung nur durch
+Physikregeln“ wählen. Entferne dazu die nativen Werteänderungen und
+temporären Wirkungsdauern. Bei erfolgreicher Nutzung muss mindestens eine
+passende aktive Physikregel vorhanden sein, sonst wird die Aktion abgebrochen.
+Freigabe, Probe, Ergebnisbereiche und Verbrauch werden weiterhin durch die
+bisherige Nutzungslogik bestimmt; bei fehlgeschlagener Probe gilt die dort
+eingestellte Verbrauchsregel. Bestehende Gegenstände bleiben unverändert, bis
+du sie ausdrücklich umstellst. Die Nutzungslogik ist noch nicht vollständig
+durch Physikregeln ersetzt.
 
 ## Würfe, Wirkungen und Nachrichten
 
@@ -48,6 +68,41 @@ Würfelbausteine verwenden die im Regelwerk erlaubten Würfelmechaniken.
 Figurenwirkungen werden auf Feld- und Ressourcenlimits geprüft. Vorschauen
 verändern keine Spielstände; verbindliche Spielereignisse prüfen Berechtigungen
 und speichern ihre Ausführungsbelege.
+
+Mit der Rechenart **Prozent des aktuellen Werts** kannst du einen Anteil
+einer zuvor ausgewählten Quelle berechnen und anschließend als Wirkung
+verwenden. Wähle beispielsweise den aktuellen Lebenswert oder dessen Maximum
+als Quelle, berechne 100 Prozent und ziehe das Ergebnis vom gewünschten Ziel
+ab. Die Rundung ist einstellbar. Zeitgesteuerte Wirkungen über mehrere Zyklen
+sind damit noch nicht eingerichtet.
+
+### Universumszeit
+
+In den Universumseinstellungen kannst du eigene Zeiteinheiten von klein nach
+groß festlegen und zusätzliche, unabhängig wiederkehrende Zyklen definieren.
+Jede kleinere Einheit hat eine feste Anzahl bis zur nächstgrößeren; die größte
+Einheit läuft nicht um. Der Zeitwert ist auf ±1.000.000.000.000 kleinste
+Einheiten begrenzt. Der Spielstand lässt sich manuell setzen oder in einem
+einstellbaren Verhältnis zur Echtzeit fortschreiben. Unterschiedlich lange
+Monate oder Schaltjahre werden derzeit nicht abgebildet. Die Zeitrechnung
+benötigt 64-Bit-PHP.
+
+Die Zeitrechnung ist noch nicht mit Physikregeln verbunden: Termine und
+verzögerte Wirkungen werden dadurch noch nicht ausgelöst.
+
+In der Figurenvorschau kannst du auch numerische Eigenschaften von
+Gegenstandsvorlagen und numerische Werte von Bestiariumsvorlagen verändern
+und ihr Zusammenspiel mit Figurenwirkungen prüfen. Die Vorschau selbst speichert
+nichts. Du kannst diese Vorlagenwirkungen anschließend manuell verbindlich
+übernehmen. Passende globale Regeln können sie auch bei den angebundenen
+Spielereignissen speichern, solange keine Weitergabe an bestehende Exemplare
+ausgewählt ist.
+
+Für jede Physikregel kannst du bereits festlegen, ob bestehende Exemplare
+später unverändert bleiben, dieselbe Wirkung auf ihre eigenen Werte erhalten
+oder den neuen Vorlagenwert übernehmen sollen. Diese Einstellung wird
+gespeichert, aber die Weitergabe an Exemplare ist noch nicht implementiert.
+Eine verbindliche Ausführung mit ausgewählter Weitergabe wird abgewiesen.
 
 Ein Nachrichtenbaustein kann `{Ergebnis}` einsetzen und eine Sichtbarkeit
 festlegen. Die Nachricht wird derzeit als separates `physics_output`-Ereignis

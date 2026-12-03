@@ -220,7 +220,12 @@ vm.runInNewContext(fs.readFileSync(require.resolve('../assets/program-editor.js'
 	value = all(root).find((element) => element.class === 'pspp-program-step' && byText(element, 'strong', '4. Wert oder Quelle'));
 	name = value.children.find((element) => element.tag === 'label' && element.textContent === 'Variablenname ').querySelector('input');
 	name.value = 'Bonus'; name.dispatch('input');
+	const propagation = all(root).find((element) => element.tag === 'label' && element.textContent === 'Weitergabe an bestehende Exemplare ').querySelector('select');
+	assert.equal(propagation.value, 'none');
+	assert.ok(byText(root, 'p', 'Die Weitergabe an bestehende Exemplare ist noch nicht umgesetzt. Bei „Keine Weitergabe“ können Vorlagenwirkungen manuell und bei angebundenen Spielereignissen verbindlich übernommen werden; andere Einstellungen sind nur für die Vorschau verfügbar.'));
+	propagation.value = 'copy'; propagation.dispatch('change');
 	byText(root, 'button', 'Physikregel speichern').dispatch('click');
+	assert.equal(savedProgram.instance_propagation, 'copy');
 	assert.equal(savedProgram.steps[1].operand.value, '11111111-1111-4111-8111-111111111111');
 	assert.equal(savedProgram.steps[1].else[0].type, 'message');
 	assert.equal(savedProgram.steps[1].else[0].text, 'Schaden: {Ergebnis}');
@@ -269,7 +274,9 @@ vm.runInNewContext(fs.readFileSync(require.resolve('../assets/program-editor.js'
 	await new Promise((resolve) => setImmediate(resolve));
 	byText(root, 'button', 'Berechnungen').dispatch('click');
 	byText(root, 'button', 'Rechnen').dispatch('click');
+	propagation.value = 'operation'; propagation.dispatch('change');
 	byText(root, 'button', 'Physikregel speichern').dispatch('click');
+	assert.equal(savedProgram.instance_propagation, 'operation');
 	assert.ok(savedProgram.steps.some((step) => step.type === 'value' && step.operand.value === 'npc:22222222-2222-4222-8222-222222222222:level'));
 	assert.deepEqual(savedProgram.steps.slice(-6).map((step) => step.type), ['event', 'condition', 'event', 'value', 'event', 'math']);
 	assert.equal(savedProgram.steps.at(-5).operand.value, '22222222-2222-4222-8222-222222222222');
@@ -279,6 +286,7 @@ vm.runInNewContext(fs.readFileSync(require.resolve('../assets/program-editor.js'
 	await new Promise((resolve) => setImmediate(resolve));
 	assert.equal(byText(root, 'button', 'Währung'), undefined);
 	const currencyConfig = structuredClone(config);
+	currencyConfig.program.instance_propagation = 'copy';
 	currencyConfig.playerRounds = { 7: { name: 'Eigene Runde', epoch: 'round-epoch', url: '/campaign/physics-engine' } };
 	currencyConfig.index.libraries.currency.available = true;
 	currencyConfig.index.currency = { id: '33333333-3333-4333-8333-333333333333', name: 'Taler', symbol: 'T' };
@@ -303,6 +311,8 @@ vm.runInNewContext(fs.readFileSync(require.resolve('../assets/program-editor.js'
 	});
 	assert.equal(byText(currencyRoot, 'summary', 'Bisherige Regelcontainer verwalten'), undefined);
 	assert.ok(all(currencyRoot).find((element) => element.tag === 'label' && element.textContent === 'Name der Physikregel '));
+	const savedPropagation = all(currencyRoot).find((element) => element.tag === 'label' && element.textContent === 'Weitergabe an bestehende Exemplare ').querySelector('select');
+	assert.equal(savedPropagation.value, 'copy');
 	const playerPanel = all(currencyRoot).find((element) => element.role === 'tabpanel' && element.id.endsWith('-player'));
 	assert.ok(byText(playerPanel, 'button', 'EP · Erfahrung'));
 	assert.ok(byText(playerPanel, 'button', 'Slot „Kopf“ belegt'));
@@ -367,5 +377,38 @@ vm.runInNewContext(fs.readFileSync(require.resolve('../assets/program-editor.js'
 	assert.equal(newRoll.children.find((element) => element.tag === 'label' && element.textContent === 'Würfel ').querySelector('input').value, 'W20');
 	assert.equal(newRoll.children.find((element) => element.tag === 'label' && element.textContent === 'Würfelmechanik ').querySelector('select').value, 'pool');
 	assert.ok(newRoll.children.find((element) => element.tag === 'label' && element.textContent === 'Erfolgsschwelle '));
+	savedPropagation.value = 'none'; savedPropagation.dispatch('change');
+	byText(currencyRoot, 'button', 'Physikregel speichern').dispatch('click');
+	assert.equal(Object.hasOwn(savedProgram, 'instance_propagation'), false);
+	resolveSave({ ok: true, json: async () => ({ id: 'id1', revision: 2 }) });
+	await new Promise((resolve) => setImmediate(resolve));
+	const chainConfig = structuredClone(config);
+	const watchTrigger = 'b2000001-0000-4000-8000-000000000002';
+	const watchedSource = '66666666-6666-4666-8666-666666666666';
+	chainConfig.triggers[watchTrigger] = { name: 'Wertänderung', event: 'value_changed' };
+	chainConfig.index.fields = { experience: { id: 'experience', label: 'Erfahrung', type: 'number' } };
+	chainConfig.index.symbols = [{ id: watchedSource, kind: 'source', value: 'actor:experience', active: true }];
+	chainConfig.program.steps = [{ type: 'global', enabled: true, trigger: 'trigger-a', priority: 'before' }];
+	const chainRoot = new Element('section');
+	chainRoot.dataset.programConfig = JSON.stringify(chainConfig); chainRoot.app = new Element('div'); chainRoot.append(chainRoot.app);
+	vm.runInNewContext(fs.readFileSync(require.resolve('../assets/program-editor.js'), 'utf8'), {
+		document: { createElement: (tag) => new Element(tag), querySelectorAll: () => [chainRoot] },
+		window, URL, fetch, structuredClone, TextEncoder
+	});
+	let triggerSelect = all(chainRoot).find((element) => element.tag === 'label' && element.textContent === 'Auslöser ').querySelector('select');
+	triggerSelect.value = watchTrigger; triggerSelect.dispatch('change');
+	const watchSelect = all(chainRoot).find((element) => element.tag === 'label' && element.textContent === 'Überwachten Wert auswählen ').querySelector('select');
+	watchSelect.value = watchedSource; watchSelect.dispatch('change');
+	byText(chainRoot, 'button', 'Physikregel speichern').dispatch('click');
+	assert.equal(savedProgram.steps[0].trigger, watchTrigger);
+	assert.equal(savedProgram.steps[0].watch, watchedSource);
+	resolveSave({ ok: true, json: async () => ({ id: 'id1', revision: 2 }) });
+	await new Promise((resolve) => setImmediate(resolve));
+	triggerSelect = all(chainRoot).find((element) => element.tag === 'label' && element.textContent === 'Auslöser ').querySelector('select');
+	triggerSelect.value = 'trigger-a'; triggerSelect.dispatch('change');
+	byText(chainRoot, 'button', 'Physikregel speichern').dispatch('click');
+	assert.equal(Object.hasOwn(savedProgram.steps[0], 'watch'), false);
+	resolveSave({ ok: true, json: async () => ({ id: 'id1', revision: 3 }) });
+	await new Promise((resolve) => setImmediate(resolve));
 	console.log('Universumsphysik-Editor: OK');
 })().catch((error) => { console.error(error); process.exitCode = 1; });

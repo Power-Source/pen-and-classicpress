@@ -300,7 +300,7 @@ function ps_pen_paper_get_event( $campaign, $id, $player_view = false ) {
 	if ( 'physics_output' === $event['kind'] && ( $event['object_id'] !== (int) $campaign->ID || ! ps_pen_paper_valid_physics_output_event( $event ) ) ) {
 		return new WP_Error( 'invalid_event', __( 'Die Physiknachricht im Protokoll ist beschädigt.', 'ps-pen-paper' ) );
 	}
-	if ( isset( $event['physics_execution_id'] ) && ( 'character_saved' !== $event['kind'] || ! is_string( $event['physics_execution_id'] ) || ! wp_is_uuid( $event['physics_execution_id'] ) ) ) {
+	if ( isset( $event['physics_execution_id'] ) && ( ! in_array( $event['kind'], array( 'character_saved', 'item_saved', 'npc_saved' ), true ) || ! is_string( $event['physics_execution_id'] ) || ! wp_is_uuid( $event['physics_execution_id'] ) ) ) {
 		return new WP_Error( 'invalid_event', __( 'Die Physikzuordnung im Protokoll ist beschädigt.', 'ps-pen-paper' ) );
 	}
 	if ( 'play_result' === $event['kind'] && ! ps_pen_paper_valid_play_result_event( $event ) ) { return ps_pen_paper_play_result_error(); }

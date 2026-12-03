@@ -96,12 +96,67 @@ Gegenstandsnutzung und NPC-Reaktionen übergeben V2-Ereignisse an den
 Dispatcher. Ausführung und Belege sind mit der jeweiligen Aktion
 transaktional verbunden.
 
+Der Rechenoperator `percent` berechnet den angegebenen ganzzahligen
+Prozentsatz des aktuellen Werts mit der ausgewählten Rundung. Das Ergebnis
+kann anschließend mit einem Wirkungsbaustein auf ein Zahlenziel angewendet
+werden. Auch bei großen Zwischenprodukten gelten die regulären Ergebnisgrenzen.
+
+Die optionale Universumszeit wird im Universumsdokument gespeichert. Ihre
+benannten Einheiten verwenden feste Umrechnungsfaktoren, zusätzliche benannte
+Zyklen eine Einheit, Länge und Verschiebung. Die Echtzeituhr speichert einen
+Anker und ein ganzzahliges Verhältnis; ein Rest erhält die Teilfortschritte
+beim Speichern. Zeitgesteuerte Physikereignisse und Kalender mit wechselnden
+Periodenlängen sind noch nicht angebunden.
+
+Für Gegenstandsnutzungen kann ausdrücklich „Wirkung nur durch Physikregeln“
+gewählt werden. Native Werteänderungen und temporäre native Wirkungen müssen
+dazu entfernt werden; Freigabe, Probe, Ergebnisbereiche und Verbrauch bleiben
+in der bisherigen Nutzungslogik. Eine erfolgreiche Nutzung benötigt ein
+zugeordnetes Universum und mindestens eine passende aktive Physikregel, sonst
+wird die Aktion abgebrochen. Bei fehlgeschlagener Probe gilt weiterhin die
+konfigurierte Verbrauchsregel. Bestehende Gegenstände behalten ihren bisherigen
+Modus; ihre Umstellung und die vollständige Ablösung der Nutzungslogik erfolgen
+nicht automatisch.
+
 ## Ausführung und Grenzen
 
 Der Editor unterstützt Werte und Quellen, benannte Laufzeitvariablen,
 Rechenoperationen, Bedingungen, Effekte, Grenzen, Würfe, Makroaufrufe,
 globale Regeln und Ereigniswerte. Katalogwerte für Gegenstände und
 Bestiariumseinträge werden über eindeutige Eintrags-Tags aufgelöst.
+Numerische Werte von Katalogvorlagen können als Wirkungsziele in der
+Figurenvorschau ausgewählt werden. Passende globale und lokale Regeln teilen
+dabei denselben simulierten Zustand; nachfolgende Regeln lesen die bereits
+veränderten Werte. Die Vorschau verändert weder die Vorlage noch vorhandene
+Exemplare. Bei der manuellen verbindlichen Übernahme und angebundenen
+Spielereignissen können die numerischen Vorlagenwirkungen ohne Weitergabe an
+Exemplare transaktional gespeichert werden. Ein Beleg der Version 7 friert
+den Ausgangswert und den Regelablauf für die nachträgliche Prüfung ein. Für
+einen Bestiariumwert mit
+Stufenentwicklung wird der wirksame Wert auf der aktuellen Stufe durch einen
+Stufenschritt festgehalten; frühere Stufen bleiben unverändert und die
+Entwicklung wirkt ab dieser Stufe weiter. Stufenänderungen selbst sind noch
+nicht als Wirkungsziel verfügbar.
+
+Globale Regeln mit dem Auslöser `value_changed` überwachen jeweils eine
+Quellen-UUID. Nach dem ursprünglichen Regelablauf erzeugt jede tatsächliche
+Wertänderung ein Ereignis mit Ziel, vorherigem und neuem Wert. Die Ereignisse
+werden in Reihenfolge der Wirkungsschritte abgearbeitet; passende Regeln
+laufen UUID-sortiert und können weitere Änderungen auslösen. Der gemeinsame
+Zustand und geschützte Werte gelten über die gesamte Kette. Die Ausführung
+bricht bei mehr als 100 Folgeregelausführungen, 10.000 Bausteinen oder 100
+Würfeln ab. Belege der Version 8 enthalten die Folgeereignisse und
+Regelläufe; ihre Würfe, Grenzen und der Endzustand werden beim Replay
+überprüft. Belege älterer Versionen behalten ihre bisherige Semantik.
+
+Für jede Physikregel lässt sich die geplante Weitergabe an bestehende
+Exemplare speichern: keine Weitergabe, dieselbe Wirkung auf die jeweiligen
+eigenen Werte oder Übernahme des neuen Vorlagenwerts. Ältere Regeln ohne
+Einstellung entsprechen „keine Weitergabe“. Die Einstellung hat noch keine
+Auswirkung auf Exemplare; insbesondere werden sie bislang nicht verändert.
+Eine verbindliche Ausführung wird abgewiesen, wenn eine ausgeführte
+Vorlagenwirkung eine Weitergabe vorsieht. Aufgerufene Regeln behalten jeweils
+ihre eigene Einstellung.
 Speichern, Vorschau, Vorbereitung und verbindliche Ausführung laufen über
 `/universes/{id}/physics-engine`; die lesende Spielervorschau verwendet
 `/campaigns/{id}/physics-engine`. Die früheren getrennten Vorschau-,

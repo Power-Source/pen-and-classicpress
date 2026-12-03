@@ -1,6 +1,7 @@
 <?php
 
 define( 'ABSPATH', __DIR__ );
+define( 'MINUTE_IN_SECONDS', 60 );
 
 class WP_Error {
 	public $code;
@@ -16,12 +17,13 @@ function wp_generate_uuid4() {
 	static $next = 1;
 	return sprintf( '00000000-0000-4000-8000-%012x', $next++ );
 }
-function ps_pen_paper_get_universe( $id ) { return (object) array( 'ID' => $id ); }
+function ps_pen_paper_get_universe( $id ) { return (object) array( 'ID' => $id, 'post_type' => 'pspp_universe' ); }
 function ps_pen_paper_can_manage_universe( $universe ) { return empty( $GLOBALS['not_universe_manager'] ); }
 function ps_pen_paper_universe_document( $id ) { return $GLOBALS['document']; }
 function ps_pen_paper_scope_epoch( $id ) { return 'epoch'; }
 function ps_pen_paper_get_rules( $id ) { return $GLOBALS['rules']; }
 function ps_pen_paper_valid_rules_document( $rules ) { return true; }
+function ps_pen_paper_character_schema( $rules ) { return $rules['fields']; }
 function ps_pen_paper_character_policy( $id ) { return array(); }
 function ps_pen_paper_equipment_schema( $universe ) { return array(); }
 function ps_pen_paper_currency_document( $id ) { return array( 'revision' => 0 ); }
@@ -29,8 +31,16 @@ function ps_pen_paper_item_catalogue( $universe, $internal = false ) {
 	return ! empty( $GLOBALS['catalogue_restricted'] ) && ! $internal ? new WP_Error( 'forbidden' ) : $GLOBALS['items'];
 }
 function ps_pen_paper_npc_records( $universe, $campaign = null, $internal = false ) {
-	return ! empty( $GLOBALS['catalogue_restricted'] ) && ! $internal ? new WP_Error( 'forbidden' ) : array();
+	return ! empty( $GLOBALS['catalogue_restricted'] ) && ! $internal ? new WP_Error( 'forbidden' ) : ( $GLOBALS['npcs'] ?? array() );
 }
+function ps_pen_paper_npc_effective_values( $npc ) { return $npc['values']; }
+function ps_pen_paper_valid_npc_state( $state ) { return true; }
+function ps_pen_paper_valid_item_state( $state ) { return true; }
+function ps_pen_paper_get_item( $scope, $id ) { return $GLOBALS['items'][ $id ] ?? new WP_Error( 'missing_item' ); }
+function ps_pen_paper_get_npc( $scope, $id, $campaign = null, $internal = false ) {
+	return ! empty( $GLOBALS['catalogue_restricted'] ) && ! $internal ? new WP_Error( 'forbidden' ) : ( $GLOBALS['npcs'][ $id ] ?? new WP_Error( 'missing_npc' ) );
+}
+function ps_pen_paper_npc_kinds() { return array( 'npc' => 'NPC' ); }
 function ps_pen_paper_equipment_display_slots( $equipment ) { return array(); }
 function ps_pen_paper_gallery_settings( $policy ) { return array( 'tags' => array() ); }
 function ps_pen_paper_catalogue_categories( $policy, $kind ) { return array(); }
@@ -52,12 +62,23 @@ function ps_pen_paper_with_item_character_locks( $campaign, $characters, $callba
 }
 function ps_pen_paper_scope_lock( $id, $callback ) { return $callback(); }
 function ps_pen_paper_raw_character_state( $id ) {
-	return array( 'active' => array( 'values' => array( 'strength' => 4 ) ), 'pending' => null );
+	return $GLOBALS['character_state'] ?? array( 'active' => array( 'values' => array( 'strength' => 4 ) ), 'pending' => null );
 }
 function ps_pen_paper_context_snapshot( $snapshot, $rules ) { return $snapshot; }
-function ps_pen_paper_physics_shared_sources( $universe_id, $ids ) { return array(); }
+class Physics_Sync_Wpdb {
+	public $postmeta = 'postmeta';
+	public $posts = 'posts';
+	public $last_error = '';
+	public function prepare( $query, ...$args ) { return $query; }
+	public function esc_like( $value ) { return $value; }
+	public function get_results( $query ) { return array(); }
+	public function get_col( $query ) { return array_map( 'serialize', $GLOBALS['execution_events'] ?? array() ); }
+}
+$GLOBALS['wpdb'] = new Physics_Sync_Wpdb();
 function ps_pen_paper_check_character_gear( $scope, $character, $snapshot, $internal ) { return true; }
-function ps_pen_paper_resolve_character_state( $campaign, $character ) { return array( 'active' => array( 'values' => array( 'strength' => 4 ) ) ); }
+function ps_pen_paper_resolve_character_state( $campaign, $character ) {
+	return array( 'active' => $GLOBALS['character_state']['active'] ?? array( 'values' => array( 'strength' => 4 ) ) );
+}
 function ps_pen_paper_gear_state( $id ) { return array( 'active' => array( 'items' => $GLOBALS['gear_items'] ?? array(), 'slots' => array() ) ); }
 function sanitize_textarea_field( $text ) { return $text; }
 function ps_pen_paper_atomic_event( $id, $callback ) {
@@ -74,13 +95,48 @@ function ps_pen_paper_atomic_event( $id, $callback ) {
 	return true;
 }
 function ps_pen_paper_write_document_event( $scope, $id, $key, $before, $after, $event, $publish ) {
+	if ( '_pspp_character' === $key ) {
+		if ( $before !== $GLOBALS['character_state'] ) { return new WP_Error( 'conflict' ); }
+		$GLOBALS['character_state'] = $after;
+		return 100 + $id;
+	}
+	if ( '_pspp_item' === $key || '_pspp_npc' === $key ) {
+		$group = '_pspp_item' === $key ? 'items' : 'npcs';
+		if ( $before !== ( $GLOBALS[ $group ][ $id ] ?? null ) || ( '_pspp_npc' === $key && ! empty( $GLOBALS['fail_npc_write'] ) ) ) {
+			return new WP_Error( 'conflict' );
+		}
+		$GLOBALS[ $group ][ $id ] = $after;
+		$GLOBALS['catalogue_events'][] = $event;
+		return 100 + $id;
+	}
 	if ( $before !== $GLOBALS['document'] ) { return new WP_Error( 'conflict' ); }
 	$GLOBALS['document'] = $after;
 	return 1;
 }
+function wp_convert_hr_to_bytes( $value ) { return 0; }
+function wp_get_current_user() { return (object) array( 'display_name' => 'Test' ); }
+function set_transient( $key, $value, $expiration ) { $GLOBALS['transients'][ $key ] = $value; return true; }
+function get_transient( $key ) { return $GLOBALS['transients'][ $key ] ?? false; }
+function maybe_unserialize( $value ) { return unserialize( $value ); }
+function clean_post_cache( $id ) {}
+function ps_pen_paper_insert_record( $type, $scope, $metadata, $publish = true ) {
+	$GLOBALS['execution_events'][] = $metadata['_pspp_event'];
+	return 1000 + count( $GLOBALS['execution_events'] );
+}
+function ps_pen_paper_adventure_action_transaction( $scope, $locks, $id, $write ) {
+	$before = array( $GLOBALS['items'], $GLOBALS['npcs'], $GLOBALS['document'], $GLOBALS['execution_events'] ?? array(), $GLOBALS['catalogue_events'] ?? array(), $GLOBALS['character_state'] ?? null );
+	$cache_ids = array();
+	$result = $write( $cache_ids );
+	if ( is_wp_error( $result ) || ! is_int( $result ) || $result < 0 ) {
+		list( $GLOBALS['items'], $GLOBALS['npcs'], $GLOBALS['document'], $GLOBALS['execution_events'], $GLOBALS['catalogue_events'], $GLOBALS['character_state'] ) = $before;
+		return is_wp_error( $result ) ? $result : new WP_Error( 'save_failed' );
+	}
+	return true;
+}
 
 require dirname( __DIR__ ) . '/includes/universe-physics-triggers.php';
 require dirname( __DIR__ ) . '/includes/universe-physics-program.php';
+require dirname( __DIR__ ) . '/includes/universe-physics-execution.php';
 
 function check_sync( $condition, $message ) {
 	if ( ! $condition ) { throw new RuntimeException( $message ); }
@@ -130,6 +186,94 @@ $details = ps_pen_paper_physics_program_character_preview( 1, '2', $program_id, 
 	array( 'actor' => 7, 'target' => 0 ), 'epoch', null, true );
 check_sync( is_array( $details ) && 6 === $details['result']['state']['actor:strength'] && 1 === count( $details['symbols'] ),
 	'An unrelated missing source blocked the actual character preview.' );
+$item_tag = '00000000-0000-4000-8000-000000000098';
+$npc_tag = '00000000-0000-4000-8000-000000000090';
+$item_source = '00000000-0000-4000-8000-000000000091';
+$npc_source = '00000000-0000-4000-8000-000000000092';
+$item_key = 'item:' . $item_tag . ':property:Schaden';
+$npc_key = 'npc:' . $npc_tag . ':value:Angriff';
+$GLOBALS['items'] = array( 21 => array( 'revision' => 1, 'item' => array(
+	'entry_tag' => $item_tag, 'name' => 'Schwert', 'kind' => 'weapon', 'properties' => array( 'Schaden' => '3' ),
+) ) );
+$GLOBALS['npcs'] = array( 22 => array( 'revision' => 1, 'status' => 'template', 'npc' => array(
+	'entry_tag' => $npc_tag, 'name' => 'Wolf', 'kind' => 'npc', 'properties' => array(),
+	'values' => array( array( 'label' => 'Angriff', 'value' => 10 ) ),
+) ) );
+foreach ( array( $item_source => $item_key, $npc_source => $npc_key ) as $id => $key ) {
+	$GLOBALS['document']['physics_symbols'][ $id ] = array( 'kind' => 'source', 'scope' => 'runtime', 'label' => 'Testwert', 'keys' => array( $key ) );
+}
+$object_program = array( 'version' => 2, 'name' => 'Objekte', 'description' => 'Simuliert Wirkungen.', 'steps' => array(
+	array( 'type' => 'value', 'operand' => array( 'type' => 'literal', 'value' => 2 ) ),
+	array( 'type' => 'effect', 'target' => $item_source, 'operator' => 'add' ),
+	array( 'type' => 'value', 'operand' => array( 'type' => 'symbol', 'value' => $item_source ) ),
+	array( 'type' => 'effect', 'target' => $npc_source, 'operator' => 'subtract' ),
+	array( 'type' => 'value', 'operand' => array( 'type' => 'symbol', 'value' => $npc_source ) ),
+	array( 'type' => 'effect', 'target' => $source['id'], 'operator' => 'add' ),
+) );
+$GLOBALS['document']['physics_programs'][ $program_id ] = $object_program;
+$before_items = $GLOBALS['items']; $before_npcs = $GLOBALS['npcs'];
+$preview = ps_pen_paper_physics_program_character_preview( 1, '2', $program_id, $object_program,
+	array( 'actor' => 7, 'target' => 0 ), 'epoch', null );
+check_sync( is_array( $preview ) && 5 === $preview['state'][ $item_key ] && 5 === $preview['state'][ $npc_key ] &&
+	9 === $preview['state']['actor:strength'] && $before_items === $GLOBALS['items'] && $before_npcs === $GLOBALS['npcs'],
+	'The figure preview did not simulate shared item, bestiary, and figure state without writing: ' .
+		( is_wp_error( $preview ) ? $preview->code . ' ' . $preview->message : json_encode( $preview ) ) );
+$global_id = '00000000-0000-4000-8000-000000000089';
+$GLOBALS['document']['physics_programs'][ $global_id ] = array(
+	'version' => 2, 'name' => 'Weltregel', 'description' => 'Wirkt vor dem lokalen Ablauf.', 'steps' => array(
+		array( 'type' => 'global', 'enabled' => true, 'trigger' => 'b2000001-0000-4000-8000-000000000001', 'priority' => 'before' ),
+		array( 'type' => 'value', 'operand' => array( 'type' => 'literal', 'value' => 2 ) ),
+		array( 'type' => 'effect', 'target' => $item_source, 'operator' => 'add' ),
+	),
+);
+$preview = ps_pen_paper_physics_program_character_preview( 1, '2', $program_id, $object_program,
+	array( 'actor' => 7, 'target' => 0 ), 'epoch', null );
+check_sync( is_array( $preview ) && 1 === count( $preview['global_runs'] ) &&
+	5 === $preview['global_runs'][0]['result']['state'][ $item_key ] && 7 === $preview['result']['state'][ $item_key ] &&
+	3 === $preview['result']['state'][ $npc_key ] && 7 === $preview['result']['state']['actor:strength'],
+	'Global and local rules did not share the evolving object state.' );
+unset( $GLOBALS['document']['physics_programs'][ $global_id ] );
+$GLOBALS['items'][21]['item']['properties']['Schaden'] = 'nicht numerisch';
+$invalid_preview = ps_pen_paper_physics_program_character_preview( 1, '2', $program_id, $object_program,
+	array( 'actor' => 7, 'target' => 0 ), 'epoch', null );
+check_sync( is_wp_error( $invalid_preview ), 'A nonnumeric catalogue effect target was accepted.' );
+$GLOBALS['items'] = $before_items;
+$level_id = '00000000-0000-4000-8000-000000000088';
+$GLOBALS['document']['physics_symbols'][ $level_id ] = array(
+	'kind' => 'source', 'scope' => 'runtime', 'label' => 'Stufe', 'keys' => array( 'npc:' . $npc_tag . ':level' ),
+);
+$level_program = $object_program;
+$level_program['steps'] = array(
+	array( 'type' => 'value', 'operand' => array( 'type' => 'literal', 'value' => 2 ) ),
+	array( 'type' => 'effect', 'target' => $level_id, 'operator' => 'subtract' ),
+);
+$GLOBALS['document']['physics_programs'][ $program_id ] = $level_program;
+check_sync( is_wp_error( ps_pen_paper_physics_program_character_preview( 1, '2', $program_id, $level_program,
+	array( 'actor' => 7, 'target' => 0 ), 'epoch', null ) ), 'A bestiary level change was accepted without recalculating derived values.' );
+$GLOBALS['document']['physics_programs'][ $program_id ] = $object_program;
+unset( $GLOBALS['document']['physics_symbols'][ $level_id ] );
+$commit_preview = ps_pen_paper_physics_program_character_preview( 1, '2', $program_id, $object_program,
+	array( 'actor' => 7, 'target' => 0 ), 'epoch', null, true );
+check_sync( is_array( $commit_preview ) && 7 === $commit_preview['receipt_version'] &&
+	'5' === $commit_preview['catalogue_plan'][21]['after']['item']['properties']['Schaden'] &&
+	5 === $commit_preview['catalogue_plan'][22]['after']['npc']['values'][0]['value'] &&
+	2 === $commit_preview['catalogue_plan'][21]['after']['revision'] &&
+	$before_items === $GLOBALS['items'] && $before_npcs === $GLOBALS['npcs'],
+	'The persistent preview did not plan the catalogue effects without writing.' );
+foreach ( array( 'none', 'operation', 'copy' ) as $mode ) {
+	$configured_program = $object_program; $configured_program['instance_propagation'] = $mode;
+	$GLOBALS['document']['physics_programs'][ $program_id ] = $configured_program;
+	$simulated = ps_pen_paper_physics_program_character_preview( 1, '2', $program_id, $configured_program,
+		array( 'actor' => 7, 'target' => 0 ), 'epoch', null );
+	$committed = ps_pen_paper_physics_program_character_preview( 1, '2', $program_id, $configured_program,
+		array( 'actor' => 7, 'target' => 0 ), 'epoch', null, true );
+	check_sync( is_array( $simulated ) && 5 === $simulated['state'][ $item_key ] &&
+		( 'none' === $mode ? is_array( $committed ) : is_wp_error( $committed ) ) &&
+		$before_items === $GLOBALS['items'] && $before_npcs === $GLOBALS['npcs'],
+		'The propagation setting produced an incorrect catalogue preview.' );
+}
+$GLOBALS['items'] = array(); $GLOBALS['npcs'] = array();
+unset( $GLOBALS['document']['physics_symbols'][ $item_source ], $GLOBALS['document']['physics_symbols'][ $npc_source ] );
 $GLOBALS['document']['physics_programs'] = array();
 $GLOBALS['catalogue_restricted'] = true;
 check_sync( is_wp_error( ps_pen_paper_physics_source_index( 1, true ) ),
@@ -137,7 +281,6 @@ check_sync( is_wp_error( ps_pen_paper_physics_source_index( 1, true ) ),
 $internal_index = ps_pen_paper_physics_source_index( 1, true, true, null, true );
 check_sync( is_array( $internal_index ) && find_source( $internal_index, 'actor:strength' ),
 	'The game-event index could not read restricted universe catalogues internally.' );
-$item_tag = '00000000-0000-4000-8000-000000000098';
 $GLOBALS['items'] = array( array( 'revision' => 1, 'item' => array(
 	'entry_tag' => $item_tag, 'name' => 'Schwert', 'kind' => 'weapon', 'properties' => array( 'Schaden' => '3' ),
 ) ) );
@@ -245,5 +388,239 @@ $before_collision = $GLOBALS['document'];
 $collision = ps_pen_paper_sync_physics_symbol_index( 1, '5', 'epoch' );
 check_sync( is_wp_error( $collision ) && 'physics_symbol_collision' === $collision->code && $before_collision === $GLOBALS['document'],
 	'Synchronization did not roll back after an index collision.' );
+
+$GLOBALS['items'] = array();
+$save_program = array( 'version' => 2, 'name' => 'Weitergabe', 'description' => 'Einstellung speichern.',
+	'steps' => array(), 'instance_propagation' => 'operation' );
+$saved_id = ps_pen_paper_save_universe_physics_program( 1, '', $save_program, '5', 'epoch' );
+check_sync( is_string( $saved_id ) && $save_program === $GLOBALS['document']['physics_programs'][ $saved_id ] &&
+	6 === $GLOBALS['document']['revision'], 'The operation propagation setting was not saved.' );
+$save_program['instance_propagation'] = 'copy';
+check_sync( $saved_id === ps_pen_paper_save_universe_physics_program( 1, $saved_id, $save_program, '6', 'epoch' ) &&
+	$save_program === $GLOBALS['document']['physics_programs'][ $saved_id ], 'The copy propagation setting was not saved.' );
+$before_invalid = $GLOBALS['document'];
+$save_program['instance_propagation'] = 'unknown';
+check_sync( is_wp_error( ps_pen_paper_save_universe_physics_program( 1, $saved_id, $save_program, '7', 'epoch' ) ) &&
+	$before_invalid === $GLOBALS['document'], 'An invalid propagation setting was saved.' );
+$save_program['instance_propagation'] = 'none';
+check_sync( is_wp_error( ps_pen_paper_save_universe_physics_program( 1, $saved_id, $save_program, '6', 'epoch' ) ) &&
+	$before_invalid === $GLOBALS['document'], 'A stale propagation setting was saved.' );
+$GLOBALS['fail_commit'] = true;
+check_sync( is_wp_error( ps_pen_paper_save_universe_physics_program( 1, $saved_id, $save_program, '7', 'epoch' ) ) &&
+	$before_invalid === $GLOBALS['document'], 'A failed commit retained a changed propagation setting.' );
+unset( $GLOBALS['fail_commit'] );
+check_sync( $saved_id === ps_pen_paper_save_universe_physics_program( 1, $saved_id, $save_program, '7', 'epoch' ) &&
+	$save_program === $GLOBALS['document']['physics_programs'][ $saved_id ], 'Disabling propagation was not saved.' );
+
+$GLOBALS['items'] = $before_items; $GLOBALS['npcs'] = $before_npcs;
+foreach ( array( $item_source => $item_key, $npc_source => $npc_key ) as $id => $key ) {
+	$GLOBALS['document']['physics_symbols'][ $id ] = array( 'kind' => 'source', 'scope' => 'runtime', 'label' => 'Testwert', 'keys' => array( $key ) );
+}
+$template_program = $object_program;
+array_pop( $template_program['steps'] );
+$template_id = ps_pen_paper_save_universe_physics_program( 1, '', $template_program, '8', 'epoch' );
+check_sync( is_string( $template_id ), 'The catalogue execution rule could not be saved.' );
+$prepared = ps_pen_paper_prepare_program_character_execution( 1, '9', $template_id, $template_program,
+	array( 'actor' => 0, 'target' => 0 ), 'epoch', null );
+check_sync( is_array( $prepared ) && isset( $prepared['token'] ), 'Catalogue execution preparation failed.' );
+$GLOBALS['fail_npc_write'] = true;
+$result = ps_pen_paper_execute_program_character_preview( 1, $prepared['token'], $template_program, array( 'actor' => 0, 'target' => 0 ), null, $template_id );
+check_sync( is_wp_error( $result ) && $GLOBALS['items'] === $before_items && $GLOBALS['npcs'] === $before_npcs &&
+	empty( $GLOBALS['execution_events'] ) && empty( $GLOBALS['catalogue_events'] ), 'A failed catalogue write did not roll back all changes.' );
+unset( $GLOBALS['fail_npc_write'] );
+$GLOBALS['items'][21]['item']['properties']['Schaden'] = '4';
+$result = ps_pen_paper_execute_program_character_preview( 1, $prepared['token'], $template_program, array( 'actor' => 0, 'target' => 0 ), null, $template_id );
+check_sync( is_wp_error( $result ) && '4' === $GLOBALS['items'][21]['item']['properties']['Schaden'] && $GLOBALS['npcs'] === $before_npcs,
+	'A changed catalogue source did not invalidate the prepared execution.' );
+$GLOBALS['items'] = $before_items;
+$result = ps_pen_paper_execute_program_character_preview( 1, $prepared['token'], $template_program, array( 'actor' => 0, 'target' => 0 ), null, $template_id );
+check_sync( true === $result && '5' === $GLOBALS['items'][21]['item']['properties']['Schaden'] &&
+	5 === $GLOBALS['npcs'][22]['npc']['values'][0]['value'] &&
+	7 === $GLOBALS['execution_events'][0]['physics']['version'] &&
+	$prepared['token'] === $GLOBALS['catalogue_events'][0]['physics_execution_id'] &&
+	$prepared['token'] === $GLOBALS['catalogue_events'][1]['physics_execution_id'] &&
+	ps_pen_paper_valid_physics_execution_event( $GLOBALS['execution_events'][0] ),
+	'The catalogue effects and their replayable receipt were not committed.' );
+$result = ps_pen_paper_execute_program_character_preview( 1, $prepared['token'], $template_program, array( 'actor' => 0, 'target' => 0 ), null, $template_id );
+check_sync( is_wp_error( $result ), 'The same catalogue execution was applied twice.' );
+
+$GLOBALS['rules']['fields'] = array( array( 'id' => 'strength', 'label' => 'Kraft', 'type' => 'attribute', 'min' => 0, 'max' => 20 ) );
+$GLOBALS['items'] = $before_items; $GLOBALS['npcs'] = $before_npcs;
+$GLOBALS['character_state'] = array( 'revision' => 1, 'active' => array( 'values' => array( 'strength' => 4 ) ), 'pending' => null );
+$original_character = $GLOBALS['character_state'];
+$GLOBALS['execution_events'] = array(); $GLOBALS['catalogue_events'] = array();
+$game_program = $object_program;
+array_unshift( $game_program['steps'], array( 'type' => 'global', 'enabled' => true,
+	'trigger' => 'a10a0001-0000-4000-8000-000000000001', 'priority' => 'before' ) );
+$GLOBALS['document']['physics_programs'] = array( $global_id => $game_program );
+$scope = (object) array( 'ID' => 2, 'post_type' => 'pspp_campaign' );
+$universe = ps_pen_paper_get_universe( 1 );
+$character = ps_pen_paper_get_character( $scope, 7 );
+$event = array( 'event' => 'item_use', 'tags' => array(), 'properties' => array(), 'reaction_total' => null,
+	'success' => null, 'kind' => 'weapon', 'categories' => array(), 'entry_tag' => $item_tag );
+$GLOBALS['catalogue_restricted'] = true;
+$run_game = static function ( $game_event, $require_global = false ) use ( $scope, $universe, $character, &$game_receipt ) {
+	return ps_pen_paper_adventure_action_transaction( $scope, array( 1, 2, 7 ), 7, static function ( &$cache_ids ) use ( $scope, $universe, $character, $game_event, $require_global, &$game_receipt ) {
+		$game_receipt = ps_pen_paper_execute_physics_game_event_locked( $scope, $universe, $character,
+			$GLOBALS['character_state'], $game_event, array( 'aliases' => array(), 'require_global' => $require_global ), $cache_ids );
+		return is_wp_error( $game_receipt ) ? $game_receipt : 1;
+	} );
+};
+$GLOBALS['document']['physics_programs'][ $global_id ] = array(
+	'version' => 2, 'name' => 'Prozentwirkung', 'description' => 'Prozentuale Gegenstandswirkung',
+	'steps' => array(
+		array( 'type' => 'global', 'enabled' => true, 'trigger' => 'a10a0001-0000-4000-8000-000000000001', 'priority' => 'before' ),
+		array( 'type' => 'value', 'operand' => array( 'type' => 'source', 'value' => 'actor:strength' ) ),
+		array( 'type' => 'math', 'operator' => 'percent', 'operand' => array( 'type' => 'literal', 'value' => 100 ), 'rounding' => 'nearest' ),
+		array( 'type' => 'effect', 'target' => 'actor:strength', 'operator' => 'subtract' ),
+	),
+);
+$result = $run_game( $event, true );
+check_sync( true === $result && 0 === $GLOBALS['character_state']['active']['values']['strength'] &&
+	6 === $game_receipt['version'] && ps_pen_paper_valid_physics_execution_event( $GLOBALS['execution_events'][0] ),
+	'The item-triggered percentage effect was not saved with a replayable receipt.' );
+$life_id = '00000000-0000-4000-8000-000000000099';
+$GLOBALS['rules']['fields'][] = array( 'id' => $life_id, 'label' => 'Leben', 'type' => 'resource', 'min' => 0, 'max' => 100 );
+$GLOBALS['character_state'] = $original_character;
+$GLOBALS['character_state']['active']['values'][ $life_id ] = array( 'current' => 8, 'maximum' => 20 );
+$GLOBALS['execution_events'] = array();
+$maximum_program = array(
+	'version' => 2, 'name' => 'Lebensverlust', 'description' => 'Anteil des Maximums',
+	'steps' => array(
+		array( 'type' => 'global', 'enabled' => true, 'trigger' => 'a10a0001-0000-4000-8000-000000000001', 'priority' => 'before' ),
+		array( 'type' => 'value', 'operand' => array( 'type' => 'source', 'value' => 'actor:resource:' . $life_id . ':maximum' ) ),
+		array( 'type' => 'math', 'operator' => 'percent', 'operand' => array( 'type' => 'literal', 'value' => 25 ), 'rounding' => 'nearest' ),
+		array( 'type' => 'effect', 'target' => 'actor:' . $life_id, 'operator' => 'subtract' ),
+	),
+);
+$GLOBALS['document']['physics_programs'][ $global_id ] = $maximum_program;
+$GLOBALS['catalogue_restricted'] = false;
+$manual = ps_pen_paper_physics_program_character_preview( 1, (string) $GLOBALS['document']['revision'], $global_id,
+	$maximum_program, array( 'actor' => 7, 'target' => 0 ), 'epoch', null, true );
+check_sync( is_array( $manual ) && 3 === $manual['effects']['states'][7]['values'][ $life_id ]['current'],
+	'The manual preview did not use the individual resource maximum.' );
+$GLOBALS['catalogue_restricted'] = true;
+$result = $run_game( $event, true );
+check_sync( true === $result && 3 === $GLOBALS['character_state']['active']['values'][ $life_id ]['current'] &&
+	ps_pen_paper_valid_physics_execution_event( $GLOBALS['execution_events'][0] ),
+	'The item-triggered resource maximum percentage was not saved with a replayable receipt.' );
+$tampered = $GLOBALS['execution_events'][0];
+$tampered['physics']['sequence']['global_runs'][0]['result']['facts'][ 'actor:resource:' . $life_id . ':maximum' ] = 21;
+check_sync( ! ps_pen_paper_valid_physics_execution_event( $tampered ), 'A forged resource maximum was accepted.' );
+$GLOBALS['character_state']['active']['values'][ $life_id ] = array( 'current' => 8, 'maximum' => 20 );
+$GLOBALS['execution_events'] = array();
+$GLOBALS['document']['physics_programs'][ $global_id ]['steps'][1]['operand'] = array( 'type' => 'literal', 'value' => 4 );
+$result = $run_game( $event, true );
+check_sync( true === $result, 'The legacy-compatible resource receipt could not be created.' );
+$legacy = $GLOBALS['execution_events'][0];
+$maximum_key = 'actor:resource:' . $life_id . ':maximum';
+unset( $legacy['physics']['sequence']['global_runs'][0]['result']['facts'][ $maximum_key ] );
+unset( $legacy['physics']['sequence']['result']['facts'][ $maximum_key ] );
+unset( $legacy['physics']['result']['facts'][ $maximum_key ] );
+check_sync( ps_pen_paper_valid_physics_execution_event( $legacy ), 'An older receipt without resource maximum facts was rejected.' );
+array_pop( $GLOBALS['rules']['fields'] );
+$GLOBALS['character_state'] = $original_character;
+$GLOBALS['execution_events'] = array(); $GLOBALS['catalogue_events'] = array();
+$GLOBALS['document']['physics_programs'][ $global_id ] = $game_program;
+$GLOBALS['document']['physics_programs'][ $global_id ]['steps'][0]['enabled'] = false;
+check_sync( is_wp_error( $run_game( $event, true ) ) && $original_character === $GLOBALS['character_state'] &&
+	empty( $GLOBALS['execution_events'] ) && empty( $GLOBALS['catalogue_events'] ),
+	'A disabled global rule allowed a physics-only item event.' );
+$GLOBALS['document']['physics_programs'][ $global_id ]['steps'][0]['enabled'] = true;
+$GLOBALS['fail_npc_write'] = true;
+$result = $run_game( $event, true );
+check_sync( is_wp_error( $result ) && $before_items === $GLOBALS['items'] && $before_npcs === $GLOBALS['npcs'] &&
+	$original_character === $GLOBALS['character_state'] && empty( $GLOBALS['catalogue_events'] ) && empty( $GLOBALS['execution_events'] ),
+	'A failed game-event catalogue write did not roll back the character and all templates.' );
+unset( $GLOBALS['fail_npc_write'] );
+$result = $run_game( $event, true );
+check_sync( true === $result && '5' === $GLOBALS['items'][21]['item']['properties']['Schaden'] &&
+	5 === $GLOBALS['npcs'][22]['npc']['values'][0]['value'] && 9 === $GLOBALS['character_state']['active']['values']['strength'] &&
+	7 === $game_receipt['version'] && ps_pen_paper_valid_physics_execution_event( $GLOBALS['execution_events'][0] ) &&
+	$game_receipt['id'] === $GLOBALS['catalogue_events'][0]['physics_execution_id'] &&
+	$game_receipt['id'] === $GLOBALS['catalogue_events'][1]['physics_execution_id'],
+	'The game event did not atomically apply and record shared character and catalogue effects: ' .
+		( is_wp_error( $result ) ? $result->code . ' ' . $result->message : '' ) );
+$GLOBALS['items'] = $before_items; $GLOBALS['npcs'] = $before_npcs; $GLOBALS['character_state'] = $original_character;
+$GLOBALS['execution_events'] = array(); $GLOBALS['catalogue_events'] = array();
+$GLOBALS['document']['physics_programs'][ $global_id ]['instance_propagation'] = 'operation';
+check_sync( is_wp_error( $run_game( $event ) ) && $before_items === $GLOBALS['items'] && $before_npcs === $GLOBALS['npcs'] &&
+	$original_character === $GLOBALS['character_state'] && empty( $GLOBALS['execution_events'] ),
+	'An unsupported propagation mode was not rejected atomically during a game event.' );
+unset( $GLOBALS['document']['physics_programs'][ $global_id ]['instance_propagation'] );
+$GLOBALS['items'][21]['item']['properties']['Schaden'] = 'nicht numerisch';
+check_sync( is_wp_error( $run_game( $event ) ) && $original_character === $GLOBALS['character_state'] && empty( $GLOBALS['execution_events'] ),
+	'A nonnumeric game-event target was not rejected before writing.' );
+$GLOBALS['items'] = $before_items;
+$GLOBALS['document']['physics_programs'][ $global_id ]['steps'][0]['trigger'] = 'a10a0001-0000-4000-8000-000000000003';
+$npc_event = array( 'event' => 'npc_decision', 'tags' => array(), 'properties' => array(), 'reaction_total' => 12,
+	'success' => true, 'kind' => 'npc', 'categories' => array(), 'entry_tag' => $npc_tag );
+check_sync( true === $run_game( $npc_event ) && 5 === $GLOBALS['npcs'][22]['npc']['values'][0]['value'] &&
+	9 === $GLOBALS['character_state']['active']['values']['strength'] &&
+	7 === $game_receipt['version'] && ps_pen_paper_valid_physics_execution_event( $GLOBALS['execution_events'][0] ),
+	'The NPC reaction did not apply and record catalogue effects.' );
+$GLOBALS['items'] = $before_items; $GLOBALS['npcs'] = $before_npcs; $GLOBALS['character_state'] = $original_character;
+$GLOBALS['execution_events'] = array(); $GLOBALS['catalogue_events'] = array();
+$GLOBALS['document']['physics_programs'] = array();
+check_sync( is_wp_error( $run_game( $event, true ) ) && $before_items === $GLOBALS['items'] &&
+	$before_npcs === $GLOBALS['npcs'] && $original_character === $GLOBALS['character_state'] &&
+	empty( $GLOBALS['execution_events'] ) && empty( $GLOBALS['catalogue_events'] ),
+	'A physics-only item event without a matching rule changed state.' );
+check_sync( true === $run_game( $event ) && 6 === $game_receipt['version'] &&
+	ps_pen_paper_valid_physics_execution_event( $GLOBALS['execution_events'][0] ) &&
+	$before_items === $GLOBALS['items'] && $before_npcs === $GLOBALS['npcs'] && $original_character === $GLOBALS['character_state'],
+	'A game event without catalogue targets did not retain the version 6 behavior.' );
+$watch_id = '00000000-0000-4000-8000-000000000087';
+$watch_program = array( 'version' => 2, 'name' => 'Folgewirkung', 'description' => 'Reagiert auf Schaden.', 'steps' => array(
+	array( 'type' => 'global', 'enabled' => true, 'trigger' => 'b2000001-0000-4000-8000-000000000002', 'priority' => 'before', 'watch' => $item_source ),
+	array( 'type' => 'value', 'operand' => array( 'type' => 'literal', 'value' => 1 ) ),
+	array( 'type' => 'effect', 'target' => $npc_source, 'operator' => 'add' ),
+) );
+$GLOBALS['document']['physics_programs'] = array( $global_id => $game_program, $watch_id => $watch_program );
+$GLOBALS['execution_events'] = array();
+$result = $run_game( $event );
+check_sync( true === $result && '5' === $GLOBALS['items'][21]['item']['properties']['Schaden'] &&
+	6 === $GLOBALS['npcs'][22]['npc']['values'][0]['value'] && 9 === $GLOBALS['character_state']['active']['values']['strength'] &&
+	8 === $game_receipt['version'] && count( $game_receipt['sequence']['chain_runs'] ) === 1 &&
+	ps_pen_paper_valid_physics_execution_event( $GLOBALS['execution_events'][0] ),
+	'The game event did not persist and replay the chained catalogue and character effects: ' .
+		( is_wp_error( $result ) ? $result->code . ' ' . $result->message : '' ) );
+$tampered = $GLOBALS['execution_events'][0];
+$tampered['physics']['sequence']['final_state'][ $npc_key ]++;
+check_sync( ! ps_pen_paper_valid_physics_execution_event( $tampered ), 'A modified chain final state was accepted.' );
+$GLOBALS['items'] = $before_items; $GLOBALS['npcs'] = $before_npcs; $GLOBALS['character_state'] = $original_character;
+$GLOBALS['execution_events'] = array(); $GLOBALS['catalogue_events'] = array();
+$GLOBALS['document']['physics_programs'][ $watch_id ]['instance_propagation'] = 'copy';
+check_sync( is_wp_error( $run_game( $event ) ) && $before_items === $GLOBALS['items'] && $before_npcs === $GLOBALS['npcs'] &&
+	$original_character === $GLOBALS['character_state'] && empty( $GLOBALS['execution_events'] ),
+	'An unsupported propagation mode in a chained rule was not rejected atomically.' );
+unset( $GLOBALS['document']['physics_programs'][ $watch_id ]['instance_propagation'] );
+$GLOBALS['document']['physics_programs'][ $watch_id ]['steps'][2]['target'] = $item_source;
+check_sync( is_wp_error( $run_game( $event ) ) && $before_items === $GLOBALS['items'] && $before_npcs === $GLOBALS['npcs'] &&
+	$original_character === $GLOBALS['character_state'] && empty( $GLOBALS['execution_events'] ) && empty( $GLOBALS['catalogue_events'] ),
+	'An endless chain did not abort the entire game event.' );
+$GLOBALS['catalogue_restricted'] = false;
+$GLOBALS['document']['physics_programs'] = array( $program_id => $template_program, $watch_id => $watch_program );
+$revision = (string) $GLOBALS['document']['revision'];
+$prepared = ps_pen_paper_prepare_program_character_execution( 1, $revision, $program_id, $template_program,
+	array( 'actor' => 0, 'target' => 0 ), 'epoch', null );
+check_sync( is_array( $prepared ) && count( $prepared['result']['chain_runs'] ) === 1,
+	'The manual preview did not include its reachable chained rule.' );
+$result = ps_pen_paper_execute_program_character_preview( 1, $prepared['token'], $template_program,
+	array( 'actor' => 0, 'target' => 0 ), null, $program_id );
+check_sync( true === $result && '5' === $GLOBALS['items'][21]['item']['properties']['Schaden'] &&
+	6 === $GLOBALS['npcs'][22]['npc']['values'][0]['value'] && 8 === $GLOBALS['execution_events'][0]['physics']['version'] &&
+	ps_pen_paper_valid_physics_execution_event( $GLOBALS['execution_events'][0] ),
+	'The manual execution did not persist and replay the chained catalogue effects.' );
+$revision = (string) $GLOBALS['document']['revision'];
+$saved_watch_id = ps_pen_paper_save_universe_physics_program( 1, '', $watch_program, $revision, 'epoch' );
+check_sync( is_string( $saved_watch_id ) && $watch_program === $GLOBALS['document']['physics_programs'][ $saved_watch_id ],
+	'The change listener and watched source were not persisted.' );
+$invalid_watch = $watch_program;
+$invalid_watch['steps'][0]['watch'] = '00000000-0000-4000-8000-000000000086';
+$saved_before = $GLOBALS['document'];
+check_sync( is_wp_error( ps_pen_paper_save_universe_physics_program( 1, $saved_watch_id, $invalid_watch,
+	(string) $saved_before['revision'], 'epoch' ) ) && $saved_before === $GLOBALS['document'],
+	'A listener with an unavailable watched source was saved.' );
 
 echo "Physics symbol synchronization passed.\n";

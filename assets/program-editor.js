@@ -62,6 +62,9 @@
 		];
 		const symbols = config.index.symbols || [];
 		const sourceId = (key) => symbols.find((symbol) => symbol.kind === 'source' && symbol.value === key)?.id || '';
+		const effectSources = new Set();
+		const addEffectSource = (key) => { const id = sourceId(key); if (id) effectSources.add(id); };
+		const numericProperty = (value) => typeof value === 'string' && /^-?(0|[1-9][0-9]{0,6})$/.test(value) && Math.abs(Number(value)) <= 1000000;
 		const symbolId = (kind, value, scope) => symbols.find((symbol) => symbol.kind === kind && symbol.value === value &&
 			(!scope || symbol.scope === scope) && symbol.active)?.id || '';
 		const addSource = (group, key, caption) => {
@@ -78,23 +81,38 @@
 		Object.values(config.index.fields).filter((field) => ['number', 'attribute', 'resource'].includes(field.type)).forEach((field) => {
 			[['actor', 'Handelnde Figur'], ['target', 'Betroffene Figur']].forEach(([role, caption], index) => {
 				addSource(index, `${role}:${field.id}`, `${caption} · ${field.label}`);
+				addEffectSource(`${role}:${field.id}`);
 			});
 		});
 		Object.values(config.index.items).forEach((item) => {
 			if (!item.entry_tag) return;
 			addSource(2, `item:${item.entry_tag}:entry_tag`, `${item.name} · Eintrags-Tag`);
-			Object.keys(item.properties).forEach((name) => addSource(2, `item:${item.entry_tag}:property:${name}`, `${item.name} · Eigenschaft: ${name}`));
+			Object.entries(item.properties).forEach(([name, value]) => {
+				const key = `item:${item.entry_tag}:property:${name}`;
+				addSource(2, key, `${item.name} · Eigenschaft: ${name}`);
+				if (numericProperty(value)) addEffectSource(key);
+			});
 			item.tags.forEach((tag) => addSource(2, `item:${item.entry_tag}:tag:${tag}`, `${item.name} · Tag: ${tag}`));
 		});
 		Object.values(config.index.npcs).forEach((npc) => {
 			if (!npc.entry_tag) return;
 			addSource(3, `npc:${npc.entry_tag}:entry_tag`, `${npc.name} · Eintrags-Tag`);
-			if (npc.level !== null && npc.level !== undefined) addSource(3, `npc:${npc.entry_tag}:level`, `${npc.name} · Stufe`);
+			if (npc.level !== null && npc.level !== undefined) {
+				addSource(3, `npc:${npc.entry_tag}:level`, `${npc.name} · Stufe`);
+			}
 			npc.properties.forEach((entry) => {
-				if (!npcSourceIssue(npc.entry_tag, 'property', entry)) addSource(3, `npc:${npc.entry_tag}:property:${entry.label}`, `${npc.name} · Eigenschaft: ${entry.label}`);
+				if (!npcSourceIssue(npc.entry_tag, 'property', entry)) {
+					const key = `npc:${npc.entry_tag}:property:${entry.label}`;
+					addSource(3, key, `${npc.name} · Eigenschaft: ${entry.label}`);
+					if (numericProperty(entry.value)) addEffectSource(key);
+				}
 			});
 			npc.values.forEach((entry) => {
-				if (!npcSourceIssue(npc.entry_tag, 'value', entry)) addSource(3, `npc:${npc.entry_tag}:value:${entry.label}`, `${npc.name} · Wert: ${entry.label}`);
+				if (!npcSourceIssue(npc.entry_tag, 'value', entry)) {
+					const key = `npc:${npc.entry_tag}:value:${entry.label}`;
+					addSource(3, key, `${npc.name} · Wert: ${entry.label}`);
+					addEffectSource(key);
+				}
 			});
 			npc.tags.forEach((tag) => addSource(3, `npc:${npc.entry_tag}:tag:${tag}`, `${npc.name} · Tag: ${tag}`));
 		});
@@ -116,11 +134,11 @@
 				}
 			});
 		});
-		const sourceSelector = (label, value, change, target = false) => {
+		const sourceSelector = (label, value, change, target = false, allowCustom = true) => {
 			const container = node('div', null);
 			const wrap = node('label', `${label} `);
 			const input = node('select', null);
-			const groups = target ? sourceGroups.slice(0, 2) : sourceGroups;
+			const groups = target ? sourceGroups.map((group) => ({ ...group, options: group.options.filter(([id]) => effectSources.has(id)) })) : sourceGroups;
 			const known = groups.some((group) => group.options.some(([key]) => key === value));
 			const legacy = groups.flatMap((group) => group.options).find(([id]) => symbols.some((symbol) => symbol.id === id && symbol.value === value));
 			input.append(node('option', 'Bitte auswählen', { value: '' }));
@@ -131,15 +149,16 @@
 				input.append(options);
 			});
 			const custom = '__pspp_custom_source__';
-			input.append(node('option', 'Eigene Quelle für Testdaten', { value: custom }));
+			if (allowCustom) input.append(node('option', 'Eigene Quelle für Testdaten', { value: custom }));
 			const customLabel = text('Eigener Name', value, (v) => change(v));
 			const warning = node('p', 'Diese Quelle ist nicht im aktuellen Katalog. Ältere ID-Verknüpfungen müssen anhand des Eintrags-Tags neu ausgewählt werden.');
 			const showCustom = (show) => {
 				customLabel.hidden = !show;
 				warning.hidden = !show || !/^(actor|target|item|npc):/.test(customLabel.querySelector('input').value);
 			};
-			input.value = known ? value : legacy ? legacy[0] : value ? custom : '';
-			showCustom(Boolean(value) && !known && !legacy);
+			input.value = known ? value : legacy ? legacy[0] : value && allowCustom ? custom : '';
+			showCustom(allowCustom && Boolean(value) && !known && !legacy);
+			if (!allowCustom && value && !known && !legacy) warning.hidden = false;
 			input.addEventListener('change', () => {
 				const isCustom = input.value === custom;
 				if (isCustom) customLabel.querySelector('input').value = '';
@@ -207,6 +226,15 @@
 		description.value = program.description;
 		description.addEventListener('input', () => { program.description = description.value; });
 		descriptionLabel.append(description); canvas.append(descriptionLabel);
+		canvas.append(select('Weitergabe an bestehende Exemplare', program.instance_propagation ?? 'none', {
+			none: 'Keine Weitergabe',
+			operation: 'Dieselbe Wirkung auf eigene Werte anwenden',
+			copy: 'Neuen Vorlagenwert übernehmen'
+		}, (value) => {
+			if (value === 'none') delete program.instance_propagation;
+			else program.instance_propagation = value;
+		}));
+		canvas.append(node('p', 'Die Weitergabe an bestehende Exemplare ist noch nicht umgesetzt. Bei „Keine Weitergabe“ können Vorlagenwirkungen manuell und bei angebundenen Spielereignissen verbindlich übernommen werden; andere Einstellungen sind nur für die Vorschau verfügbar.'));
 		const steps = node('div', null); canvas.append(steps);
 		const stepDetail = (step) => {
 			if (step.type === 'macro') return config.programs[step.id]?.name || `${step.id} (nicht verfügbar)`;
@@ -219,7 +247,7 @@
 			if (step.type === 'limit') return `${step.min ?? '–'} bis ${step.max ?? '–'}`;
 			if (step.operand) {
 				const value = step.operand.value === '' ? 'auswählen' : String(step.operand.value);
-				const operator = { add: '+', subtract: '−', multiply: '×', divide: '÷', eq: '=', neq: '≠', gt: '>', gte: '≥', lt: '<', lte: '≤' }[step.operator] || '';
+				const operator = { add: '+', subtract: '−', multiply: '×', divide: '÷', percent: 'Prozent:', eq: '=', neq: '≠', gt: '>', gte: '≥', lt: '<', lte: '≤' }[step.operator] || '';
 				return `${operator} ${value}`.trim();
 			}
 			return '';
@@ -330,7 +358,7 @@
 						card.append(node('p', 'Wähle die Sichtbarkeit passend zu den verwendeten Quellen. Werte aus Figuren- oder Bestiariumseinträgen können vertraulich sein.'));
 					}
 					if (step.type === 'math') {
-						card.append(select('Rechenart', step.operator, { add: '+', subtract: '−', multiply: '×', divide: '÷' }, (v) => { step.operator = v; }));
+						card.append(select('Rechenart', step.operator, { add: '+', subtract: '−', multiply: '×', divide: '÷', percent: 'Prozent des aktuellen Werts' }, (v) => { step.operator = v; }));
 						card.append(select('Rundung', step.rounding, { down: 'Abwärts', nearest: 'Nächste Zahl', up: 'Aufwärts' }, (v) => { step.rounding = v; }));
 					}
 					if (step.type === 'condition') {
@@ -338,7 +366,8 @@
 						card.append(list(step.then, 'Wenn erfüllt'), list(step.else, 'Sonst'));
 					}
 					if (step.type === 'effect') {
-						card.append(sourceSelector('Figurenwert auswählen', step.target, (v) => { step.target = v; }, true));
+						card.append(sourceSelector('Wirkungsziel auswählen', step.target, (v) => { step.target = v; }, true));
+						card.append(node('p', 'Vorlagenwirkungen können manuell und bei angebundenen Spielereignissen ohne Weitergabe an Exemplare übernommen werden.'));
 						card.append(select('Wirkung', step.operator, { set: 'Setzen', add: 'Addieren', subtract: 'Abziehen' }, (v) => { step.operator = v; }));
 					}
 					if (step.type === 'limit') {
@@ -375,18 +404,28 @@
 					}
 					if (step.type === 'macro') card.append(node('span', config.programs[step.id] ? ` ${config.programs[step.id].name}` : ` ${step.id} (nicht verfügbar)`));
 					if (step.type === 'global') {
-						card.append(node('p', 'Gilt nur für passende Auslöser. „Physikregel manuell ausführen“ gilt auch bei der verbindlichen Figurenübernahme; Gegenstands- und NPC-Aktionen sind noch nicht angeschlossen.'));
+						card.append(node('p', 'Gilt bei passenden manuellen Ausführungen, angebundenen Spielereignissen oder Wertänderungen.'));
 						card.append(select('Global', String(step.enabled), { true: 'Ja', false: 'Nein' }, (v) => { step.enabled = v === 'true'; }));
 						const triggers = { '': 'Auslöser auswählen' };
 						Object.entries(config.triggers).forEach(([id, trigger]) => { triggers[id] = triggerCaption(trigger); });
-						card.append(select('Auslöser', step.trigger, triggers, (v) => { step.trigger = v; }));
+						card.append(select('Auslöser', step.trigger, triggers, (v) => {
+							step.trigger = v;
+							if (config.triggers[v]?.event === 'value_changed') step.watch = '';
+							else delete step.watch;
+							changed(); render();
+						}));
+						if (config.triggers[step.trigger]?.event === 'value_changed') {
+							card.append(sourceSelector('Überwachten Wert auswählen', step.watch || '', (v) => { step.watch = v; }, true, false));
+							card.append(node('p', 'Die Regel reagiert auf jede tatsächliche Änderung dieses Werts. Endlose Wechselwirkungen brechen die gesamte Ausführung ab.'));
+						}
 						card.append(select('Vorrang', step.priority, { protect: 'Wert schützen', before: 'Zuerst ausführen, spätere Änderungen erlauben' }, (v) => { step.priority = v; }));
 					}
 					if (step.type === 'event') {
 						card.append(select('Ereigniswert', step.source, {
 							event: 'Ereignisart', kind: 'Art des Gegenstands oder NPC', entry_tag: 'Eintrags-Tag',
 							tag: 'Tag vorhanden', category: 'Kategorie vorhanden', property: 'Gegenstandseigenschaft',
-							npc_total: 'NPC-Reaktion: Ergebnis', npc_success: 'NPC-Reaktion: Erfolg'
+							npc_total: 'NPC-Reaktion: Ergebnis', npc_success: 'NPC-Reaktion: Erfolg',
+							changed_before: 'Wertänderung: vorher', changed_after: 'Wertänderung: nachher', changed_target: 'Wertänderung: Ziel'
 						}, (v) => { step.source = v; step.key = ''; render(); }));
 						if (['tag', 'category', 'property'].includes(step.source)) {
 							card.append(text(step.source === 'property' ? 'Eigenschaft' : step.source === 'tag' ? 'Tag' : 'Kategorie',
@@ -728,7 +767,7 @@
 		};
 		const characters = node('fieldset', null);
 		characters.append(node('legend', 'Vorschau mit Universumsfiguren'));
-		characters.append(node('p', 'Die Vorschau liest freigegebene Universumsfiguren und ausgewählte Katalogvorlagen und verändert keine Spielstände. Gegenstandsgebrauch und NPC-Reaktionen sind noch nicht automatisch an die Universumsphysik angeschlossen.'));
+		characters.append(node('p', 'Die Vorschau liest freigegebene Universumsfiguren und ausgewählte Katalogvorlagen und verändert keine Spielstände. Vorlagenwirkungen können ohne Weitergabe an bestehende Exemplare manuell verbindlich übernommen werden.'));
 		const untaggedItems = Object.values(config.index.items).filter((item) => !item.entry_tag).length;
 		const untaggedNpcs = Object.values(config.index.npcs).filter((npc) => !npc.entry_tag).length;
 		if (untaggedItems || untaggedNpcs) {
@@ -824,6 +863,7 @@
 					if (data.global_runs) {
 						data.global_runs.forEach((run) => showRun(run.result, `Globale Regel: ${run.result.program.name} · ${triggerCaption(run.trigger)}`, submittedCharacters));
 						showRun(data.result, `Physikregel: ${data.result.program.name}`, submittedCharacters);
+						(data.chain_runs || []).forEach((run) => showRun(run.result, `Wechselwirkung: ${run.result.program.name}`, submittedCharacters));
 					} else { showRun(data, `Physikregel: ${data.program.name}`, submittedCharacters); }
 				}
 			} catch (error) {

@@ -853,7 +853,7 @@ function ps_pen_paper_advance_adventure_run( $campaign, $run_id, $edge_id, $revi
 		}
 	}
 	$locks = array_values( array_unique( $locks ) ); sort( $locks, SORT_NUMERIC );
-	return ps_pen_paper_adventure_action_transaction( $campaign, $locks, (int) $run_id, function () use ( $campaign, $run_id, $edge_id, $revision, $initial, $locks ) {
+	return ps_pen_paper_adventure_action_transaction( $campaign, $locks, (int) $run_id, function ( &$cache_ids ) use ( $campaign, $run_id, $edge_id, $revision, $initial, $locks ) {
 			global $wpdb;
 			foreach ( $locks as $id ) {
 				if ( $id !== (int) $run_id && (int) $wpdb->get_var( $wpdb->prepare( "SELECT ID FROM $wpdb->posts WHERE ID = %d FOR UPDATE", $id ) ) !== $id ) { return ps_pen_paper_adventure_error(); }
@@ -877,7 +877,7 @@ function ps_pen_paper_advance_adventure_run( $campaign, $run_id, $edge_id, $revi
 					return new WP_Error( 'adventure_review_required', __( 'Diese Entscheidung benötigt eine aktuelle Freigabe der Spielleitung. Es wurden weder Kosten noch Fortschritt gespeichert.', 'ps-pen-paper' ) );
 				}
 			}
-			$entry = ps_pen_paper_execute_adventure_edge( $campaign, $character, $before['snapshot'], $edge, $before['history'], $locks, $run_id, $review, $before['scenario_attempt'] ?? 0 );
+			$entry = ps_pen_paper_execute_adventure_edge( $campaign, $character, $before['snapshot'], $edge, $before['history'], $locks, $run_id, $review, $before['scenario_attempt'] ?? 0, $cache_ids );
 			if ( is_wp_error( $entry ) ) { return $entry; }
 			$target = $entry['target_scene'];
 			$after = $before; $after['revision']++; $after['scene_id'] = $target;

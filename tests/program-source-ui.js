@@ -34,8 +34,8 @@ const config = { program: { steps: [
 		b: { id: 'b', label: 'Geschick', type: 'attribute' },
 		c: { id: 'c', label: 'Notiz', type: 'text' }
 	},
-	items: { 12: { entry_tag: '11111111-1111-4111-8111-111111111111', name: 'Elixier', properties: { Stärke: '2' }, tags: ['Trank'] } },
-	npcs: { 34: { entry_tag: '22222222-2222-4222-8222-222222222222', name: 'Nebelwache', properties: [], values: [{ label: 'Mut' }], tags: ['Wache'] } },
+	items: { 12: { entry_tag: '11111111-1111-4111-8111-111111111111', name: 'Elixier', properties: { Stärke: '2', Farbe: 'Blau' }, tags: ['Trank'] } },
+	npcs: { 34: { entry_tag: '22222222-2222-4222-8222-222222222222', name: 'Nebelwache', properties: [], values: [{ label: 'Mut', value: 3 }], tags: ['Wache'] } },
 	symbols: [
 		{ id: '33333333-3333-4333-8333-333333333333', kind: 'source', value: 'actor:a', label: 'Handelnde Figur · Geschick', active: true },
 		{ id: '44444444-4444-4444-8444-444444444444', kind: 'source', value: 'target:a', label: 'Betroffene Figur · Geschick', active: true },
@@ -43,7 +43,8 @@ const config = { program: { steps: [
 		{ id: '66666666-6666-4666-8666-666666666666', kind: 'source', value: 'item:11111111-1111-4111-8111-111111111111:entry_tag', label: 'Elixier · Eintrags-Tag', active: true },
 		{ id: '77777777-7777-4777-8777-777777777777', kind: 'source', value: 'item:11111111-1111-4111-8111-111111111111:property:Stärke', label: 'Elixier · Eigenschaft: Stärke', active: true },
 		{ id: '88888888-8888-4888-8888-888888888888', kind: 'source', value: 'npc:22222222-2222-4222-8222-222222222222:value:Mut', label: 'Nebelwache · Wert: Mut', active: true },
-		{ id: '99999999-9999-4999-8999-999999999999', kind: 'tag', scope: 'universe', value: 'Wache', active: true }
+		{ id: '99999999-9999-4999-8999-999999999999', kind: 'tag', scope: 'universe', value: 'Wache', active: true },
+		{ id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', kind: 'source', value: 'item:11111111-1111-4111-8111-111111111111:property:Farbe', label: 'Elixier · Eigenschaft: Farbe', active: true }
 	]
 } };
 const display = source.slice(source.indexOf("\t\tlet actor = '0'"), source.indexOf('\t\tconst characters = '));
@@ -94,8 +95,21 @@ assert.equal(ui.children[2].hidden, true);
 ui = sourceSelector('Figurenwert auswählen', '', (value) => { current = value; }, true);
 select = ui.querySelector('select');
 assert.equal(options(select).some((option) => option.value === '66666666-6666-4666-8666-666666666666'), false);
+assert.equal(options(select).some((option) => option.value === 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'), false);
+assert.equal(options(select).some((option) => option.value === '77777777-7777-4777-8777-777777777777'), true);
+assert.equal(options(select).some((option) => option.value === '88888888-8888-4888-8888-888888888888'), true);
+select.value = '77777777-7777-4777-8777-777777777777'; select.dispatch('change');
+assert.equal(current, '77777777-7777-4777-8777-777777777777');
 select.value = '44444444-4444-4444-8444-444444444444'; select.dispatch('change');
 assert.equal(current, '44444444-4444-4444-8444-444444444444');
 select.value = '__pspp_custom_source__'; select.dispatch('change');
 assert.equal(current, '');
 assert.equal(ui.children[1].hidden, false);
+
+ui = sourceSelector('Überwachten Wert auswählen', '', (value) => { current = value; }, true, false);
+select = ui.querySelector('select');
+assert.equal(options(select).some((option) => option.value === '__pspp_custom_source__'), false);
+select.value = '88888888-8888-4888-8888-888888888888'; select.dispatch('change');
+assert.equal(current, '88888888-8888-4888-8888-888888888888');
+ui = sourceSelector('Überwachten Wert auswählen', 'fehlendes-symbol', () => {}, true, false);
+assert.equal(ui.children[2].hidden, false);

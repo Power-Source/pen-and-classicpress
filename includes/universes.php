@@ -5,6 +5,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 require_once __DIR__ . '/character-policy.php';
+require_once __DIR__ . '/universe-time.php';
 
 function ps_pen_paper_register_universe_type() {
 	register_post_type( 'pspp_universe', array(
@@ -86,7 +87,8 @@ function ps_pen_paper_universe_document( $id ) {
 		( array_key_exists( 'physics_triggers', $document ) && ! ps_pen_paper_valid_physics_triggers( $document['physics_triggers'] ) ) ||
 		( isset( $document['physics_programs'] ) && ! ps_pen_paper_physics_program_triggers_valid( $document['physics_programs'], $document ) ) ||
 		( array_key_exists( 'physics_event_tags', $document ) && ! ps_pen_paper_valid_physics_event_tags( $document['physics_event_tags'] ) ) ||
-		( array_key_exists( 'physics_symbols', $document ) && ! ps_pen_paper_valid_physics_symbols( $document['physics_symbols'] ) ) ) {
+		( array_key_exists( 'physics_symbols', $document ) && ! ps_pen_paper_valid_physics_symbols( $document['physics_symbols'] ) ) ||
+		( array_key_exists( 'time', $document ) && ! ps_pen_paper_valid_universe_time( $document['time'] ) ) ) {
 		return new WP_Error( 'invalid_universe', __( 'Das Universum ist unvollständig. Bitte informiere den Administrator.', 'ps-pen-paper' ) );
 	}
 	unset( $document['physics_formulas'] );
@@ -121,6 +123,7 @@ function ps_pen_paper_save_universe( $id, $input, $revision ) {
 	if ( isset( $before['physics_triggers'] ) ) { $after['physics_triggers'] = $before['physics_triggers']; }
 	if ( isset( $before['physics_event_tags'] ) ) { $after['physics_event_tags'] = $before['physics_event_tags']; }
 	if ( isset( $before['physics_symbols'] ) ) { $after['physics_symbols'] = $before['physics_symbols']; }
+	if ( isset( $before['time'] ) ) { $after['time'] = $before['time']; }
 	$creating = ! $id;
 	if ( $creating ) {
 		$id = wp_insert_post( array( 'post_type' => 'pspp_universe', 'post_status' => 'draft', 'post_author' => get_current_user_id(), 'post_title' => 'PS Pen & Paper Universe' ), true );

@@ -326,6 +326,10 @@ function ps_pen_paper_render_universe_characters( $universe, $page_id ) {
 			<summary><?php esc_html_e( 'Universum bearbeiten', 'ps-pen-paper' ); ?></summary>
 			<?php ps_pen_paper_render_universe_form( $universe->ID, $document, $page_id ); ?>
 		</details>
+		<details class="pspp-fold">
+			<summary><?php esc_html_e( 'Universumszeit', 'ps-pen-paper' ); ?></summary>
+			<?php ps_pen_paper_render_universe_time( $universe, $document, $page_id ); ?>
+		</details>
 		<details id="pspp-settings-style" class="pspp-fold">
 			<summary><?php esc_html_e( 'UI-Farben des Universums', 'ps-pen-paper' ); ?></summary>
 			<?php ps_pen_paper_render_style_settings( $universe, $page_id ); ?>

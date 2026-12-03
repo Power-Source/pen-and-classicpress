@@ -207,7 +207,7 @@ function ps_pen_paper_write_adventure_group_locked( $campaign, $id, $revision, $
 		}
 		$locks = array_values( array_unique( $locks ) ); sort( $locks, SORT_NUMERIC );
 		$created_id = 0;
-		$result = ps_pen_paper_adventure_action_transaction( $campaign, $locks, (int) $campaign->ID, function () use ( $campaign, $id, $revision, $operation, $input, $initial, $locks, &$created_id ) {
+		$result = ps_pen_paper_adventure_action_transaction( $campaign, $locks, (int) $campaign->ID, function ( &$cache_ids ) use ( $campaign, $id, $revision, $operation, $input, $initial, $locks, &$created_id ) {
 				global $wpdb;
 				foreach ( $locks as $lock_id ) {
 					if ( (int) $wpdb->get_var( $wpdb->prepare( "SELECT ID FROM $wpdb->posts WHERE ID=%d FOR UPDATE", $lock_id ) ) !== $lock_id ) { return ps_pen_paper_adventure_group_error(); }
@@ -300,7 +300,7 @@ function ps_pen_paper_write_adventure_group_locked( $campaign, $id, $revision, $
 							if ( ! $gm || $proposal['reviewer_id'] || ( 'gm' !== $before['rule'] && empty( $edge['gm_review'] ) ) ) { return ps_pen_paper_adventure_group_error(); }
 							$after['proposal']['reviewer_id'] = $user_id;
 						} elseif ( 'execute' === $operation ) {
-							$executed = ps_pen_paper_execute_group_proposal( $campaign, $id, $before, $after, $locks );
+							$executed = ps_pen_paper_execute_group_proposal( $campaign, $id, $before, $after, $locks, $cache_ids );
 							if ( is_wp_error( $executed ) ) { return $executed; }
 						}
 					}
@@ -310,7 +310,7 @@ function ps_pen_paper_write_adventure_group_locked( $campaign, $id, $revision, $
 				if ( $round && 'active' !== $round['status'] ) { return ps_pen_paper_play_error(); }
 				if ( $round && 'propose' === $operation && 'any' === $before['rule'] ) {
 					$proposed = $before; $proposed['proposal'] = $after['proposal'];
-					$executed = ps_pen_paper_execute_group_proposal( $campaign, $id, $proposed, $after, $locks );
+					$executed = ps_pen_paper_execute_group_proposal( $campaign, $id, $proposed, $after, $locks, $cache_ids );
 					if ( is_wp_error( $executed ) ) { return $executed; }
 				}
 				if ( ! ps_pen_paper_valid_adventure_group( $after ) ) { return ps_pen_paper_adventure_group_error(); }
@@ -334,7 +334,7 @@ function ps_pen_paper_write_adventure_group_locked( $campaign, $id, $revision, $
 	} );
 }
 
-function ps_pen_paper_execute_group_proposal( $campaign, $id, $before, &$after, $locks ) {
+function ps_pen_paper_execute_group_proposal( $campaign, $id, $before, &$after, $locks, &$cache_ids ) {
 	$proposal = $before['proposal']; $user_id = get_current_user_id();
 	$member = ps_pen_paper_adventure_group_member( $campaign, $before, $user_id );
 	$edge = ps_pen_paper_adventure_group_edge( $before, $proposal['edge_id'] );
@@ -347,7 +347,7 @@ function ps_pen_paper_execute_group_proposal( $campaign, $id, $before, &$after, 
 	if ( is_wp_error( $character ) ) { return $character; }
 	$review = ! empty( $edge['gm_review'] ) ? array( 'edge_id' => $edge['id'], 'status' => 'approved', 'requester_id' => $user_id, 'reviewer_id' => $proposal['reviewer_id'] ) : null;
 	$decision = ps_pen_paper_execute_adventure_edge( $campaign, $character, $before['snapshot'], $edge, array_column( $before['history'], 'decision' ),
-		$locks, $id, $review, $member['scenario_attempt'] ?? 0 );
+		$locks, $id, $review, $member['scenario_attempt'] ?? 0, $cache_ids );
 	if ( is_wp_error( $decision ) ) { return $decision; }
 	$after['history'][] = array( 'character_id' => $proposal['character_id'], 'owner_id' => $user_id, 'rule' => $before['rule'],
 		'electorate' => $electorate, 'votes' => $proposal['votes'], 'reviewer_id' => $proposal['reviewer_id'], 'decision' => $decision );

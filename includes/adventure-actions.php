@@ -69,9 +69,16 @@ function ps_pen_paper_adventure_action_transaction( $campaign, $locks, $object_i
 	}
 	$scope_ids = array_values( array_unique( $scope_ids ) );
 	sort( $scope_ids, SORT_NUMERIC );
-	return ps_pen_paper_adventure_locks( $locks, function () use ( $scope_ids, $object_id, $write ) {
-		$lock_scope = function ( $index ) use ( &$lock_scope, $scope_ids, $object_id, $write ) {
-			if ( ! isset( $scope_ids[ $index ] ) ) { return ps_pen_paper_atomic_event( $object_id, $write ); }
+	$cache_ids = array();
+	return ps_pen_paper_adventure_locks( $locks, function () use ( $scope_ids, $object_id, $write, &$cache_ids ) {
+		$lock_scope = function ( $index ) use ( &$lock_scope, $scope_ids, $object_id, $write, &$cache_ids ) {
+			if ( ! isset( $scope_ids[ $index ] ) ) {
+				try {
+					return ps_pen_paper_atomic_event( $object_id, function () use ( $write, &$cache_ids ) { return $write( $cache_ids ); } );
+				} finally {
+					foreach ( array_unique( $cache_ids ) as $id ) { clean_post_cache( $id ); }
+				}
+			}
 			return ps_pen_paper_scope_lock( $scope_ids[ $index ], function () use ( &$lock_scope, $index, $scope_ids ) {
 				if ( ! ps_pen_paper_scope_observe( $scope_ids[ $index ] ) ) {
 					return new WP_Error( 'scope_changed', __( 'Die Runde oder das Universum wurde inzwischen wiederhergestellt. Bitte lade den aktuellen Stand neu.', 'ps-pen-paper' ) );
@@ -83,7 +90,7 @@ function ps_pen_paper_adventure_action_transaction( $campaign, $locks, $object_i
 	} );
 }
 
-function ps_pen_paper_execute_adventure_edge( $campaign, $character, $snapshot, $edge, $history, $locks, $event_id, $review = null, $attempt = 0 ) {
+function ps_pen_paper_execute_adventure_edge( $campaign, $character, $snapshot, $edge, $history, $locks, $event_id, $review, $attempt, &$cache_ids ) {
 	if ( (int) $character['post']->post_author !== get_current_user_id() || ! ps_pen_paper_can_access_site() ||
 		! ps_pen_paper_can_view_campaign( $campaign ) ) { return ps_pen_paper_adventure_error(); }
 	$allowed = ps_pen_paper_require_character_game_action( $campaign, (int) $character['post']->ID, $edge['character_conditions'] ?? array() );
@@ -185,7 +192,7 @@ function ps_pen_paper_execute_adventure_edge( $campaign, $character, $snapshot, 
 					'reaction_total' => $entry['reaction']['total'], 'success' => $entry['reaction']['success'],
 					'kind' => $npc['kind'], 'categories' => $npc['categories'] ?? null, 'entry_tag' => $npc['entry_tag'] ?? null );
 				$physics = ps_pen_paper_execute_physics_game_event_locked( $campaign, $context['universe'], $character['post'],
-					$context['raw'], $event, $context );
+					$context['raw'], $event, $context, $cache_ids );
 				if ( is_wp_error( $physics ) ) { return $physics; }
 				$entry['reaction']['physics'] = $physics;
 			}

@@ -145,6 +145,58 @@ $v6_sequence = ps_pen_paper_physics_program_event_preview( $program, $all_progra
 	array( 'actor:life' => 4 ), array(), $root_id, null, null, array( 'sum' ), false, $selected_snapshot );
 $v6 = $receipt; $v6['version'] = 6; $v6['programs'] = $all_programs; $v6['sequence'] = $v6_sequence; $v6['result'] = $v6_sequence['result'];
 check_receipt( ps_pen_paper_valid_program_sequence_receipt( $v6 ), 'A V6 receipt with unrelated stale rules failed to replay.' );
+$configured_programs = $programs;
+$configured_programs[ $root_id ]['instance_propagation'] = 'copy';
+$configured_programs[ $macro_id ]['instance_propagation'] = 'operation';
+$configured_programs[ $global_id ]['instance_propagation'] = 'none';
+$configured_sequence = ps_pen_paper_physics_program_event_preview( $configured_programs[ $root_id ], $configured_programs,
+	$triggers, $event_tags, $event, $facts, array( 'actor:life' => 4 ), array(), $root_id, null, null, array( 'sum' ), false, $receipt['symbols'] );
+$configured = $receipt; $configured['version'] = 6; $configured['programs'] = $configured_programs;
+$configured['sequence'] = $configured_sequence; $configured['result'] = $configured_sequence['result'];
+check_receipt( ps_pen_paper_valid_program_sequence_receipt( $configured ) &&
+	'operation' === $configured['result']['macros'][ $macro_id ]['instance_propagation'] &&
+	'none' === $configured['sequence']['global_runs'][0]['result']['program']['instance_propagation'],
+	'Rule-specific propagation settings were not retained and replayed.' );
+$bad = $configured; $bad['programs'][ $root_id ]['instance_propagation'] = 'operation';
+check_receipt( ! ps_pen_paper_valid_program_sequence_receipt( $bad ), 'A changed propagation setting was accepted in the receipt.' );
+$effect_programs = $configured_programs;
+$effect_programs[ $global_id ]['instance_propagation'] = 'operation';
+$effect_programs[ $macro_id ]['steps'][] = array( 'type' => 'effect', 'target' => $effect_id, 'operator' => 'subtract' );
+$effect_sequence = ps_pen_paper_physics_program_event_preview( $effect_programs[ $root_id ], $effect_programs,
+	$triggers, $event_tags, $event, $facts, array( 'actor:life' => 4 ), array(), $root_id, null, null, array( 'sum' ), false, $receipt['symbols'] );
+$operations = ps_pen_paper_physics_program_effect_operations( $effect_sequence, $root_id );
+check_receipt( is_array( $operations ) && 3 === count( $operations ) &&
+	$global_id === $operations[0]['program_id'] && 'operation' === $operations[0]['instance_propagation'] &&
+	$macro_id === $operations[1]['program_id'] && 'subtract' === $operations[1]['operator'] && 3 === $operations[1]['value'] &&
+	'operation' === $operations[1]['instance_propagation'] && $root_id === $operations[2]['program_id'] &&
+	'copy' === $operations[2]['instance_propagation'], 'Effects lost their actual global, called, or local rule.' );
+$bad_sequence = $effect_sequence;
+$bad_sequence['result']['trace'][2]['after'] = 999;
+check_receipt( is_wp_error( ps_pen_paper_physics_program_effect_operations( $bad_sequence, $root_id ) ),
+	'An inconsistent effect operation was accepted.' );
+$object_program = array( 'version' => 2, 'name' => 'Vorlage', 'description' => 'Verändert einen Katalogwert.', 'steps' => array(
+	array( 'type' => 'value', 'operand' => array( 'type' => 'literal', 'value' => 2 ) ),
+	array( 'type' => 'effect', 'target' => $property_id, 'operator' => 'add' ),
+	array( 'type' => 'value', 'operand' => array( 'type' => 'symbol', 'value' => $property_id ) ),
+	array( 'type' => 'effect', 'target' => $effect_id, 'operator' => 'add' ),
+), 'instance_propagation' => 'operation' );
+$object_programs = array( $root_id => $object_program, $global_id => $global );
+$object_symbols = ps_pen_paper_physics_program_symbol_snapshot( $object_program, $object_programs, $receipt['symbols'] );
+$object_bounds = $bounds + array( $source_key => array( 'min' => -1000000, 'max' => 1000000 ) );
+$object_sequence = ps_pen_paper_physics_program_event_preview( $object_program, $object_programs, $triggers, $event_tags, $event,
+	array(), array( 'actor:life' => 4, $source_key => 3 ), array(), $root_id, null, null, array( 'sum' ), false, $object_symbols );
+$v7 = $receipt; $v7['version'] = 7; $v7['programs'] = $object_programs; $v7['symbols'] = $object_symbols;
+$v7['sequence'] = $object_sequence; $v7['result'] = $object_sequence['result']; $v7['bounds'] = $object_bounds;
+check_receipt( ps_pen_paper_valid_program_sequence_receipt( $v7 ) && 5 === $object_sequence['result']['state'][ $source_key ],
+	'A V7 catalogue effect receipt could not be replayed.' );
+$bad = $v7; $bad['catalogue_sources']['items'][ $item_id ]['properties']['Schaden'] = '4';
+check_receipt( ! ps_pen_paper_valid_program_sequence_receipt( $bad ), 'A V7 receipt accepted a changed initial catalogue value.' );
+$bad = $v7; $bad['bounds'][ $source_key ]['max'] = 1000001;
+check_receipt( ! ps_pen_paper_valid_program_sequence_receipt( $bad ), 'A V7 receipt accepted altered catalogue bounds.' );
+$bad = $v7; $bad['sequence']['global_runs'][0]['result']['before'][ $source_key ] = 4;
+check_receipt( ! ps_pen_paper_valid_program_sequence_receipt( $bad ), 'A V7 receipt accepted a changed initial state.' );
+$bad = $v7; $bad['version'] = 6;
+check_receipt( ! ps_pen_paper_valid_program_sequence_receipt( $bad ), 'An older receipt accepted catalogue effects.' );
 $bad = $v6; $bad['symbols'] = array_slice( $bad['symbols'], 1 );
 check_receipt( ! ps_pen_paper_valid_program_sequence_receipt( $bad ), 'V6 accepted a missing required symbol.' );
 $bad = $v6; $bad['symbols'][] = $stale;

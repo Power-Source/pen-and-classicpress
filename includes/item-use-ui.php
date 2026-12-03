@@ -60,7 +60,9 @@ function ps_pen_paper_render_item_use_rule_form( $scope, $item ) {
 	foreach ( array( 'equipment' => __( 'Slotgebundene Ausrüstung (kein Verbrauch)', 'ps-pen-paper' ), 'immediate' => __( 'Sofort verbrauchen', 'ps-pen-paper' ), 'approval' => __( 'Erst nach SL-Freigabe', 'ps-pen-paper' ), 'test' => __( 'Probe: Summe ≥ ausdrücklicher Zielwert', 'ps-pen-paper' ), 'round' => __( 'Eine echte Spielrunde aussetzen', 'ps-pen-paper' ) ) as $key => $label ) {
 		echo '<option value="' . esc_attr( $key ) . '" ' . selected( $rule['condition'], $key, false ) . '>' . esc_html( $label ) . '</option>';
 	}
-	echo '</select></label><label>' . esc_html__( 'Würfelausdruck für Probe (optional, z. B. W6)', 'ps-pen-paper' ) . '<input name="equipment[use][expression]" maxlength="200" value="' . esc_attr( $rule['expression'] ) . '"></label><label>' . esc_html__( 'Additiver Attributwert für Probe (optional)', 'ps-pen-paper' ) . '<select name="equipment[use][attribute]"><option value="">' . esc_html__( 'Ohne Attribut', 'ps-pen-paper' ) . '</option>';
+	echo '</select></label><label>' . esc_html__( 'Wirkungsart', 'ps-pen-paper' ) . '<select name="equipment[use][effect_mode]"><option value="legacy" ' . selected( $rule['effect_mode'] ?? 'legacy', 'legacy', false ) . '>' . esc_html__( 'Native Gegenstandswirkung und passende Physikregeln', 'ps-pen-paper' ) . '</option><option value="physics" ' . selected( $rule['effect_mode'] ?? 'legacy', 'physics', false ) . '>' . esc_html__( 'Wirkung nur durch Physikregeln', 'ps-pen-paper' ) . '</option></select></label>';
+	echo '<p>' . esc_html__( 'Für reine Physiknutzung alle nativen Werteänderungen und temporären Wirkungsdauern entfernen. Probe, Freigabe und Verbrauch bleiben bestehen. Bei erfolgreicher Nutzung ohne passende aktive Physikregel wird die Aktion abgebrochen.', 'ps-pen-paper' ) . '</p>';
+	echo '<label>' . esc_html__( 'Würfelausdruck für Probe (optional, z. B. W6)', 'ps-pen-paper' ) . '<input name="equipment[use][expression]" maxlength="200" value="' . esc_attr( $rule['expression'] ) . '"></label><label>' . esc_html__( 'Additiver Attributwert für Probe (optional)', 'ps-pen-paper' ) . '<select name="equipment[use][attribute]"><option value="">' . esc_html__( 'Ohne Attribut', 'ps-pen-paper' ) . '</option>';
 	foreach ( $test_fields as $id => $field ) {
 		if ( 'resource' !== $field['type'] ) { echo '<option value="' . esc_attr( $id ) . '" ' . selected( $rule['attribute'], $id, false ) . '>' . esc_html( $field['label'] ) . '</option>'; }
 	}
@@ -90,13 +92,20 @@ function ps_pen_paper_render_item_use_summary( $campaign, $rule, $context = 'gam
 	$fields = ps_pen_paper_item_use_effect_fields( ps_pen_paper_get_rules( $campaign->ID ) );
 	$condition = 'profile' === $context ? ( 'approval' === $permission ? 'approval' : 'immediate' ) : $rule['condition'];
 	echo '<p>' . esc_html( __( 'Voraussetzung:', 'ps-pen-paper' ) . ' ' . $labels[ $condition ] ) . '</p>';
+	if ( 'physics' === ( $rule['effect_mode'] ?? null ) ) {
+		echo '<p>' . esc_html__( 'Die Wirkung wird durch passende aktive Physikregeln bestimmt. Bei Erfolg ohne passende Regel wird die Aktion abgebrochen; bei einer fehlgeschlagenen Probe gilt die eingestellte Verbrauchsregel.', 'ps-pen-paper' ) . '</p>';
+	}
 	if ( isset( $rule['outcomes'] ) ) {
 		echo '<p>' . esc_html( __( 'Probe:', 'ps-pen-paper' ) . ' ' . ( $rule['expression'] ?: '0' ) . ' + ' . ( $rule['attribute'] ? ( $fields[ $rule['attribute'] ]['label'] ?? $rule['attribute'] ) : '0' ) ) . '</p><ul>';
 		foreach ( $rule['outcomes'] as $outcome ) {
 			echo '<li>' . esc_html( $outcome['min'] . '–' . $outcome['max'] . ' · ' . $outcome['label'] . ' · ' . ( $outcome['consume'] ? __( 'Verbrauch', 'ps-pen-paper' ) : __( 'Bleibt erhalten', 'ps-pen-paper' ) ) );
 			echo '<ul>';
 			foreach ( $outcome['effects'] as $id => $delta ) { echo '<li>' . esc_html( ( $fields[ $id ]['label'] ?? $id ) . ': ' . ( $delta > 0 ? '+' : '' ) . $delta ) . '</li>'; }
-			echo '</ul>' . esc_html( $outcome['temporary'] ? __( 'Temporär', 'ps-pen-paper' ) . ( $outcome['rounds'] ? ' · ' . $outcome['rounds'] . ' ' . __( 'Spielrunden', 'ps-pen-paper' ) : '' ) : __( 'Dauerhaft', 'ps-pen-paper' ) ) . '</li>';
+			echo '</ul>';
+			if ( 'physics' !== ( $rule['effect_mode'] ?? null ) ) {
+				echo esc_html( $outcome['temporary'] ? __( 'Temporär', 'ps-pen-paper' ) . ( $outcome['rounds'] ? ' · ' . $outcome['rounds'] . ' ' . __( 'Spielrunden', 'ps-pen-paper' ) : '' ) : __( 'Dauerhaft', 'ps-pen-paper' ) );
+			}
+			echo '</li>';
 		}
 		echo '</ul><p>' . esc_html__( 'Die Probe wird auch bei erlaubter Profilverwendung ausgeführt. Werte außerhalb erlaubter Grenzen verhindern den gesamten Vorgang.', 'ps-pen-paper' ) . '</p>';
 		return;
@@ -104,7 +113,11 @@ function ps_pen_paper_render_item_use_summary( $campaign, $rule, $context = 'gam
 	if ( 'test' === $condition ) { echo '<p>' . esc_html( ( $rule['expression'] ?: '0' ) . ' + ' . ( $rule['attribute'] ? ( $fields[ $rule['attribute'] ]['label'] ?? $rule['attribute'] ) : '0' ) . ' ≥ ' . $rule['threshold'] . ' · ' . ( 'keep' === $rule['failure'] ? __( 'Bei Fehlschlag: kein Verbrauch / keine Wirkung.', 'ps-pen-paper' ) : __( 'Bei Fehlschlag: Verbrauch / keine Wirkung.', 'ps-pen-paper' ) ) ) . '</p>'; }
 	echo '<ul>';
 	foreach ( $rule['effects'] as $id => $delta ) { echo '<li>' . esc_html( ( $fields[ $id ]['label'] ?? $id ) . ': ' . ( $delta > 0 ? '+' : '' ) . $delta ) . '</li>'; }
-	echo '</ul><p>' . esc_html( $rule['temporary'] ? __( 'Temporär; SL beendet ausdrücklich.', 'ps-pen-paper' ) . ( 'pspp_campaign' === $campaign->post_type && $rule['rounds'] ? ' ' . $rule['rounds'] . ' ' . __( 'Spielrunden.', 'ps-pen-paper' ) : '' ) : __( 'Dauerhafte Werteänderung.', 'ps-pen-paper' ) ) . '</p><p>' . esc_html__( 'Bei Erfolg wird genau dieses Exemplar verbraucht. Werte außerhalb erlaubter Grenzen verhindern den gesamten Vorgang. Effekte enden additiv, ohne spätere Änderungen zurückzusetzen; ein unzulässiges Ende blockiert die Aktion bis zur SL-Korrektur.', 'ps-pen-paper' ) . '</p>';
+	echo '</ul>';
+	if ( 'physics' !== ( $rule['effect_mode'] ?? null ) ) {
+		echo '<p>' . esc_html( $rule['temporary'] ? __( 'Temporär; SL beendet ausdrücklich.', 'ps-pen-paper' ) . ( 'pspp_campaign' === $campaign->post_type && $rule['rounds'] ? ' ' . $rule['rounds'] . ' ' . __( 'Spielrunden.', 'ps-pen-paper' ) : '' ) : __( 'Dauerhafte Werteänderung.', 'ps-pen-paper' ) ) . '</p>';
+	}
+	echo '<p>' . esc_html__( 'Bei Erfolg wird genau dieses Exemplar verbraucht. Werte außerhalb erlaubter Grenzen verhindern den gesamten Vorgang. Effekte enden additiv, ohne spätere Änderungen zurückzusetzen; ein unzulässiges Ende blockiert die Aktion bis zur SL-Korrektur.', 'ps-pen-paper' ) . '</p>';
 	if ( 'pspp_universe' === $campaign->post_type ) { echo '<p>' . esc_html__( 'Basisinventar ist unabhängig von Kampagnenausrüstung. Temporäre Basiseffekte enden ausdrücklich durch die Universumsleitung; Spielrundendauer gilt nur für Kampagnenexemplare.', 'ps-pen-paper' ) . '</p>'; }
 }
 
@@ -164,9 +177,10 @@ function ps_pen_paper_render_item_effects( $campaign, $character, $gear, $page_i
 					ps_pen_paper_render_event_details( array( 'kind' => 'physics_executed', 'physics' => $physics ), $campaign );
 				} else {
 					echo '<p>' . esc_html__( 'Wurf und Rechenweg sind verborgen.', 'ps-pen-paper' ) . '</p><ul>';
-					$runs = in_array( $physics['version'] ?? null, array( 3, 4, 5, 6 ), true )
+					$runs = in_array( $physics['version'] ?? null, array( 3, 4, 5, 6, 7, 8 ), true )
 						? array_column( $physics['sequence']['global_runs'], 'result' ) : array();
 					$runs[] = $physics['result'];
+					if ( 8 === ( $physics['version'] ?? null ) ) { $runs = array_merge( $runs, array_column( $physics['sequence']['chain_runs'], 'result' ) ); }
 					foreach ( $runs as $run ) {
 						foreach ( $run['trace'] as $step ) {
 							if ( 'effect' !== $step['type'] || 0 !== strpos( $step['target'], 'actor:' ) ) { continue; }

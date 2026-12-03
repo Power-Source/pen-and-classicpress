@@ -211,11 +211,32 @@ function ps_pen_paper_atomic_event_unlocked( $object_id, $write, $extra_tables =
 	return $rolled_back ? $result : $recovery;
 }
 
-function ps_pen_paper_write_document_event( $campaign_id, $object_id, $key, $before, $after, $event, $publish_object ) {
+function ps_pen_paper_write_document_event( $campaign_id, $object_id, $key, $before, $after, $event, $publish_object, $sync_physics = true ) {
 	if ( '_pspp_gear' === $key ) {
 		$target = ps_pen_paper_shared_gear_target( $object_id );
 		if ( is_wp_error( $target ) ) { return $target; }
 		if ( $target ) { $campaign_id = $target['scope_id']; $object_id = $target['character_id']; }
+	}
+	$physics_source = $sync_physics && in_array( $key, array(
+		'_pspp_universe', '_pspp_rules', '_pspp_character_policy', '_pspp_equipment_schema',
+		'_pspp_currency', '_pspp_item', '_pspp_npc',
+	), true );
+	if ( $physics_source && '_pspp_currency' === $key &&
+		( $before['currency_id'] ?? null ) === ( $after['currency_id'] ?? null ) &&
+		( $before['name'] ?? null ) === ( $after['name'] ?? null ) &&
+		( $before['symbol'] ?? null ) === ( $after['symbol'] ?? null ) ) {
+		$physics_source = false;
+	}
+	$scope = $physics_source ? ps_pen_paper_record_post( $campaign_id ) : null;
+	if ( $physics_source && ! $scope ) {
+		return new WP_Error( 'scope_changed', __( 'Der Bereich für den Datenquellenabgleich ist nicht mehr verfügbar.', 'ps-pen-paper' ) );
+	}
+	$physics_source = $scope && 'pspp_universe' === $scope->post_type &&
+		( 'private' === $scope->post_status || ( '_pspp_universe' === $key && $publish_object &&
+			(int) $campaign_id === (int) $object_id && 0 === $before['revision'] && 'draft' === $scope->post_status ) );
+	if ( $physics_source && '_pspp_universe' === $key ) {
+		$after = ps_pen_paper_physics_reconcile_universe_document( (int) $campaign_id, $after );
+		if ( is_wp_error( $after ) ) { return $after; }
 	}
 	$event['version'] = 1;
 	$event['actor_name'] = wp_get_current_user()->display_name;
@@ -244,6 +265,10 @@ function ps_pen_paper_write_document_event( $campaign_id, $object_id, $key, $bef
 	}
 	if ( is_wp_error( $result ) ) {
 		return $result;
+	}
+	if ( $physics_source && '_pspp_universe' !== $key ) {
+		$synced = ps_pen_paper_physics_sync_written_source( (int) $campaign_id );
+		if ( is_wp_error( $synced ) ) { return $synced; }
 	}
 	return $id;
 }

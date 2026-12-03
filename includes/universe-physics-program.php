@@ -307,9 +307,15 @@ function ps_pen_paper_save_universe_physics_program( $universe_id, $id, $program
 	return is_wp_error( $result ) ? $result : $id;
 }
 
-function ps_pen_paper_physics_program_operand( $operand, $facts, $state, $variables ) {
+function ps_pen_paper_physics_program_operand( $operand, $facts, $state, $variables, $symbols = array() ) {
 	if ( 'literal' === $operand['type'] ) { return $operand['value']; }
 	$key = $operand['value'];
+	if ( 'symbol' === $operand['type'] ) {
+		$symbol = $symbols[ $key ] ?? null;
+		if ( ! $symbol ) { return ps_pen_paper_physics_program_error( __( 'Die Symbolkennung ist nicht verfügbar.', 'ps-pen-paper' ) ); }
+		if ( 'source' !== $symbol['kind'] ) { return $symbol['value']; }
+		$key = $symbol['value'];
+	}
 	if ( 'variable' === $operand['type'] ) {
 		if ( array_key_exists( $key, $variables ) ) { return $variables[ $key ]; }
 		return ps_pen_paper_physics_program_error( sprintf( __( 'Die Variable „%s“ wurde in diesem Ablauf noch nicht gespeichert.', 'ps-pen-paper' ), $key ) );
@@ -317,6 +323,23 @@ function ps_pen_paper_physics_program_operand( $operand, $facts, $state, $variab
 	if ( array_key_exists( $key, $state ) ) { return $state[ $key ]; }
 	if ( array_key_exists( $key, $facts ) ) { return $facts[ $key ]; }
 	return ps_pen_paper_physics_program_error( sprintf( __( 'Die benötigte Quelle „%s“ ist nicht verfügbar.', 'ps-pen-paper' ), $key ) );
+}
+
+function ps_pen_paper_physics_program_apply_math( $total, $operator, $value, $rounding ) {
+	if ( 'divide' === $operator ) {
+		if ( 0 === $value ) {
+			return new WP_Error( 'physics_division_by_zero', __( 'Division durch null ist nicht möglich. Prüfe den Divisor; es wurde nichts verändert.', 'ps-pen-paper' ) );
+		}
+		$result = intdiv( $total, $value );
+		$remainder = $total % $value;
+		$sign = ( $total < 0 ) !== ( $value < 0 ) ? -1 : 1;
+		if ( 0 !== $remainder && ( ( 'down' === $rounding && $sign < 0 ) ||
+			( 'up' === $rounding && $sign > 0 ) ||
+			( 'nearest' === $rounding && abs( $remainder ) * 2 >= abs( $value ) ) ) ) { $result += $sign; }
+		return $result;
+	}
+	if ( 'multiply' === $operator ) { return $total * $value; }
+	return $total + ( 'add' === $operator ? $value : -$value );
 }
 
 function ps_pen_paper_physics_program_event_valid( $event, $event_tags ) {
@@ -334,9 +357,16 @@ function ps_pen_paper_physics_program_event_valid( $event, $event_tags ) {
 	return true;
 }
 
-function ps_pen_paper_physics_program_event_value( $step, $event, $event_tags ) {
+function ps_pen_paper_physics_program_event_value( $step, $event, $event_tags, $symbols = array() ) {
 	if ( null === $event ) {
 		return ps_pen_paper_physics_program_error( __( 'Für diesen Baustein fehlt ein Ereigniskontext. Wähle in der Vorschau ein Ereignis.', 'ps-pen-paper' ) );
+	}
+	if ( in_array( $step['source'], array( 'tag', 'category' ), true ) && wp_is_uuid( $step['key'] ) ) {
+		$symbol = $symbols[ $step['key'] ] ?? null;
+		if ( ! $symbol || $step['source'] !== $symbol['kind'] ) {
+			return ps_pen_paper_physics_program_error( __( 'Die Symbolkennung ist für diesen Ereigniswert nicht verfügbar.', 'ps-pen-paper' ) );
+		}
+		$step['key'] = $symbol['value'];
 	}
 	switch ( $step['source'] ) {
 		case 'event': return $event['event'];
@@ -373,8 +403,7 @@ function ps_pen_paper_physics_program_event_value( $step, $event, $event_tags ) 
 	return ps_pen_paper_physics_program_error( __( 'Dieser Ereigniswert ist im aktuellen Kontext nicht verfügbar oder ungültig.', 'ps-pen-paper' ) );
 }
 
-// This simulation does not authorize sources, write state, or create execution receipts.
-function ps_pen_paper_physics_program_event_preview( $program, $programs, $triggers, $event_tags, $event, $facts, $state, $allowed_dice, $program_id = null, $deadline = null, $replay = null, $allowed_mechanics = array( 'sum' ), $legacy_implicit_sum = false ) {
+function ps_pen_paper_physics_program_event_selection( $program, $programs, $triggers, $event_tags, $event, $program_id = null ) {
 	if ( ! ps_pen_paper_physics_program_valid( $program ) || ! ps_pen_paper_physics_programs_valid( $programs ) ||
 		( null !== $program_id && ( ! is_string( $program_id ) || ! wp_is_uuid( $program_id ) ) ) ||
 		! is_array( $triggers ) || ! ps_pen_paper_physics_program_event_valid( $event, $event_tags ) ) {
@@ -409,6 +438,31 @@ function ps_pen_paper_physics_program_event_preview( $program, $programs, $trigg
 		if ( is_wp_error( $matches ) ) { return $matches; }
 		if ( $matches ) { $selected[ $id ] = array( 'program' => $candidate, 'global' => $global, 'trigger' => $trigger ); }
 	}
+	return $selected;
+}
+
+function ps_pen_paper_physics_program_event_relevant( $program, $programs, $selected, $program_id = null ) {
+	if ( null !== $program_id ) { $programs[ $program_id ] = $program; }
+	$relevant = array();
+	if ( null !== $program_id ) { $relevant[ $program_id ] = $program; }
+	$roots = array( $program );
+	foreach ( $selected as $id => $selection ) {
+		$relevant[ $id ] = $selection['program'];
+		$roots[] = $selection['program'];
+	}
+	foreach ( $roots as $root ) {
+		$dependencies = ps_pen_paper_physics_program_snapshots( $root, $programs );
+		if ( is_wp_error( $dependencies ) ) { return $dependencies; }
+		foreach ( $dependencies as $id => $dependency ) { $relevant[ $id ] = $dependency; }
+	}
+	return $relevant;
+}
+
+// This simulation does not authorize sources, write state, or create execution receipts.
+function ps_pen_paper_physics_program_event_preview( $program, $programs, $triggers, $event_tags, $event, $facts, $state, $allowed_dice, $program_id = null, $deadline = null, $replay = null, $allowed_mechanics = array( 'sum' ), $legacy_implicit_sum = false, $symbols = array() ) {
+	$selected = ps_pen_paper_physics_program_event_selection( $program, $programs, $triggers, $event_tags, $event, $program_id );
+	if ( is_wp_error( $selected ) ) { return $selected; }
+	if ( null !== $program_id ) { $programs[ $program_id ] = $program; }
 	$runs = array(); $protected = array(); $dice_count = 0;
 	$selected['local'] = array( 'program' => $program, 'global' => null, 'trigger' => null );
 	if ( null !== $replay && ( ! is_array( $replay ) || array_keys( $replay ) !== array_keys( $selected ) ) ) {
@@ -426,7 +480,7 @@ function ps_pen_paper_physics_program_event_preview( $program, $programs, $trigg
 			$rolls = $record['rolls']; $steps = $record['steps'];
 		}
 		$run = ps_pen_paper_physics_program_preview( $selection['program'], $programs, $facts, $state, $allowed_dice,
-			'local' === $id ? $program_id : $id, $deadline, $rolls, $steps, $event, $event_tags, $allowed_mechanics, $legacy_implicit_sum );
+			'local' === $id ? $program_id : $id, $deadline, $rolls, $steps, $event, $event_tags, $allowed_mechanics, $legacy_implicit_sum, $symbols );
 		if ( is_wp_error( $run ) ) { return $run; }
 		$touched = array();
 		foreach ( $run['trace'] as $step ) {
@@ -460,7 +514,7 @@ function ps_pen_paper_physics_program_event_preview( $program, $programs, $trigg
 }
 
 // The caller must persist the complete catalog and validate permissions and field bounds separately.
-function ps_pen_paper_physics_program_event_replay( $program, $programs, $triggers, $event_tags, $event, $facts, $state, $allowed_dice, $program_id, $saved, $deadline, $allowed_mechanics = array( 'sum' ), $legacy_implicit_sum = false ) {
+function ps_pen_paper_physics_program_event_replay( $program, $programs, $triggers, $event_tags, $event, $facts, $state, $allowed_dice, $program_id, $saved, $deadline, $allowed_mechanics = array( 'sum' ), $legacy_implicit_sum = false, $symbols = array() ) {
 	if ( ! is_array( $saved ) || array( 'event', 'event_tags', 'global_runs', 'result' ) !== array_keys( $saved ) ||
 		! is_array( $saved['global_runs'] ) || array_values( $saved['global_runs'] ) !== $saved['global_runs'] ||
 		! is_array( $saved['result'] ) ) {
@@ -492,7 +546,7 @@ function ps_pen_paper_physics_program_event_replay( $program, $programs, $trigge
 		$replay[ $id ] = array( 'steps' => count( $result['trace'] ), 'rolls' => $rolls );
 	}
 	$result = ps_pen_paper_physics_program_event_preview( $program, $programs, $triggers, $event_tags, $event,
-		$facts, $state, $allowed_dice, $program_id, $deadline, $replay, $allowed_mechanics, $legacy_implicit_sum );
+		$facts, $state, $allowed_dice, $program_id, $deadline, $replay, $allowed_mechanics, $legacy_implicit_sum, $symbols );
 	if ( is_wp_error( $result ) ) { return $result; }
 	return $result === $saved ? $result : ps_pen_paper_physics_program_error( __( 'Der gespeicherte Ereignisablauf stimmt nicht mit den eingefrorenen Regeln und Würfeln überein.', 'ps-pen-paper' ) );
 }
@@ -854,36 +908,51 @@ function ps_pen_paper_physics_program_symbol_refs_valid( $program, $symbols ) {
 	return true;
 }
 
-function ps_pen_paper_physics_program_compile_symbols( $program, $symbols ) {
-	if ( ! ps_pen_paper_physics_program_valid( $program ) ||
-		! ps_pen_paper_physics_program_symbol_refs_valid( $program, $symbols ) ) {
-		return ps_pen_paper_physics_program_error( __( 'Eine verwendete Symbolkennung fehlt oder passt nicht zum Baustein.', 'ps-pen-paper' ) );
+function ps_pen_paper_physics_program_symbols_valid( $symbols ) {
+	if ( ! is_array( $symbols ) || array_values( $symbols ) !== $symbols ) { return false; }
+	$ids = array();
+	foreach ( $symbols as $symbol ) {
+		if ( ! is_array( $symbol ) || ! is_string( $symbol['id'] ?? null ) || ! wp_is_uuid( $symbol['id'] ) ||
+			isset( $ids[ $symbol['id'] ] ) || ! in_array( $symbol['kind'] ?? null,
+				array( 'source', 'tag', 'category', 'group', 'item', 'bestiary_entry', 'physics_rule', 'event_trigger' ), true ) ||
+			! ps_pen_paper_physics_program_key( $symbol['value'] ?? null ) || ! is_bool( $symbol['active'] ?? null ) ) { return false; }
+		$ids[ $symbol['id'] ] = true;
+	}
+	return true;
+}
+
+function ps_pen_paper_physics_program_symbol_snapshot( $program, $programs, $symbols ) {
+	if ( ! ps_pen_paper_physics_program_valid( $program ) || ! ps_pen_paper_physics_programs_valid( $programs ) ||
+		! ps_pen_paper_physics_program_symbols_valid( $symbols ) ) {
+		return ps_pen_paper_physics_program_error( __( 'Die Regeln oder der Symbolindex sind ungültig.', 'ps-pen-paper' ) );
 	}
 	$by_id = array_column( $symbols, null, 'id' );
-	$walk = static function ( &$steps ) use ( &$walk, $by_id ) {
-		foreach ( $steps as &$step ) {
-			if ( isset( $step['operand'] ) && 'symbol' === $step['operand']['type'] ) {
-				$symbol = $by_id[ $step['operand']['value'] ];
-				$step['operand'] = 'source' === $symbol['kind']
-					? array( 'type' => 'source', 'value' => $symbol['value'] )
-					: array( 'type' => 'literal', 'value' => $symbol['value'] );
-			}
-			if ( 'effect' === $step['type'] && wp_is_uuid( $step['target'] ) ) {
-				$step['target'] = $by_id[ $step['target'] ]['value'];
-			}
-			if ( 'event' === $step['type'] && in_array( $step['source'], array( 'tag', 'category' ), true ) &&
-				wp_is_uuid( $step['key'] ) ) {
-				$step['key'] = $by_id[ $step['key'] ]['value'];
-			}
-			if ( 'condition' === $step['type'] ) {
-				$walk( $step['then'] );
-				$walk( $step['else'] );
+	$referenced = array();
+	foreach ( array_merge( array( $program ), array_values( $programs ) ) as $candidate ) {
+		if ( ! ps_pen_paper_physics_program_symbol_refs_valid( $candidate, $symbols ) ) {
+			return ps_pen_paper_physics_program_error( __( 'Eine verwendete Symbolkennung fehlt oder passt nicht zum Baustein.', 'ps-pen-paper' ) );
+		}
+		$lists = array( $candidate['steps'] );
+		while ( $lists ) {
+			foreach ( array_pop( $lists ) as $step ) {
+				if ( isset( $step['operand'] ) && 'symbol' === $step['operand']['type'] ) {
+					$referenced[ $step['operand']['value'] ] = true;
+				}
+				if ( 'effect' === $step['type'] && wp_is_uuid( $step['target'] ) ) { $referenced[ $step['target'] ] = true; }
+				if ( 'event' === $step['type'] && in_array( $step['source'], array( 'tag', 'category' ), true ) && wp_is_uuid( $step['key'] ) ) {
+					$referenced[ $step['key'] ] = true;
+				}
+				if ( 'condition' === $step['type'] ) { $lists[] = $step['then']; $lists[] = $step['else']; }
 			}
 		}
-		unset( $step );
-	};
-	$walk( $program['steps'] );
-	return $program;
+	}
+	ksort( $referenced, SORT_STRING );
+	$snapshot = array();
+	foreach ( $referenced as $id => $_ ) {
+		$symbol = $by_id[ $id ];
+		$snapshot[] = array( 'id' => $id, 'kind' => $symbol['kind'], 'value' => $symbol['value'], 'active' => $symbol['active'] );
+	}
+	return $snapshot;
 }
 
 function ps_pen_paper_physics_reconcile_symbols( $index, $document ) {
@@ -1116,6 +1185,10 @@ function ps_pen_paper_rename_physics_symbol( $universe_id, $symbol_id, $label, $
 
 function ps_pen_paper_physics_source_index( $universe_id, $internal = false, $include_symbols = true, $document_override = null, $sync_catalogue = false ) {
 	$universe = is_int( $universe_id ) ? ps_pen_paper_get_universe( $universe_id ) : null;
+	if ( ! $universe && $internal && $sync_catalogue && null !== $document_override && is_int( $universe_id ) ) {
+		$pending = ps_pen_paper_record_post( $universe_id );
+		if ( $pending && 'pspp_universe' === $pending->post_type && 'draft' === $pending->post_status ) { $universe = $pending; }
+	}
 	if ( ! $universe || ( ! $internal && ! ps_pen_paper_can_manage_universe( $universe ) ) ) {
 		return new WP_Error( 'physics_index_forbidden', __( 'Der Quellenindex ist nur für die Universumsleitung verfügbar.', 'ps-pen-paper' ) );
 	}
@@ -1200,17 +1273,30 @@ function ps_pen_paper_physics_player_preview( $campaign_id, $epoch, $program, $d
 	$link = ps_pen_paper_get_universe_link( $campaign_id );
 	if ( is_wp_error( $link ) ) { return $link; }
 	if ( ! $link['universe_id'] ) { return ps_pen_paper_physics_program_error( __( 'Für diese Runde ist kein Universum verknüpft.', 'ps-pen-paper' ) ); }
-	$source_index = ps_pen_paper_physics_source_index( $link['universe_id'], true );
+	$source_index = ps_pen_paper_physics_source_index( $link['universe_id'], true, true, null, true );
 	if ( is_wp_error( $source_index ) ) { return $source_index; }
-	$program = ps_pen_paper_physics_program_compile_symbols( $program, $source_index['symbols'] );
-	if ( is_wp_error( $program ) ) { return $program; }
-	$keys = array(); $lists = array( $program['steps'] );
+	$symbols = $source_index['symbols'];
+	if ( ! ps_pen_paper_physics_program_symbols_valid( $symbols ) || ! ps_pen_paper_physics_program_symbol_refs_valid( $program, $symbols ) ) {
+		return ps_pen_paper_physics_program_error( __( 'Eine verwendete Symbolkennung fehlt oder passt nicht zum Baustein.', 'ps-pen-paper' ) );
+	}
+	$symbols_by_id = array_column( $symbols, null, 'id' );
+	$keys = array(); $symbol_uses = array(); $known_values = array(); $lists = array( $program['steps'] );
 	while ( $lists ) {
 		foreach ( array_pop( $lists ) as $step ) {
 			if ( in_array( $step['type'], array( 'effect', 'macro', 'global', 'event' ), true ) ) {
 				return ps_pen_paper_physics_program_error( __( 'Die Spielervorschau unterstützt noch keine Wirkungen, Regelaufrufe oder Ereignisse.', 'ps-pen-paper' ) );
 			}
-			if ( isset( $step['operand'] ) && 'source' === $step['operand']['type'] ) { $keys[ $step['operand']['value'] ] = true; }
+			if ( isset( $step['operand'] ) && 'literal' === $step['operand']['type'] && is_string( $step['operand']['value'] ) ) {
+				$known_values[ $step['operand']['value'] ] = true;
+			}
+			if ( isset( $step['operand'] ) && 'source' === $step['operand']['type'] ) {
+				$keys[ $step['operand']['value'] ] = true; $known_values[ $step['operand']['value'] ] = true;
+			}
+			if ( isset( $step['operand'] ) && 'symbol' === $step['operand']['type'] ) {
+				$symbol = $symbols_by_id[ $step['operand']['value'] ];
+				$symbol_uses[ $symbol['id'] ] = $symbol;
+				if ( 'source' === $symbol['kind'] ) { $keys[ $symbol['value'] ] = true; }
+			}
 			if ( 'condition' === $step['type'] ) { $lists[] = $step['then']; $lists[] = $step['else']; }
 		}
 	}
@@ -1221,12 +1307,22 @@ function ps_pen_paper_physics_player_preview( $campaign_id, $epoch, $program, $d
 	if ( ! $character || (int) $character->post_author !== get_current_user_id() ) {
 		return new WP_Error( 'player_character_unavailable', __( 'Dein aktiver Spielcharakter ist nicht verfügbar.', 'ps-pen-paper' ), array( 'status' => 409 ) );
 	}
-	return ps_pen_paper_with_item_character_locks( $campaign, array( $character ), function () use ( $campaign_id, $epoch, $program, $deadline, $keys, $character ) {
+	return ps_pen_paper_with_item_character_locks( $campaign, array( $character ), function () use ( $campaign_id, $epoch, $program, $deadline, $keys, $character, $symbols, $symbol_uses, $known_values, $link ) {
 		$campaign = ps_pen_paper_get_campaign( $campaign_id );
 		if ( ! $campaign || ! ps_pen_paper_can_access_site() || ! ps_pen_paper_can_view_campaign( $campaign ) ||
 			ps_pen_paper_scope_epoch( $campaign_id ) !== $epoch ) {
 			return new WP_Error( 'scope_changed', __( 'Die Runde oder deine Berechtigung wurde geändert. Bitte lade die Seite neu.', 'ps-pen-paper' ), array( 'status' => 409 ) );
 		}
+		$current_link = ps_pen_paper_get_universe_link( $campaign_id );
+		if ( is_wp_error( $current_link ) ) { return $current_link; }
+		if ( $current_link['universe_id'] !== $link['universe_id'] ) {
+			return new WP_Error( 'scope_changed', __( 'Die Runde oder dein Universum wurde geändert. Bitte lade die Seite neu.', 'ps-pen-paper' ), array( 'status' => 409 ) );
+		}
+		$universe = ps_pen_paper_get_universe( $current_link['universe_id'] );
+		if ( ! $universe ) {
+			return new WP_Error( 'scope_changed', __( 'Das Universum ist nicht mehr verfügbar. Bitte lade die Seite neu.', 'ps-pen-paper' ), array( 'status' => 409 ) );
+		}
+		$manage_universe = ps_pen_paper_can_manage_universe( $universe );
 		$round = ps_pen_paper_play_round( $campaign_id );
 		if ( is_wp_error( $round ) ) { return $round; }
 		$participant = $round && 'completed' !== $round['status'] ? ps_pen_paper_play_participant( $round, get_current_user_id() ) : null;
@@ -1256,6 +1352,13 @@ function ps_pen_paper_physics_player_preview( $campaign_id, $epoch, $program, $d
 			$values[ 'actor:' . $field['id'] ] = $value;
 		}
 		$facts = array(); $slots = ps_pen_paper_equipment_display_slots( $schema );
+		$inventory_sources = array();
+		foreach ( $gear['active']['items'] as $instance ) {
+			$item = $instance['item'];
+			foreach ( array_merge( $item['tags'] ?? array(), $item['categories'] ?? array() ) as $known ) { $known_values[ $known ] = true; }
+			foreach ( $item['tags'] ?? array() as $tag ) { $inventory_sources[ 'actor:inventory:tag:' . $tag ] = true; }
+			if ( ! empty( $item['entry_tag'] ) ) { $inventory_sources[ 'actor:inventory:entry:' . $item['entry_tag'] ] = true; }
+		}
 		foreach ( $keys as $key => $_ ) {
 			if ( 'actor:name' === $key ) { $facts[ $key ] = $state['active']['name']; }
 			elseif ( array_key_exists( $key, $resource_maxima ) ) { $facts[ $key ] = $resource_maxima[ $key ]; }
@@ -1281,18 +1384,38 @@ function ps_pen_paper_physics_player_preview( $campaign_id, $epoch, $program, $d
 				}
 			}
 		}
+		if ( ! $manage_universe ) {
+			foreach ( $symbol_uses as $symbol ) {
+				$key = $symbol['value'];
+				if ( 'source' === $symbol['kind'] ) {
+					$allowed = ( array_key_exists( $key, $values ) || array_key_exists( $key, $facts ) ) &&
+						( 0 !== strpos( $key, 'actor:inventory:' ) || isset( $inventory_sources[ $key ] ) || isset( $known_values[ $key ] ) );
+				} else {
+					$allowed = $key === $symbol['id'] || isset( $known_values[ $key ] ) ||
+						( 'group' === $symbol['kind'] && in_array( $key, array( 'item', 'npc', 'event', 'physics_rule', 'trigger', 'source', 'category', 'tag' ), true ) );
+				}
+				if ( ! $allowed ) {
+					return new WP_Error( 'player_physics_source_forbidden', __( 'Dieses Symbol ist in deiner Spielervorschau nicht verfügbar.', 'ps-pen-paper' ), array( 'status' => 403 ) );
+				}
+			}
+		}
 		return ps_pen_paper_physics_program_preview( $program, array(), $facts, $values, $rules['dice'], null, $deadline,
-			null, null, null, null, ps_pen_paper_allowed_dice_mechanics( $rules ) );
+			null, null, null, null, ps_pen_paper_allowed_dice_mechanics( $rules ), false, $symbols );
 	} );
 }
 
-function ps_pen_paper_physics_program_catalogue_keys( $program, $programs, $triggers, $program_id, $include_all_globals = false ) {
+function ps_pen_paper_physics_program_catalogue_keys( $program, $programs, $triggers, $program_id, $include_all_globals = false, $symbols = array(), $selected_globals = null ) {
+	if ( ! ps_pen_paper_physics_program_symbols_valid( $symbols ) ) {
+		return ps_pen_paper_physics_program_error( __( 'Der Symbolindex für die Katalogquellen ist ungültig.', 'ps-pen-paper' ) );
+	}
+	$by_id = array_column( $symbols, null, 'id' );
 	$selected = array( $program );
 	foreach ( $programs as $id => $candidate ) {
 		$global = ps_pen_paper_physics_program_global( $candidate );
 		if ( $id !== $program_id && $global && $global['enabled'] &&
+			( null !== $selected_globals ? isset( $selected_globals[ $id ] ) :
 			( $include_all_globals || ( 'program_execution' === ( $triggers[ $global['trigger'] ]['event'] ?? null ) &&
-				empty( $triggers[ $global['trigger'] ]['tags'] ) ) ) ) { $selected[] = $candidate; }
+				empty( $triggers[ $global['trigger'] ]['tags'] ) ) ) ) ) { $selected[] = $candidate; }
 	}
 	$keys = array(); $visited = array();
 	while ( $selected ) {
@@ -1300,10 +1423,17 @@ function ps_pen_paper_physics_program_catalogue_keys( $program, $programs, $trig
 		$lists = array( $current['steps'] );
 		while ( $lists ) {
 			foreach ( array_pop( $lists ) as $step ) {
-				if ( isset( $step['operand'] ) && 'source' === $step['operand']['type'] &&
-					preg_match( '/^(item|npc):([0-9a-f-]{36}):(entry_tag|level|property:.+|value:.+|tag:.+)$/iD', $step['operand']['value'], $match ) &&
+				$source = null;
+				if ( isset( $step['operand'] ) && 'source' === $step['operand']['type'] ) { $source = $step['operand']['value']; }
+				if ( isset( $step['operand'] ) && 'symbol' === $step['operand']['type'] ) {
+					$symbol = $by_id[ $step['operand']['value'] ] ?? null;
+					if ( ! $symbol ) { return ps_pen_paper_physics_program_error( __( 'Eine verwendete Symbolkennung fehlt.', 'ps-pen-paper' ) ); }
+					if ( 'source' === $symbol['kind'] ) { $source = $symbol['value']; }
+				}
+				if ( null !== $source &&
+					preg_match( '/^(item|npc):([0-9a-f-]{36}):(entry_tag|level|property:.+|value:.+|tag:.+)$/iD', $source, $match ) &&
 					wp_is_uuid( $match[2] ) ) {
-					$keys[ $step['operand']['value'] ] = true;
+					$keys[ $source ] = true;
 				}
 				if ( 'condition' === $step['type'] ) { $lists[] = $step['then']; $lists[] = $step['else']; }
 				if ( 'macro' === $step['type'] && ! isset( $visited[ $step['id'] ] ) && isset( $programs[ $step['id'] ] ) ) {
@@ -1390,7 +1520,7 @@ function ps_pen_paper_physics_program_catalogue_facts( $keys, $sources ) {
 function ps_pen_paper_physics_program_catalogue_sources( $universe_id, $keys, $internal = false ) {
 	$sources = array( 'items' => array(), 'npcs' => array() );
 	if ( ! $keys ) { return $sources; }
-	$index = ps_pen_paper_physics_source_index( $universe_id, $internal );
+	$index = ps_pen_paper_physics_source_index( $universe_id, $internal, true, null, $internal );
 	if ( is_wp_error( $index ) ) { return $index; }
 	$wanted = array( 'items' => array(), 'npcs' => array() );
 	foreach ( $keys as $key ) {
@@ -1477,30 +1607,30 @@ function ps_pen_paper_physics_program_character_preview( $universe_id, $revision
 		$programs = $document['physics_programs'] ?? array();
 		$source_index = ps_pen_paper_physics_source_index( $universe_id );
 		if ( is_wp_error( $source_index ) ) { return $source_index; }
-		$compiled_program = ps_pen_paper_physics_program_compile_symbols( $program, $source_index['symbols'] );
-		if ( is_wp_error( $compiled_program ) ) { return $compiled_program; }
-		foreach ( $programs as $id => $saved_program ) {
-			$programs[ $id ] = ps_pen_paper_physics_program_compile_symbols( $saved_program, $source_index['symbols'] );
-			if ( is_wp_error( $programs[ $id ] ) ) { return $programs[ $id ]; }
-		}
-		$program = $compiled_program;
 		$triggers = ps_pen_paper_physics_program_triggers( $document );
 		$event_tags = ps_pen_paper_physics_event_tags( $document );
 		$event = array( 'event' => 'program_execution', 'tags' => array(), 'properties' => array(), 'reaction_total' => null,
 			'success' => null, 'kind' => null, 'categories' => array(), 'entry_tag' => null );
 		$root_id = '' === $program_id ? null : $program_id;
-		$source_keys = ps_pen_paper_physics_program_catalogue_keys( $program, $programs, $triggers, $root_id );
+		$selected = ps_pen_paper_physics_program_event_selection( $program, $programs, $triggers, $event_tags, $event, $root_id );
+		if ( is_wp_error( $selected ) ) { return $selected; }
+		$relevant = ps_pen_paper_physics_program_event_relevant( $program, $programs, $selected, $root_id );
+		if ( is_wp_error( $relevant ) ) { return $relevant; }
+		$symbols = ps_pen_paper_physics_program_symbol_snapshot( $program, $relevant, $source_index['symbols'] );
+		if ( is_wp_error( $symbols ) ) { return $symbols; }
+		$source_keys = ps_pen_paper_physics_program_catalogue_keys( $program, $programs, $triggers, $root_id, false, $symbols, $selected );
+		if ( is_wp_error( $source_keys ) ) { return $source_keys; }
 		$sources = ps_pen_paper_physics_program_catalogue_sources( $universe_id, $source_keys );
 		if ( is_wp_error( $sources ) ) { return $sources; }
 		$facts = ps_pen_paper_physics_program_catalogue_facts( $source_keys, $sources );
 		if ( is_wp_error( $facts ) ) { return $facts; }
 		if ( null !== $replay_sequence ) {
 			$sequence = ps_pen_paper_physics_program_event_replay( $program, $programs, $triggers, $event_tags, $event,
-				$facts, $state, $rules['dice'], $root_id, $replay_sequence, $deadline, ps_pen_paper_allowed_dice_mechanics( $rules ) );
+				$facts, $state, $rules['dice'], $root_id, $replay_sequence, $deadline, ps_pen_paper_allowed_dice_mechanics( $rules ), false, $symbols );
 		} else {
 			$replay = null === $replay_rolls ? null : array( 'local' => array( 'steps' => PHP_INT_MAX, 'rolls' => $replay_rolls ) );
 			$sequence = ps_pen_paper_physics_program_event_preview( $program, $programs, $triggers, $event_tags, $event,
-				$facts, $state, $rules['dice'], $root_id, $deadline, $replay, ps_pen_paper_allowed_dice_mechanics( $rules ) );
+				$facts, $state, $rules['dice'], $root_id, $deadline, $replay, ps_pen_paper_allowed_dice_mechanics( $rules ), false, $symbols );
 		}
 		if ( is_wp_error( $sequence ) ) { return $sequence; }
 		$result = $sequence['result'];
@@ -1566,18 +1696,14 @@ function ps_pen_paper_physics_program_character_preview( $universe_id, $revision
 		if ( ! $details ) { return $sequence['global_runs'] ? $sequence : $result; }
 		$output = array( 'result' => $result, 'rules' => $rules, 'bounds' => $bounds, 'states' => $raw_states,
 			'effects' => array( 'states' => $effect_states, 'steps' => $effect_steps ), 'aliases' => $aliases );
-		$has_event_step = false;
-		foreach ( $result['trace'] as $entry ) { if ( 'event' === $entry['type'] ) { $has_event_step = true; break; } }
-		if ( $sequence['global_runs'] || $has_event_step || $source_keys ) {
-			$output['sequence'] = $sequence; $output['programs'] = $programs; $output['triggers'] = $triggers;
-		}
-		if ( $source_keys ) { $output['catalogue_sources'] = $sources; }
+		$output['sequence'] = $sequence; $output['programs'] = $programs; $output['triggers'] = $triggers;
+		$output['catalogue_sources'] = $sources; $output['symbols'] = $symbols;
 		return $output;
 	} );
 }
 
 // Callers authorize and resolve all sources before passing them to the interpreter.
-function ps_pen_paper_physics_program_preview( $program, $programs, $facts, $state, $allowed_dice, $program_id = null, $deadline = null, $replay_rolls = null, $expected_steps = null, $event = null, $event_tags = null, $allowed_mechanics = array( 'sum' ), $legacy_implicit_sum = false ) {
+function ps_pen_paper_physics_program_preview( $program, $programs, $facts, $state, $allowed_dice, $program_id = null, $deadline = null, $replay_rolls = null, $expected_steps = null, $event = null, $event_tags = null, $allowed_mechanics = array( 'sum' ), $legacy_implicit_sum = false, $symbols = array() ) {
 	if ( ! is_array( $facts ) || ! is_array( $state ) || ! is_array( $allowed_dice ) || ! is_array( $allowed_mechanics ) ||
 		array_values( $allowed_mechanics ) !== $allowed_mechanics || array_intersect_key( $facts, $state ) ) {
 		return ps_pen_paper_physics_program_error( __( 'Der Ausführungskontext ist ungültig oder enthält doppelte Quellen.', 'ps-pen-paper' ) );
@@ -1605,6 +1731,16 @@ function ps_pen_paper_physics_program_preview( $program, $programs, $facts, $sta
 	}
 	$snapshots = ps_pen_paper_physics_program_snapshots( $program, $programs, $program_id );
 	if ( is_wp_error( $snapshots ) ) { return $snapshots; }
+	if ( ! ps_pen_paper_physics_program_symbols_valid( $symbols ) ||
+		! ps_pen_paper_physics_program_symbol_refs_valid( $program, $symbols ) ) {
+		return ps_pen_paper_physics_program_error( __( 'Eine verwendete Symbolkennung fehlt oder passt nicht zum Baustein.', 'ps-pen-paper' ) );
+	}
+	foreach ( $snapshots as $snapshot ) {
+		if ( ! ps_pen_paper_physics_program_symbol_refs_valid( $snapshot, $symbols ) ) {
+			return ps_pen_paper_physics_program_error( __( 'Eine verwendete Symbolkennung fehlt oder passt nicht zum Baustein.', 'ps-pen-paper' ) );
+		}
+	}
+	$symbols_by_id = array_column( $symbols, null, 'id' );
 	$initial_state = $state; $value = null; $variables = array(); $trace = array(); $dice_count = 0; $roll_index = 0;
 	$memory_limit = null === $deadline ? 0 : wp_convert_hr_to_bytes( ini_get( 'memory_limit' ) );
 	$stack = array( array( 'steps' => $program['steps'], 'next' => 0, 'path' => 'root' ) );
@@ -1625,7 +1761,7 @@ function ps_pen_paper_physics_program_preview( $program, $programs, $facts, $sta
 		$path = $stack[ $frame ]['path'] . '/' . ( $index + 1 );
 		$operand = null;
 		if ( isset( $step['operand'] ) ) {
-			$operand = ps_pen_paper_physics_program_operand( $step['operand'], $facts, $state, $variables );
+			$operand = ps_pen_paper_physics_program_operand( $step['operand'], $facts, $state, $variables, $symbols_by_id );
 			if ( is_wp_error( $operand ) ) { return new WP_Error( $operand->get_error_code(), $operand->get_error_message(), array( 'path' => $path ) ); }
 		}
 		$entry = array( 'path' => $path, 'type' => $step['type'] );
@@ -1644,8 +1780,7 @@ function ps_pen_paper_physics_program_preview( $program, $programs, $facts, $sta
 				if ( ! is_int( $value ) || ! is_int( $operand ) ) {
 					return ps_pen_paper_physics_program_step_error( $path, sprintf( __( 'Baustein %s benötigt zwei Zahlen.', 'ps-pen-paper' ), $path ) );
 				}
-				$term = array( 'operator' => $step['operator'], 'rounding' => $step['rounding'] );
-				$value = ps_pen_paper_physics_apply_term( $value, $term, $operand );
+				$value = ps_pen_paper_physics_program_apply_math( $value, $step['operator'], $operand, $step['rounding'] );
 				if ( is_wp_error( $value ) ) { return new WP_Error( $value->get_error_code(), $value->get_error_message(), array( 'path' => $path ) ); }
 				if ( abs( $value ) > 1000000 ) { return ps_pen_paper_physics_program_step_error( $path, sprintf( __( 'Das Ergebnis von Baustein %s liegt außerhalb des erlaubten Zahlenbereichs.', 'ps-pen-paper' ), $path ) ); }
 				break;
@@ -1666,14 +1801,15 @@ function ps_pen_paper_physics_program_preview( $program, $programs, $facts, $sta
 				$stack[] = array( 'steps' => $step[ $branch ], 'next' => 0, 'path' => $path . '/' . $branch );
 				break;
 			case 'effect':
-				if ( ! array_key_exists( $step['target'], $state ) || ! is_int( $state[ $step['target'] ] ) || ! is_int( $value ) ) {
+				$target = wp_is_uuid( $step['target'] ) ? $symbols_by_id[ $step['target'] ]['value'] : $step['target'];
+				if ( ! array_key_exists( $target, $state ) || ! is_int( $state[ $target ] ) || ! is_int( $value ) ) {
 					return ps_pen_paper_physics_program_step_error( $path, sprintf( __( 'Baustein %s benötigt ein verfügbares Zahlenziel und einen Zahlenwert.', 'ps-pen-paper' ), $path ) );
 				}
-				$before = $state[ $step['target'] ];
+				$before = $state[ $target ];
 				$after = 'set' === $step['operator'] ? $value : $before + ( 'add' === $step['operator'] ? $value : -$value );
 				if ( abs( $after ) > 1000000 ) { return ps_pen_paper_physics_program_step_error( $path, sprintf( __( 'Die Wirkung von Baustein %s liegt außerhalb des erlaubten Zahlenbereichs.', 'ps-pen-paper' ), $path ) ); }
-				$state[ $step['target'] ] = $after;
-				$entry['target'] = $step['target']; $entry['before'] = $before; $entry['after'] = $after;
+				$state[ $target ] = $after;
+				$entry['target'] = $target; $entry['before'] = $before; $entry['after'] = $after;
 				break;
 			case 'limit':
 				if ( ! is_int( $value ) ) { return ps_pen_paper_physics_program_step_error( $path, sprintf( __( 'Baustein %s benötigt einen Zahlenwert.', 'ps-pen-paper' ), $path ) ); }
@@ -1721,7 +1857,7 @@ function ps_pen_paper_physics_program_preview( $program, $programs, $facts, $sta
 			case 'global':
 				break;
 			case 'event':
-				$value = ps_pen_paper_physics_program_event_value( $step, $event, $event_tags );
+				$value = ps_pen_paper_physics_program_event_value( $step, $event, $event_tags, $symbols_by_id );
 				if ( is_wp_error( $value ) ) { return ps_pen_paper_physics_program_step_error( $path, $value->get_error_message() ); }
 				break;
 			case 'message':

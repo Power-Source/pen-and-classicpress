@@ -49,9 +49,9 @@ try {
 	$check( ! is_wp_error( $rules ), 'V2 test rules could not be saved.' );
 	$field_id = $rules['fields'][0]['id'];
 	$document = ps_pen_paper_universe_document( $universe_id );
-	$unsynced_index = ps_pen_paper_physics_source_index( $universe_id );
-	$check( ! is_wp_error( $unsynced_index ) && $unsynced_index['symbol_index_sync_required'],
-		'New universes did not report that their symbol index needs synchronization.' );
+	$automatic_index = ps_pen_paper_physics_source_index( $universe_id );
+	$check( ! is_wp_error( $automatic_index ) && ! $automatic_index['symbol_index_sync_required'],
+		'Saving universe rules did not synchronize the symbol index.' );
 	$sync_request = new WP_REST_Request( 'POST' );
 	$sync_request->set_param( 'id', $universe_id );
 	$sync_request->set_header( 'content-type', 'application/json' );

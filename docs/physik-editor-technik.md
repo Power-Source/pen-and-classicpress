@@ -14,7 +14,7 @@ Die Bedienungsanleitung steht im [Handbuch](handbuch/25-universumsphysik.md).
 - [`includes/universe-physics-triggers.php`](../includes/universe-physics-triggers.php):
   Ereignis-Tags, Auslöserdefinitionen, Speicherung und Ereignisabgleich.
 - [`includes/universe-physics-execution.php`](../includes/universe-physics-execution.php):
-  Vorschau, bestätigte Ausführung, Transaktionen und V2-Belege.
+  Vorschau, bestätigte Ausführung, Transaktionen und Ausführungsbelege.
 - [`includes/item-use.php`](../includes/item-use.php) und
   [`includes/adventure-reactions.php`](../includes/adventure-reactions.php):
   V2-Ereignisdispatch für Gegenstandsgebrauch und NPC-Reaktionen.
@@ -46,12 +46,20 @@ zu ändern; der bisherige Quellname bleibt als Alias erhalten.
 Eigene Tags aus dem Editor werden mit `operation: "create_symbol"` als
 persistent gespeicherte Symbole angelegt.
 
-Der Abgleich erfolgt beim Öffnen des Editors oder ausdrücklich über die API,
-nicht automatisch beim Speichern einer Datenquelle. Er ergänzt neue Kennungen
-transaktional und lässt bestehende Kennungen bestehen. Entfernte Quellen bleiben
-im Register, werden aber als inaktiv angezeigt; bei Wiederherstellung mit
-demselben Quellschlüssel wird ihre UUID wiederverwendet. Der Index liest die
-aktuellen Quelldaten bei jedem Abruf; er speichert keine Kopie ihrer Werte.
+Der Abgleich erfolgt beim Anlegen und Ändern des Universums sowie beim
+Speichern von Universumsregelwerk, Charaktervorgaben, Ausrüstungsschema,
+Währung, Gegenstands- und Bestiariumseinträgen. Er gehört zur gleichen
+Transaktion wie die jeweilige Änderung; ein Fehler bricht diese ab. Der Editor
+gleicht zusätzlich beim Öffnen ab, und über die API kann der Abgleich
+ausdrücklich angestoßen werden. Ein neuer Registereintrag erhöht bei Änderungen
+an externen Quelldokumenten auch die Universumsrevision.
+
+Der Abgleich ergänzt neue Kennungen und lässt bestehende Kennungen bestehen.
+Entfernte Quellen bleiben im Register, werden aber als inaktiv angezeigt; bei
+Wiederherstellung mit demselben Quellschlüssel wird ihre UUID wiederverwendet.
+Der Index liest die aktuellen Quelldaten bei jedem Abruf; er speichert keine
+Kopie ihrer Werte. Direkte Datenbankänderungen und Wiederherstellungen außerhalb
+dieser Speicherpfade benötigen den Abgleich beim Öffnen oder über die API.
 Einige Quellschlüssel enthalten Eigenschaftsnamen. Wird ein solcher Name
 geändert, entsteht bislang eine neue Quelle statt einer Umbenennung mit
 UUID-Erhalt.
@@ -59,11 +67,28 @@ UUID-Erhalt.
 Neue Quellen-, Tag-, Kategorie- und Katalogwert-Referenzen im Editor werden als
 Symbol-UUIDs in Makros gespeichert. Beim Öffnen wandelt der Editor bekannte
 Legacy-Referenzen in UUIDs um; beim Speichern prüft der Server, ob jedes
-referenzierte Symbol vorhanden und für diesen Baustein zulässig ist. Die
-Laufzeit kompiliert UUIDs vor dem Interpreter in die vorhandenen typisierten
-Quellschlüssel. Alte, nicht auflösbare freie Quellen bleiben für
-Abwärtskompatibilität erhalten. Die internen Zustands- und Ereignisstrukturen
-verwenden vorerst weiterhin ihre bisherigen Schlüssel.
+referenzierte Symbol vorhanden und für diesen Baustein zulässig ist. Der
+Interpreter löst Symbol-UUIDs für Operanden, Wirkungsziele und
+Ereignisabfragen direkt auf. Das gilt für die lesende Spielervorschau, die
+Figurenvorschau und verbindliche Spielereignisse. Ausführungsbelege der
+Version 6 frieren die Symbole und Katalogdaten der ausgeführten lokalen und
+passenden globalen Regeln sowie ihrer aufgerufenen Regeln ein. Beide Zweige
+einer Bedingung werden dabei berücksichtigt. Fehlende Quellen in unbeteiligten
+Regeln blockieren die Ausführung nicht; verwendete fehlende oder inaktive
+Quellen werden weiterhin abgewiesen. Die Belegprüfung spielt den Ablauf mit
+eingefrorenen Regeln, Auslösern, Ergebnissen und Würfeln unabhängig vom
+aktuellen Index erneut ab. Ältere Belege der Versionen 2 bis 5 bleiben lesbar.
+Nicht auflösbare freie Altquellen bleiben für Abwärtskompatibilität erhalten.
+Die internen Zustands- und Ereignisstrukturen verwenden vorerst weiterhin ihre
+bisherigen Schlüssel.
+
+Die lesende Spielervorschau liest den Index intern, prüft aber weiterhin den
+Zugang zur Kampagne und den eigenen aktiven Spielcharakter. Ohne
+Universumsverwaltung sind symbolische Quellen auf verfügbare eigene
+Figurendaten beschränkt; Inventarsymbole, Tags und Kategorien sind nur mit
+bekanntem Wert oder aus dem eigenen Inventar nutzbar. Andere Symbole werden
+nicht mit ihren privaten Katalogwerten ausgegeben. Normale Katalogzugriffe
+behalten ihre Berechtigungsprüfung.
 
 Die Auslöser prüfen Ereignistyp, Ereignis-Tags, Eintrags-Tags und – je nach
 Definition – Kategorien, Gegenstandsarten, Eigenschaften oder NPC-Ergebnis.
@@ -99,6 +124,11 @@ node --check assets/program-editor.js
 node tests/program-library-ui.js
 node tests/program-source-ui.js
 php tests/physics-symbol-sync.php
+php tests/physics-sync-write.php
+php tests/physics-sync-catalogue.php
+php tests/physics-program-runtime.php
+php tests/physics-execution-preflight.php
+php tests/physics-symbol-receipts.php
 wp eval-file tests/universe-physics-calculation-integration.php
 wp eval-file tests/universe-physics-integration.php
 ```

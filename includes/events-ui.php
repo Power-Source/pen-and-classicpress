@@ -34,7 +34,7 @@ function ps_pen_paper_render_rule_snapshot( $rules ) {
 function ps_pen_paper_render_event_details( $event, $scope = null ) {
 	if ( 'physics_executed' === $event['kind'] ) {
 		$physics = $event['physics'];
-		$runs = in_array( $physics['version'], array( 3, 4 ), true ) ? array_column( $physics['sequence']['global_runs'], 'result' ) : array();
+		$runs = in_array( $physics['version'], array( 3, 4, 5, 6 ), true ) ? array_column( $physics['sequence']['global_runs'], 'result' ) : array();
 		$runs[] = $physics['result'];
 		foreach ( $runs as $run ) {
 			echo '<p>' . esc_html( sprintf( __( 'Makro: %s', 'ps-pen-paper' ), $run['program']['name'] ) ) . '</p><ol>';

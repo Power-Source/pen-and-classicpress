@@ -16,6 +16,10 @@ Bedienungsanleitung steht im [Handbuch](handbuch/25-universumsphysik.md).
   Schema, Validierung, Rechenoperationen, Auslöser und Wirkungssimulation.
 - [`includes/universe-physics-execution.php`](../includes/universe-physics-execution.php):
   Bestätigung, Transaktion, Belege und Ausgabe.
+- [`includes/universe-physics-program.php`](../includes/universe-physics-program.php):
+  V2-Interpreter, Makrospeicherung und Quellenindex.
+- [`assets/program-editor.js`](../assets/program-editor.js): freie V2-Bausteinfolge,
+  Drag-and-drop, Speicherung und Vorschau.
 - [`includes/item-use.php`](../includes/item-use.php) und
   [`includes/adventure-reactions.php`](../includes/adventure-reactions.php):
   automatische Ausführung eingefrorener Gegenstands- bzw. NPC-Regelfassungen.
@@ -60,7 +64,66 @@ deshalb nicht eigenständig. `global: true` ist derzeit nur im Entwurf
 zulässig. Die Aktivierungssperre darf nicht entfernt werden, bevor globale
 Ausführung und Konfliktprüfung tatsächlich angeschlossen sind.
 
-## Editor und Datenfluss
+## V2-Makroeditor und Quellenindex
+
+V2-Makros stehen unter `physics_programs` im Universumsdokument, mit UUID
+und Versionsnummer im Programm. Das Speichern erfolgt transaktional mit
+Universumsrevision und Berechtigungsprüfung. Import und normale
+Universumsbearbeitung prüfen beziehungsweise erhalten diese Programme.
+Die Palette kann gespeicherte V2-Makros live referenzieren; fehlende oder
+zyklische Verweise verhindern das Speichern. Der Editor benötigt JavaScript.
+Die Vorschau kann wahlweise manuell eingegebene JSON-Testdaten oder die Werte
+freigegebener Universumsfiguren verwenden; sie schreibt keine Spielstände.
+Bei der Figurenvorschau werden Feld- und individuelle Ressourcenobergrenzen
+für jede Wirkung geprüft. Dieselbe Figur kann noch nicht beide Rollen
+einnehmen; Kampagnenbögen sind noch nicht angeschlossen. Feldkennungen sowie einige
+Gegenstands- und NPC-Schlüssel sind als Vorschläge verfügbar, werden aber
+nicht automatisch in Vorschauwerte oder Spielkontext aufgelöst.
+Die AJAX-Vorschau bricht vor Erreichen der konfigurierten PHP-Zeit- oder
+Speichergrenzen mit einer Meldung ab. Ist weder eine Zeit- noch eine
+Speichergrenze konfiguriert, wird die Vorschau aus Sicherheitsgründen
+abgelehnt.
+
+Gespeicherte V2-Makros können nach verbindlicher Vorschau manuell auf
+freigegebene Universumsfiguren angewendet werden. Vor der atomaren Übernahme
+werden Berechtigungen, Revision, Epoche, Figuren, Regeln und gemeinsame
+Bögen erneut geprüft. Würfe werden nicht neu erzeugt. Der V2-Protokollbeleg
+enthält die verwendeten Regel- und Makrofassungen sowie den vollständigen
+Ablauf und wird mit den gespeicherten Würfen deterministisch geprüft. Eine
+Bestätigung kann nicht zweimal übernommen werden. Kampagnenfiguren,
+Gegenstands- und NPC-Aktionen sowie automatische Auslöser für V2 sind
+weiterhin nicht angeschlossen.
+
+`ps_pen_paper_physics_program_preview()` verarbeitet eine typisierte
+Bausteinfolge mit Werten, Rechenoperationen, Bedingungen, Wirkungen,
+Grenzen, Würfeln und Makroaufrufen auf einem übergebenen Zustand. Spätere
+Bausteine lesen frühere Änderungen. Makroverweise werden vor dem Lauf
+aufgelöst; fehlende oder zyklische Verweise werden abgewiesen. Das Ergebnis
+enthält die Programmfassung, aufgelöste Makrofassungen, Eingabewerte,
+Ausgangszustand, Würfel und Ablaufspur. Für die Prüfung eines bearbeiteten
+gespeicherten Makros muss dessen UUID als `program_id` übergeben werden,
+damit Zyklusprüfungen den Entwurf statt einer alten Fassung verwenden.
+
+`ps_pen_paper_physics_source_index()` liest für die berechtigte
+Universumsleitung das aktuelle Regelwerk, Feldkennungen, Stufen-/EP-Vorgaben,
+Ereignis- und Galerie-Tags, Kategorien sowie freigegebene Gegenstands- und
+Bestiariumsvorlagen einschließlich ihrer Werte. Einzelne Figurenwerte müssen
+weiterhin im jeweiligen Spielkontext berechtigt aufgelöst werden.
+Katalogeinträge ohne `entry_tag` haben noch keine portable Eintragskennung;
+Eigenschafts- und Wertnamen besitzen derzeit keine eigenen stabilen IDs.
+Die Abfrage liefert Fehler bei nicht verfügbarem Katalog statt einen
+unvollständigen Index als vollständig auszugeben.
+
+**Noch nicht angeschlossen:** Der neue Kern prüft noch keine
+universumsweiten Konflikte, individuellen Feldgrenzen, Rechte für einzelne
+Wirkungsziele oder gemeinsame Bögen und schreibt keine Belege. Ein Aufrufer
+muss Quellen und Zustand autorisiert bereitstellen. Eine verbindliche
+V2-Ausführung ist nicht verfügbar. Vor einer Freigabe sind insbesondere
+sichere Belegprüfung, atomare Übernahme und die Anbindung an Gegenstände und
+NPC-Aktionen erforderlich. Die alte Engine bleibt wegen bestehender
+Gegenstands- und NPC-Verknüpfungen getrennt.
+
+## Bisheriger Einzelregel-Editor und Datenfluss
 
 Das Formular zeigt separate Bereiche für Auslöser, Berechnung, Bedingung,
 Wirkungen und Freigabe. Die rechte Leiste bietet die tatsächlich

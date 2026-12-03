@@ -14,13 +14,37 @@ eine gespeicherte Regel auslösen. Vorbereitete NPC-Reaktionen in Solo- und
 Gruppenabenteuern können eine dafür freigegebene Universumsregel auslösen.
 Selbstständige NPC-Routinen und weitere automatische Auslöser fehlen noch.
 
+## Freier Makroeditor
+
+Im **freien Makroeditor** beginnst du mit Titel und Beschreibung und
+ergänzt Bausteine aus der rechten Leiste per Klick oder Ziehen. Sie werden
+von oben nach unten ausgeführt; Bedingungen besitzen Bereiche für „Wenn
+erfüllt“ und „Sonst“. Gespeicherte Makros können als Live-Verweis
+hinzugefügt werden. Fehlende und zyklische Verweise werden abgewiesen.
+
+Die **Figurenvorschau** liest die Werte ausgewählter freigegebener
+Universumsfiguren und prüft die Feld- und Ressourcenlimits. Alternativ
+verwendet die Vorschau unter Beispielwerte eingegebene JSON-Testdaten.
+Beide verändern keine Spielstände. Für ein gespeichertes Makro kannst du
+eine **verbindliche Vorschau vorbereiten** und anschließend ausdrücklich
+übernehmen. Die ausgewählten Universumsfiguren werden gemeinsam geändert;
+das Protokoll hält Makrofassungen, Würfel und Ablauf fest. Ändern sich
+Regeln oder beteiligte Bögen vor der Übernahme, ist eine neue Vorschau nötig.
+Die gleiche Figur kann noch nicht beide Rollen einnehmen;
+Kampagnenfiguren, Gegenstände und Bestiariumseinträge werden noch nicht
+automatisch aufgelöst. Automatische Auslöser für freie Makros fehlen noch.
+Die bisherigen Einzelregeln darunter bleiben für vorhandene Gegenstands-
+und NPC-Verknüpfungen zuständig.
+
+## Bisherige Einzelregeln
+
 Die Übersicht **Vorhandene Physikregeln** zeigt kompakte Karten mit Beschreibung.
 Suche, Status, Auslöser und Regelkategorie sowie Sortierung helfen bei der Auswahl;
 je Seite erscheinen höchstens neun passende Karten. Über **Details und
 Simulation** öffnest du die vollständige Beschreibung, den Editor und die
 Simulation einer Regel. Ohne JavaScript sind alle Karten und ihre Details
 weiterhin über die Links zugänglich. Über **Neue Physikregel hinzufügen**
-öffnest du den Makro-Editor. Im Makro-Editor stehen Auslöser, Berechnung, Bedingung,
+öffnest du den bisherigen Einzelregel-Editor. Dort stehen Auslöser, Berechnung, Bedingung,
 Wirkungen und Freigabe untereinander. Für einen Rechenschritt zuerst den Baustein wählen und mit
 **+ Rechenschritt hinzufügen** ergänzen. Weitere Figurenwirkungen erscheinen
 mit **+ Figurenwirkung hinzufügen**. Hinzugefügte Schritte und Wirkungen
@@ -62,7 +86,7 @@ Wert oder seine Quelle gewählt. Das ersetzt keine universelle Tag-Engine.
 
 ## Text und Bausteine bearbeiten
 
-Im Makro-Editor öffnet **Texteditor öffnen** eine JSON-Darstellung desselben
+Im bisherigen Einzelregel-Editor öffnet **Texteditor öffnen** eine JSON-Darstellung desselben
 Entwurfs. Namen, Einstellungen, Berechnung, Bedingung, Wirkungen und die
 Kommentare zu Rechenschritten und Wirkungen lassen sich dort ändern.
 Alle Werte einschließlich Zahlen stehen in Anführungszeichen. Ein

@@ -44,6 +44,17 @@ function ps_pen_paper_render_event_details( $event, $scope = null ) {
 	}
 	if ( 'physics_executed' === $event['kind'] ) {
 		$physics = $event['physics'];
+		if ( 2 === ( $physics['version'] ?? null ) ) {
+			echo '<p>' . esc_html( sprintf( __( 'Makro: %s', 'ps-pen-paper' ), $physics['result']['program']['name'] ) ) . '</p><ol>';
+			foreach ( $physics['result']['trace'] as $step ) {
+				$text = $step['path'] . ' · ' . $step['type'];
+				if ( 'effect' === $step['type'] ) { $text .= ' · ' . $step['target'] . ': ' . $step['before'] . ' → ' . $step['after']; }
+				if ( 'roll' === $step['type'] ) { $text .= ' · ' . $step['roll']['expression'] . ' = ' . $step['roll']['total']; }
+				echo '<li>' . esc_html( $text ) . '</li>';
+			}
+			echo '</ol>';
+			return;
+		}
 		echo '<p>' . esc_html( sprintf( __( 'Regel: %1$s · Ergebnis: %2$d', 'ps-pen-paper' ), $physics['formula']['name'], $physics['result']['total'] ) ) . '</p><ol>';
 		$item_sources = array_column( $physics['item_sources'] ?? array(), null, 'term_index' );
 		$npc_sources = array_column( $physics['npc_sources'] ?? array(), null, 'term_index' );
@@ -296,7 +307,9 @@ function ps_pen_paper_render_journal( $campaign, $page_id = 0 ) {
 						} elseif ( 'adventure_group' === $event['kind'] ) {
 							$snapshot = array( 'name' => $event['after']['title'] );
 						} elseif ( in_array( $event['kind'], array( 'physics_executed', 'physics_roll' ), true ) ) {
-							$snapshot = array( 'name' => 'physics_executed' === $event['kind'] ? $event['physics']['formula']['name'] : __( 'Würfelergebnisse', 'ps-pen-paper' ) );
+							$snapshot = array( 'name' => 'physics_executed' === $event['kind']
+								? ( 2 === ( $event['physics']['version'] ?? null ) ? $event['physics']['result']['program']['name'] : $event['physics']['formula']['name'] )
+								: __( 'Würfelergebnisse', 'ps-pen-paper' ) );
 						} elseif ( 'character_context' === $event['kind'] ) {
 							$snapshot = $event['effective_after'];
 						} elseif ( in_array( $event['kind'], array( 'wiki_configured', 'wiki_prepared', 'wiki_published' ), true ) ) {

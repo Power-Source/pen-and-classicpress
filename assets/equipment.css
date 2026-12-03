@@ -4,6 +4,13 @@
 :is(.pspp-game, .pspp-admin) .pspp-sheet { position: relative; isolation: isolate; }
 :is(.pspp-game, .pspp-admin) .pspp-sheet::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--pspp-sheet-image, none) var(--pspp-sheet-position, center) / var(--pspp-sheet-size, cover) no-repeat; opacity: .08; pointer-events: none; }
 .pspp-image-view-preview { display: block; width: 100%; height: 220px; max-width: 320px; background: var(--pspp-surface, #eee); border: 1px solid currentColor; }
+[data-program-editor] .pspp-physics-workspace > div > label { display: block; margin-block: .75rem; }
+[data-program-editor] textarea { display: block; width: 100%; max-width: 100%; }
+[data-program-editor] .pspp-trigger-palette button { display: block; width: 100%; margin-block: .35rem; text-align: left; cursor: grab; }
+.pspp-program-list { min-height: 3rem; padding: .6rem; margin-block: .5rem; border: 1px dashed var(--pspp-border, #64748b); border-radius: .4rem; }
+.pspp-program-step { padding: .6rem; margin-block: .5rem; border: 1px solid var(--pspp-border, #64748b); border-radius: .4rem; background: var(--pspp-surface, #fff); }
+.pspp-program-step > label { display: inline-block; margin: .4rem; }
+[data-program-editor] pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .pspp-loadout-avatar[style] { height: 320px; }
 :is(.pspp-game, .pspp-admin) .pspp-item-card { padding: 1rem; margin-block: 1rem; border: 1px solid var(--pspp-border, #64748b); border-radius: .4rem; overflow-wrap: anywhere; }
 :is(.pspp-game, .pspp-admin) .pspp-item-image { max-width: 96px; max-height: 96px; object-fit: contain; }

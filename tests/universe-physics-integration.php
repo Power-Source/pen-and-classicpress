@@ -13,7 +13,7 @@ ps_pen_paper_register_character_type();
 ps_pen_paper_register_item_type();
 ps_pen_paper_register_npc_type();
 global $wpdb;
-$original_user = get_current_user_id(); $users = array(); $universe_id = 0; $campaign_id = 0; $copied_campaign = 0; $copied_universe = 0; $large_copy_campaign = 0; $large_copy_universe = 0; $token = ''; $action_token = ''; $limit_token = '';
+$original_user = get_current_user_id(); $users = array(); $universe_id = 0; $campaign_id = 0; $copied_campaign = 0; $copied_universe = 0; $large_copy_campaign = 0; $large_copy_universe = 0; $token = ''; $action_token = ''; $limit_token = ''; $program_token = '';
 $check = static function ( $condition, $message ) { if ( ! $condition ) { throw new RuntimeException( $message ); } };
 try {
 	foreach ( array( 'owner', 'other', 'campaign' ) as $role ) {
@@ -65,6 +65,28 @@ try {
 	) ), '0', '1' );
 	$check( is_int( $target_character ) && $target_character === ps_pen_paper_save_character( $universe_id, $target_character, $users['other'],
 		array( 'name' => 'Physics target', 'values' => array( $attribute => '5', $resource => array( 'current' => '3', 'maximum' => '20' ) ) ), '1', '1' ), 'Physics target fixture failed.' );
+	$program = array( 'version' => 2, 'name' => 'Figurenvorschau', 'description' => 'Liest und verändert einen Zahlenwert.', 'steps' => array(
+		array( 'type' => 'value', 'operand' => array( 'type' => 'source', 'value' => 'actor:' . $attribute ) ),
+		array( 'type' => 'effect', 'target' => 'target:' . $resource, 'operator' => 'add' ),
+	) );
+	$participants = array( 'actor' => $character, 'target' => $target_character );
+	$epoch = ps_pen_paper_scope_epoch( $universe_id );
+	$before_actor = ps_pen_paper_raw_character_state( $character ); $before_target = ps_pen_paper_raw_character_state( $target_character );
+	$preview = ps_pen_paper_physics_program_character_preview( $universe_id, '3', '', $program, $participants, $epoch, INF );
+	$check( ! is_wp_error( $preview ) && 8 === $preview['state'][ 'target:' . $resource ] &&
+		$before_actor === ps_pen_paper_raw_character_state( $character ) && $before_target === ps_pen_paper_raw_character_state( $target_character ),
+		'V2 preview did not use real character values or changed a character.' );
+	$overflow = $program; $overflow['steps'][0]['operand'] = array( 'type' => 'literal', 'value' => 18 );
+	$error = ps_pen_paper_physics_program_character_preview( $universe_id, '3', '', $overflow, $participants, $epoch, INF );
+	$check( is_wp_error( $error ) && 'root/2' === $error->get_error_data()['path'], 'V2 preview accepted an out-of-bounds resource effect.' );
+	$check( is_wp_error( ps_pen_paper_physics_program_character_preview( $universe_id, '2', '', $program, $participants, $epoch, INF ) ),
+		'V2 character preview accepted a stale revision.' );
+	$check( is_wp_error( ps_pen_paper_physics_program_character_preview( $universe_id, '3', '', $program,
+		array( 'actor' => $character, 'target' => $character ), $epoch, INF ) ), 'V2 preview accepted overlapping character roles.' );
+	wp_set_current_user( $users['other'] );
+	$check( is_wp_error( ps_pen_paper_physics_program_character_preview( $universe_id, '3', '', $program, $participants, $epoch, INF ) ),
+		'Unauthorized V2 character preview was accepted.' );
+	wp_set_current_user( $users['owner'] );
 	$sourced = ps_pen_paper_universe_physics_prepare_formula( array( 'name' => 'Figurenwerte', 'terms' => array(
 		array( 'operator' => 'add', 'type' => 'actor_field', 'value' => '', 'reference' => $attribute ),
 		array( 'operator' => 'subtract', 'type' => 'target_field', 'value' => '', 'reference' => $resource ),
@@ -470,7 +492,7 @@ try {
 	require_once dirname( __DIR__, 2 ) . '/ps-community/activity/cpc_profile_tabs.php';
 	$check( true === ps_pen_paper_save_equipment_schema( $universe, array( 'slots' => 'hand | Hand | tool', 'rarities' => 'normal | Normal | #718096' ), '0' ), 'Physics equipment schema failed.' );
 	$item = ps_pen_paper_save_item( $universe, 0, array( 'name' => 'Physics tool', 'description' => '', 'kind' => 'tool', 'rarity' => 'normal',
-		'binding' => 'bound', 'properties' => 'Waffenwert | 4', 'bonuses' => array( $attribute => '2' ) ), '0' );
+		'binding' => 'bound', 'tags' => 'avatar', 'properties' => 'Waffenwert | 4', 'bonuses' => array( $attribute => '2' ) ), '0' );
 	$check( is_int( $item ), 'Physics item failed.' );
 	$check( true === ps_pen_paper_save_gear( $universe, $character, 'grant_item', array( 'item_id' => (string) $item, 'item_revision' => '1' ), '0' ), 'Physics item grant failed.' );
 	$gear = ps_pen_paper_gear_state( $character ); $instance = array_key_first( $gear['active']['items'] );
@@ -514,9 +536,19 @@ try {
 		$item_preview['states'][ $character ] === ps_pen_paper_raw_character_state( $character ), 'Stale item source was executed.' );
 	delete_transient( 'pspp_physics_preview_' . $action_token ); $action_token = '';
 	$npc_input = array( 'kind' => 'enemy', 'name' => 'Physics guard', 'description' => '', 'secret' => '', 'scene_id' => '0',
-		'properties' => '', 'values' => 'Mut | 3', 'level' => '3', 'level_growth' => 'Mut | 2', 'level_steps' => '2 | Mut | 10' );
+		'tags' => 'avatar', 'properties' => '', 'values' => 'Mut | 3', 'level' => '3', 'level_growth' => 'Mut | 2', 'level_steps' => '2 | Mut | 10' );
 	$npc_id = ps_pen_paper_save_npc( $universe, 0, $npc_input, '0' );
 	$check( is_int( $npc_id ), 'Bestiary source fixture failed.' );
+	$index = ps_pen_paper_physics_source_index( $universe_id );
+	$check( ! is_wp_error( $index ) && isset( $index['fields'][ $attribute ], $index['functions']['macro'], $index['functions']['condition'] ) &&
+		'4' === $index['items'][ $item ]['properties']['Waffenwert'] &&
+		array( 'avatar' ) === $index['items'][ $item ]['tags'] && array( 'avatar' ) === $index['npcs'][ $npc_id ]['tags'] &&
+		wp_is_uuid( $index['items'][ $item ]['entry_tag'] ) && wp_is_uuid( $index['npcs'][ $npc_id ]['entry_tag'] ) &&
+		3 === $index['npcs'][ $npc_id ]['level'] && 12 === $index['npcs'][ $npc_id ]['values'][0]['value'] &&
+		isset( $index['event_tags']['item_use'], $index['gallery_tags'] ), 'Source index omitted fields, tags or catalogue values.' );
+	wp_set_current_user( $users['other'] );
+	$check( is_wp_error( ps_pen_paper_physics_source_index( $universe_id ) ), 'Unauthorized source index access accepted.' );
+	wp_set_current_user( $users['owner'] );
 	$npc_formula = ps_pen_paper_universe_physics_prepare_formula( array(
 		'name' => 'Bestiariumsprobe', 'terms' => array( array( 'operator' => 'add', 'type' => 'npc_value', 'value' => 'Mut' ) ),
 		'condition' => array( 'operator' => 'always', 'value' => '0' ),
@@ -549,6 +581,10 @@ try {
 	$check( set_transient( 'pspp_physics_preview_' . $action_token, $npc_preview, 300 ), 'Bestiary preview was not saved.' );
 	$npc_input['level'] = '4';
 	$check( $npc_id === ps_pen_paper_save_npc( $universe, $npc_id, $npc_input, '1' ), 'Could not change bestiary source.' );
+	$changed_index = ps_pen_paper_physics_source_index( $universe_id );
+	$check( ! is_wp_error( $changed_index ) && 4 === $changed_index['npcs'][ $npc_id ]['level'] &&
+		14 === $changed_index['npcs'][ $npc_id ]['values'][0]['value'] &&
+		12 === $index['npcs'][ $npc_id ]['values'][0]['value'], 'Source index did not refresh or changed an earlier snapshot.' );
 	$check( is_wp_error( ps_pen_paper_execute_universe_physics_preview( $universe_id, $action_token ) ) &&
 		$npc_preview['states'][ $character ] === ps_pen_paper_raw_character_state( $character ), 'Stale bestiary source was executed.' );
 	delete_transient( 'pspp_physics_preview_' . $action_token ); $action_token = '';
@@ -1025,6 +1061,124 @@ try {
 	$check( true === ps_pen_paper_save_universe_physics_formula( $universe_id, $sourced_id, $impossible, (string) $document['revision'] ),
 		'Bounds matching field limits were rejected.' );
 	$document = ps_pen_paper_universe_document( $universe_id );
+	$program = array( 'version' => 2, 'name' => 'Gespeichertes Makro', 'description' => 'Ein Wert.', 'steps' => array(
+		array( 'type' => 'value', 'operand' => array( 'type' => 'literal', 'value' => 3 ) ),
+	) );
+	$macro_id = ps_pen_paper_save_universe_physics_program( $universe_id, '', $program, (string) $document['revision'] );
+	$check( is_string( $macro_id ) && wp_is_uuid( $macro_id ), 'V2 macro could not be saved.' );
+	$document = ps_pen_paper_universe_document( $universe_id );
+	$caller = array( 'version' => 2, 'name' => 'Aufrufer', 'description' => 'Ruft das Makro auf.', 'steps' => array(
+		array( 'type' => 'macro', 'id' => $macro_id ),
+	) );
+	$caller_id = ps_pen_paper_save_universe_physics_program( $universe_id, '', $caller, (string) $document['revision'] );
+	$check( is_string( $caller_id ) && wp_is_uuid( $caller_id ), 'Live macro reference could not be saved.' );
+	$document = ps_pen_paper_universe_document( $universe_id );
+	$cycle = $program; $cycle['steps'] = array( array( 'type' => 'macro', 'id' => $caller_id ) );
+	$check( is_wp_error( ps_pen_paper_save_universe_physics_program( $universe_id, $macro_id, $cycle, (string) $document['revision'] ) ) &&
+		$document === ps_pen_paper_universe_document( $universe_id ), 'Cyclic edit changed the stored programs.' );
+	$check( is_wp_error( ps_pen_paper_save_universe_physics_program( $universe_id, $macro_id, $program, '1' ) ), 'Stale V2 edit was accepted.' );
+	wp_set_current_user( $users['other'] );
+	$check( is_wp_error( ps_pen_paper_save_universe_physics_program( $universe_id, $macro_id, $program, (string) $document['revision'] ) ), 'Unauthorized V2 edit was accepted.' );
+	wp_set_current_user( $users['owner'] );
+	$program['steps'][0]['operand']['value'] = 7;
+	$check( $macro_id === ps_pen_paper_save_universe_physics_program( $universe_id, $macro_id, $program, (string) $document['revision'] ), 'V2 macro update failed.' );
+	$document = ps_pen_paper_universe_document( $universe_id );
+	$preview = ps_pen_paper_physics_program_preview( $caller, $document['physics_programs'], array(), array(), array( '6' ), $caller_id );
+	$check( ! is_wp_error( $preview ) && 7 === $preview['value'], 'Saved macro did not resolve its live version.' );
+	$check( $universe_id === ps_pen_paper_save_universe( $universe_id, array( 'name' => 'Renamed again', 'description' => '' ), (string) $document['revision'] ),
+		'Universe edit with V2 programs failed.' );
+	$updated_document = ps_pen_paper_universe_document( $universe_id );
+	$check( $document['physics_programs'] === $updated_document['physics_programs'], 'Universe edit removed V2 programs.' );
+	$document = $updated_document;
+	$run_program = array( 'version' => 2, 'name' => 'Verbindliches Makro', 'description' => 'Würfelt und setzt Figurenwerte.', 'steps' => array(
+		array( 'type' => 'roll', 'expression' => 'W6' ),
+		array( 'type' => 'macro', 'id' => $macro_id ),
+		array( 'type' => 'roll', 'expression' => 'W6' ),
+		array( 'type' => 'limit', 'min' => null, 'max' => 1 ),
+		array( 'type' => 'effect', 'target' => 'actor:' . $attribute, 'operator' => 'set' ),
+		array( 'type' => 'effect', 'target' => 'target:' . $resource, 'operator' => 'set' ),
+	) );
+	$run_id = ps_pen_paper_save_universe_physics_program( $universe_id, '', $run_program, (string) $document['revision'] );
+	$check( is_string( $run_id ), 'Executable V2 macro could not be saved.' );
+	$document = ps_pen_paper_universe_document( $universe_id );
+	$revision = (string) $document['revision']; $epoch = ps_pen_paper_scope_epoch( $universe_id );
+	$participants = array( 'actor' => $character, 'target' => $target_character );
+	$details = ps_pen_paper_physics_program_character_preview( $universe_id, $revision, $run_id, $run_program, $participants, $epoch, INF, true );
+	$check( ! is_wp_error( $details ) && isset( $details['aliases'][ $shared_id ] ),
+		'Executable V2 preview failed or omitted the shared character: ' . ( is_wp_error( $details ) ? $details->get_error_message() : '' ) );
+	$program_token = wp_generate_uuid4();
+	$program_preview = array( 'user_id' => get_current_user_id(), 'universe_id' => $universe_id, 'expires' => time() + 300,
+		'program_id' => $run_id, 'revision' => $revision, 'epoch' => $epoch, 'participants' => $participants, 'details' => $details );
+	$check( set_transient( 'pspp_program_preview_' . $program_token, $program_preview, 300 ), 'Executable V2 preview was not stored.' );
+	$program_rolls = array_values( array_column( array_filter( $details['result']['trace'], static function ( $step ) { return 'roll' === $step['type']; } ), 'roll' ) );
+	$recomputed = ps_pen_paper_physics_program_character_preview( $universe_id, $revision, $run_id, $run_program, $participants, $epoch, INF, true, $program_rolls );
+	$check( $details === $recomputed, 'V2 preview was not reproducible.' );
+	$receipt_data = array( 'version' => 2, 'id' => $program_token, 'program_id' => $run_id, 'rules' => $details['rules'],
+		'bounds' => $details['bounds'], 'result' => $details['result'] );
+	$receipt_replay = ps_pen_paper_physics_program_preview( $run_program, $details['result']['macros'], $details['result']['facts'],
+		$details['result']['before'], $details['rules']['dice'], $run_id, INF, $program_rolls );
+	$check( $details['result'] === $receipt_replay, 'V2 receipt replay failed: ' . ( is_wp_error( $receipt_replay ) ? $receipt_replay->get_error_message() : 'result mismatch' ) );
+	$check( ps_pen_paper_valid_program_execution_receipt( $receipt_data ), 'V2 preview receipt did not validate before execution.' );
+	$before_actor = ps_pen_paper_raw_character_state( $character ); $before_target = ps_pen_paper_raw_character_state( $target_character );
+	wp_set_current_user( $users['other'] );
+	$check( is_wp_error( ps_pen_paper_execute_program_character_preview( $universe_id, $program_token, $run_program, $participants, INF ) ),
+		'Unauthorized V2 execution accepted.' );
+	wp_set_current_user( $users['owner'] );
+	$forged = $run_program; $forged['steps'][3]['max'] = 2;
+	$check( is_wp_error( ps_pen_paper_execute_program_character_preview( $universe_id, $program_token, $forged, $participants, INF ) ) &&
+		$before_actor === ps_pen_paper_raw_character_state( $character ) && $before_target === ps_pen_paper_raw_character_state( $target_character ),
+		'Changed V2 program was executed.' );
+	$stale = $program_preview; $stale['revision'] = '0';
+	$check( set_transient( 'pspp_program_preview_' . $program_token, $stale, 300 ) &&
+		is_wp_error( ps_pen_paper_execute_program_character_preview( $universe_id, $program_token, $run_program, $participants, INF ) ) &&
+		set_transient( 'pspp_program_preview_' . $program_token, $program_preview, 300 ), 'Stale V2 revision was accepted.' );
+	$alias_before = ps_pen_paper_raw_character_state( $shared_id );
+	$alias_changed = $alias_before; $alias_changed['revision']++; $alias_changed['context']['note'] = 'Changed after V2 preview';
+	$check( update_post_meta( $shared_id, '_pspp_character', $alias_changed, $alias_before ) &&
+		is_wp_error( ps_pen_paper_execute_program_character_preview( $universe_id, $program_token, $run_program, $participants, INF ) ) &&
+		update_post_meta( $shared_id, '_pspp_character', $alias_before, $alias_changed ), 'Changed shared V2 character was accepted.' );
+	$fail_second_write = static function ( $result, $object_id, $key ) use ( $target_character ) {
+		return $target_character === $object_id && '_pspp_character' === $key ? false : $result;
+	};
+	add_filter( 'update_post_metadata', $fail_second_write, 10, 3 );
+	try { $failed = ps_pen_paper_execute_program_character_preview( $universe_id, $program_token, $run_program, $participants, INF ); }
+	finally { remove_filter( 'update_post_metadata', $fail_second_write, 10 ); }
+	$check( is_wp_error( $failed ) && $before_actor === ps_pen_paper_raw_character_state( $character ) &&
+		$before_target === ps_pen_paper_raw_character_state( $target_character ), 'V2 failure did not roll back both characters.' );
+	$executed = ps_pen_paper_execute_program_character_preview( $universe_id, $program_token, $run_program, $participants, INF );
+	$check( true === $executed, 'V2 execution failed: ' . ( is_wp_error( $executed ) ? $executed->get_error_message() : '' ) );
+	$after_actor = ps_pen_paper_raw_character_state( $character ); $after_target = ps_pen_paper_raw_character_state( $target_character );
+	$resolved_shared = ps_pen_paper_resolve_character_state( ps_pen_paper_get_campaign( $campaign_id ), get_post( $shared_id ), false );
+	$check( 1 === $after_actor['active']['values'][ $attribute ] && 1 === $after_target['active']['values'][ $resource ]['current'] &&
+		! is_wp_error( $resolved_shared ) && 1 === $resolved_shared['active']['values'][ $resource ]['current'] &&
+		$alias_before === ps_pen_paper_raw_character_state( $shared_id ) &&
+		is_wp_error( ps_pen_paper_execute_program_character_preview( $universe_id, $program_token, $run_program, $participants, INF ) ),
+		'V2 effects or replay protection failed.' );
+	$events = ps_pen_paper_get_events( ps_pen_paper_get_universe( $universe_id ), 1 );
+	$check( ! is_wp_error( $events ), 'V2 event history could not be read.' );
+	$receipts = array_values( array_filter( $events['events'], static function ( $event ) use ( $program_token ) {
+		return 'physics_executed' === $event['kind'] && $program_token === ( $event['physics']['id'] ?? null );
+	} ) );
+	$check( 1 === count( $receipts ) && $details['result'] === $receipts[0]['physics']['result'] &&
+		ps_pen_paper_valid_physics_execution_event( $receipts[0] ), 'V2 receipt did not preserve and validate the preview.' );
+	$bad_receipt = $receipts[0]; $bad_receipt['physics']['result']['trace'][0]['roll']['total']++;
+	$check( ! ps_pen_paper_valid_physics_execution_event( $bad_receipt ), 'Tampered V2 dice were accepted.' );
+	$bad_receipt = $receipts[0]; array_pop( $bad_receipt['physics']['result']['trace'] );
+	$check( ! ps_pen_paper_valid_physics_execution_event( $bad_receipt ), 'Truncated V2 trace was accepted.' );
+	$bad_receipt = $receipts[0]; $bad_receipt['physics']['bounds'][ 'actor:' . $attribute ]['max']++;
+	$check( ! ps_pen_paper_valid_physics_execution_event( $bad_receipt ), 'Tampered V2 field bounds were accepted.' );
+	ob_start(); ps_pen_paper_render_event_details( $receipts[0] ); $receipt_html = ob_get_clean();
+	$check( false !== strpos( $receipt_html, 'Verbindliches Makro' ), 'V2 receipt did not render.' );
+	delete_transient( 'pspp_program_preview_' . $program_token ); $program_token = '';
+	$program['steps'][0]['operand']['value'] = 8;
+	$check( $macro_id === ps_pen_paper_save_universe_physics_program( $universe_id, $macro_id, $program, (string) $document['revision'] ) &&
+		ps_pen_paper_valid_physics_execution_event( $receipts[0] ) &&
+		7 === $receipts[0]['physics']['result']['macros'][ $macro_id ]['steps'][0]['operand']['value'],
+		'Changing a live macro invalidated its historical V2 receipt.' );
+	$document = ps_pen_paper_universe_document( $universe_id );
+	$invalid_document = $document; $invalid_document['physics_programs'][ $macro_id ] = $cycle;
+	$check( ! ps_pen_paper_prepare_import_validate_known( '_pspp_universe', $invalid_document, array( 'parent_id' => 0 ), array() ),
+		'Import accepted cyclic V2 programs.' );
 	$bulk = $document;
 	while ( count( $bulk['physics_formulas'] ) < 250 ) {
 		$bulk_formula = $formula;
@@ -1049,7 +1203,7 @@ try {
 	$archive = ps_pen_paper_export_campaign( $campaign_id, 'complete' );
 	$json = is_wp_error( $archive ) ? '' : wp_json_encode( $archive, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES );
 	$parsed = ps_pen_paper_parse_import( $json );
-	$check( ! is_wp_error( $parsed ), 'Large rule collection could not be exported and parsed.' );
+	$check( ! is_wp_error( $parsed ), 'Large rule collection could not be exported and parsed: ' . ( is_wp_error( $parsed ) ? $parsed->get_error_message() : '' ) );
 	$token = ps_pen_paper_create_import_preview( $json );
 	$check( is_string( $token ), 'Large collection import preview failed.' );
 	$options = array( 'operation' => 'copy', 'target_id' => 0, 'universe_mode' => 'copy', 'universe_id' => 0, 'users' => array(), 'bases' => array() );
@@ -1067,10 +1221,22 @@ try {
 	$large_copy_document = ps_pen_paper_universe_document( $large_copy_universe );
 	$check( ! is_wp_error( $large_copy_document ) && $document['physics_formulas'] === $large_copy_document['physics_formulas'],
 		'Large collection changed during restoration.' );
+	$check( $document['physics_programs'] === $large_copy_document['physics_programs'], 'V2 programs changed during restoration.' );
+	$copied_receipts = array(); $page = 1;
+	do {
+		$copy_events = ps_pen_paper_get_events( ps_pen_paper_get_universe( $large_copy_universe ), $page++ );
+		$check( ! is_wp_error( $copy_events ), 'Restored V2 history could not be read.' );
+		foreach ( $copy_events['events'] as $event ) {
+			if ( 'physics_executed' === $event['kind'] && 2 === ( $event['physics']['version'] ?? null ) ) { $copied_receipts[] = $event; }
+		}
+	} while ( $page <= $copy_events['pages'] );
+	$check( 1 === count( $copied_receipts ) && $receipts[0]['physics'] === $copied_receipts[0]['physics'] &&
+		$large_copy_universe === $copied_receipts[0]['object_id'], 'V2 receipt changed or disappeared during restoration.' );
 } finally {
 	wp_set_current_user( $original_user );
 	if ( is_string( $action_token ) && '' !== $action_token ) { delete_transient( 'pspp_physics_preview_' . $action_token ); }
 	if ( is_string( $limit_token ) && '' !== $limit_token ) { delete_transient( 'pspp_physics_preview_' . $limit_token ); }
+	if ( is_string( $program_token ) && '' !== $program_token ) { delete_transient( 'pspp_program_preview_' . $program_token ); }
 	if ( is_string( $token ) && '' !== $token ) { delete_transient( ps_pen_paper_import_preview_key( $token ) ); }
 	foreach ( array( $campaign_id, $copied_campaign, $large_copy_campaign, $universe_id, $copied_universe, $large_copy_universe ) as $root ) {
 		if ( ! is_int( $root ) || $root < 1 ) { continue; }

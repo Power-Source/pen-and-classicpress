@@ -164,4 +164,96 @@ $check( ! is_wp_error( $trigger ) && $entry_tag === $trigger['entry_tag'] &&
 $input['entry_tag'] = 'not-a-uuid';
 $check( is_wp_error( ps_pen_paper_prepare_physics_trigger( $input ) ), 'Invalid entry tag was accepted.' );
 
+$literal = static function ( $value ) { return array( 'type' => 'literal', 'value' => $value ); };
+$source = static function ( $key ) { return array( 'type' => 'source', 'value' => $key ); };
+$macro_id = wp_generate_uuid4();
+$macro = array( 'version' => 2, 'name' => 'Zusatzwirkung', 'description' => 'Verändert Leben.', 'steps' => array(
+	array( 'type' => 'value', 'operand' => $literal( 2 ) ),
+	array( 'type' => 'effect', 'target' => 'actor:life', 'operator' => 'add' ),
+) );
+$program = array( 'version' => 2, 'name' => 'Probe', 'description' => 'Prüft die Reihenfolge.', 'steps' => array(
+	array( 'type' => 'value', 'operand' => $source( 'item:poison' ) ),
+	array( 'type' => 'condition', 'operator' => 'eq', 'operand' => $literal( true ), 'then' => array(
+		array( 'type' => 'value', 'operand' => $source( 'actor:life' ) ),
+		array( 'type' => 'math', 'operator' => 'add', 'operand' => $literal( 3 ), 'rounding' => 'nearest' ),
+		array( 'type' => 'effect', 'target' => 'actor:life', 'operator' => 'set' ),
+	), 'else' => array() ),
+	array( 'type' => 'macro', 'id' => $macro_id ),
+	array( 'type' => 'value', 'operand' => $source( 'actor:life' ) ),
+	array( 'type' => 'limit', 'min' => null, 'max' => 8 ),
+	array( 'type' => 'effect', 'target' => 'actor:life', 'operator' => 'set' ),
+) );
+$original_state = array( 'actor:life' => 4 );
+$preview = ps_pen_paper_physics_program_preview( $program, array( $macro_id => $macro ), array( 'item:poison' => true ), $original_state, array( '6' ) );
+$check( ! is_wp_error( $preview ) && 8 === $preview['state']['actor:life'] && 8 === $preview['value'] &&
+	$original_state === $preview['before'] && array( 'item:poison' => true ) === $preview['facts'] &&
+	4 === $original_state['actor:life'] && $preview['macros'][ $macro_id ] === $macro,
+	'Program did not combine ordered effects, sources, conditions and a frozen macro without changing input.' );
+$macro['steps'][0]['operand']['value'] = 3;
+$later = ps_pen_paper_physics_program_preview( $program, array( $macro_id => $macro ), array( 'item:poison' => false ), $original_state, array( '6' ) );
+$check( ! is_wp_error( $later ) && 7 === $later['state']['actor:life'] &&
+	2 === $preview['macros'][ $macro_id ]['steps'][0]['operand']['value'] && 3 === $later['macros'][ $macro_id ]['steps'][0]['operand']['value'],
+	'Future previews did not resolve live macros or changed a prior snapshot.' );
+$check( is_wp_error( ps_pen_paper_physics_program_preview( $program, array(), array( 'item:poison' => true ), $original_state, array( '6' ) ) ),
+	'Missing macro was accepted.' );
+$macro['steps'][] = array( 'type' => 'macro', 'id' => $macro_id );
+$check( is_wp_error( ps_pen_paper_physics_program_preview( $program, array( $macro_id => $macro ), array( 'item:poison' => true ), $original_state, array( '6' ) ) ),
+	'Recursive macro was accepted.' );
+array_pop( $macro['steps'] );
+$root_id = wp_generate_uuid4();
+$macro['steps'][] = array( 'type' => 'macro', 'id' => $root_id );
+$old_root = $program; $old_root['steps'] = array();
+$check( is_wp_error( ps_pen_paper_physics_program_preview( $program, array( $macro_id => $macro, $root_id => $old_root ),
+	array( 'item:poison' => true ), $original_state, array( '6' ), $root_id ) ),
+	'Cycle through a changed root was accepted using its stale saved version.' );
+array_pop( $macro['steps'] );
+$error = ps_pen_paper_physics_program_preview( $program, array( $macro_id => $macro ), array(), $original_state, array( '6' ) );
+$check( is_wp_error( $error ) && 'root/1' === $error->get_error_data()['path'], 'Missing source was accepted or not located.' );
+$division = array( 'version' => 2, 'name' => 'Division', 'description' => 'Null prüfen.', 'steps' => array(
+	array( 'type' => 'value', 'operand' => $literal( 4 ) ),
+	array( 'type' => 'math', 'operator' => 'divide', 'operand' => $literal( 0 ), 'rounding' => 'nearest' ),
+) );
+$error = ps_pen_paper_physics_program_preview( $division, array(), array(), array(), array( '6' ) );
+$check( is_wp_error( $error ) && 'physics_division_by_zero' === $error->get_error_code() &&
+	'root/2' === $error->get_error_data()['path'], 'Program division error did not identify its step.' );
+$roll = array( 'version' => 2, 'name' => 'Wurf', 'description' => 'Würfelt einmal.', 'steps' => array(
+	array( 'type' => 'roll', 'expression' => 'W6' ),
+) );
+$rolled = ps_pen_paper_physics_program_preview( $roll, array(), array(), array(), array( '6' ) );
+$check( ! is_wp_error( $rolled ) && $rolled['value'] === $rolled['trace'][0]['roll']['total'] &&
+	is_wp_error( ps_pen_paper_physics_program_preview( $roll, array(), array(), array(), array( '20' ) ) ),
+	'Program dice were not recorded or respected the available dice.' );
+$replayed = ps_pen_paper_physics_program_preview( $roll, array(), array(), array(), array( '6' ), null, null, array( $rolled['trace'][0]['roll'] ) );
+$check( $rolled === $replayed, 'Replay did not retain the original dice and result.' );
+$multi_roll = $roll;
+$multi_roll['steps'] = array(
+	array( 'type' => 'value', 'operand' => $literal( 1 ) ),
+	array( 'type' => 'roll', 'expression' => 'W6' ),
+	array( 'type' => 'math', 'operator' => 'add', 'operand' => $literal( 2 ), 'rounding' => 'nearest' ),
+	array( 'type' => 'roll', 'expression' => 'W6' ),
+);
+$multi_rolled = ps_pen_paper_physics_program_preview( $multi_roll, array(), array(), array(), array( '6' ) );
+$rolls = array( $multi_rolled['trace'][1]['roll'], $multi_rolled['trace'][3]['roll'] );
+$check( ! is_wp_error( $multi_rolled ) &&
+	$multi_rolled === ps_pen_paper_physics_program_preview( $multi_roll, array(), array(), array(), array( '6' ), null, null, $rolls ),
+	'Replay rejected multiple rolls or intervening non-roll steps.' );
+$empty = $roll; $empty['steps'] = array();
+$check( is_wp_error( ps_pen_paper_physics_program_preview( $empty, array(), array(), array(), array( '6' ), null, null, $rolls ) ),
+	'Replay accepted surplus rolls in an empty program.' );
+$bad_roll = $rolled['trace'][0]['roll']; $bad_roll['total']++;
+$check( is_wp_error( ps_pen_paper_physics_program_preview( $roll, array(), array(), array(), array( '6' ), null, null, array( $bad_roll ) ) ) &&
+	is_wp_error( ps_pen_paper_physics_program_preview( $roll, array(), array(), array(), array( '6' ), null, null, array() ) ) &&
+	is_wp_error( ps_pen_paper_physics_program_preview( $roll, array(), array(), array(), array( '6' ), null, null,
+		array( $rolled['trace'][0]['roll'], $rolled['trace'][0]['roll'] ) ) ), 'Replay accepted malformed, missing or surplus rolls.' );
+$bad_roll = $rolled['trace'][0]['roll']; $bad_roll['unexpected'] = true;
+$check( is_wp_error( ps_pen_paper_physics_program_preview( $roll, array(), array(), array(), array( '6' ), null, null, array( $bad_roll ) ) ),
+	'Replay accepted an unexpected roll field.' );
+$invalid_program = $program;
+$invalid_program['steps'][1]['then'][0]['operand']['value'] = '';
+$error = ps_pen_paper_physics_program_validation_error( $invalid_program );
+$check( is_wp_error( $error ) && 'root/2/then/1' === $error->get_error_data()['path'],
+	'Invalid nested block was not located.' );
+$error = ps_pen_paper_physics_program_preview( $roll, array(), array(), array(), array( '6' ), null, microtime( true ) - 1 );
+$check( is_wp_error( $error ), 'Expired preview resource budget was ignored.' );
+
 WP_CLI::success( 'Universe physics calculation validates terms, resolves values and records dice and steps without changing game state.' );

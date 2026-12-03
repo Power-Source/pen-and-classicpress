@@ -44,8 +44,8 @@ function ps_pen_paper_render_event_details( $event, $scope = null ) {
 	}
 	if ( 'physics_executed' === $event['kind'] ) {
 		$physics = $event['physics'];
-		if ( in_array( $physics['version'] ?? null, array( 2, 3 ), true ) ) {
-			$runs = 3 === $physics['version'] ? array_column( $physics['sequence']['global_runs'], 'result' ) : array();
+		if ( in_array( $physics['version'] ?? null, array( 2, 3, 4 ), true ) ) {
+			$runs = in_array( $physics['version'], array( 3, 4 ), true ) ? array_column( $physics['sequence']['global_runs'], 'result' ) : array();
 			$runs[] = $physics['result'];
 			foreach ( $runs as $run ) {
 				echo '<p>' . esc_html( sprintf( __( 'Makro: %s', 'ps-pen-paper' ), $run['program']['name'] ) ) . '</p><ol>';
@@ -312,7 +312,7 @@ function ps_pen_paper_render_journal( $campaign, $page_id = 0 ) {
 							$snapshot = array( 'name' => $event['after']['title'] );
 						} elseif ( in_array( $event['kind'], array( 'physics_executed', 'physics_roll' ), true ) ) {
 							$snapshot = array( 'name' => 'physics_executed' === $event['kind']
-								? ( 2 === ( $event['physics']['version'] ?? null ) ? $event['physics']['result']['program']['name'] : $event['physics']['formula']['name'] )
+								? ( in_array( $event['physics']['version'] ?? null, array( 2, 3, 4 ), true ) ? $event['physics']['result']['program']['name'] : $event['physics']['formula']['name'] )
 								: __( 'Würfelergebnisse', 'ps-pen-paper' ) );
 						} elseif ( 'character_context' === $event['kind'] ) {
 							$snapshot = $event['effective_after'];

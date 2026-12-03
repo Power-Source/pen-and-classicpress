@@ -33,38 +33,42 @@
 		const config = JSON.parse(root.dataset.programConfig);
 		const program = config.program;
 		const app = root.querySelector('[data-program-app]');
+		const edit = node('div', null, { class: 'pspp-physics-workspace' });
+		const canvas = node('div', null);
+		const palette = node('aside', null, { class: 'pspp-trigger-palette', 'aria-label': 'Makrobibliothek' });
 		let drag = null, dirty = false, changeNumber = 0, pending = false, previewToken = '';
 		const changed = () => { dirty = true; changeNumber++; previewToken = ''; execute.disabled = true; };
-		root.addEventListener('input', changed);
-		root.addEventListener('change', changed);
+		canvas.addEventListener('input', changed);
+		canvas.addEventListener('change', changed);
 		window.addEventListener('beforeunload', (event) => {
 			if (dirty) { event.preventDefault(); event.returnValue = ''; }
 		});
-		const edit = node('div', null, { class: 'pspp-physics-workspace' });
-		const canvas = node('div', null);
-		const palette = node('aside', null, { class: 'pspp-trigger-palette' });
 		const feedback = node('p', '', { role: 'status', 'aria-live': 'polite' });
-		const output = node('pre', '', { 'aria-label': 'Vorschauergebnis' });
+		const output = node('div', null, { 'aria-label': 'Vorschauergebnis', 'aria-live': 'polite' });
 		const execute = button('Vorschau verbindlich übernehmen', () => request('execute_program'));
 		execute.disabled = true;
 		const sourceGroups = [
 			{ label: 'Handelnde Figur', options: [] },
 			{ label: 'Betroffene Figur', options: [] },
-			{ label: 'Gegenstände · nur Beispielvorschau', options: [] },
-			{ label: 'Bestiarium · nur Beispielvorschau', options: [] }
+			{ label: 'Gegenstandsvorlagen', options: [] },
+			{ label: 'Bestiariumsvorlagen', options: [] }
 		];
 		Object.values(config.index.fields).filter((field) => ['number', 'attribute', 'resource'].includes(field.type)).forEach((field) => {
 			[['actor', 'Handelnde Figur'], ['target', 'Betroffene Figur']].forEach(([role, caption], index) => {
 				sourceGroups[index].options.push([`${role}:${field.id}`, `${caption} · ${field.label}`]);
 			});
 		});
-		Object.entries(config.index.items).forEach(([id, item]) => {
-			Object.keys(item.properties).forEach((name) => sourceGroups[2].options.push([`item:${id}:property:${name}`, `${item.name} · Eigenschaft: ${name}`]));
-			item.tags.forEach((tag) => sourceGroups[2].options.push([`item:${id}:tag:${tag}`, `${item.name} · Tag: ${tag}`]));
+		Object.values(config.index.items).forEach((item) => {
+			if (!item.entry_tag) return;
+			sourceGroups[2].options.push([`item:${item.entry_tag}:entry_tag`, `${item.name} · Eintrags-Tag`]);
+			Object.keys(item.properties).forEach((name) => sourceGroups[2].options.push([`item:${item.entry_tag}:property:${name}`, `${item.name} · Eigenschaft: ${name}`]));
+			item.tags.forEach((tag) => sourceGroups[2].options.push([`item:${item.entry_tag}:tag:${tag}`, `${item.name} · Tag: ${tag}`]));
 		});
-		Object.entries(config.index.npcs).forEach(([id, npc]) => {
-			npc.values.forEach((entry) => sourceGroups[3].options.push([`npc:${id}:value:${entry.label}`, `${npc.name} · Wert: ${entry.label}`]));
-			npc.tags.forEach((tag) => sourceGroups[3].options.push([`npc:${id}:tag:${tag}`, `${npc.name} · Tag: ${tag}`]));
+		Object.values(config.index.npcs).forEach((npc) => {
+			if (!npc.entry_tag) return;
+			sourceGroups[3].options.push([`npc:${npc.entry_tag}:entry_tag`, `${npc.name} · Eintrags-Tag`]);
+			npc.values.forEach((entry) => sourceGroups[3].options.push([`npc:${npc.entry_tag}:value:${entry.label}`, `${npc.name} · Wert: ${entry.label}`]));
+			npc.tags.forEach((tag) => sourceGroups[3].options.push([`npc:${npc.entry_tag}:tag:${tag}`, `${npc.name} · Tag: ${tag}`]));
 		});
 		sourceGroups.forEach((group) => {
 			const counts = new Map();
@@ -89,7 +93,7 @@
 			const custom = '__pspp_custom_source__';
 			input.append(node('option', 'Eigene Quelle für Testdaten', { value: custom }));
 			const customLabel = text('Eigener Name', value, (v) => change(v));
-			const warning = node('p', 'Diese Quelle ist nicht im aktuellen Katalog. Prüfe, ob die Verknüpfung noch gültig ist.');
+			const warning = node('p', 'Diese Quelle ist nicht im aktuellen Katalog. Ältere ID-Verknüpfungen müssen anhand des Eintrags-Tags neu ausgewählt werden.');
 			const showCustom = (show) => {
 				customLabel.hidden = !show;
 				warning.hidden = !show || !/^(actor|target|item|npc):/.test(customLabel.querySelector('input').value);
@@ -238,8 +242,18 @@
 		};
 		const contains = (step, target) => step.then === target || step.else === target ||
 			[...step.then, ...step.else].some((child) => child.type === 'condition' && contains(child, target));
-		palette.append(node('h4', 'Bausteine'));
-		const addPalette = (caption, step) => {
+		palette.append(node('h4', 'Makrobibliothek'));
+		const editorUrl = (id) => {
+			const url = new URL(window.location.href);
+			if (id) url.searchParams.set('pspp_program', id);
+			else url.searchParams.delete('pspp_program');
+			url.hash = 'pspp-program-editor';
+			return url.href;
+		};
+		palette.append(node('a', '+ Neues Makro', { href: editorUrl('') }));
+		const blocks = node('details', null);
+		blocks.append(node('summary', 'Grundbausteine'));
+		const addPalette = (container, caption, step) => {
 			const item = button(caption, () => {
 				if (step.type === 'global' && program.steps.some((entry) => entry.type === 'global')) {
 					feedback.textContent = 'Der globale Parameter darf nur einmal im Hauptablauf stehen.'; return;
@@ -249,13 +263,61 @@
 			item.draggable = true;
 			item.addEventListener('dragstart', (event) => { drag = { step: structuredClone(step), list: null }; event.dataTransfer.setData('text/plain', step.type); });
 			item.addEventListener('dragend', () => { drag = null; });
-			palette.append(item);
+			container.append(item);
 		};
-		Object.entries(labels).filter(([type]) => !['macro', 'event'].includes(type)).forEach(([type, caption]) => addPalette(caption, makeStep(type)));
-		palette.append(node('h4', 'System · Ereignis'));
-		addPalette(labels.event, makeStep('event'));
-		palette.append(node('h4', 'Gespeicherte Makros'));
-		Object.entries(config.programs).forEach(([id, saved]) => addPalette(saved.name, makeStep('macro', id)));
+		Object.entries(labels).filter(([type]) => !['macro', 'event'].includes(type)).forEach(([type, caption]) => addPalette(blocks, caption, makeStep(type)));
+		addPalette(blocks, labels.event, makeStep('event'));
+		palette.append(blocks, node('h4', 'Gespeicherte Makros'));
+		const librarySearch = node('input', null, { type: 'search', 'aria-label': 'Makros suchen', placeholder: 'Name oder Beschreibung' });
+		const libraryFilter = node('select', null, { 'aria-label': 'Makros nach Geltung filtern' });
+		Object.entries({ all: 'Alle Makros', normal: 'Ohne globale Regel', active: 'Globale Regeln · aktiv', inactive: 'Globale Regeln · deaktiviert' })
+			.forEach(([value, caption]) => libraryFilter.append(node('option', caption, { value })));
+		libraryFilter.value = 'all';
+		const libraryTrigger = node('select', null, { 'aria-label': 'Makros nach Auslöser filtern' });
+		libraryTrigger.append(node('option', 'Alle Auslöser', { value: '' }));
+		Object.entries(config.triggers).forEach(([id, trigger]) => libraryTrigger.append(node('option', trigger.name, { value: id })));
+		const libraryStatus = node('p', '', { role: 'status', 'aria-live': 'polite' });
+		const libraryList = node('div', null, { class: 'pspp-program-library-list' });
+		const libraryNav = node('nav', null, { 'aria-label': 'Seiten der Makrobibliothek' });
+		let libraryPage = 0;
+		const previousPage = button('Zurück', () => { libraryPage--; renderLibrary(); });
+		const nextPage = button('Weiter', () => { libraryPage++; renderLibrary(); });
+		libraryNav.append(previousPage, nextPage);
+		const renderLibrary = () => {
+			const query = librarySearch.value.trim().toLocaleLowerCase('de');
+			const matches = Object.entries(config.programs).filter(([, saved]) => {
+				const global = saved.steps.find((step) => step.type === 'global');
+				const type = global ? (global.enabled ? 'active' : 'inactive') : 'normal';
+				return (libraryFilter.value === 'all' || libraryFilter.value === type) &&
+					(!libraryTrigger.value || (global && global.trigger === libraryTrigger.value)) &&
+					`${saved.name} ${saved.description}`.toLocaleLowerCase('de').includes(query);
+			}).sort((a, b) => a[1].name.localeCompare(b[1].name, 'de') || a[0].localeCompare(b[0]));
+			const pages = Math.max(1, Math.ceil(matches.length / 10));
+			libraryPage = Math.max(0, Math.min(libraryPage, pages - 1));
+			libraryStatus.textContent = matches.length
+				? `${matches.length} ${matches.length === 1 ? 'Makro' : 'Makros'} · Seite ${libraryPage + 1} von ${pages}`
+				: 'Keine passenden Makros gefunden.';
+			libraryList.replaceChildren();
+			matches.slice(libraryPage * 10, libraryPage * 10 + 10).forEach(([id, saved]) => {
+				const entry = node('div', null, { class: 'pspp-program-library-entry' });
+				const global = saved.steps.find((step) => step.type === 'global');
+				entry.append(node('strong', saved.name));
+				entry.append(node('small', global ? `Globale Regel · ${global.enabled ? 'aktiv' : 'deaktiviert'} · ${config.triggers[global.trigger]?.name || 'Kein Auslöser'}` : 'Makro'));
+				if (id === config.id) entry.append(node('span', 'Wird bearbeitet', { 'aria-current': 'true' }));
+				else entry.append(node('a', 'Bearbeiten', { href: editorUrl(id), 'aria-label': `${saved.name} bearbeiten` }));
+				if (id !== config.id) addPalette(entry, 'Als Baustein hinzufügen', makeStep('macro', id));
+				libraryList.append(entry);
+			});
+			previousPage.disabled = libraryPage === 0;
+			nextPage.disabled = libraryPage >= pages - 1;
+			libraryNav.hidden = pages === 1;
+		};
+		const filterLibrary = () => { libraryPage = 0; renderLibrary(); };
+		librarySearch.addEventListener('input', filterLibrary);
+		libraryFilter.addEventListener('change', filterLibrary);
+		libraryTrigger.addEventListener('change', filterLibrary);
+		palette.append(librarySearch, libraryFilter, libraryTrigger, libraryStatus, libraryList, libraryNav);
+		renderLibrary();
 		const examples = node('details', null);
 		examples.append(node('summary', 'Beispielwerte für die Vorschau'));
 		examples.append(node('p', 'Nur Testdaten als JSON: Quellen unter „facts“, veränderliche Ziele unter „state“. Keine echten Spielstände.'));
@@ -270,41 +332,75 @@
 		let actor = '0', target = '0';
 		const characterOptions = { 0: 'Keine Figur', ...config.characters };
 		const sourceLabels = new Map(sourceGroups.flatMap((group) => group.options));
-		const sourceCaption = (key) => {
+		const sourceCaption = (key, selection = { actor, target }) => {
 			let caption = sourceLabels.get(key) || key;
-			if (key.startsWith('actor:') && config.characters[actor]) caption = caption.replace('Handelnde Figur ·', `${config.characters[actor]} (handelnd) ·`);
-			if (key.startsWith('target:') && config.characters[target]) caption = caption.replace('Betroffene Figur ·', `${config.characters[target]} (betroffen) ·`);
+			if (key.startsWith('actor:') && config.characters[selection.actor]) caption = caption.replace('Handelnde Figur ·', `${config.characters[selection.actor]} (handelnd) ·`);
+			if (key.startsWith('target:') && config.characters[selection.target]) caption = caption.replace('Betroffene Figur ·', `${config.characters[selection.target]} (betroffen) ·`);
 			return caption;
 		};
-		const displayState = (state) => Object.entries(state).map(([key, value]) => ({ Quelle: sourceCaption(key), Wert: value }));
-		const displayTrace = (trace) => trace.map((entry) => entry.target ? { ...entry, target: sourceCaption(entry.target) } : entry);
-		const displayMessage = (message) => {
-			sourceLabels.forEach((caption, key) => { message = message.split(`„${key}“`).join(`„${sourceCaption(key)}“`); });
+		const displayState = (state, selection) => Object.entries(state).map(([key, value]) => ({ Quelle: sourceCaption(key, selection), Wert: value }));
+		const displayTrace = (trace, selection) => trace.map((entry) => entry.target ? { ...entry, target: sourceCaption(entry.target, selection) } : entry);
+		const displayMessage = (message, selection) => {
+			sourceLabels.forEach((caption, key) => { message = message.split(`„${key}“`).join(`„${sourceCaption(key, selection)}“`); });
 			return message;
 		};
 		const characters = node('fieldset', null);
 		characters.append(node('legend', 'Vorschau mit Universumsfiguren'));
-		characters.append(node('p', 'Nur freigegebene Universumsfiguren. Die Vorschau verändert noch keinen Spielstand. Gegenstands- und NPC-Quellen sind hier noch nicht angeschlossen.'));
+		characters.append(node('p', 'Die Vorschau liest freigegebene Universumsfiguren und ausgewählte Katalogvorlagen und verändert keine Spielstände. Gegenstandsgebrauch und NPC-Reaktionen sind noch nicht automatisch an freie Makros angeschlossen.'));
 		characters.append(select('Handelnde Figur', actor, characterOptions, (v) => { actor = v; }),
 			select('Betroffene Figur', target, characterOptions, (v) => { target = v; }));
+		const pathLabel = (path) => path.replace(/^root/, 'Ablauf').replace(/\/then/g, ' → Wenn erfüllt')
+			.replace(/\/else/g, ' → Sonst').replace(/\/macro/g, ' → Makro').replace(/\/(\d+)/g, ' → Baustein $1');
+		const shownValue = (value) => value === null ? 'noch kein Wert' : typeof value === 'boolean' ? (value ? 'Ja' : 'Nein') : String(value);
+		const showRun = (run, title, selection) => {
+			const section = node('section', null);
+			section.append(node('h5', title), node('p', `Ergebnis: ${shownValue(run.value)}`));
+			const trace = node('ol', null);
+			run.trace.forEach((entry) => {
+				let caption = `${pathLabel(entry.path)} · ${labels[entry.type] || entry.type}`;
+				if (entry.target) caption += ` · ${sourceCaption(entry.target, selection)}: ${shownValue(entry.before)} → ${shownValue(entry.after)}`;
+				else if (entry.type === 'condition') caption += entry.matched ? ' · erfüllt' : ' · nicht erfüllt';
+				else if (entry.type === 'roll') caption += ` · ${entry.roll.expression}: ${shownValue(entry.value)}`;
+				else if (entry.type === 'macro') caption += ` · ${run.macros[entry.macro_id]?.name || 'Makro'}`;
+				else if (entry.type !== 'global') caption += ` · ${shownValue(entry.value)}`;
+				trace.append(node('li', caption));
+			});
+			section.append(trace);
+			const state = displayState(run.state, selection);
+			if (state.length) {
+				const values = node('ul', null);
+				state.forEach((item) => values.append(node('li', `${item.Quelle}: ${shownValue(item.Wert)}`)));
+				section.append(node('h5', 'Werte nach diesem Ablauf'), values);
+			}
+			output.append(section);
+		};
 		const request = async (operation) => {
 			if (pending) return;
 			pending = true;
 			const submittedChange = changeNumber;
+			const submittedCharacters = { actor, target };
+			const submittedProgram = structuredClone(program);
 			const executionToken = previewToken;
 			previewToken = ''; execute.disabled = true;
 			feedback.textContent = ''; output.textContent = '';
 			const form = new FormData();
 			Object.entries({ action: 'pspp_physics_program', campaign_id: config.universe, _wpnonce: config.nonce,
 				pspp_scope_epoch: config.epoch, universe_revision: config.revision, program_id: config.id,
-				program_operation: operation, program: JSON.stringify(program), context: context.value, event_context: eventContext.value,
+				program_operation: operation, program: JSON.stringify(submittedProgram), context: context.value, event_context: eventContext.value,
 				program_actor: actor, program_target: target, program_preview_token: executionToken }).forEach(([key, value]) => form.append(key, value));
 			try {
 				const response = await fetch(config.url, { method: 'POST', credentials: 'same-origin', body: form });
 				const result = await response.json();
-				if (!result.success) { feedback.textContent = `${displayMessage(result.data.message)}${result.data.path ? ` (${result.data.path})` : ''}`; return; }
+				if (!result.success) {
+					const path = result.data.path;
+					let message = displayMessage(result.data.message, submittedCharacters);
+					if (path) message = message.includes(path) ? message.split(path).join(pathLabel(path)) : `${message} (${pathLabel(path)})`;
+					feedback.textContent = message;
+					return;
+				}
 				if (operation === 'save') {
 					config.id = result.data.id; config.revision = result.data.revision;
+					config.programs[config.id] = submittedProgram; renderLibrary();
 					if (submittedChange === changeNumber) {
 						dirty = false;
 						feedback.textContent = 'Makro gespeichert. Andere geöffnete Formulare benötigen einen Seitenneuladevorgang.';
@@ -320,15 +416,13 @@
 					if (operation === 'prepare_execution' && submittedChange === changeNumber) {
 						previewToken = result.data.token; execute.disabled = false;
 					}
-					feedback.textContent = operation === 'prepare_execution' && submittedChange !== changeNumber
+					feedback.textContent = submittedChange !== changeNumber
 						? 'Die Eingaben wurden während der Vorschau geändert. Bitte berechne sie erneut.'
 						: 'Vorschau abgeschlossen. Es wurden keine Spielstände verändert.';
-					output.textContent = data.global_runs
-						? JSON.stringify({ Ereignis: data.event, Globale_Regeln: data.global_runs.map((run) => ({
-							Regel: run.result.program.name, Auslöser: run.trigger.name, Vorrang: run.priority,
-							Zustand: displayState(run.result.state), Ablauf: displayTrace(run.result.trace)
-						})), Ergebnis: data.result.value, Zustand: displayState(data.result.state), Ablauf: displayTrace(data.result.trace) }, null, 2)
-						: JSON.stringify({ Ergebnis: data.value, Zustand: displayState(data.state), Ablauf: displayTrace(data.trace) }, null, 2);
+					if (data.global_runs) {
+						data.global_runs.forEach((run) => showRun(run.result, `Globale Regel: ${run.result.program.name} · ${run.trigger.name}`, submittedCharacters));
+						showRun(data.result, `Makro: ${data.result.program.name}`, submittedCharacters);
+					} else { showRun(data, `Makro: ${data.program.name}`, submittedCharacters); }
 				}
 			} catch (error) {
 				feedback.textContent = operation === 'execute_program'
@@ -340,7 +434,7 @@
 		characters.append(button('Figurenvorschau', () => request('preview_characters')));
 		characters.append(button('Verbindliche Vorschau vorbereiten', () => request('prepare_execution')), execute);
 		canvas.append(characters, examples, button('Vorschau mit Beispielwerten', () => request('preview')), button('Makro speichern', () => request('save')), feedback, output);
-		edit.append(canvas, palette); app.append(edit); render(); dirty = false;
+		edit.append(palette, canvas); app.append(edit); render(); dirty = false;
 	}
 	document.querySelectorAll('[data-program-editor]').forEach(start);
 })();

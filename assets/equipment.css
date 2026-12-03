@@ -6,7 +6,12 @@
 .pspp-image-view-preview { display: block; width: 100%; height: 220px; max-width: 320px; background: var(--pspp-surface, #eee); border: 1px solid currentColor; }
 [data-program-editor] .pspp-physics-workspace > div > label { display: block; margin-block: .75rem; }
 [data-program-editor] textarea { display: block; width: 100%; max-width: 100%; }
-[data-program-editor] .pspp-trigger-palette button { display: block; width: 100%; margin-block: .35rem; text-align: left; cursor: grab; }
+[data-program-editor] .pspp-physics-workspace { grid-template-columns: minmax(12rem, 18rem) minmax(0, 1fr); }
+[data-program-editor] .pspp-trigger-palette button { box-sizing: border-box; display: block; width: 100%; margin-block: .35rem; text-align: left; }
+[data-program-editor] .pspp-trigger-palette button[draggable="true"] { cursor: grab; }
+[data-program-editor] .pspp-trigger-palette input, [data-program-editor] .pspp-trigger-palette select { box-sizing: border-box; display: block; width: 100%; max-width: 100%; margin-block: .4rem; }
+.pspp-program-library-entry { padding-block: .5rem; border-top: 1px solid var(--pspp-border, #64748b); overflow-wrap: anywhere; }
+.pspp-program-library-entry strong, .pspp-program-library-entry small, .pspp-program-library-entry span { display: block; }
 .pspp-program-list { min-height: 3rem; padding: .6rem; margin-block: .5rem; border: 1px dashed var(--pspp-border, #64748b); border-radius: .4rem; }
 .pspp-program-step { padding: .6rem; margin-block: .5rem; border: 1px solid var(--pspp-border, #64748b); border-radius: .4rem; background: var(--pspp-surface, #fff); }
 .pspp-program-step > label { display: inline-block; margin: .4rem; }
@@ -165,4 +170,4 @@
 .pspp-physics-required-error { color: #b32d2e; display: block; }
 .pspp-physics-required-error[hidden] { display: none; }
 [data-physics-ajax-url] [aria-invalid="true"] { border: 2px solid #b32d2e; }
-@media (max-width: 700px) { .pspp-trigger-workspace, .pspp-physics-workspace { grid-template-columns: 1fr; } .pspp-physics-workspace > .pspp-trigger-palette { position: static; max-height: none; } }
+@media (max-width: 700px) { .pspp-trigger-workspace, .pspp-physics-workspace, [data-program-editor] .pspp-physics-workspace { grid-template-columns: 1fr; } .pspp-physics-workspace > .pspp-trigger-palette { position: static; max-height: none; } }

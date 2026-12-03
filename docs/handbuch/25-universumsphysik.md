@@ -17,10 +17,17 @@ Selbstständige NPC-Routinen und weitere automatische Auslöser fehlen noch.
 ## Freier Makroeditor
 
 Im **freien Makroeditor** beginnst du mit Titel und Beschreibung und
-ergänzt Bausteine aus der rechten Leiste per Klick oder Ziehen. Sie werden
+ergänzt Bausteine aus der Bibliothek per Klick oder Ziehen. Sie werden
 von oben nach unten ausgeführt; Bedingungen besitzen Bereiche für „Wenn
 erfüllt“ und „Sonst“. Gespeicherte Makros können als Live-Verweis
 hinzugefügt werden. Fehlende und zyklische Verweise werden abgewiesen.
+
+Die Bibliothek zeigt gespeicherte Makros seitenweise. Suche nach Name oder
+Beschreibung und filtere nach globaler Geltung oder Auslöser. Mit **Bearbeiten**
+öffnest du ein Makro; **Als Baustein hinzufügen** verweist darauf im aktuellen
+Ablauf. Beim Wechsel warnt der Browser vor ungespeicherten Änderungen.
+Die bisherigen Einzelregeln stehen weiterhin getrennt darunter und werden
+nicht automatisch in Makros umgewandelt.
 
 Werte und Wirkungsziele wählst du anhand ihrer Namen aus. Bei Figurenwerten
 unterscheidet der Editor zwischen handelnder und betroffener Figur; welche

@@ -29,11 +29,11 @@ const config = { index: {
 		b: { id: 'b', label: 'Geschick', type: 'attribute' },
 		c: { id: 'c', label: 'Notiz', type: 'text' }
 	},
-	items: { 12: { name: 'Elixier', properties: { Stärke: '2' }, tags: ['Trank'] } },
-	npcs: { 34: { name: 'Nebelwache', values: [{ label: 'Mut' }], tags: ['Wache'] } }
+	items: { 12: { entry_tag: '11111111-1111-4111-8111-111111111111', name: 'Elixier', properties: { Stärke: '2' }, tags: ['Trank'] } },
+	npcs: { 34: { entry_tag: '22222222-2222-4222-8222-222222222222', name: 'Nebelwache', values: [{ label: 'Mut' }], tags: ['Wache'] } }
 } };
 const display = source.slice(source.indexOf("\t\tlet actor = '0'"), source.indexOf('\t\tconst characters = '));
-config.characters = { 7: 'Mira' };
+config.characters = { 7: 'Mira', 8: 'Ada' };
 const { sourceSelector, displayState, displayTrace, displayMessage, selectActor } = vm.runInNewContext(
 	`(() => { ${helpers} ${selectors} ${display} return { sourceSelector, displayState, displayTrace, displayMessage, selectActor: (id) => { actor = id; } }; })()`, {
 	config, document: { createElement: (tag) => new Element(tag) }
@@ -45,10 +45,11 @@ let select = ui.querySelector('select');
 assert.equal(select.value, 'actor:a');
 assert.equal(options(select).find((option) => option.value === current).textContent, 'Handelnde Figur · Geschick · Kennung a');
 assert.equal(options(select).some((option) => option.value === 'actor:c'), false);
-assert.equal(options(select).find((option) => option.value === 'item:12:property:Stärke').textContent, 'Elixier · Eigenschaft: Stärke');
-assert.equal(options(select).find((option) => option.value === 'npc:34:value:Mut').textContent, 'Nebelwache · Wert: Mut');
-select.value = 'npc:34:value:Mut'; select.dispatch('change');
-assert.equal(current, 'npc:34:value:Mut');
+assert.equal(options(select).find((option) => option.value === 'item:11111111-1111-4111-8111-111111111111:entry_tag').textContent, 'Elixier · Eintrags-Tag');
+assert.equal(options(select).find((option) => option.value === 'item:11111111-1111-4111-8111-111111111111:property:Stärke').textContent, 'Elixier · Eigenschaft: Stärke');
+assert.equal(options(select).find((option) => option.value === 'npc:22222222-2222-4222-8222-222222222222:value:Mut').textContent, 'Nebelwache · Wert: Mut');
+select.value = 'npc:22222222-2222-4222-8222-222222222222:value:Mut'; select.dispatch('change');
+assert.equal(current, 'npc:22222222-2222-4222-8222-222222222222:value:Mut');
 assert.equal(ui.children[1].hidden, true);
 
 current = 'actor:removed';
@@ -62,6 +63,8 @@ assert.equal(displayState({ 'actor:a': 6 })[0].Quelle, 'Mira (handelnd) · Gesch
 assert.equal(displayTrace([{ target: 'actor:a', after: 7 }])[0].target, 'Mira (handelnd) · Geschick · Kennung a');
 assert.equal(displayMessage('Die benötigte Quelle „actor:a“ ist nicht verfügbar.'), 'Die benötigte Quelle „Mira (handelnd) · Geschick · Kennung a“ ist nicht verfügbar.');
 assert.equal(displayState({ custom: 2 })[0].Quelle, 'custom');
+selectActor('8');
+assert.equal(displayState({ 'actor:a': 6 }, { actor: '7', target: '0' })[0].Quelle, 'Mira (handelnd) · Geschick · Kennung a');
 assert.equal(ui.children[2].hidden, false);
 assert.equal(ui.querySelector('input').value, 'actor:removed');
 assert.equal(current, 'actor:removed');

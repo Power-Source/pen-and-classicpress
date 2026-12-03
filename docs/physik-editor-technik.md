@@ -72,6 +72,9 @@ Universumsrevision und Berechtigungsprüfung. Import und normale
 Universumsbearbeitung prüfen beziehungsweise erhalten diese Programme.
 Die Palette kann gespeicherte V2-Makros live referenzieren; fehlende oder
 zyklische Verweise verhindern das Speichern. Der Editor benötigt JavaScript.
+Die Bibliothek filtert und paginiert die bereits geladenen V2-Makros im
+Browser; sie ist keine serverseitig paginierte Datenbankabfrage. Such- und
+Filteränderungen verändern weder das Makro noch einen vorbereiteten Beleg.
 Die Vorschau kann wahlweise manuell eingegebene JSON-Testdaten oder die Werte
 freigegebener Universumsfiguren verwenden; sie schreibt keine Spielstände.
 Bei der Figurenvorschau werden Feld- und individuelle Ressourcenobergrenzen
@@ -244,6 +247,8 @@ Gezielte JavaScript-Tests:
 node tests/physics-editor.js
 node tests/physics-tag-ui.js
 node tests/physics-overview-ui.js
+node tests/program-source-ui.js
+node tests/program-library-ui.js
 ```
 
 Die WP-CLI-Integrationstests

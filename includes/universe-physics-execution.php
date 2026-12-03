@@ -187,7 +187,7 @@ function ps_pen_paper_valid_physics_execution_event( $event ) {
 		array( 'revision' => 0 ) !== ( $event['before'] ?? null ) || array( 'revision' => 0 ) !== ( $event['after'] ?? null ) ||
 		array() !== ( $event['fields'] ?? null ) || ! isset( $event['physics'] ) || ! is_array( $event['physics'] ) ) { return false; }
 	$data = $event['physics'];
-	if ( in_array( $data['version'] ?? null, array( 2, 3 ), true ) ) {
+	if ( in_array( $data['version'] ?? null, array( 2, 3, 4 ), true ) ) {
 		return ( $event['rules_revision'] ?? null ) === ( $data['rules']['revision'] ?? null ) &&
 			( 2 === $data['version'] ? ps_pen_paper_valid_program_execution_receipt( $data ) : ps_pen_paper_valid_program_sequence_receipt( $data ) );
 	}
@@ -263,13 +263,13 @@ function ps_pen_paper_valid_physics_execution_event( $event ) {
 	return true;
 }
 
-function ps_pen_paper_valid_program_execution_receipt( $data, $event = null, $event_tags = null ) {
+function ps_pen_paper_valid_program_execution_receipt( $data, $event = null, $event_tags = null, $facts = array() ) {
 	if ( ! is_array( $data ) || array( 'version', 'id', 'program_id', 'rules', 'bounds', 'result' ) !== array_keys( $data ) ||
 		2 !== $data['version'] || ! is_string( $data['id'] ) || ! wp_is_uuid( $data['id'] ) ||
 		! is_string( $data['program_id'] ) || ! wp_is_uuid( $data['program_id'] ) ||
 		! ps_pen_paper_valid_rules_document( $data['rules'] ) || ! is_array( $data['bounds'] ) || ! is_array( $data['result'] ) ||
 		array( 'program', 'macros', 'facts', 'before', 'value', 'state', 'trace' ) !== array_keys( $data['result'] ) ||
-		array() !== $data['result']['facts'] || ! is_array( $data['result']['before'] ) || ! is_array( $data['result']['state'] ) ||
+		$facts !== $data['result']['facts'] || ! is_array( $data['result']['before'] ) || ! is_array( $data['result']['state'] ) ||
 		array_keys( $data['bounds'] ) !== array_keys( $data['result']['before'] ) ||
 		array_keys( $data['bounds'] ) !== array_keys( $data['result']['state'] ) ||
 		! is_array( $data['result']['trace'] ) || array_values( $data['result']['trace'] ) !== $data['result']['trace'] ) { return false; }
@@ -309,8 +309,10 @@ function ps_pen_paper_valid_program_execution_receipt( $data, $event = null, $ev
 }
 
 function ps_pen_paper_valid_program_sequence_receipt( $data ) {
-	if ( ! is_array( $data ) || array( 'version', 'id', 'program_id', 'rules', 'bounds', 'result', 'programs', 'triggers', 'sequence' ) !== array_keys( $data ) ||
-		3 !== $data['version'] || ! is_string( $data['id'] ) || ! wp_is_uuid( $data['id'] ) ||
+	$keys = array( 'version', 'id', 'program_id', 'rules', 'bounds', 'result', 'programs', 'triggers', 'sequence' );
+	if ( is_array( $data ) && 4 === ( $data['version'] ?? null ) ) { $keys[] = 'catalogue_sources'; }
+	if ( ! is_array( $data ) || $keys !== array_keys( $data ) ||
+		! in_array( $data['version'], array( 3, 4 ), true ) || ! is_string( $data['id'] ) || ! wp_is_uuid( $data['id'] ) ||
 		! is_string( $data['program_id'] ) || ! wp_is_uuid( $data['program_id'] ) ||
 		! is_array( $data['programs'] ) || ! is_array( $data['triggers'] ) || ! is_array( $data['sequence'] ) ||
 		array( 'event', 'event_tags', 'global_runs', 'result' ) !== array_keys( $data['sequence'] ) ||
@@ -320,16 +322,25 @@ function ps_pen_paper_valid_program_sequence_receipt( $data ) {
 		( $data['programs'][ $data['program_id'] ] ?? null ) !== ( $data['result']['program'] ?? null ) ||
 		array( 'event' => 'program_execution', 'tags' => array(), 'properties' => array(), 'reaction_total' => null,
 			'success' => null, 'kind' => null, 'categories' => array(), 'entry_tag' => null ) !== $data['sequence']['event'] ) { return false; }
+	$facts = array();
+	if ( 4 === $data['version'] ) {
+		if ( ! ps_pen_paper_physics_program_valid( $data['result']['program'] ?? null ) ||
+			! ps_pen_paper_physics_programs_valid( $data['programs'] ) ) { return false; }
+		$source_keys = ps_pen_paper_physics_program_catalogue_keys( $data['result']['program'], $data['programs'], $data['triggers'], $data['program_id'] );
+		if ( ! $source_keys ) { return false; }
+		$facts = ps_pen_paper_physics_program_catalogue_facts( $source_keys, $data['catalogue_sources'] );
+		if ( is_wp_error( $facts ) ) { return false; }
+	}
 	$runs = $data['sequence']['global_runs'];
 	foreach ( $runs as $run ) {
 		if ( ! is_array( $run ) || ! is_string( $run['id'] ?? null ) || ! is_array( $run['result'] ?? null ) ||
 			! ps_pen_paper_valid_program_execution_receipt( array( 'version' => 2, 'id' => $data['id'], 'program_id' => $run['id'],
 				'rules' => $data['rules'], 'bounds' => $data['bounds'], 'result' => $run['result'] ),
-				$data['sequence']['event'], $data['sequence']['event_tags'] ) ) { return false; }
+				$data['sequence']['event'], $data['sequence']['event_tags'], $facts ) ) { return false; }
 	}
 	if ( ! ps_pen_paper_valid_program_execution_receipt( array( 'version' => 2, 'id' => $data['id'], 'program_id' => $data['program_id'],
 		'rules' => $data['rules'], 'bounds' => $data['bounds'], 'result' => $data['result'] ),
-		$data['sequence']['event'], $data['sequence']['event_tags'] ) ) { return false; }
+		$data['sequence']['event'], $data['sequence']['event_tags'], $facts ) ) { return false; }
 	$first = $runs ? $runs[0]['result'] : $data['result'];
 	$seconds = (int) ini_get( 'max_execution_time' );
 	$deadline = $seconds > 0 ? microtime( true ) + $seconds * 0.8 : INF;
@@ -386,6 +397,9 @@ function ps_pen_paper_execute_program_character_preview( $universe_id, $token, $
 				if ( isset( $details['sequence'] ) ) {
 					$physics['version'] = 3; $physics['programs'] = $details['programs'];
 					$physics['triggers'] = $details['triggers']; $physics['sequence'] = $details['sequence'];
+				}
+				if ( isset( $details['catalogue_sources'] ) ) {
+					$physics['version'] = 4; $physics['catalogue_sources'] = $details['catalogue_sources'];
 				}
 				$event = array( 'version' => 1, 'kind' => 'physics_executed', 'visibility' => 'gm', 'recipient_id' => 0,
 					'actor_name' => wp_get_current_user()->display_name, 'object_id' => $universe_id,

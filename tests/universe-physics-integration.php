@@ -1275,6 +1275,58 @@ try {
 	$check( $manual_global_id === ps_pen_paper_save_universe_physics_program( $universe_id, $manual_global_id, $manual_global, $revision ) &&
 		ps_pen_paper_valid_physics_execution_event( $manual_receipts[0] ), 'A later global edit invalidated a historical receipt.' );
 	$document = ps_pen_paper_universe_document( $universe_id );
+	$source_index = ps_pen_paper_physics_source_index( $universe_id );
+	$item_tag = $source_index['items'][ $item ]['entry_tag']; $npc_tag = $source_index['npcs'][ $npc_id ]['entry_tag'];
+	$item_key = 'item:' . $item_tag . ':property:Waffenwert'; $npc_key = 'npc:' . $npc_tag . ':value:Mut';
+	$source_program = array( 'version' => 2, 'name' => 'Echte Katalogquellen', 'description' => 'Kombiniert Gegenstand und Bestiarium.', 'steps' => array(
+		array( 'type' => 'value', 'operand' => array( 'type' => 'source', 'value' => $item_key ) ),
+		array( 'type' => 'math', 'operator' => 'add', 'operand' => array( 'type' => 'source', 'value' => $npc_key ), 'rounding' => 'nearest' ),
+		array( 'type' => 'effect', 'target' => 'target:' . $resource, 'operator' => 'set' ),
+	) );
+	$source_id = ps_pen_paper_save_universe_physics_program( $universe_id, '', $source_program, (string) $document['revision'] );
+	$check( is_string( $source_id ), 'Catalogue-sourced macro could not be saved.' );
+	$document = ps_pen_paper_universe_document( $universe_id ); $source_revision = (string) $document['revision'];
+	$source_epoch = ps_pen_paper_scope_epoch( $universe_id );
+	$source_details = ps_pen_paper_physics_program_character_preview( $universe_id, $source_revision, $source_id,
+		$source_program, $manual_participants, $source_epoch, INF, true );
+	$check( ! is_wp_error( $source_details ) && 4 === $source_details['result']['facts'][ $item_key ] &&
+		14 === $source_details['result']['facts'][ $npc_key ] && 18 === $source_details['result']['state'][ 'target:' . $resource ],
+		'V2 preview did not resolve real tagged catalogue values: ' . ( is_wp_error( $source_details ) ? $source_details->get_error_message() : '' ) );
+	$program_token = wp_generate_uuid4();
+	$source_preview = array( 'user_id' => get_current_user_id(), 'universe_id' => $universe_id, 'expires' => time() + 300,
+		'program_id' => $source_id, 'revision' => $source_revision, 'epoch' => $source_epoch, 'participants' => $manual_participants, 'details' => $source_details );
+	$check( set_transient( 'pspp_program_preview_' . $program_token, $source_preview, 300 ), 'Catalogue preview was not stored.' );
+	$item_input = array( 'name' => 'Physics tool', 'description' => '', 'kind' => 'tool', 'rarity' => 'normal',
+		'binding' => 'bound', 'tags' => 'avatar', 'properties' => 'Waffenwert | 5', 'bonuses' => array( $attribute => '2' ) );
+	$before_source = ps_pen_paper_raw_character_state( $target_character );
+	$check( $item === ps_pen_paper_save_item( $universe, $item, $item_input, '1' ) &&
+		is_wp_error( ps_pen_paper_execute_program_character_preview( $universe_id, $program_token, $source_program, $manual_participants, INF ) ) &&
+		$before_source === ps_pen_paper_raw_character_state( $target_character ), 'Changed catalogue source was executed.' );
+	$source_details = ps_pen_paper_physics_program_character_preview( $universe_id, $source_revision, $source_id,
+		$source_program, $manual_participants, $source_epoch, INF, true );
+	$check( ! is_wp_error( $source_details ) && 19 === $source_details['result']['state'][ 'target:' . $resource ],
+		'Updated catalogue source was not used.' );
+	$source_preview['details'] = $source_details;
+	$check( set_transient( 'pspp_program_preview_' . $program_token, $source_preview, 300 ) &&
+		true === ps_pen_paper_execute_program_character_preview( $universe_id, $program_token, $source_program, $manual_participants, INF ) &&
+		19 === ps_pen_paper_raw_character_state( $target_character )['active']['values'][ $resource ]['current'] &&
+		is_wp_error( ps_pen_paper_execute_program_character_preview( $universe_id, $program_token, $source_program, $manual_participants, INF ) ),
+		'Catalogue-sourced execution failed or repeated.' );
+	$events = ps_pen_paper_get_events( $universe, 1 );
+	$source_receipts = is_wp_error( $events ) ? array() : array_values( array_filter( $events['events'], static function ( $event ) use ( $program_token ) {
+		return 'physics_executed' === $event['kind'] && $program_token === ( $event['physics']['id'] ?? null );
+	} ) );
+	$check( 1 === count( $source_receipts ) && 4 === $source_receipts[0]['physics']['version'] &&
+		ps_pen_paper_valid_physics_execution_event( $source_receipts[0] ), 'Catalogue receipt did not validate.' );
+	$bad_source = $source_receipts[0]; $bad_source['physics']['catalogue_sources']['items'][ $item_tag ]['properties']['Waffenwert'] = '9';
+	$check( ! ps_pen_paper_valid_physics_execution_event( $bad_source ), 'Tampered catalogue source was accepted.' );
+	$npc_input['level'] = '5';
+	$check( $npc_id === ps_pen_paper_save_npc( $universe, $npc_id, $npc_input, '2' ) &&
+		ps_pen_paper_valid_physics_execution_event( $source_receipts[0] ), 'Historical source receipt changed after a bestiary edit.' );
+	$missing = $source_program; $missing['steps'][0]['operand']['value'] = 'item:' . wp_generate_uuid4() . ':property:Waffenwert';
+	$check( is_wp_error( ps_pen_paper_physics_program_character_preview( $universe_id, $source_revision, '', $missing,
+		$manual_participants, $source_epoch, INF ) ), 'Missing catalogue source was accepted.' );
+	delete_transient( 'pspp_program_preview_' . $program_token ); $program_token = '';
 	$invalid_document = $document; $invalid_document['physics_programs'][ $macro_id ] = $cycle;
 	$check( ! ps_pen_paper_prepare_import_validate_known( '_pspp_universe', $invalid_document, array( 'parent_id' => 0 ), array() ),
 		'Import accepted cyclic V2 programs.' );
@@ -1321,13 +1373,14 @@ try {
 	$check( ! is_wp_error( $large_copy_document ) && $document['physics_formulas'] === $large_copy_document['physics_formulas'],
 		'Large collection changed during restoration.' );
 	$check( $document['physics_programs'] === $large_copy_document['physics_programs'], 'V2 programs changed during restoration.' );
-	$copied_receipts = array(); $copied_global_receipts = array(); $page = 1;
+	$copied_receipts = array(); $copied_global_receipts = array(); $copied_source_receipts = array(); $page = 1;
 	do {
 		$copy_events = ps_pen_paper_get_events( ps_pen_paper_get_universe( $large_copy_universe ), $page++ );
 		$check( ! is_wp_error( $copy_events ), 'Restored V2 history could not be read.' );
 		foreach ( $copy_events['events'] as $event ) {
 			if ( 'physics_executed' === $event['kind'] && 2 === ( $event['physics']['version'] ?? null ) ) { $copied_receipts[] = $event; }
 			if ( 'physics_executed' === $event['kind'] && 3 === ( $event['physics']['version'] ?? null ) ) { $copied_global_receipts[] = $event; }
+			if ( 'physics_executed' === $event['kind'] && 4 === ( $event['physics']['version'] ?? null ) ) { $copied_source_receipts[] = $event; }
 		}
 	} while ( $page <= $copy_events['pages'] );
 	$check( 1 === count( $copied_receipts ) && $receipts[0]['physics'] === $copied_receipts[0]['physics'] &&
@@ -1335,6 +1388,8 @@ try {
 	$check( 1 === count( $copied_global_receipts ) && $manual_receipts[0]['physics'] === $copied_global_receipts[0]['physics'] &&
 		$large_copy_universe === $copied_global_receipts[0]['object_id'] && ps_pen_paper_valid_physics_execution_event( $copied_global_receipts[0] ),
 		'Global sequence receipt changed or disappeared during restoration.' );
+	$check( 1 === count( $copied_source_receipts ) && $source_receipts[0]['physics'] === $copied_source_receipts[0]['physics'] &&
+		ps_pen_paper_valid_physics_execution_event( $copied_source_receipts[0] ), 'Catalogue source receipt changed during restoration.' );
 } finally {
 	wp_set_current_user( $original_user );
 	if ( is_string( $action_token ) && '' !== $action_token ) { delete_transient( 'pspp_physics_preview_' . $action_token ); }

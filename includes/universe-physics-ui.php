@@ -119,11 +119,7 @@ function ps_pen_paper_render_physics_program_editor( $universe, $document ) {
 	echo '<section class="pspp-card" id="pspp-program-editor" data-program-editor data-program-config="' . esc_attr( wp_json_encode( $data ) ) . '">';
 	echo '<h4>' . esc_html__( 'Freier Makroeditor', 'ps-pen-paper' ) . '</h4>';
 	echo '<p>' . esc_html__( 'Bausteine laufen von oben nach unten. Gespeicherte Makros können nach einer verbindlichen Vorschau auf Universumsfiguren angewendet werden. Automatische Aktionen und Kampagnenfiguren sind noch nicht angeschlossen.', 'ps-pen-paper' ) . '</p>';
-	echo '<p><a href="' . esc_url( remove_query_arg( 'pspp_program' ) . '#pspp-program-editor' ) . '">' . esc_html__( 'Neues Makro', 'ps-pen-paper' ) . '</a>';
-	foreach ( $programs as $program_id => $saved ) {
-		echo ' · <a href="' . esc_url( add_query_arg( 'pspp_program', $program_id ) . '#pspp-program-editor' ) . '">' . esc_html( $saved['name'] ) . '</a>';
-	}
-	echo '</p><noscript><p role="alert">' . esc_html__( 'Der Makroeditor benötigt JavaScript.', 'ps-pen-paper' ) . '</p></noscript><div data-program-app></div></section>';
+	echo '<noscript><p role="alert">' . esc_html__( 'Der Makroeditor benötigt JavaScript.', 'ps-pen-paper' ) . '</p></noscript><div data-program-app></div></section>';
 }
 
 function ps_pen_paper_save_posted_physics_formula( $scope_id, $revision, $id ) {

@@ -526,6 +526,123 @@ function ps_pen_paper_physics_source_index( $universe_id ) {
 	);
 }
 
+function ps_pen_paper_physics_program_catalogue_keys( $program, $programs, $triggers, $program_id ) {
+	$selected = array( $program );
+	foreach ( $programs as $id => $candidate ) {
+		$global = ps_pen_paper_physics_program_global( $candidate );
+		if ( $id !== $program_id && $global && $global['enabled'] &&
+			'program_execution' === ( $triggers[ $global['trigger'] ]['event'] ?? null ) &&
+			empty( $triggers[ $global['trigger'] ]['tags'] ) ) { $selected[] = $candidate; }
+	}
+	$keys = array(); $visited = array();
+	while ( $selected ) {
+		$current = array_pop( $selected );
+		$lists = array( $current['steps'] );
+		while ( $lists ) {
+			foreach ( array_pop( $lists ) as $step ) {
+				if ( isset( $step['operand'] ) && 'source' === $step['operand']['type'] &&
+					preg_match( '/^(item|npc):([0-9a-f-]{36}):(entry_tag|property:.+|value:.+|tag:.+)$/iD', $step['operand']['value'], $match ) &&
+					wp_is_uuid( $match[2] ) ) {
+					$keys[ $step['operand']['value'] ] = true;
+				}
+				if ( 'condition' === $step['type'] ) { $lists[] = $step['then']; $lists[] = $step['else']; }
+				if ( 'macro' === $step['type'] && ! isset( $visited[ $step['id'] ] ) && isset( $programs[ $step['id'] ] ) ) {
+					$visited[ $step['id'] ] = true; $selected[] = $programs[ $step['id'] ];
+				}
+			}
+		}
+	}
+	$keys = array_keys( $keys ); sort( $keys, SORT_STRING );
+	return $keys;
+}
+
+function ps_pen_paper_physics_program_catalogue_facts( $keys, $sources ) {
+	if ( ! is_array( $keys ) || ! is_array( $sources ) || array( 'items', 'npcs' ) !== array_keys( $sources ) ||
+		! is_array( $sources['items'] ) || ! is_array( $sources['npcs'] ) ) { return ps_pen_paper_physics_conflict(); }
+	$expected = array( 'items' => array(), 'npcs' => array() );
+	foreach ( $keys as $key ) {
+		$parts = explode( ':', $key, 4 );
+		if ( count( $parts ) < 3 || ! in_array( $parts[0], array( 'item', 'npc' ), true ) || ! wp_is_uuid( $parts[1] ) ) { return ps_pen_paper_physics_conflict(); }
+		$group = 'item' === $parts[0] ? 'items' : 'npcs';
+		$expected[ $group ][ $parts[1] ] = true;
+	}
+	foreach ( $sources as $group => $entries ) {
+		foreach ( $entries as $tag => $entry ) {
+			$fields = 'items' === $group
+				? array( 'entry_tag', 'revision', 'name', 'kind', 'tags', 'categories', 'properties' )
+				: array( 'entry_tag', 'revision', 'name', 'kind', 'tags', 'categories', 'level', 'properties', 'values' );
+			if ( ! is_string( $tag ) || ! isset( $expected[ $group ][ $tag ] ) || ! is_array( $entry ) ||
+				$fields !== array_keys( $entry ) || $tag !== $entry['entry_tag'] || ! wp_is_uuid( $tag ) ||
+				! is_int( $entry['revision'] ) || $entry['revision'] < 1 ||
+				! is_string( $entry['name'] ) || '' === trim( $entry['name'] ) || strlen( $entry['name'] ) > 200 ||
+				! is_string( $entry['kind'] ) || ! ps_pen_paper_valid_gallery_tags( $entry['tags'] ) ||
+				! ps_pen_paper_valid_gallery_tags( $entry['categories'] ) || ! is_array( $entry['properties'] ) || count( $entry['properties'] ) > 30 ) {
+				return ps_pen_paper_physics_conflict();
+			}
+			if ( 'items' === $group ) {
+				foreach ( $entry['properties'] as $name => $value ) {
+					if ( ! is_string( $name ) || ! is_string( $value ) || strlen( $value ) > 1000 ) { return ps_pen_paper_physics_conflict(); }
+				}
+			} else {
+				if ( null !== $entry['level'] && ( ! is_int( $entry['level'] ) || $entry['level'] < 0 || $entry['level'] > 1000000 ) ) { return ps_pen_paper_physics_conflict(); }
+				foreach ( array( 'properties', 'values' ) as $field_group ) {
+					if ( ! is_array( $entry[ $field_group ] ) || count( $entry[ $field_group ] ) > 30 ) { return ps_pen_paper_physics_conflict(); }
+					$labels = array();
+					foreach ( $entry[ $field_group ] as $field ) {
+						if ( ! is_array( $field ) || array( 'label', 'value' ) !== array_keys( $field ) ||
+							! is_string( $field['label'] ) || in_array( $field['label'], $labels, true ) ||
+							( 'values' === $field_group ? ! is_int( $field['value'] ) || abs( $field['value'] ) > 1000000 : ! is_string( $field['value'] ) || strlen( $field['value'] ) > 1000 ) ) { return ps_pen_paper_physics_conflict(); }
+						$labels[] = $field['label'];
+					}
+				}
+			}
+		}
+	}
+	$facts = array();
+	foreach ( $keys as $key ) {
+		$parts = explode( ':', $key, 4 );
+		$group = 'item' === $parts[0] ? 'items' : 'npcs';
+		$entry = $sources[ $group ][ $parts[1] ] ?? null;
+		if ( ! $entry ) { continue; }
+		$value = null;
+		if ( 'entry_tag' === $parts[2] && 3 === count( $parts ) ) { $value = $entry['entry_tag']; }
+		elseif ( 'tag' === $parts[2] && 4 === count( $parts ) ) { $value = in_array( $parts[3], $entry['tags'], true ); }
+		elseif ( 'item' === $parts[0] && 'property' === $parts[2] && 4 === count( $parts ) ) {
+			$value = $entry['properties'][ $parts[3] ] ?? null;
+			if ( is_string( $value ) && preg_match( '/^-?(0|[1-9][0-9]{0,6})$/D', $value ) && abs( (int) $value ) <= 1000000 ) { $value = (int) $value; }
+		} elseif ( 'npc' === $parts[0] && 'value' === $parts[2] && 4 === count( $parts ) ) {
+			foreach ( $entry['values'] as $field ) { if ( $field['label'] === $parts[3] ) { $value = $field['value']; break; } }
+		}
+		if ( null !== $value && ps_pen_paper_physics_program_scalar( $value ) ) { $facts[ $key ] = $value; }
+	}
+	return $facts;
+}
+
+function ps_pen_paper_physics_program_catalogue_sources( $universe_id, $keys ) {
+	$sources = array( 'items' => array(), 'npcs' => array() );
+	if ( ! $keys ) { return $sources; }
+	$index = ps_pen_paper_physics_source_index( $universe_id );
+	if ( is_wp_error( $index ) ) { return $index; }
+	$wanted = array( 'items' => array(), 'npcs' => array() );
+	foreach ( $keys as $key ) {
+		$parts = explode( ':', $key, 3 );
+		if ( ! wp_is_uuid( $parts[1] ) ) { continue; }
+		$wanted[ 'item' === $parts[0] ? 'items' : 'npcs' ][ $parts[1] ] = true;
+	}
+	foreach ( $wanted as $group => $tags ) {
+		foreach ( $index[ $group ] as $entry ) {
+			$tag = $entry['entry_tag'];
+			if ( ! is_string( $tag ) || ! isset( $tags[ $tag ] ) ) { continue; }
+			if ( isset( $sources[ $group ][ $tag ] ) ) {
+				return ps_pen_paper_physics_program_error( __( 'Ein Eintrags-Tag ist mehrfach vergeben. Bitte prüfe den Katalog; es wurde nichts verändert.', 'ps-pen-paper' ) );
+			}
+			$sources[ $group ][ $tag ] = $entry;
+		}
+		ksort( $sources[ $group ], SORT_STRING );
+	}
+	return $sources;
+}
+
 function ps_pen_paper_physics_program_character_preview( $universe_id, $revision, $program_id, $program, $participants, $epoch, $deadline, $details = false, $replay_rolls = null, $replay_sequence = null ) {
 	if ( ! is_int( $universe_id ) || ! is_string( $revision ) || ! is_string( $program_id ) ||
 		( '' !== $program_id && ! wp_is_uuid( $program_id ) ) || ! ps_pen_paper_physics_program_valid( $program ) ||
@@ -594,13 +711,18 @@ function ps_pen_paper_physics_program_character_preview( $universe_id, $revision
 		$event = array( 'event' => 'program_execution', 'tags' => array(), 'properties' => array(), 'reaction_total' => null,
 			'success' => null, 'kind' => null, 'categories' => array(), 'entry_tag' => null );
 		$root_id = '' === $program_id ? null : $program_id;
+		$source_keys = ps_pen_paper_physics_program_catalogue_keys( $program, $programs, $triggers, $root_id );
+		$sources = ps_pen_paper_physics_program_catalogue_sources( $universe_id, $source_keys );
+		if ( is_wp_error( $sources ) ) { return $sources; }
+		$facts = ps_pen_paper_physics_program_catalogue_facts( $source_keys, $sources );
+		if ( is_wp_error( $facts ) ) { return $facts; }
 		if ( null !== $replay_sequence ) {
 			$sequence = ps_pen_paper_physics_program_event_replay( $program, $programs, $triggers, $event_tags, $event,
-				array(), $state, $rules['dice'], $root_id, $replay_sequence, $deadline, ps_pen_paper_allowed_dice_mechanics( $rules ) );
+				$facts, $state, $rules['dice'], $root_id, $replay_sequence, $deadline, ps_pen_paper_allowed_dice_mechanics( $rules ) );
 		} else {
 			$replay = null === $replay_rolls ? null : array( 'local' => array( 'steps' => PHP_INT_MAX, 'rolls' => $replay_rolls ) );
 			$sequence = ps_pen_paper_physics_program_event_preview( $program, $programs, $triggers, $event_tags, $event,
-				array(), $state, $rules['dice'], $root_id, $deadline, $replay, ps_pen_paper_allowed_dice_mechanics( $rules ) );
+				$facts, $state, $rules['dice'], $root_id, $deadline, $replay, ps_pen_paper_allowed_dice_mechanics( $rules ) );
 		}
 		if ( is_wp_error( $sequence ) ) { return $sequence; }
 		$result = $sequence['result'];
@@ -643,9 +765,10 @@ function ps_pen_paper_physics_program_character_preview( $universe_id, $revision
 			'effects' => array( 'states' => $effect_states, 'steps' => $effect_steps ), 'aliases' => $aliases );
 		$has_event_step = false;
 		foreach ( $result['trace'] as $entry ) { if ( 'event' === $entry['type'] ) { $has_event_step = true; break; } }
-		if ( $sequence['global_runs'] || $has_event_step ) {
+		if ( $sequence['global_runs'] || $has_event_step || $source_keys ) {
 			$output['sequence'] = $sequence; $output['programs'] = $programs; $output['triggers'] = $triggers;
 		}
+		if ( $source_keys ) { $output['catalogue_sources'] = $sources; }
 		return $output;
 	} );
 }

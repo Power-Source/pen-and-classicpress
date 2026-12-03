@@ -48,6 +48,11 @@ Prozentwirkungen kommen Bezug und Rundung hinzu. Das optionale
 `null`. Es begrenzt **das Ergebnis dieser einzelnen Figurenwirkung**. Die
 Feld- und Ressourcengrenzen gelten anschließend weiterhin. Es ist keine
 universumsweite Sperre und keine tagabhängige Grenze.
+Beim Speichern wird eine Wirkungsuntergrenze oberhalb der Feldobergrenze
+oder eine Wirkungsobergrenze unterhalb der Felduntergrenze als kritischer
+Konflikt mit Korrekturhinweis abgewiesen. Das ist noch keine Konfliktprüfung
+zwischen Regeln; bei Ressourcen kann zusätzlich das individuelle Maximum
+einer Figur zur Laufzeit niedriger sein.
 
 Die Kategorie ist ein optionaler Name an der Regel. Die Vorschlagsliste wird
 aus gespeicherten Regeln abgeleitet; eine unbenutzte Kategorie existiert

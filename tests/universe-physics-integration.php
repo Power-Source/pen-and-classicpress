@@ -77,6 +77,20 @@ try {
 	$sourced['active'] = true;
 	$check( ! is_wp_error( $sourced ) && true === ps_pen_paper_save_universe_physics_formula( $universe_id, '', $sourced, '3' ), 'Sourced formula could not be saved.' );
 	$source_document = ps_pen_paper_universe_document( $universe_id ); end( $source_document['physics_formulas'] ); $sourced_id = key( $source_document['physics_formulas'] );
+	$impossible = $sourced; $impossible['effects'][0]['bounds'] = array( 'min' => 21, 'max' => null );
+	$conflict = ps_pen_paper_save_universe_physics_formula( $universe_id, '', $impossible, (string) $source_document['revision'] );
+	$check( is_wp_error( $conflict ) && 'physics_bounds_conflict' === $conflict->get_error_code() &&
+		false !== strpos( $conflict->get_error_message(), '20' ) && $source_document === ps_pen_paper_universe_document( $universe_id ),
+		'An impossible lower bound was not rejected with a correction.' );
+	$impossible['effects'][0]['bounds'] = array( 'min' => null, 'max' => -1 );
+	$conflict = ps_pen_paper_save_universe_physics_formula( $universe_id, '', $impossible, (string) $source_document['revision'] );
+	$check( is_wp_error( $conflict ) && 'physics_bounds_conflict' === $conflict->get_error_code() &&
+		false !== strpos( $conflict->get_error_message(), '0' ) && $source_document === ps_pen_paper_universe_document( $universe_id ),
+		'An impossible upper bound was not rejected with a correction.' );
+	$global_conflict = $impossible; $global_conflict['active'] = false; $global_conflict['global'] = true;
+	$conflict = ps_pen_paper_save_universe_physics_formula( $universe_id, '', $global_conflict, (string) $source_document['revision'] );
+	$check( is_wp_error( $conflict ) && 'physics_bounds_conflict' === $conflict->get_error_code() &&
+		$source_document === ps_pen_paper_universe_document( $universe_id ), 'An impossible global draft was accepted.' );
 	$universe = ps_pen_paper_get_universe( $universe_id );
 	$before_character = ps_pen_paper_raw_character_state( $character );
 	$fields = ps_pen_paper_universe_physics_resolve_fields( $universe, $sourced['terms'], array( 'actor' => $character, 'target' => $target_character ) );
@@ -1007,6 +1021,10 @@ try {
 	$check( ps_pen_paper_valid_physics_roll_event( get_post_meta( $roll_events[0]['id'], '_pspp_event', true ) ),
 		'Large roll event did not validate after reading.' );
 	$_POST = $original_post;
+	$impossible['effects'][0]['bounds'] = array( 'min' => 0, 'max' => 20 );
+	$check( true === ps_pen_paper_save_universe_physics_formula( $universe_id, $sourced_id, $impossible, (string) $document['revision'] ),
+		'Bounds matching field limits were rejected.' );
+	$document = ps_pen_paper_universe_document( $universe_id );
 	$bulk = $document;
 	while ( count( $bulk['physics_formulas'] ) < 250 ) {
 		$bulk_formula = $formula;

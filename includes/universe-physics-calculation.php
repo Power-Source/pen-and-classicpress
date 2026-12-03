@@ -631,6 +631,21 @@ function ps_pen_paper_save_universe_physics_formula( $universe_id, $formula_id, 
 			if ( ! isset( $fields[ $effect['field'] ] ) || ! in_array( $fields[ $effect['field'] ]['type'], array( 'number', 'attribute', 'resource' ), true ) ) {
 				return new WP_Error( 'physics_field_missing', __( 'Ein gewähltes Wirkungsfeld ist nicht mehr verfügbar. Bitte prüfe die Formel.', 'ps-pen-paper' ) );
 			}
+			$field = $fields[ $effect['field'] ];
+			$min = $effect['bounds']['min'] ?? null;
+			$max = $effect['bounds']['max'] ?? null;
+			if ( null !== $min && $min > $field['max'] ) {
+				return new WP_Error( 'physics_bounds_conflict', sprintf(
+					__( 'Kritischer Konflikt: Die Untergrenze der Wirkung auf „%1$s“ liegt über der Feldobergrenze %2$d. Setze die Untergrenze höchstens auf %2$d oder ändere die Feldgrenze.', 'ps-pen-paper' ),
+					$field['label'], $field['max']
+				) );
+			}
+			if ( null !== $max && $max < $field['min'] ) {
+				return new WP_Error( 'physics_bounds_conflict', sprintf(
+					__( 'Kritischer Konflikt: Die Obergrenze der Wirkung auf „%1$s“ liegt unter der Felduntergrenze %2$d. Setze die Obergrenze mindestens auf %2$d oder ändere die Feldgrenze.', 'ps-pen-paper' ),
+					$field['label'], $field['min']
+				) );
+			}
 		}
 		if ( ! empty( $formula['active'] ) && isset( $formula['trigger'] ) ) {
 			if ( 'target' === ( $formula['output']['visibility'] ?? null ) ) {

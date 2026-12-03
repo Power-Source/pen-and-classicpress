@@ -104,6 +104,9 @@ auf diese Werte; die regulären Grenzen des Charakterfelds bleiben zusätzlich
 verbindlich. Die Grenzen gelten nur, wenn die Ergebnisbedingung der Regel
 erfüllt ist. Es handelt sich noch nicht um frei kombinierbare, tagabhängige
 Grenzbausteine oder eine globale Konfliktauflösung.
+Eine Wirkungsuntergrenze oberhalb der Feldobergrenze oder eine
+Wirkungsobergrenze unterhalb der Felduntergrenze wird beim Speichern als
+kritischer Konflikt mit Korrekturhinweis angezeigt.
 In der Seitenleiste fügt **System · Figurenwirkungen → Figurenwirkung mit
 festen Grenzen** eine solche Wirkung hinzu. Wähle ihr Figurenfeld und trage
 mindestens eine Grenze ein.

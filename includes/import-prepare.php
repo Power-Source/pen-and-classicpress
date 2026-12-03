@@ -652,6 +652,7 @@ function ps_pen_paper_prepare_import_validate_known( $key, $value, $record, $par
 				( ! array_key_exists( 'chapters', $value ) || ps_pen_paper_valid_universe_chapters( $value['chapters'] ) ) &&
 				( ! array_key_exists( 'physics_formulas', $value ) || ps_pen_paper_universe_physics_valid_formulas( $value['physics_formulas'] ) ) &&
 				( ! array_key_exists( 'physics_programs', $value ) || ps_pen_paper_physics_programs_valid( $value['physics_programs'] ) ) &&
+				( ! array_key_exists( 'physics_rule_containers', $value ) || ps_pen_paper_physics_rule_containers_valid( $value['physics_rule_containers'], $value['physics_programs'] ?? array() ) ) &&
 				( ! array_key_exists( 'physics_triggers', $value ) || ps_pen_paper_valid_physics_triggers( $value['physics_triggers'] ) ) &&
 				( ! isset( $value['physics_programs'] ) || ps_pen_paper_physics_program_triggers_valid( $value['physics_programs'], $value ) ) &&
 				( ! array_key_exists( 'physics_event_tags', $value ) || ps_pen_paper_valid_physics_event_tags( $value['physics_event_tags'] ) );

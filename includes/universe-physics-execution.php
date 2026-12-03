@@ -365,7 +365,7 @@ function ps_pen_paper_validate_program_result_type( $result, $result_type ) {
 			$trace = $result['trace'];
 			$last = $trace ? end( $trace ) : null;
 			return ps_pen_paper_physics_program_step_error( $last['path'] ?? 'root', sprintf(
-				__( 'Das Endergebnis der Makrokette muss %s sein. Es wurde nichts übernommen.', 'ps-pen-paper' ), $labels[ $result_type ]
+				__( 'Das Endergebnis der Regelkette muss %s sein. Es wurde nichts übernommen.', 'ps-pen-paper' ), $labels[ $result_type ]
 			) );
 		}
 	}

@@ -22,7 +22,7 @@ function ps_pen_paper_program_execution_request( $request ) {
 		! is_int( $input['participants']['actor'] ) || ! is_int( $input['participants']['target'] ) ||
 		$input['participants']['actor'] < 0 || $input['participants']['target'] < 0 ||
 		( 'execute' === $input['operation'] && ( ! is_string( $input['token'] ?? null ) || ! wp_is_uuid( $input['token'] ) ) ) ) {
-		return new WP_Error( 'invalid_program_request', __( 'Die Makroanfrage ist unvollständig oder ungültig.', 'ps-pen-paper' ), array( 'status' => 400 ) );
+		return new WP_Error( 'invalid_program_request', __( 'Die Physikregel-Anfrage ist unvollständig oder ungültig.', 'ps-pen-paper' ), array( 'status' => 400 ) );
 	}
 	$epoch = ps_pen_paper_scope_epoch( $id );
 	if ( is_wp_error( $epoch ) ) { return $epoch; }
@@ -33,7 +33,7 @@ function ps_pen_paper_program_execution_request( $request ) {
 	if ( is_wp_error( $document ) ) { return $document; }
 	if ( (string) $document['revision'] !== $input['revision'] ||
 		( $document['physics_programs'][ $input['program_id'] ] ?? null ) !== $input['program'] ) {
-		return new WP_Error( 'conflict', __( 'Das Universum oder Makro wurde geändert. Speichere das Makro und berechne die Vorschau erneut.', 'ps-pen-paper' ), array( 'status' => 409 ) );
+		return new WP_Error( 'conflict', __( 'Das Universum oder die Physikregel wurde geändert. Speichere die Physikregel und berechne die Vorschau erneut.', 'ps-pen-paper' ), array( 'status' => 409 ) );
 	}
 	if ( (int) ini_get( 'max_execution_time' ) <= 0 && wp_convert_hr_to_bytes( ini_get( 'memory_limit' ) ) <= 0 ) {
 		return new WP_Error( 'program_limits_missing', __( 'Die Ausführung benötigt ein konfiguriertes PHP-Zeit- oder Speicherlimit.', 'ps-pen-paper' ), array( 'status' => 500 ) );
@@ -61,6 +61,91 @@ function ps_pen_paper_register_program_routes() {
 	register_rest_route( 'ps-pen-paper/v1', '/universes/(?P<id>[1-9]\d*)/program-execution', array(
 		'methods' => 'POST', 'callback' => 'ps_pen_paper_program_execution_request', 'permission_callback' => 'ps_pen_paper_program_execution_permission',
 	) );
+	register_rest_route( 'ps-pen-paper/v1', '/universes/(?P<id>[1-9]\d*)/rule-containers', array(
+		'methods' => 'POST', 'callback' => 'ps_pen_paper_rule_container_request', 'permission_callback' => 'ps_pen_paper_program_execution_permission',
+	) );
+	register_rest_route( 'ps-pen-paper/v1', '/campaigns/(?P<id>[1-9]\d*)/player-physics-preview', array(
+		'methods' => 'POST', 'callback' => 'ps_pen_paper_player_physics_preview_request', 'permission_callback' => 'ps_pen_paper_table_permission',
+	) );
+}
+
+function ps_pen_paper_player_physics_preview_request( $request ) {
+	$allowed = ps_pen_paper_table_permission( $request );
+	if ( is_wp_error( $allowed ) ) { return $allowed; }
+	$input = $request->get_json_params();
+	if ( ! is_array( $input ) || count( $input ) !== 2 || array_diff( array_keys( $input ), array( 'epoch', 'program' ) ) ||
+		! is_string( $input['epoch'] ) || ! ps_pen_paper_physics_program_valid( $input['program'] ) ) {
+		return new WP_Error( 'invalid_player_physics_request', __( 'Die Spielervorschau ist unvollständig oder ungültig.', 'ps-pen-paper' ), array( 'status' => 400 ) );
+	}
+	$seconds = (int) ini_get( 'max_execution_time' );
+	if ( $seconds <= 0 && wp_convert_hr_to_bytes( ini_get( 'memory_limit' ) ) <= 0 ) {
+		return new WP_Error( 'program_limits_missing', __( 'Die Vorschau benötigt ein konfiguriertes PHP-Zeit- oder Speicherlimit.', 'ps-pen-paper' ), array( 'status' => 500 ) );
+	}
+	$result = ps_pen_paper_physics_player_preview( (int) $request['id'], $input['epoch'], $input['program'],
+		$seconds > 0 ? microtime( true ) + $seconds * 0.8 : INF );
+	if ( is_wp_error( $result ) ) {
+		$data = $result->get_error_data(); $data = is_array( $data ) ? $data : array();
+		if ( ! isset( $data['status'] ) ) { $data['status'] = 400; }
+		return new WP_Error( $result->get_error_code(), $result->get_error_message(), $data );
+	}
+	$response = rest_ensure_response( $result );
+	$response->header( 'Cache-Control', 'no-store, private' );
+	return $response;
+}
+
+function ps_pen_paper_rule_container_request( $request ) {
+	$allowed = ps_pen_paper_program_execution_permission( $request );
+	if ( is_wp_error( $allowed ) ) { return $allowed; }
+	$id = (int) $request['id']; $input = $request->get_json_params();
+	if ( ! is_array( $input ) || ! isset( $input['operation'], $input['rule_id'], $input['revision'], $input['epoch'] ) ||
+		! in_array( $input['operation'], array( 'save', 'preview' ), true ) || ! is_string( $input['rule_id'] ) ||
+		( '' !== $input['rule_id'] && ! wp_is_uuid( $input['rule_id'] ) ) ||
+		! is_string( $input['revision'] ) || ! is_string( $input['epoch'] ) ) {
+		return new WP_Error( 'invalid_rule_request', __( 'Die Regelanfrage ist unvollständig oder ungültig.', 'ps-pen-paper' ), array( 'status' => 400 ) );
+	}
+	$epoch = ps_pen_paper_scope_epoch( $id );
+	if ( is_wp_error( $epoch ) ) { return $epoch; }
+	if ( $epoch !== $input['epoch'] ) {
+		return new WP_Error( 'scope_changed', __( 'Das Universum wurde wiederhergestellt. Bitte lade die Seite neu.', 'ps-pen-paper' ), array( 'status' => 409 ) );
+	}
+	if ( 'save' === $input['operation'] ) {
+		$result = ps_pen_paper_save_physics_rule_container( $id, $input['rule_id'], $input['container'] ?? null, $input['revision'], $epoch );
+		if ( ! is_wp_error( $result ) ) { $result = array( 'id' => $result, 'revision' => (int) $input['revision'] + 1 ); }
+	} else {
+		$result = ps_pen_paper_scope_lock( $id, function () use ( $id, $input, $epoch ) {
+			if ( ! ps_pen_paper_can_manage_universe( ps_pen_paper_get_universe( $id ) ) || ps_pen_paper_scope_epoch( $id ) !== $epoch ) {
+				return ps_pen_paper_physics_conflict();
+			}
+			$document = ps_pen_paper_universe_document( $id );
+			if ( is_wp_error( $document ) ) { return $document; }
+			if ( (string) $document['revision'] !== $input['revision'] || ! isset( $document['physics_rule_containers'][ $input['rule_id'] ] ) ) {
+				return ps_pen_paper_physics_conflict();
+			}
+			if ( ! isset( $input['context'] ) || ! is_array( $input['context'] ) ||
+				array( 'facts', 'state' ) !== array_keys( $input['context'] ) || ! is_array( $input['context']['facts'] ) || ! is_array( $input['context']['state'] ) ) {
+				return ps_pen_paper_physics_program_error( __( 'Die Testwerte sind ungültig.', 'ps-pen-paper' ) );
+			}
+			if ( (int) ini_get( 'max_execution_time' ) <= 0 && wp_convert_hr_to_bytes( ini_get( 'memory_limit' ) ) <= 0 ) {
+				return ps_pen_paper_physics_program_error( __( 'Die Vorschau benötigt ein konfiguriertes PHP-Zeit- oder Speicherlimit.', 'ps-pen-paper' ) );
+			}
+			$rules = ps_pen_paper_get_rules( $id );
+			if ( ! is_array( $rules ) || ! ps_pen_paper_valid_rules_document( $rules ) ) {
+				return ps_pen_paper_physics_program_error( __( 'Das Würfelregelwerk ist nicht verfügbar.', 'ps-pen-paper' ) );
+			}
+			$seconds = (int) ini_get( 'max_execution_time' );
+			$deadline = $seconds > 0 ? microtime( true ) + $seconds * 0.8 : INF;
+			return ps_pen_paper_preview_physics_rule_container( $document['physics_rule_containers'][ $input['rule_id'] ],
+				$document['physics_programs'] ?? array(), $input['context']['facts'], $input['context']['state'], $rules['dice'],
+				$deadline, ps_pen_paper_allowed_dice_mechanics( $rules ) );
+		} );
+	}
+	if ( is_wp_error( $result ) ) {
+		$data = $result->get_error_data(); $data = is_array( $data ) ? $data : array();
+		if ( ! isset( $data['status'] ) ) { $data['status'] = 'physics_conflict' === $result->get_error_code() ? 409 : 400; }
+		return new WP_Error( $result->get_error_code(), $result->get_error_message(), $data );
+	}
+	$response = rest_ensure_response( $result ); $response->header( 'Cache-Control', 'no-store, private' );
+	return $response;
 }
 
 function ps_pen_paper_ajax_physics_program() {
@@ -87,7 +172,7 @@ function ps_pen_paper_ajax_physics_program() {
 		wp_send_json_error( $response, 400 );
 	}
 	if ( '' !== $id && ! wp_is_uuid( $id ) ) {
-		wp_send_json_error( array( 'message' => __( 'Die Makrokennung ist ungültig.', 'ps-pen-paper' ) ), 400 );
+		wp_send_json_error( array( 'message' => __( 'Die Kennung der Physikregel ist ungültig.', 'ps-pen-paper' ) ), 400 );
 	}
 	if ( 'save' === $operation ) {
 		$result = ps_pen_paper_save_universe_physics_program( $universe_id, $id, $program, $revision );
@@ -110,7 +195,7 @@ function ps_pen_paper_ajax_physics_program() {
 		$document = ps_pen_paper_universe_document( $universe_id );
 		if ( is_wp_error( $document ) ) { $result = $document; }
 		elseif ( (string) $document['revision'] !== $revision || ( '' !== $id && ! isset( $document['physics_programs'][ $id ] ) ) ) {
-			$result = new WP_Error( 'conflict', __( 'Das Universum oder Makro wurde geändert. Bitte lade die Seite neu.', 'ps-pen-paper' ) );
+			$result = new WP_Error( 'conflict', __( 'Das Universum oder die Physikregel wurde geändert. Bitte lade die Seite neu.', 'ps-pen-paper' ) );
 		} else {
 			$raw_context = isset( $_POST['context'] ) && is_string( $_POST['context'] ) ? wp_unslash( $_POST['context'] ) : '';
 			$context = json_decode( $raw_context, true );
@@ -137,7 +222,7 @@ function ps_pen_paper_ajax_physics_program() {
 			}
 		}
 	} else {
-		$result = ps_pen_paper_physics_program_error( __( 'Unbekannte Makroaktion.', 'ps-pen-paper' ) );
+		$result = ps_pen_paper_physics_program_error( __( 'Unbekannte Physikregel-Aktion.', 'ps-pen-paper' ) );
 	}
 	if ( is_wp_error( $result ) ) {
 		$data = $result->get_error_data();
@@ -154,7 +239,7 @@ function ps_pen_paper_render_physics_program_editor( $universe, $document ) {
 	$programs = $document['physics_programs'] ?? array();
 	$id = isset( $_GET['pspp_program'] ) && is_string( $_GET['pspp_program'] ) ? wp_unslash( $_GET['pspp_program'] ) : '';
 	if ( '' !== $id && ( ! wp_is_uuid( $id ) || ! isset( $programs[ $id ] ) ) ) {
-		echo '<p role="alert">' . esc_html__( 'Dieses Makro ist nicht verfügbar.', 'ps-pen-paper' ) . '</p>'; return;
+		echo '<p role="alert">' . esc_html__( 'Diese Physikregel ist nicht verfügbar.', 'ps-pen-paper' ) . '</p>'; return;
 	}
 	$program = '' === $id ? array( 'version' => 2, 'name' => '', 'description' => '', 'steps' => array() ) : $programs[ $id ];
 	$epoch = ps_pen_paper_scope_epoch( (int) $universe->ID );
@@ -167,15 +252,31 @@ function ps_pen_paper_render_physics_program_editor( $universe, $document ) {
 			$characters[ $character->ID ] = $state['active']['name'];
 		}
 	}
-	$data = array( 'program' => $program, 'programs' => $programs, 'triggers' => ps_pen_paper_physics_program_triggers( $document ), 'id' => $id,
-		'index' => $index, 'characters' => $characters, 'universe' => (int) $universe->ID, 'revision' => $document['revision'],
+	$player_rounds = array();
+	foreach ( get_posts( array( 'post_type' => 'pspp_campaign', 'post_status' => 'private', 'meta_key' => '_pspp_play_round', 'posts_per_page' => -1 ) ) as $round ) {
+		if ( ! ps_pen_paper_can_view_campaign( $round ) ) { continue; }
+		$play = ps_pen_paper_play_round( (int) $round->ID );
+		if ( is_wp_error( $play ) ) { echo '<p role="alert">' . esc_html( $play->get_error_message() ) . '</p>'; return; }
+		if ( ! $play || 'completed' === $play['status'] || ! ps_pen_paper_play_participant( $play, get_current_user_id() ) ) { continue; }
+		$link = ps_pen_paper_get_universe_link( $play['source_id'] );
+		if ( is_wp_error( $link ) ) { echo '<p role="alert">' . esc_html( $link->get_error_message() ) . '</p>'; return; }
+		if ( (int) $universe->ID !== $link['universe_id'] ) { continue; }
+		$round_epoch = ps_pen_paper_scope_epoch( (int) $round->ID );
+		if ( is_wp_error( $round_epoch ) ) { echo '<p role="alert">' . esc_html( $round_epoch->get_error_message() ) . '</p>'; return; }
+		$player_rounds[ $round->ID ] = array( 'name' => $round->post_title, 'epoch' => $round_epoch,
+			'url' => rest_url( 'ps-pen-paper/v1/campaigns/' . $round->ID . '/player-physics-preview' ) );
+	}
+	$data = array( 'program' => $program, 'programs' => $programs, 'ruleContainers' => $document['physics_rule_containers'] ?? array(),
+		'triggers' => ps_pen_paper_physics_program_triggers( $document ), 'id' => $id,
+		'index' => $index, 'characters' => $characters, 'playerRounds' => $player_rounds, 'universe' => (int) $universe->ID, 'revision' => $document['revision'],
 		'epoch' => $epoch, 'nonce' => wp_create_nonce( 'pspp_campaign_' . $universe->ID ),
 		'url' => admin_url( 'admin-ajax.php' ), 'restUrl' => rest_url( 'ps-pen-paper/v1/universes/' . $universe->ID . '/program-execution' ),
+		'ruleUrl' => rest_url( 'ps-pen-paper/v1/universes/' . $universe->ID . '/rule-containers' ),
 		'restNonce' => wp_create_nonce( 'wp_rest' ) );
 	echo '<section class="pspp-card" id="pspp-program-editor" data-program-editor data-program-config="' . esc_attr( wp_json_encode( $data ) ) . '">';
-	echo '<h4>' . esc_html__( 'Freier Makroeditor', 'ps-pen-paper' ) . '</h4>';
-	echo '<p>' . esc_html__( 'Bausteine laufen von oben nach unten. Gespeicherte Makros können nach einer verbindlichen Vorschau auf Universumsfiguren angewendet werden. Automatische Aktionen und Kampagnenfiguren sind noch nicht angeschlossen.', 'ps-pen-paper' ) . '</p>';
-	echo '<noscript><p role="alert">' . esc_html__( 'Der Makroeditor benötigt JavaScript.', 'ps-pen-paper' ) . '</p></noscript><div data-program-app></div></section>';
+	echo '<h4>' . esc_html__( 'Universumsphysik bearbeiten', 'ps-pen-paper' ) . '</h4>';
+	echo '<p>' . esc_html__( 'Eine Physikregel enthält ihren Ablauf. Gespeicherte Regeln stehen über ihre Kennung als Bausteine für andere Regeln zur Verfügung. Automatische Aktionen und Kampagnenfiguren sind noch nicht angeschlossen.', 'ps-pen-paper' ) . '</p>';
+	echo '<noscript><p role="alert">' . esc_html__( 'Der Physikeditor benötigt JavaScript.', 'ps-pen-paper' ) . '</p></noscript><div data-program-app></div></section>';
 }
 
 function ps_pen_paper_save_posted_physics_formula( $scope_id, $revision, $id ) {
@@ -896,7 +997,7 @@ function ps_pen_paper_render_universe_physics( $universe, $page_id, $document, $
 	if ( ! $campaign ) { echo '<h4>' . esc_html__( 'Bisherige Einzelregeln', 'ps-pen-paper' ) . '</h4>'; }
 	echo '<p>' . esc_html( $campaign
 		? __( 'Aktive Regeln können nach ausdrücklicher Prüfung auf Kampagnenbögen angewendet werden. Bei gemeinsamen Bögen verändern Zahlenwirkungen die Kampagnenauflage; gemeinsame Ressourcen ändern den Basisbogen und können andere Kampagnen betreffen. Für diesen Bereich benötigst du die Leitung von Kampagne und Universum.', 'ps-pen-paper' )
-		: __( 'Diese bisherigen Einzelregeln sind weiterhin mit Gegenständen und NPC-Reaktionen verbunden. Sie verwenden nicht den freien Makroeditor.', 'ps-pen-paper' ) ) . '</p>';
+		: __( 'Diese bisherigen Einzelregeln sind weiterhin mit Gegenständen und NPC-Reaktionen verbunden. Sie verwenden nicht den neuen Physikeditor.', 'ps-pen-paper' ) ) . '</p>';
 	if ( isset( $_GET['pspp_physics_saved'] ) && '1' === $_GET['pspp_physics_saved'] ) { echo '<p role="status">' . esc_html__( 'Formelentwurf gespeichert.', 'ps-pen-paper' ) . '</p>'; }
 	if ( isset( $_GET['pspp_trigger_saved'] ) && '1' === $_GET['pspp_trigger_saved'] ) { echo '<p role="status">' . esc_html__( 'Auslöser oder Basis-Tags gespeichert. Bereits zugeordnete Regelfassungen bleiben unverändert.', 'ps-pen-paper' ) . '</p>'; }
 	if ( isset( $_GET['pspp_physics_executed'] ) && '1' === $_GET['pspp_physics_executed'] ) { echo '<p role="status">' . esc_html__( 'Die Regel wurde ausgeführt und protokolliert.', 'ps-pen-paper' ) . '</p>'; }
@@ -1016,7 +1117,7 @@ function ps_pen_paper_render_universe_physics( $universe, $page_id, $document, $
 		echo '<section class="pspp-card pspp-physics-selected" id="pspp-physics-selected"><h4>' . esc_html( $formula['name'] ) . '</h4><p>' . esc_html( ! empty( $formula['active'] ) ? __( 'Aktive Regel', 'ps-pen-paper' ) : __( 'Entwurf', 'ps-pen-paper' ) ) . ' · ' . esc_html( $trigger_name ) . '</p>';
 		if ( ! empty( $formula['description'] ) ) { echo '<p>' . nl2br( esc_html( $formula['description'] ) ) . '</p>'; }
 		else { echo '<p>' . esc_html__( 'Für diese ältere Regel ist noch keine Beschreibung hinterlegt.', 'ps-pen-paper' ) . '</p>'; }
-		echo '<details><summary>' . esc_html__( 'Makro bearbeiten', 'ps-pen-paper' ) . '</summary>';
+		echo '<details><summary>' . esc_html__( 'Ablauf bearbeiten', 'ps-pen-paper' ) . '</summary>';
 		if ( ! $campaign ) { ps_pen_paper_render_universe_physics_formula_form( $universe, $page_id, $document, $id, $formula ); }
 		else { echo '<p>' . esc_html__( 'Regeln werden im Universum bearbeitet.', 'ps-pen-paper' ) . '</p>'; }
 		echo '</details>';

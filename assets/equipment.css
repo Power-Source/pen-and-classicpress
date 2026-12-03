@@ -9,12 +9,21 @@
 [data-program-editor] .pspp-physics-workspace { grid-template-columns: minmax(12rem, 18rem) minmax(0, 1fr); }
 [data-program-editor] .pspp-trigger-palette button { box-sizing: border-box; display: block; width: 100%; margin-block: .35rem; text-align: left; }
 [data-program-editor] .pspp-trigger-palette button[draggable="true"] { cursor: grab; }
+[data-program-editor] .pspp-trigger-palette .pspp-settings-tabs { flex-wrap: wrap; overflow-x: visible; }
+[data-program-editor] .pspp-trigger-palette .pspp-settings-tabs button { display: inline-flex; flex: none; width: auto; margin: 0; }
 [data-program-editor] .pspp-trigger-palette input, [data-program-editor] .pspp-trigger-palette select { box-sizing: border-box; display: block; width: 100%; max-width: 100%; margin-block: .4rem; }
 .pspp-program-library-entry { padding-block: .5rem; border-top: 1px solid var(--pspp-border, #64748b); overflow-wrap: anywhere; }
 .pspp-program-library-entry strong, .pspp-program-library-entry small, .pspp-program-library-entry span { display: block; }
 .pspp-program-list { min-height: 3rem; padding: .6rem; margin-block: .5rem; border: 1px dashed var(--pspp-border, #64748b); border-radius: .4rem; }
-.pspp-program-step { padding: .6rem; margin-block: .5rem; border: 1px solid var(--pspp-border, #64748b); border-radius: .4rem; background: var(--pspp-surface, #fff); }
+.pspp-program-step { padding: .4rem .6rem; margin-block: .3rem; border: 1px solid var(--pspp-border, #64748b); border-radius: .4rem; background: var(--pspp-surface, #fff); }
+.pspp-program-step > summary { cursor: grab; overflow-wrap: anywhere; }
+.pspp-program-step-detail { margin-inline-start: .5rem; font-weight: normal; }
 .pspp-program-step > label { display: inline-block; margin: .4rem; }
+.pspp-rule-steps { min-height: 3rem; padding: .5rem .5rem .5rem 2rem; border: 1px dashed var(--pspp-border, #64748b); border-radius: .4rem; }
+.pspp-rule-steps li { padding: .25rem; cursor: grab; overflow-wrap: anywhere; }
+.pspp-rule-steps li button { margin-inline-start: .35rem; }
+[data-program-editor] [aria-label="Regelcontainer"] > details { margin-block: .5rem; }
+[data-program-editor] [aria-label="Regelcontainer"] > details > label { display: block; margin-block: .5rem; }
 [data-program-editor] pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .pspp-loadout-avatar[style] { height: 320px; }
 :is(.pspp-game, .pspp-admin) .pspp-item-card { padding: 1rem; margin-block: 1rem; border: 1px solid var(--pspp-border, #64748b); border-radius: .4rem; overflow-wrap: anywhere; }

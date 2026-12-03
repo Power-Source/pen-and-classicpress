@@ -70,8 +70,24 @@ V2-Makros stehen unter `physics_programs` im Universumsdokument, mit UUID
 und Versionsnummer im Programm. Das Speichern erfolgt transaktional mit
 Universumsrevision und Berechtigungsprüfung. Import und normale
 Universumsbearbeitung prüfen beziehungsweise erhalten diese Programme.
+Im Editor wird ein solches Programm als Physikregel mit eigenem Ablauf
+bearbeitet und kann über seine UUID als Baustein wiederverwendet werden.
 Die Palette kann gespeicherte V2-Makros live referenzieren; fehlende oder
 zyklische Verweise verhindern das Speichern. Der Editor benötigt JavaScript.
+Der Quellenindex liefert bei eingerichteter Universumswährung deren Kennung,
+Namen und Symbol für den Währungsreiter; beschädigte Währungsdaten werden als
+Fehler gemeldet. Die eingefügten Werte sind Textbausteine, keine Schnittstelle
+für Guthaben oder Buchungen.
+Gespeicherte Regelcontainer stehen separat unter `physics_rule_containers`.
+Sie enthalten eine geordnete Liste von Makrokennungen und einen erwarteten
+Ergebnistyp. Die Vorschau führt die Makros im selben Interpreterlauf mit
+gemeinsamen Variablen aus und lehnt fehlende oder typfremde Endergebnisse
+ab. Die Makroverweise werden live aufgelöst; Import und Universumsbearbeitung
+erhalten und validieren die Container. `POST /ps-pen-paper/v1/universes/{id}/rule-containers`
+speichert sie oder simuliert einen gespeicherten Container mit vom Benutzer
+eingegebenen Testwerten. Diese Simulation ist kein Spieltisch-Endpunkt und
+wendet keine Wirkungen an; globale Ereignisregeln werden dabei noch nicht
+ausgewertet.
 Die Bibliothek filtert und paginiert die bereits geladenen V2-Makros im
 Browser; sie ist keine serverseitig paginierte Datenbankabfrage. Such- und
 Filteränderungen verändern weder das Makro noch einen vorbereiteten Beleg.
@@ -80,9 +96,13 @@ freigegebener Universumsfiguren verwenden; sie schreibt keine Spielstände.
 Bei der Figurenvorschau werden Feld- und individuelle Ressourcenobergrenzen
 für jede Wirkung geprüft. Dieselbe Figur kann noch nicht beide Rollen
 einnehmen; Kampagnenbögen sind noch nicht angeschlossen. Katalogquellen
-für Gegenstandseigenschaften und Tags sowie Bestiariumswerte und Tags werden
+für Gegenstandseigenschaften und Tags sowie Bestiariumsstufe, Eigenschaften,
+Werte und Tags werden
 über stabile Eintrags-Tags aufgelöst. Die Figurenvorschau liest die
 Vorlagen, nicht die tatsächlichen Inventar- oder NPC-Instanzen.
+Quellenkennungen und Textwerte dürfen jeweils höchstens 200 UTF-8-Bytes
+umfassen; längere Bestiariumswerte werden angezeigt, aber nicht als Quelle
+angeboten.
 Lokale IDs älterer Testquellen werden nicht als Identität geraten und müssen
 neu ausgewählt werden.
 Die AJAX-Vorschau bricht vor Erreichen der konfigurierten PHP-Zeit- oder
@@ -101,6 +121,19 @@ Beleg eingefroren und vor der Übernahme erneut geprüft. Eine
 Bestätigung kann nicht zweimal übernommen werden. Kampagnenfiguren,
 Gegenstands- und NPC-Aktionen sowie automatische Auslöser für V2 sind
 weiterhin nicht angeschlossen.
+
+`POST /ps-pen-paper/v1/campaigns/{id}/player-physics-preview` führt eine
+lesende Vorschau für die eigene aktive Teilnahme aus. Der Server prüft
+Rundenzugriff und Epoche, ermittelt den Charakter aus der Teilnahme und liest
+ihn unter den bestehenden Charakter- und Bereichssperren einschließlich
+gemeinsamer Basisbögen und aktiver Ausrüstung. Quellen sind `actor:<Feld-ID>`
+für numerische Werte, `actor:name`, `actor:avatar:present`,
+`actor:resource:<Feld-ID>:maximum`, `actor:slot:<Slot-ID>:occupied`,
+`actor:inventory:entry:<Eintrags-UUID>` und `actor:inventory:tag:<Tag>`.
+Der Endpunkt nimmt weder eine Charakter-ID noch Spielwerte entgegen und
+verändert keine Daten. Wirkungen, Regelaufrufe und Ereignisse werden explizit
+abgelehnt; gespeicherte Regeln und automatische Spielaktionen werden dort
+noch nicht ausgeführt. Antworten sind privat und nicht cachebar.
 
 Der Editor verwendet für diese Vorbereitung und Bestätigung
 `POST /ps-pen-paper/v1/universes/{id}/program-execution`. Die Anfrage enthält

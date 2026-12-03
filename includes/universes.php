@@ -58,6 +58,7 @@ function ps_pen_paper_universe_document( $id ) {
 		( array_key_exists( 'chapters', $document ) && ! ps_pen_paper_valid_universe_chapters( $document['chapters'] ) ) ||
 		( array_key_exists( 'physics_formulas', $document ) && ! ps_pen_paper_universe_physics_valid_formulas( $document['physics_formulas'] ) ) ||
 		( array_key_exists( 'physics_programs', $document ) && ! ps_pen_paper_physics_programs_valid( $document['physics_programs'] ) ) ||
+		( array_key_exists( 'physics_rule_containers', $document ) && ! ps_pen_paper_physics_rule_containers_valid( $document['physics_rule_containers'], $document['physics_programs'] ?? array() ) ) ||
 		( array_key_exists( 'physics_triggers', $document ) && ! ps_pen_paper_valid_physics_triggers( $document['physics_triggers'] ) ) ||
 		( isset( $document['physics_programs'] ) && ! ps_pen_paper_physics_program_triggers_valid( $document['physics_programs'], $document ) ) ||
 		( array_key_exists( 'physics_event_tags', $document ) && ! ps_pen_paper_valid_physics_event_tags( $document['physics_event_tags'] ) ) ) {
@@ -91,6 +92,7 @@ function ps_pen_paper_save_universe( $id, $input, $revision ) {
 	if ( isset( $before['chapters'] ) ) { $after['chapters'] = $before['chapters']; }
 	if ( isset( $before['physics_formulas'] ) ) { $after['physics_formulas'] = $before['physics_formulas']; }
 	if ( isset( $before['physics_programs'] ) ) { $after['physics_programs'] = $before['physics_programs']; }
+	if ( isset( $before['physics_rule_containers'] ) ) { $after['physics_rule_containers'] = $before['physics_rule_containers']; }
 	if ( isset( $before['physics_triggers'] ) ) { $after['physics_triggers'] = $before['physics_triggers']; }
 	if ( isset( $before['physics_event_tags'] ) ) { $after['physics_event_tags'] = $before['physics_event_tags']; }
 	$creating = ! $id;

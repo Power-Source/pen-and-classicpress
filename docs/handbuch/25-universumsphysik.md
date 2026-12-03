@@ -14,27 +14,32 @@ eine gespeicherte Regel auslösen. Vorbereitete NPC-Reaktionen in Solo- und
 Gruppenabenteuern können eine dafür freigegebene Universumsregel auslösen.
 Selbstständige NPC-Routinen und weitere automatische Auslöser fehlen noch.
 
-## Freier Makroeditor
+## Physikregel bearbeiten
 
-Im **freien Makroeditor** beginnst du mit Titel und Beschreibung und
-ergänzt Bausteine aus der Bibliothek per Klick oder Ziehen. Sie werden
+Eine **Physikregel** hat einen Namen, eine Beschreibung und einen eigenen
+Ablauf. Ergänze Bausteine aus der Bibliothek per Klick oder Ziehen. Sie werden
 von oben nach unten ausgeführt; Bedingungen besitzen Bereiche für „Wenn
-erfüllt“ und „Sonst“. Gespeicherte Makros können als Live-Verweis
+erfüllt“ und „Sonst“. Gespeicherte Physikregeln können als Live-Verweis
 hinzugefügt werden. Fehlende und zyklische Verweise werden abgewiesen.
+Die Bausteine erscheinen als kompakte Liste: Zum Bearbeiten oder für die
+bedingten Bereiche klappst du einen Eintrag auf. Ziehe Einträge an die
+gewünschte Position; alternativ kannst du sie mit den Pfeilschaltflächen im
+aufgeklappten Eintrag verschieben.
 
 Mit **Variable speichern** kannst du den zuletzt ermittelten Wert benennen
-und später als **Variable im Ablauf** wiederverwenden. Aufgerufene Makros
+und später als **Variable im Ablauf** wiederverwenden. Aufgerufene Physikregeln
 teilen diese Variablen mit ihrem aufrufenden Ablauf. Sie gelten nur für
 diesen Ablauf, verändern keine Figurenwerte und sind beim nächsten Lauf
 nicht mehr vorhanden. Eine noch nicht gespeicherte Variable meldet einen
 Fehler am betreffenden Baustein.
 
-Die Bibliothek zeigt gespeicherte Makros seitenweise. Suche nach Name oder
-Beschreibung und filtere nach globaler Geltung oder Auslöser. Mit **Bearbeiten**
-öffnest du ein Makro; **Als Baustein hinzufügen** verweist darauf im aktuellen
-Ablauf. Beim Wechsel warnt der Browser vor ungespeicherten Änderungen.
+Die Bibliothek zeigt gespeicherte Physikregeln seitenweise. Suche nach Name,
+Beschreibung oder Kennung und filtere nach globaler Geltung oder Auslöser.
+Mit **Bearbeiten** öffnest du eine Regel; **Als Baustein hinzufügen** verweist
+darauf im aktuellen Ablauf. Ihre Kennung kann auch als Wert eingefügt werden.
+Beim Wechsel warnt der Browser vor ungespeicherten Änderungen.
 Die bisherigen Einzelregeln stehen weiterhin getrennt darunter und werden
-nicht automatisch in Makros umgewandelt.
+nicht automatisch in die neue Universumsphysik umgewandelt.
 
 Werte und Wirkungsziele wählst du anhand ihrer Namen aus. Bei Figurenwerten
 unterscheidet der Editor zwischen handelnder und betroffener Figur; welche
@@ -44,6 +49,22 @@ Bestiariumsvorlagen sind über deren Eintrags-Tags auswählbar. Die
 Figurenvorschau liest die aktuellen Katalogwerte; ältere Verknüpfungen mit
 lokaler ID müssen über den Namen des Eintrags neu ausgewählt werden.
 Fehlende Verknüpfungen bleiben erhalten und werden zur Prüfung angezeigt.
+In der Bausteinpalette findest du Berechnungen, Bestiarium, Gegenstände und
+Tags in eigenen Reitern. Die Kataloge gruppieren Einträge nach Kategorien;
+Eintrags-Tags, Kategorien und weitere Tags lassen sich als Werte oder
+Ereignisprüfungen einfügen. Im Bestiarium werden auch vorhandene Stufen,
+Eigenschaften und stufenberechnete Werte der Universumsvorlagen angezeigt.
+Mit Eintrags-Tag können diese als Vorlagenquellen eingefügt werden. Ältere
+Vorlagen ohne Eintrags-Tag zeigen ihre Werte und Tags trotzdem an; für eine
+stabile Vorlagenquelle müssen sie erneut gespeichert werden.
+Ist eine Quellenkennung oder ein Eigenschaftstext länger als 200 UTF-8-Bytes,
+wird der Eintrag weiterhin angezeigt, aber nicht als Quelle angeboten.
+Eigene Tags werden im Baustein gespeichert,
+lösen aber noch keine Spielaktion aus. Kategorien werden derzeit über ihre
+Bezeichnung geprüft, Einträge über ihr eindeutiges Tag.
+Ist eine Universumswährung eingerichtet, zeigt der Reiter **Währung** deren
+Kennung, Namen und Symbol als auswählbare Werte. Guthaben und Buchungen sind
+noch nicht mit der Universumsphysik verbunden.
 
 Die **Figurenvorschau** liest die Werte ausgewählter freigegebener
 Universumsfiguren und prüft die Feld- und Ressourcenlimits. Alternativ
@@ -51,41 +72,63 @@ verwendet die Vorschau unter Beispielwerte eingegebene JSON-Testdaten.
 Der Ablauf wird mit Ergebnissen und verständlichen Konfliktmeldungen
 angezeigt. Bei Figurenwirkungen prüft die Vorschau auch verbundene
 Kampagnenbögen auf passende Ressourcenlimits und Ausrüstung.
-Beide Vorschauen verändern keine Spielstände. Für ein gespeichertes Makro kannst du
+Beide Vorschauen verändern keine Spielstände. Für eine gespeicherte Physikregel kannst du
 eine **verbindliche Vorschau vorbereiten** und anschließend ausdrücklich
 übernehmen. Die ausgewählten Universumsfiguren werden gemeinsam geändert;
-das Protokoll hält Makrofassungen, Würfel und Ablauf fest. Ändern sich
+das Protokoll hält Regelfassungen, Würfel und Ablauf fest. Ändern sich
 Regeln oder beteiligte Bögen vor der Übernahme, ist eine neue Vorschau nötig.
 Vorbereitung und Übernahme laufen über eine geschützte Schnittstelle für die
 Universumsleitung; Spielwerte werden dabei serverseitig gelesen.
+Der Reiter **Spieler** bietet Bausteine für Zahlenfelder, Erfahrung und Stufe,
+Ressourcenmaxima, Charaktername, vorhandenen Avatar, belegte Slots und
+Gegenstände beziehungsweise deren Tags im Inventar. Unter **Vorschau mit
+eigenem Spielcharakter** kann eine eigene aktive Teilnahme dieses Universums
+ausgewählt werden. Die Vorschau liest den freigegebenen Charakterstand mit
+Ausrüstungsboni aus der Runde; gemeinsame Basisbögen werden aufgelöst.
+Name, Avatar, Ressourcenmaxima, Inventar- und Slotabfragen sind derzeit nur
+in dieser Spielervorschau verfügbar, nicht in der Universumsfigurenvorschau.
+Die Spielervorschau verändert keine Spielstände und unterstützt noch keine
+Wirkungen, Regelaufrufe oder Ereignisse. Eine automatische Avataränderung nach
+Stufe gibt es dort nicht.
 Für die verbindliche Vorschau kannst du einen erwarteten Ergebnistyp wählen.
-Stimmt der letzte Wert der Makrokette nicht dazu, wird keine Übernahme
+Stimmt der letzte Wert der Regelkette nicht dazu, wird keine Übernahme
 vorbereitet. Diese Auswahl gilt nur für die aktuelle Vorschau; sie ist noch
 keine gespeicherte Regel für Spielaktionen.
 Die gleiche Figur kann noch nicht beide Rollen einnehmen;
 Kampagnenfiguren und tatsächliche Ausrüstungs- oder NPC-Instanzen werden
-noch nicht automatisch aufgelöst. Die Katalogwerte sind keine Simulation
-einer ausgerüsteten Instanz. Automatische Auslöser für freie Makros fehlen
+bei der verbindlichen Universumsübernahme noch nicht automatisch aufgelöst.
+Die Katalogwerte sind keine Simulation
+einer ausgerüsteten Instanz. Automatische Auslöser für die neuen Physikregeln fehlen
 noch; eine Vorschau bildet daher noch nicht alle Spieltischaktionen ab.
+Erfahrung und Stufe sind als Figurenfelder lesbar, wenn sie im Regelwerk
+vorhanden sind. Eine Erfahrungsänderung, die einen Stufenaufstieg auslöst,
+kann die neue Physik noch nicht verbindlich durchführen; die Vorschau weist
+solche zusätzlichen Figurenänderungen ab.
 Die bisherigen Einzelregeln darunter bleiben für vorhandene Gegenstands-
 und NPC-Verknüpfungen zuständig.
+
+Bereits gespeicherte Container bleiben unter **Bisherige Regelcontainer
+verwalten** zugänglich. Sie enthalten eine geordnete Liste von Regelverweisen
+und einen erwarteten Ergebnistyp; ihre Testvorschau verändert keine
+Spielstände. Sie sind noch nicht mit realen Spielaktionen, automatischen
+globalen Regeln oder dem Spieltisch verbunden.
 
 Für eine globale Regel füge im Hauptablauf den Baustein **Globale Regel**
 hinzu, wähle **Global: Ja**, einen Auslöser und den Vorrang. „Wert schützen“
 meldet widersprechende spätere Änderungen als kritischen Konflikt;
 „Zuerst ausführen“ erlaubt sie. Globale Regeln laufen in der
-Ereignis-Testvorschau vor dem lokalen Makro, wenn ihr Auslöser zum Ereignis
+Ereignis-Testvorschau vor der lokalen Physikregel, wenn ihr Auslöser zum Ereignis
 passt. Unter **Beispielwerte** kannst du ein Beispielereignis einsetzen und
 Tags oder Eigenschaften anpassen. Mehrere globale Regeln laufen dort nach
 aufsteigender Kennung.
 
-Der Auslöser **Makro manuell ausführen** aktiviert die globale Regel auch
+Der Auslöser **Physikregel manuell ausführen** aktiviert die globale Regel auch
 bei der Figurenvorschau und der verbindlichen Figurenübernahme. Die
 Vorschau zeigt zuerst alle passenden globalen Regeln und anschließend das
-ausgewählte Makro; bei einem kritischen Konflikt wird nichts übernommen.
+ausgewählte Physikregel; bei einem kritischen Konflikt wird nichts übernommen.
 Der Beleg hält die verwendeten Fassungen und Würfe fest. Gegenstands- und
 NPC-Aktionen sind noch nicht an globale V2-Regeln angeschlossen. Die
-Beispielwertvorschau ohne Ereignis bleibt eine normale Makrovorschau.
+Beispielwertvorschau ohne Ereignis bleibt eine normale Regelvorschau.
 
 Unter **System · Ereignis** steht der Baustein **Ereigniswert abfragen**.
 Er kann unter anderem Gegenstandseigenschaften, Tags und Kategorien sowie
@@ -99,6 +142,10 @@ Der Würfelbaustein unterstützt neben der Summe auch Würfelpool, höchsten
 und niedrigsten Würfel. Die gewählte Mechanik muss im Regelwerk freigegeben
 sein; dies gilt auch für ältere Würfelbausteine ohne ausdrücklich gewählte
 Mechanik, die als Würfelsumme gelten. Frühere Belege bleiben prüfbar.
+Im Baustein stehen die im Universum freigegebenen Würfel und Mechaniken zur
+Auswahl. Bestehende, nicht mehr freigegebene Mechaniken bleiben sichtbar und
+werden mit einem Hinweis gekennzeichnet. Zusammengesetzte Würfelausdrücke
+können weiterhin direkt eingegeben werden.
 Pool, höchster und niedrigster Würfel verwenden genau eine Würfelgruppe. Ein Pool zählt
 Würfel ab der einstellbaren Erfolgsschwelle und erlaubt keinen Modifikator.
 Würfe und ihre Auswertung werden für die Wiederholung eingefroren.
@@ -251,7 +298,7 @@ Unter **System · Regelparameter** lässt sich der Baustein **Global: Ja oder
 Nein** hinzufügen. Eine Regel mit **Ja** erscheint in der Übersicht unter
 **Globale Physikregeln** und kann bisher nur als Entwurf gespeichert werden.
 Bei diesen bisherigen Einzelregeln aktiviert der Baustein keine globale
-Ausführung. Für den freien Makroeditor gilt der oben beschriebene
+Ausführung. Für den neuen Physikeditor gilt der oben beschriebene
 separate globale Baustein.
 
 ## Auslöser verwalten

@@ -260,7 +260,7 @@ try {
 	add_post_meta( $linked_id, '_pspp_gm', (string) $users['outsider'] );
 	add_post_meta( $linked_id, '_pspp_player', (string) $users['player'] );
 	$linked = ps_pen_paper_get_campaign( $linked_id );
-	$check( ! is_wp_error( ps_pen_paper_save_universe_link( $linked_id, $universe_id, '0', '1', 'confirmed' ) ) && ! is_wp_error( ps_pen_paper_adopt_universe_rules( $linked_id, '1', 'confirmed' ) ), 'Universe link/adoption failed.' );
+	$check( ! is_wp_error( ps_pen_paper_save_universe_link( $linked_id, $universe_id, '0', (string) ps_pen_paper_universe_document( $universe_id )['revision'], 'confirmed' ) ) && ! is_wp_error( ps_pen_paper_adopt_universe_rules( $linked_id, '1', 'confirmed' ) ), 'Universe link/adoption failed.' );
 	$alias_id = ps_pen_paper_attach_base_character( $linked_id, $base_id, '1', '1', 'shared', 'confirmed' );
 	$check( is_int( $alias_id ) && true === ps_pen_paper_save_equipment_schema( $universe, $schema, '0' ) && true === ps_pen_paper_save_equipment_schema( $linked, $schema, '0' ), 'Shared alias/schema failed.' );
 	ob_start(); ps_pen_paper_render_table_sheet( $linked, 0 ); $linked_sheet = ob_get_clean();

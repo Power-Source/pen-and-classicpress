@@ -29,6 +29,8 @@ function ps_pen_paper_event_labels() {
 		'character_saved'     => __( 'Charakter gespeichert', 'ps-pen-paper' ),
 		'physics_executed'    => __( 'Universumsphysik ausgeführt', 'ps-pen-paper' ),
 		'physics_output'      => __( 'Physiknachricht', 'ps-pen-paper' ),
+		'physics_rules_saved' => __( 'Lokale Physikregeln gespeichert', 'ps-pen-paper' ),
+		'rulebook_saved' => __( 'Schriftliche Spielregeln geändert', 'ps-pen-paper' ),
 		'character_resource_spent' => __( 'Abenteuer-Ressource verbraucht', 'ps-pen-paper' ),
 		'character_requested' => __( 'Charakteränderung beantragt', 'ps-pen-paper' ),
 		'character_approved'  => __( 'Charakteränderung freigegeben', 'ps-pen-paper' ),
@@ -219,7 +221,7 @@ function ps_pen_paper_write_document_event( $campaign_id, $object_id, $key, $bef
 	}
 	$physics_source = $sync_physics && in_array( $key, array(
 		'_pspp_universe', '_pspp_rules', '_pspp_character_policy', '_pspp_equipment_schema',
-		'_pspp_currency', '_pspp_item', '_pspp_npc',
+		'_pspp_currency', '_pspp_item', '_pspp_npc', '_pspp_gear',
 	), true );
 	if ( $physics_source && '_pspp_currency' === $key &&
 		( $before['currency_id'] ?? null ) === ( $after['currency_id'] ?? null ) &&
@@ -267,9 +269,15 @@ function ps_pen_paper_write_document_event( $campaign_id, $object_id, $key, $bef
 		return $result;
 	}
 	if ( $physics_source && '_pspp_universe' !== $key ) {
-		$synced = ps_pen_paper_physics_sync_written_source( (int) $campaign_id );
+		$synced = ps_pen_paper_physics_sync_written_source( (int) $campaign_id, $key, $before, $after );
 		if ( is_wp_error( $synced ) ) { return $synced; }
 	}
+	if ( $scope && 'pspp_campaign' === $scope->post_type ) {
+		$synced = ps_pen_paper_physics_sync_local_source( $scope, $key, $after, $before );
+		if ( is_wp_error( $synced ) ) { return $synced; }
+	}
+	$wiki = ps_pen_paper_wiki_sync_queue( (int) $campaign_id, $key, $before, $after );
+	if ( is_wp_error( $wiki ) ) { return $wiki; }
 	return $id;
 }
 
@@ -294,13 +302,25 @@ function ps_pen_paper_get_event( $campaign, $id, $player_view = false ) {
 		return $error;
 	}
 	$event['id'] = $post->ID;
+	if ( 'rulebook_saved' === $event['kind'] && ( $event['object_id'] !== (int) $campaign->ID ||
+		'gm' !== $event['visibility'] || 0 !== $event['recipient_id'] ||
+		! ps_pen_paper_valid_rulebook( $event['before'] ) || ! ps_pen_paper_valid_rulebook( $event['after'] ) ||
+		$event['after']['revision'] !== $event['before']['revision'] + 1 ) ) {
+		return ps_pen_paper_rulebook_error();
+	}
+	if ( 'physics_rules_saved' === $event['kind'] && ( 'pspp_campaign' !== $campaign->post_type ||
+		$event['object_id'] !== (int) $campaign->ID || 'gm' !== $event['visibility'] ||
+		! ps_pen_paper_valid_scoped_physics( $event['before'] ) || ! ps_pen_paper_valid_scoped_physics( $event['after'] ) ||
+		$event['after']['revision'] !== $event['before']['revision'] + 1 ) ) {
+		return new WP_Error( 'invalid_event', __( 'Der Beleg der lokalen Physikregeln ist beschädigt.', 'ps-pen-paper' ) );
+	}
 	if ( 'physics_executed' === $event['kind'] && ( $event['object_id'] !== (int) $campaign->ID || ! ps_pen_paper_valid_physics_execution_event( $event ) ) ) {
 		return new WP_Error( 'invalid_event', __( 'Der Physikbeleg im Protokoll ist beschädigt.', 'ps-pen-paper' ) );
 	}
 	if ( 'physics_output' === $event['kind'] && ( $event['object_id'] !== (int) $campaign->ID || ! ps_pen_paper_valid_physics_output_event( $event ) ) ) {
 		return new WP_Error( 'invalid_event', __( 'Die Physiknachricht im Protokoll ist beschädigt.', 'ps-pen-paper' ) );
 	}
-	if ( isset( $event['physics_execution_id'] ) && ( ! in_array( $event['kind'], array( 'character_saved', 'item_saved', 'npc_saved' ), true ) || ! is_string( $event['physics_execution_id'] ) || ! wp_is_uuid( $event['physics_execution_id'] ) ) ) {
+	if ( isset( $event['physics_execution_id'] ) && ( ! in_array( $event['kind'], array( 'character_saved', 'item_saved', 'npc_saved', 'gear_saved' ), true ) || ! is_string( $event['physics_execution_id'] ) || ! wp_is_uuid( $event['physics_execution_id'] ) ) ) {
 		return new WP_Error( 'invalid_event', __( 'Die Physikzuordnung im Protokoll ist beschädigt.', 'ps-pen-paper' ) );
 	}
 	if ( 'play_result' === $event['kind'] && ! ps_pen_paper_valid_play_result_event( $event ) ) { return ps_pen_paper_play_result_error(); }

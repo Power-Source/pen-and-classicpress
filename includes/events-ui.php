@@ -34,7 +34,7 @@ function ps_pen_paper_render_rule_snapshot( $rules ) {
 function ps_pen_paper_render_event_details( $event, $scope = null ) {
 	if ( 'physics_executed' === $event['kind'] ) {
 		$physics = $event['physics'];
-		$runs = in_array( $physics['version'], array( 3, 4, 5, 6, 7, 8, 9, 10, 11 ), true ) ? array_column( $physics['sequence']['global_runs'], 'result' ) : array();
+		$runs = in_array( $physics['version'], array( 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 ), true ) ? array_column( $physics['sequence']['global_runs'], 'result' ) : array();
 		$runs[] = $physics['result'];
 		if ( isset( $physics['sequence']['chain_runs'] ) ) { $runs = array_merge( $runs, array_column( $physics['sequence']['chain_runs'], 'result' ) ); }
 		foreach ( $runs as $run ) {
@@ -212,6 +212,10 @@ function ps_pen_paper_render_event_details( $event, $scope = null ) {
 					<p class="pspp-multiline"><?php echo esc_html( $event[ $key ]['teaser'] ); ?></p>
 				<?php elseif ( 'rules_saved' === $event['kind'] ) : ?>
 					<?php ps_pen_paper_render_rule_snapshot( $event[ $key ] ); ?>
+				<?php elseif ( 'rulebook_saved' === $event['kind'] ) : ?>
+					<?php foreach ( $event[ $key ]['entries'] as $entry ) : ?><h5><?php echo esc_html( $entry['name'] ); ?></h5><p class="pspp-multiline"><?php echo esc_html( $entry['text'] ); ?></p><?php endforeach; ?>
+				<?php elseif ( 'physics_rules_saved' === $event['kind'] ) : ?>
+					<ul><?php foreach ( $event[ $key ]['programs'] as $program ) : ?><li><strong><?php echo esc_html( $program['name'] ); ?></strong><p><?php echo esc_html( $program['description'] ); ?></p></li><?php endforeach; ?></ul>
 				<?php elseif ( 'character_context' === $event['kind'] ) : ?>
 					<?php ps_pen_paper_render_character_snapshot( $event[ 'effective_' . $key ], array( 'fields' => $event['fields'] ) ); ?>
 					<p class="pspp-multiline"><?php echo esc_html( $event[ $key ]['context']['note'] ); ?></p>
@@ -305,6 +309,8 @@ function ps_pen_paper_render_journal( $campaign, $page_id = 0 ) {
 							$snapshot = array( 'name' => __( 'Zugang & Privatsphäre', 'ps-pen-paper' ) );
 						} elseif ( 'universe_linked' === $event['kind'] ) {
 							$snapshot = array( 'name' => $event['after']['universe_id'] ? $event['after']['name'] : __( 'Ohne Universum', 'ps-pen-paper' ) );
+						} elseif ( in_array( $event['kind'], array( 'physics_rules_saved', 'rulebook_saved' ), true ) ) {
+							$snapshot = array( 'name' => $labels[ $event['kind'] ] );
 						} elseif ( in_array( $event['kind'], array( 'rules_saved', 'turn_changed', 'universe_saved' ), true ) ) {
 							$snapshot = $event['after'];
 						} else {

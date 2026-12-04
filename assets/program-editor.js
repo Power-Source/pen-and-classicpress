@@ -36,6 +36,7 @@
 	function start(root) {
 		const config = JSON.parse(root.dataset.programConfig);
 		const program = config.program;
+		const localScope = config.inline && config.scope !== 'universe';
 		const triggerCaption = (trigger) => trigger.event === 'program_execution' && trigger.name === 'Makro manuell ausführen'
 			? 'Physikregel manuell ausführen' : trigger.name;
 		const app = root.querySelector('[data-program-app]');
@@ -44,11 +45,11 @@
 		const palette = node('aside', null, { class: 'pspp-trigger-palette', 'aria-label': 'Baustein- und Regelbibliothek' });
 		let drag = null, dirty = false, changeNumber = 0, pending = false, previewToken = '';
 		const openSteps = new WeakSet();
-		const changed = () => { dirty = true; changeNumber++; previewToken = ''; execute.disabled = true; };
+		const changed = () => { dirty = true; root.dataset.programDirty = '1'; changeNumber++; previewToken = ''; execute.disabled = true; };
 		canvas.addEventListener('input', changed);
 		canvas.addEventListener('change', changed);
 		window.addEventListener('beforeunload', (event) => {
-			if (dirty) { event.preventDefault(); event.returnValue = ''; }
+			if (root.dataset.programDirty === '1') { event.preventDefault(); event.returnValue = ''; }
 		});
 		const feedback = node('p', '', { role: 'status', 'aria-live': 'polite' });
 		const output = node('div', null, { 'aria-label': 'Vorschauergebnis', 'aria-live': 'polite' });
@@ -60,12 +61,13 @@
 			{ label: 'Gegenstandsvorlagen', options: [] },
 			{ label: 'Bestiariumsvorlagen', options: [] },
 			{ label: 'Spielervorschau', options: [['actor:name', 'Spielercharakter · Name'], ['actor:avatar:present', 'Spielercharakter · Avatar vorhanden']] },
-			{ label: 'Universumszeit', options: [] }
+			{ label: 'Universumszeit', options: [] },
+			{ label: 'Tischkontext (Inventar und Raster)', options: [] }
 		];
 		const symbols = config.index.symbols || [];
 		const sourceId = (key) => symbols.find((symbol) => symbol.kind === 'source' && symbol.value === key)?.id || '';
 		const effectSources = new Set();
-		const addEffectSource = (key) => { const id = sourceId(key); if (id) effectSources.add(id); };
+		const addEffectSource = (key) => { const id = sourceId(key); if (id && (!localScope || /^(actor|target):/.test(key))) effectSources.add(id); };
 		const numericProperty = (value) => typeof value === 'string' && /^-?(0|[1-9][0-9]{0,6})$/.test(value) && Math.abs(Number(value)) <= 1000000;
 		const symbolId = (kind, value, scope) => symbols.find((symbol) => symbol.kind === kind && symbol.value === value &&
 			(!scope || symbol.scope === scope) && symbol.active)?.id || '';
@@ -126,6 +128,13 @@
 		Object.values(config.index.items).filter((item) => item.entry_tag).forEach((item) => addSource(4, `actor:inventory:entry:${item.entry_tag}`, `Inventar · ${item.name}`));
 		const inventoryTags = new Set(Object.values(config.index.items).flatMap((item) => item.tags || []));
 		[...inventoryTags].sort((a, b) => a.localeCompare(b, 'de')).forEach((tag) => addSource(4, `actor:inventory:tag:${tag}`, `Inventar · Tag ${tag}`));
+		(config.index.table_sources || []).forEach((source) => {
+			const role = /^(actor|target):inventory:instance:/.exec(source.value)?.[1];
+			const caption = role ? `${role === 'actor' ? 'Handelnde Figur' : 'Betroffene Figur'} · ${source.label}` : source.label;
+			addSource(6, source.value, caption);
+		});
+		(config.index.instance_effect_sources || []).forEach(addEffectSource);
+		(config.index.participant_effect_sources || []).forEach(addEffectSource);
 		sourceGroups.forEach((group) => {
 			const counts = new Map();
 			group.options.forEach(([, caption]) => counts.set(caption, (counts.get(caption) || 0) + 1));
@@ -137,7 +146,7 @@
 				}
 			});
 		});
-		const sourceSelector = (label, value, change, target = false, allowCustom = true, watchGroups = false) => {
+		const sourceSelector = (label, value, change, target = false, allowCustom = !config.inline, watchGroups = false) => {
 			const container = node('div', null);
 			const wrap = node('label', `${label} `);
 			const input = node('select', null);
@@ -152,7 +161,7 @@
 				groups.push({ label: 'Einzelner Katalogeintrag', options: symbols
 					.filter((symbol) => ['item', 'bestiary_entry'].includes(symbol.kind) && symbol.active)
 					.map((symbol) => [symbol.id, symbol.label]) });
-			} else if (target) {
+			} else if (target && !localScope) {
 				groups.push({ label: 'Wechselwirkung', options: [['event:changed_target', 'Der gerade geänderte Wert']] });
 			}
 			const known = groups.some((group) => group.options.some(([key]) => key === value));
@@ -256,7 +265,8 @@
 		description.value = program.description;
 		description.addEventListener('input', () => { program.description = description.value; });
 		descriptionLabel.append(description); canvas.append(descriptionLabel);
-		canvas.append(select('Weitergabe an bestehende Exemplare', program.instance_propagation ?? 'none', {
+		if (!localScope) {
+			canvas.append(select('Weitergabe an bestehende Exemplare', program.instance_propagation ?? 'none', {
 			none: 'Keine Weitergabe',
 			operation: 'Dieselbe Wirkung auf eigene Werte anwenden',
 			copy: 'Neuen Vorlagenwert übernehmen'
@@ -264,7 +274,10 @@
 			if (value === 'none') delete program.instance_propagation;
 			else program.instance_propagation = value;
 		}));
-		canvas.append(node('p', 'Die Weitergabe an bestehende Exemplare ist noch nicht umgesetzt. Bei „Keine Weitergabe“ können Vorlagenwirkungen manuell und bei angebundenen Spielereignissen verbindlich übernommen werden; andere Einstellungen sind nur für die Vorschau verfügbar.'));
+			canvas.append(node('p', 'Die Weitergabe an bestehende Exemplare ist noch nicht umgesetzt. Bei „Keine Weitergabe“ können Vorlagenwirkungen manuell und bei angebundenen Spielereignissen verbindlich übernommen werden; andere Einstellungen sind nur für die Vorschau verfügbar.'));
+		} else {
+			canvas.append(node('p', 'Runden- und Kampagnenregeln verändern Figurenwerte, nicht universumsweite Katalogvorlagen. Regeln übergeordneter Bereiche stehen als wiederverwendbare Bausteine bereit.'));
+		}
 		const steps = node('div', null); canvas.append(steps);
 		const stepDetail = (step) => {
 			if (step.type === 'macro') return config.programs[step.id]?.name || `${step.id} (nicht verfügbar)`;
@@ -273,11 +286,12 @@
 			if (step.type === 'message') return step.text || 'Mitteilung eingeben';
 			if (step.type === 'event') return step.key || step.source;
 			if (step.type === 'global') return config.triggers[step.trigger] ? triggerCaption(config.triggers[step.trigger]) : 'Auslöser auswählen';
-			if (step.type === 'effect') return step.target || 'Ziel auswählen';
+			if (step.type === 'effect') return symbols.find((symbol) => symbol.id === step.target)?.label || step.target || 'Ziel auswählen';
 			if (step.type === 'group_effect') return step.field || 'Gruppe und Wert auswählen';
 			if (step.type === 'limit') return `${step.min ?? '–'} bis ${step.max ?? '–'}`;
 			if (step.operand) {
-				const value = step.operand.value === '' ? 'auswählen' : String(step.operand.value);
+				const value = step.operand.value === '' ? 'auswählen' :
+					(step.operand.type === 'symbol' ? symbols.find((symbol) => symbol.id === step.operand.value)?.label : '') || String(step.operand.value);
 				const operator = { add: '+', subtract: '−', multiply: '×', divide: '÷', percent: 'Prozent:', eq: '=', neq: '≠', gt: '>', gte: '≥', lt: '<', lte: '≤' }[step.operator] || '';
 				return `${operator} ${value}`.trim();
 			}
@@ -291,6 +305,7 @@
 				if (title) area.append(node('strong', title));
 				const choices = {};
 				Object.entries(labels).forEach(([type, caption]) => {
+					if (localScope && type === 'group_effect') return;
 					if (type !== 'global' || items === program.steps) choices[type] = caption;
 				});
 				const insertion = node('select', null, { 'aria-label': `Baustein in ${title || 'Ablauf'} einfügen` });
@@ -357,9 +372,10 @@
 					card.append(button('↓', () => { if (index + 1 < items.length) { [items[index + 1], items[index]] = [items[index], items[index + 1]]; render(); } }));
 					card.append(button('Entfernen', () => { items.splice(index, 1); render(); }));
 					if (step.operand) {
-						const kind = step.operand.type === 'literal' ? typeof step.operand.value : step.operand.type;
-						card.append(select('Quelle', kind, { number: 'Zahl', string: 'Text', boolean: 'Ja / Nein', source: 'Quelle', variable: 'Variable im Ablauf' }, (v) => {
-							step.operand.type = ['source', 'variable'].includes(v) ? v : 'literal';
+						const kind = step.operand.type === 'literal' ? typeof step.operand.value :
+							step.operand.type === 'symbol' ? (symbols.find((symbol) => symbol.id === step.operand.value)?.kind === 'source' ? 'source' : 'symbol') : step.operand.type;
+						card.append(select('Quelle', kind, { number: 'Zahl', string: 'Text', boolean: 'Ja / Nein', source: 'Quelle', symbol: 'Indexwert (z. B. Tag oder Kategorie)', variable: 'Variable im Ablauf' }, (v) => {
+							step.operand.type = ['source', 'symbol', 'variable'].includes(v) ? v : 'literal';
 							step.operand.value = v === 'number' ? 0 : v === 'boolean' ? false : '';
 							render();
 						}));
@@ -375,6 +391,12 @@
 									if (v) { step.operand.value = v; render(); }
 								}));
 							}
+						}
+						else if (kind === 'symbol') {
+							const options = { '': 'Indexwert auswählen' };
+							symbols.filter((symbol) => symbol.active && symbol.kind !== 'source').forEach((symbol) => { options[symbol.id] = symbol.label; });
+							if (step.operand.value && !options[step.operand.value]) options[step.operand.value] = `${step.operand.value} (nicht verfügbar)`;
+							card.append(select('Indexwert auswählen', step.operand.value, options, (v) => { step.operand.value = v; }));
 						}
 						else if (kind === 'variable') card.append(text('Variablenname', step.operand.value, (v) => { step.operand.value = v; }));
 						else card.append(sourceSelector('Wert auswählen', step.operand.value, (v) => { step.operand.value = v; }));
@@ -398,7 +420,8 @@
 					}
 					if (step.type === 'effect') {
 						card.append(sourceSelector('Wirkungsziel auswählen', step.target, (v) => { step.target = v; }, true));
-						card.append(node('p', 'Vorlagenwirkungen können manuell und bei angebundenen Spielereignissen ohne Weitergabe an Exemplare übernommen werden. Der gerade geänderte Wert ist nur in einer Wechselwirkung verfügbar.'));
+						card.append(node('p', 'Ein konkretes Inventarziel verändert nur dieses Exemplar, nicht seine Vorlage oder andere Exemplare. Offene Ausrüstungsanträge und Reservierungen müssen zuerst geklärt werden.'));
+						if (!localScope) card.append(node('p', 'Vorlagenwirkungen können ohne Weitergabe an Exemplare übernommen werden. Der gerade geänderte Wert ist nur in einer Wechselwirkung verfügbar.'));
 						effectControls(card, step);
 					}
 					if (step.type === 'group_effect') {
@@ -501,7 +524,15 @@
 			url.hash = 'pspp-program-editor';
 			return url.href;
 		};
-		palette.append(node('a', '+ Neue Physikregel', { href: editorUrl('') }));
+		const ruleLink = (caption, id) => {
+			const link = node('a', caption, { href: editorUrl(id) });
+			if (config.inline) link.addEventListener('click', (event) => {
+				event.preventDefault();
+				root.dispatchEvent(new CustomEvent('pspp-open-physics-rule', { bubbles: true, detail: { id } }));
+			});
+			return link;
+		};
+		palette.append(ruleLink('+ Neue Physikregel', ''));
 		const addPalette = (container, caption, step) => {
 			const item = button(caption, () => {
 				if (step.type === 'global' && program.steps.some((entry) => entry.type === 'global')) {
@@ -554,7 +585,9 @@
 				unusedPanels.set(key, value);
 				return value;
 			})());
-		['value', 'variable', 'condition', 'effect', 'group_effect', 'message', 'global', 'event'].forEach((type) => addPalette(panel('basic'), labels[type], makeStep(type)));
+		['value', 'variable', 'condition', 'effect', 'group_effect', 'message', 'global', 'event']
+			.filter((type) => !localScope || type !== 'group_effect')
+			.forEach((type) => addPalette(panel('basic'), labels[type], makeStep(type)));
 		const playerPanel = panel('player');
 		const playerSource = (key) => ({ type: 'value', operand: sourceId(key)
 			? { type: 'symbol', value: sourceId(key) } : { type: 'source', value: key } });
@@ -577,6 +610,7 @@
 		Object.values(config.index.items).filter((item) => item.entry_tag).forEach((item) => {
 			addPalette(playerPanel, `Inventar enthält „${item.name}“`, playerSource(`actor:inventory:entry:${item.entry_tag}`));
 		});
+		(config.index.table_sources || []).forEach((source) => addPalette(playerPanel, source.label, playerSource(source.value)));
 		['math', 'limit', ...(config.index.dice.length ? ['roll'] : [])].forEach((type) => {
 			const step = makeStep(type);
 			if (type === 'roll') {
@@ -711,8 +745,10 @@
 				pending = false;
 			}
 		};
-		tagPanel.append(customTag, button('Eigenes Tag als Wert hinzufügen', () => addCustomTag(false)),
-			button('Eigenes Tag im Ereignis prüfen', () => addCustomTag(true)));
+		if (config.canCreateSymbols !== false) {
+			tagPanel.append(customTag, button('Eigenes Tag als Wert hinzufügen', () => addCustomTag(false)),
+				button('Eigenes Tag im Ereignis prüfen', () => addCustomTag(true)));
+		}
 		const tagSources = new Map();
 		const addTagSource = (source, value, caption, scope = 'universe') =>
 			tagSources.set(`${source}\0${scope}\0${value}`, { source, value, caption, scope });
@@ -782,7 +818,10 @@
 				entry.append(node('small', global ? `Globale Regel · ${global.enabled ? 'aktiv' : 'deaktiviert'} · ${config.triggers[global.trigger] ? triggerCaption(config.triggers[global.trigger]) : 'Kein Auslöser'}` : 'Physikregel'));
 				entry.append(node('small', `Kennung: ${id}`));
 				if (id === config.id) entry.append(node('span', 'Wird bearbeitet', { 'aria-current': 'true' }));
-				else entry.append(node('a', 'Bearbeiten', { href: editorUrl(id), 'aria-label': `${saved.name} bearbeiten` }));
+				else if (!config.editablePrograms || config.editablePrograms.includes(id)) {
+					const link = ruleLink('Bearbeiten', id);
+					link.setAttribute('aria-label', `${saved.name} bearbeiten`); entry.append(link);
+				} else entry.append(node('span', 'Aus übergeordnetem Geltungsbereich · hier nur als Baustein verwendbar'));
 				if (id !== config.id) addPalette(entry, 'Als Baustein hinzufügen', makeStep('macro', id));
 				addPalette(entry, 'Kennung als Wert', tagValueStep(id, 'physics_rule'));
 				libraryList.append(entry);
@@ -798,6 +837,7 @@
 		palette.append(librarySearch, libraryFilter, libraryTrigger, libraryStatus, libraryList, libraryNav);
 		renderLibrary();
 		let actor = '0', target = '0', resultType = 'any';
+		const mapTokens = { actor: '', target: '' };
 		const playerRounds = config.playerRounds || {};
 		let playerRound = Object.keys(playerRounds)[0] || '';
 		const characterOptions = { 0: 'Keine Figur', ...config.characters };
@@ -819,8 +859,11 @@
 			return message;
 		};
 		const characters = node('fieldset', null);
-		characters.append(node('legend', 'Vorschau mit Universumsfiguren'));
-		characters.append(node('p', 'Die Vorschau liest freigegebene Universumsfiguren und ausgewählte Katalogvorlagen und verändert keine Spielstände. Vorlagenwirkungen können ohne Weitergabe an bestehende Exemplare manuell verbindlich übernommen werden.'));
+		const previewCaption = config.inline ? 'Vorschau mit Figuren am Tisch' : 'Vorschau mit Universumsfiguren';
+		characters.append(node('legend', previewCaption));
+		characters.append(node('p', config.inline
+			? 'Wähle die handelnde und gegebenenfalls betroffene Figur dieses Tisches. Die Vorschau verändert nichts. Speichere die Regel, bereite die verbindliche Vorschau vor und übernimm sie ausdrücklich. Gemeinsame Ressourcen können dabei den Universumsbasisbogen verändern.'
+			: 'Die Vorschau liest freigegebene Universumsfiguren, ihre konkreten Inventare und ausgewählte Katalogvorlagen und verändert keine Spielstände. Figuren-, Exemplar- und Vorlagenwirkungen können anschließend verbindlich übernommen werden; Vorlagenwirkungen nur ohne Weitergabe an bestehende Exemplare.'));
 		const untaggedItems = Object.values(config.index.items).filter((item) => !item.entry_tag).length;
 		const untaggedNpcs = Object.values(config.index.npcs).filter((npc) => !npc.entry_tag).length;
 		if (untaggedItems || untaggedNpcs) {
@@ -828,6 +871,12 @@
 		}
 		characters.append(select('Handelnde Figur', actor, characterOptions, (v) => { actor = v; }),
 			select('Betroffene Figur', target, characterOptions, (v) => { target = v; }));
+		if (config.mapTokens) {
+			const options = { '': 'Kein Marker', ...config.mapTokens };
+			characters.append(node('p', 'Rasterquellen lesen nur die veröffentlichte Karte. Marker können auch NSCs oder Objekte sein. Luftlinie: Hundertstel Rasterzellen, aufgerundet; keine automatische Meter- oder Bewegungsregel.'));
+			['actor', 'target'].forEach((role) => characters.append(select(role === 'actor' ? 'Ausgangsmarker' : 'Zielmarker',
+				mapTokens[role], options, (value) => { mapTokens[role] = value; })));
+		}
 		const pathLabel = (path) => path.replace(/^root/, 'Ablauf').replace(/\/then/g, ' → Wenn erfüllt')
 			.replace(/\/else/g, ' → Sonst').replace(/\/macro/g, ' → Physikregel').replace(/\/(\d+)/g, ' → Baustein $1');
 		const shownValue = (value) => value === null ? 'noch kein Wert' : typeof value === 'boolean' ? (value ? 'Ja' : 'Nein') : String(value);
@@ -858,6 +907,7 @@
 		const request = async (operation) => {
 			if (pending) return;
 			pending = true;
+			root.dataset.programPending = '1';
 			const submittedChange = changeNumber;
 			const submittedCharacters = { actor, target };
 			const submittedProgram = structuredClone(program);
@@ -878,7 +928,7 @@
 							save: 'save', preview_characters: 'preview', prepare_execution: 'prepare', execute_program: 'execute'
 						}[operation], program_id: config.id, program: submittedProgram, revision: String(config.revision),
 						epoch: config.epoch, result_type: resultType, participants: { actor: Number(actor), target: Number(target) },
-						token: executionToken }) });
+						...(config.mapTokens ? { map_tokens: { ...mapTokens } } : {}), token: executionToken }) });
 				const payload = await response.json();
 				const result = response.ok
 					? { success: true, data: payload }
@@ -894,15 +944,19 @@
 				}
 				if (operation === 'save') {
 					config.id = result.data.id; config.revision = result.data.revision;
+					if (config.editablePrograms && !config.editablePrograms.includes(config.id)) config.editablePrograms.push(config.id);
 					config.programs[config.id] = submittedProgram; renderLibrary();
 					if (submittedChange === changeNumber) {
 						dirty = false;
+						root.dataset.programDirty = '0';
 						feedback.textContent = 'Physikregel gespeichert. Andere geöffnete Formulare benötigen einen Seitenneuladevorgang.';
 					} else {
 						feedback.textContent = 'Physikregel gespeichert; spätere Änderungen im Editor sind noch nicht gespeichert.';
 					}
-					const url = new URL(window.location.href); url.searchParams.set('pspp_program', config.id); url.hash = 'pspp-program-editor';
-					window.history.replaceState(null, '', url);
+					if (!config.inline) {
+						const url = new URL(window.location.href); url.searchParams.set('pspp_program', config.id); url.hash = 'pspp-program-editor';
+						window.history.replaceState(null, '', url);
+					}
 				} else if (operation === 'execute_program') {
 					feedback.textContent = 'Die Vorschau wurde verbindlich übernommen und protokolliert.';
 				} else {
@@ -924,7 +978,7 @@
 					? 'Die Antwort zur Übernahme konnte nicht empfangen werden. Prüfe das Protokoll und die Figuren, bevor du den Vorgang wiederholst.'
 					: 'Die Antwort konnte nicht empfangen werden. Prüfe vor erneutem Speichern den gespeicherten Stand.';
 			}
-			finally { pending = false; }
+			finally { pending = false; root.dataset.programPending = '0'; }
 		};
 		characters.append(button('Figurenvorschau', () => request('preview_characters')));
 		const resultTypeField = select('Erwartetes Endergebnis der verbindlichen Vorschau', resultType,
@@ -935,7 +989,7 @@
 		characters.append(resultTypeField);
 		characters.append(button('Verbindliche Vorschau vorbereiten', () => request('prepare_execution')), execute);
 		const characterPreview = node('details', null);
-		characterPreview.append(node('summary', 'Vorschau mit Universumsfiguren'), characters);
+		characterPreview.append(node('summary', previewCaption), characters);
 		const playerPreview = node('details', null);
 		playerPreview.append(node('summary', 'Vorschau mit eigenem Spielcharakter'),
 			node('p', 'Nur deine eigene aktive Teilnahme: Werte einschließlich Ausrüstung, Avatar, Inventar und Slots. Diese Vorschau verändert nichts und unterstützt noch keine Wirkungen, Regelaufrufe oder Ereignisse.'));
@@ -1020,9 +1074,125 @@
 			showSchedule();
 			if (config.scheduleError) schedulePanel.append(node('p', `Letzter Fehler der Zeitautomatik: ${config.scheduleError}`, { role: 'alert' }));
 		}
-		canvas.append(button('Physikregel speichern', () => request('save')), characterPreview, playerPreview, schedulePanel, feedback, output);
+		canvas.append(button('Physikregel speichern', () => request('save')), characterPreview);
+		if (!config.inline) canvas.append(playerPreview, schedulePanel);
+		canvas.append(feedback, output);
 		edit.append(palette, canvas); app.append(edit);
-		render(); dirty = false;
+		render(); dirty = false; root.dataset.programDirty = '0';
 	}
 	document.querySelectorAll('[data-program-editor]').forEach(start);
+	document.querySelectorAll('[data-entity-wiki]').forEach((select) => {
+		select.addEventListener('change', () => {
+			const title = select.selectedOptions[0]?.dataset.wikiTitle;
+			const input = select.closest('form').querySelector('input[name$="[name]"]');
+			if (title && input) {
+				input.value = title;
+				input.dispatchEvent(new Event('input', { bubbles: true }));
+			}
+		});
+		document.querySelectorAll('[data-table-workshop]').forEach((host) => {
+			const close = () => { host.open = false; host.querySelector('summary').focus(); };
+			host.querySelector('[data-workshop-close]').addEventListener('click', close);
+			host.addEventListener('keydown', (event) => {
+				if (event.key === 'Escape' && !event.defaultPrevented) { event.preventDefault(); close(); }
+			});
+		});
+	});
+	document.querySelectorAll('[data-written-rule-search]').forEach((search) => {
+		search.addEventListener('input', () => {
+			const query = search.value.trim().toLocaleLowerCase('de');
+			search.closest('section').querySelectorAll('[data-written-rule-entry]').forEach((entry) => {
+				entry.hidden = !entry.textContent.toLocaleLowerCase('de').includes(query);
+			});
+		});
+	});
+	document.querySelectorAll('[data-game-rule-physics-link]').forEach((link) => {
+		link.addEventListener('click', () => {
+			const entry = document.getElementById(link.hash.slice(1));
+			if (!entry) return;
+			const book = entry.closest('[data-physics-rulebook]');
+			if (book) {
+				const search = book.querySelector('[data-physics-reference-search]');
+				search.value = ''; book.querySelector('[data-physics-reference-scope]').value = 'all';
+				search.dispatchEvent(new Event('input'));
+			}
+			entry.open = true;
+		});
+	});
+	document.querySelectorAll('[data-physics-rulebook]').forEach((book) => {
+		const search = book.querySelector('[data-physics-reference-search]');
+		const scope = book.querySelector('[data-physics-reference-scope]');
+		const status = book.querySelector('[data-physics-reference-status]');
+		const entries = Array.from(book.querySelectorAll('[data-physics-reference-entry]'));
+		const filter = () => {
+			const query = search.value.trim().toLocaleLowerCase('de');
+			let visible = 0;
+			entries.forEach((entry) => {
+				entry.hidden = (scope.value !== 'all' && entry.dataset.physicsReferenceScope !== scope.value) ||
+					!entry.textContent.toLocaleLowerCase('de').includes(query);
+				if (!entry.hidden) visible++;
+			});
+			status.textContent = `${visible} von ${entries.length} Physikregeln`;
+		};
+		search.addEventListener('input', filter);
+		scope.addEventListener('change', filter);
+		book.addEventListener('click', (event) => {
+			const link = event.target.closest('[data-physics-reference-link]');
+			if (!link) return;
+			const entry = document.getElementById(link.hash.slice(1));
+			if (entry && book.contains(entry)) {
+				search.value = ''; scope.value = 'all'; filter(); entry.open = true;
+			}
+		});
+	});
+	document.querySelectorAll('[data-table-physics]').forEach((host) => {
+		const scope = host.querySelector('[data-physics-scope]');
+		const loadButton = host.querySelector('[data-physics-load]');
+		const status = host.querySelector('[data-physics-editor-status]');
+		const mount = host.querySelector('[data-physics-editor-host]');
+		let loading = false, loadedScope = scope.value;
+		const load = async (id = '') => {
+			if (loading) return;
+			const previous = mount.querySelector('[data-program-editor]');
+			if (previous?.dataset.programPending === '1') {
+				status.textContent = 'Warte auf die Antwort des laufenden Vorgangs.'; scope.value = loadedScope; return;
+			}
+			if (previous?.dataset.programDirty === '1' && !window.confirm('Ungespeicherte Änderungen verwerfen und den Generator neu öffnen?')) {
+				scope.value = loadedScope; return;
+			}
+			loading = true; loadButton.disabled = true; scope.disabled = true;
+			status.textContent = 'Physikgenerator wird geladen.';
+			try {
+				const url = new URL(host.dataset.physicsUrl, window.location.href);
+				url.searchParams.set('scope', scope.value);
+				url.searchParams.set('program_id', id);
+				const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store',
+					headers: { 'X-WP-Nonce': host.dataset.physicsNonce } });
+				const config = await response.json();
+				if (!response.ok) throw new Error(config.message || 'Der Physikgenerator konnte nicht geladen werden.');
+				const root = node('section', null, { 'data-program-editor': '', class: 'pspp-card' });
+				root.dataset.programConfig = JSON.stringify(config);
+				root.append(node('h3', `Physikgenerator · ${scope.options[scope.selectedIndex].text}`));
+				root.append(node('div', null, { 'data-program-app': '' }));
+				start(root);
+				if (previous) previous.dataset.programDirty = '0';
+				mount.replaceChildren(root); loadedScope = scope.value;
+				status.textContent = '';
+			} catch (error) {
+				scope.value = loadedScope;
+				status.textContent = error.message || 'Der Physikgenerator konnte nicht geladen werden. Versuche es erneut.';
+			} finally { loading = false; loadButton.disabled = false; scope.disabled = false; }
+		};
+		loadButton.addEventListener('click', () => load());
+		host.addEventListener('toggle', () => {
+			if (host.open && !mount.querySelector('[data-program-editor]')) load();
+		});
+		const close = () => { host.open = false; host.querySelector('summary').focus(); };
+		host.querySelector('[data-physics-close]').addEventListener('click', close);
+		host.addEventListener('keydown', (event) => {
+			if (event.key === 'Escape' && !event.defaultPrevented) { event.preventDefault(); close(); }
+		});
+		scope.addEventListener('change', () => { if (mount.querySelector('[data-program-editor]')) load(); });
+		host.addEventListener('pspp-open-physics-rule', (event) => load(event.detail.id));
+	});
 })();

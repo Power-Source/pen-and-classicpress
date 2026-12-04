@@ -2,6 +2,16 @@
 
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
+function ps_pen_paper_render_physics_save_errors() {
+	?>
+	<dialog data-physics-error-dialog aria-label="<?php esc_attr_e( 'Speichern nicht möglich', 'ps-pen-paper' ); ?>">
+		<p data-physics-server-error></p>
+		<button type="button" data-physics-error-close><?php esc_html_e( 'Schließen', 'ps-pen-paper' ); ?></button>
+	</dialog>
+	<p data-physics-error role="alert" tabindex="-1" hidden></p>
+	<?php
+}
+
 function ps_pen_paper_catalogue_filters( $tags, $types, $categories = array() ) {
 	echo '<div class="pspp-catalogue-filters"><label>' . esc_html__( 'Suchen', 'ps-pen-paper' ) . '<input type="search" data-catalogue-search></label>';
 	echo '<label>' . esc_html__( 'Schlagwort', 'ps-pen-paper' ) . '<select data-catalogue-tag><option value="">' . esc_html__( 'Alle Schlagwörter', 'ps-pen-paper' ) . '</option>';

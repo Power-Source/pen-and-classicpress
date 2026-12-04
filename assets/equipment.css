@@ -6,6 +6,25 @@
 .pspp-image-view-preview { display: block; width: 100%; height: 220px; max-width: 320px; background: var(--pspp-surface, #eee); border: 1px solid currentColor; }
 [data-program-editor] .pspp-physics-workspace > div > label { display: block; margin-block: .75rem; }
 [data-program-editor] textarea { display: block; width: 100%; max-width: 100%; }
+.pspp-game .pspp-table-header { position: relative; }
+.pspp-table-header-actions { display: flex; align-items: center; gap: .75rem; margin-inline-start: auto; }
+.pspp-table-physics > summary, .pspp-table-tool-icon { display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 44px; height: 44px; list-style: none; cursor: pointer; color: inherit; border: 1px solid transparent; border-radius: .4rem; }
+.pspp-table-physics > summary::-webkit-details-marker { display: none; }
+.pspp-table-physics > summary:hover, .pspp-table-physics[open] > summary, .pspp-table-tool-icon:hover { background: var(--pspp-surface, #eee); border-color: var(--pspp-border, #64748b); }
+.pspp-table-physics > summary:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.pspp-table-physics > summary svg, .pspp-table-tool-icon svg { width: 24px; height: 24px; }
+.pspp-table-workshop > summary { width: auto; min-width: 44px; padding-inline: .5rem; white-space: nowrap; }
+.pspp-table-workshop .pspp-fold { margin-block: .75rem; }
+.pspp-table-workshop textarea { box-sizing: border-box; max-width: 100%; }
+.pspp-table-physics-panel { position: absolute; z-index: 20; top: 100%; inset-inline: .5rem; box-sizing: border-box; max-height: 70vh; max-height: 70dvh; overflow: auto; padding: 1rem; background: var(--pspp-background, #fff); border: 1px solid var(--pspp-border, #64748b); border-radius: .4rem; box-shadow: 0 .5rem 1.5rem #0003; overflow-wrap: anywhere; }
+.pspp-table-physics-panel > label { display: block; margin-block: .75rem; }
+.pspp-table-physics-panel select, .pspp-table-physics-panel input { max-width: 100%; }
+.pspp-table-physics-close { float: right; }
+.pspp-table-physics-panel .pspp-physics-workspace > .pspp-trigger-palette { position: static; max-height: none; }
+.pspp-table-physics [data-physics-editor-host] { min-width: 0; }
+.pspp-table-physics [data-program-editor] { margin-top: 1rem; }
+.pspp-physics-reference-entry { margin-block: .75rem; padding: .75rem; border: 1px solid var(--pspp-border, #64748b); border-radius: .4rem; overflow-wrap: anywhere; }
+.pspp-physics-reference-steps { padding-inline-start: 1.5rem; }
 [data-program-editor] .pspp-physics-workspace { grid-template-columns: minmax(12rem, 18rem) minmax(0, 1fr); }
 [data-program-editor] .pspp-trigger-palette button { box-sizing: border-box; display: block; width: 100%; margin-block: .35rem; text-align: left; }
 [data-program-editor] .pspp-trigger-palette button[draggable="true"] { cursor: grab; }

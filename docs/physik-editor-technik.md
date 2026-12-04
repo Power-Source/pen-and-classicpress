@@ -15,6 +15,15 @@ Die Bedienungsanleitung steht im [Handbuch](handbuch/25-universumsphysik.md).
   Ereignis-Tags, Auslöserdefinitionen, Speicherung und Ereignisabgleich.
 - [`includes/universe-physics-execution.php`](../includes/universe-physics-execution.php):
   Vorschau, bestätigte Ausführung, Transaktionen und Ausführungsbelege.
+- [`includes/physics-scopes.php`](../includes/physics-scopes.php):
+  Geltungsbereiche, kontextbezogene Editor-Endpunkte und Header-Generator.
+- [`includes/physics-rulebook.php`](../includes/physics-rulebook.php):
+  Lesendes Spielleiter-Nachschlagewerk für die effektiv geltenden Regeln.
+- [`includes/game-rulebook.php`](../includes/game-rulebook.php):
+  Eigenständige schriftliche Regeln, Kategorien, Sichtbarkeit und optionale
+  Physikverweise; keine automatische Aktivierung durch Verknüpfung.
+- [`includes/physics-context.php`](../includes/physics-context.php):
+  Gemeinsame Inventar- und Rasterkontexte mit rekonstruierbaren Momentaufnahmen.
 - [`includes/item-use.php`](../includes/item-use.php) und
   [`includes/adventure-reactions.php`](../includes/adventure-reactions.php):
   V2-Ereignisdispatch für Gegenstandsgebrauch und NPC-Reaktionen.
@@ -25,6 +34,199 @@ Das Universumsdokument speichert Makros unter `physics_programs` und
 Ereignisauslöser unter `physics_triggers`. Makros können über UUID live
 verschachtelt werden; fehlende oder zyklische Verweise werden abgewiesen.
 Geordnete Abläufe werden direkt als Makros gebaut und kombiniert.
+
+### Kampagnen- und Rundenkontext
+
+`GET /campaigns/{id}/physics-editor?scope=round|campaign|universe` liefert
+Editorprogramm, erlaubten Quellenindex, verfügbare Tischfiguren und
+Regelbibliothek. Der entsprechende `POST` verarbeitet `save`, `preview`,
+`prepare` und `execute`. Alle Pfade prüfen die zuständige Spielleitung,
+Bereichsrechte, Revision und Scope-Epoch; die Übernahme benötigt zusätzlich
+den einmal verwendbaren Vorschautoken.
+
+Kampagnen- und Rundenregeln stehen unter `_pspp_physics` als
+`{revision, programs}`. Der effektive Laufzeitstand kombiniert Universum,
+Quellkampagne und Runde. `programs` im Editorergebnis enthält die verfügbare
+Bibliothek; `editablePrograms` nennt die im gewählten Bereich bearbeitbaren
+UUIDs. Gespeichert werden ausschließlich dessen eigene Regeln. Fehlende
+Abhängigkeiten, doppelte UUIDs und zyklische Aufrufe werden bei der
+Komposition abgewiesen. Die isolierte Dokumentprüfung erlaubt Verweise auf
+übergeordnete Bereiche, prüft aber lokale Zyklen.
+
+Die Vorschau verwendet bei Rundenfiguren den aufgelösten Charakterzustand.
+Bestätigte Wirkungen auf gemeinsam genutzte Ressourcen werden unter den
+zugehörigen Figuren-, Basisbogen- und Bereichssperren auf den Basisbogen
+geschrieben. Ein geänderter übergeordneter Regelstand invalidiert vorbereitete
+Ausführungen. Gegenstandsgebrauch und NPC-Reaktionen verwenden denselben
+zusammengesetzten Regelstand.
+
+Der Rundexport liest Quellkampagne und Runde im selben SQL-Snapshot und
+friert die Kampagnenregeln im exportierten lokalen Regeldokument ein.
+Andere Daten der Quellkampagne werden dadurch nicht mitexportiert.
+Universumsabhängigkeiten bleiben von der gewählten Exportvariante abhängig.
+
+Schriftliche Regeln stehen unabhängig davon unter `_pspp_rulebook` als
+`{revision, categories, entries}`. Kategorien und Regeln haben persistente
+UUIDs; Kategorien verweisen über `parent` aufeinander. Einträge enthalten
+`name`, `text`, `category`, `visibility` und optionale `physics`-UUIDs.
+Speicherung erzeugt einen privaten `rulebook_saved`-Beleg. Die Anzeige erbt
+Universum und Quellkampagne; Bearbeitung und Physikverweise bleiben auf
+berechtigte Bereiche beziehungsweise eigene/übergeordnete Bausteine begrenzt.
+Rundexporte frieren auch schriftliche Kampagnenregeln und Kategorien ein.
+
+Der Tischquellenindex bietet keine universumsweiten Item-/NSC-Vorlagen an.
+Inventarquellen werden anhand tatsächlicher aktiver Inventare gefiltert,
+auch für Universumsverwalter. Gespeicherte Besitzbedingungen bleiben nach
+Entfernung eines Items ausführbar und ergeben dann `false`.
+
+Vorschau, bestätigte Ausführung und automatische Ereignisse verwenden
+`physics_context_snapshot()` und `physics_context_facts()`. Unterstützt sind
+Besitz nach Eintrags-UUID, Tag oder Kategorie, Slotbelegung, Name, Avatarstatus
+und veröffentlichte Rasterdaten. Der Tisch-Endpunkt akzeptiert optional
+`map_tokens: {actor: UUID|"", target: UUID|""}`; die Marker sind unabhängig
+von ausgewählten Figuren und unterstützen auch NSCs und Objekte. Koordinaten
+werden in Prozent × 100 gelesen. Die Luftlinie ist ein ganzzahlig nach oben
+gerundeter Wert in Hundertstel Rasterzellen, ohne Gleitkomma-Grenzfehler.
+Angelegte Instanzeigenschaften sind über
+`actor|target:slot:<slot>:item:name|entry_tag|property:<name>|tag:<tag>|category:<name>`
+lesbar. Die Quellen verwenden ausschließlich das im eingefrorenen
+Inventar zugeordnete Exemplar, niemals einen gleichnamigen Katalogeintrag.
+Zahlenkonvertierung entspricht den Katalogeigenschaften; fehlende Werte
+erzeugen einen Fehler statt eines Nullwerts. Tag-/Kategorieprädikate sind
+bei einem leeren Slot falsch.
+
+Items und Bestiariumseinträge akzeptieren optionale eigene `slots` mit
+`label, kind`; `*` ist nur bei diesen eigenen Slots ein beliebiger Typ.
+Inventarsnapshots behalten ihre flache `items`-Liste und ergänzen optional
+`placements: {ExemplarUUID: {container: ExemplarUUID, slot: Kennung}}`.
+Alle Ebenen zählen gemeinsam zum bisherigen 100-Exemplar-Limit. Die Prüfung
+verhindert Zyklen, doppelte Belegung, unpassende Typen und gleichzeitige
+Zuordnung zu einem Charakter- und Behälterslot. Native Boni gelten weiterhin
+nur für die direkte Charakterausrüstung.
+
+Bestiariumseinträge speichern dieselbe Snapshotform unter `npc.inventory`.
+Übernahmen kopieren konkrete Exemplare mit neuen UUIDs und schreiben alle
+inneren Beziehungen um. Beim Import bleiben Exemplar-UUIDs bestehen;
+Herkunftsbereiche und private Bildbezüge werden wie bei Charakterinventaren
+umgeschrieben. Wiki-Stammdaten veröffentlichen keine Inventarinhalte.
+
+`actor|target:inventory:instance:<UUID>:present|name|location|property:<Name>|slot:<Kennung>:occupied`
+liest konkrete Charakterinventare einschließlich aller Verschachtelungsebenen.
+Beim Inventarschreiben werden diese Quellen im zuständigen persistenten
+Symbolregister ergänzt; der Tischfilter bietet nur dort vorhandene Exemplare an.
+Belege enthalten den geprüften vollständigen Inventarstand.
+
+Numerische `inventory:instance:<UUID>:property:<Name>`-Quellen sind außerdem
+Ziele des bestehenden `effect`-Bausteins. Der Index liefert die tatsächlich
+numerischen Schlüssel als `instance_effect_sources`; der Editor bietet
+keine Text-, Slot- oder Rasterquelle als solches Ziel an. Nur vorhandene
+Ganzzahleigenschaften zwischen −1.000.000 und 1.000.000 sind schreibbar.
+Vorlagen, Herkunftsrevision und andere Exemplare bleiben unverändert.
+
+Wirkungsziele werden auch ohne lesenden Operanden in `runtime_context.keys`
+eingefroren und aus den Fakten in den veränderlichen Interpreterzustand
+übernommen. Belege der Version 12 prüfen Anfangswerte und Zahlengrenzen gegen
+diese Momentaufnahme und spielen anschließend dieselbe Regelfolge nach.
+Weitere Zugriffe auf denselben Exemplar-Schlüssel lesen den aktuellen
+Interpreterwert; andere Kontextquellen bleiben eingefrorene Fakten.
+
+`physics_plan_inventory_effects()` prüft Inventarrevision, aktive Inhalte,
+offene Ausrüstungsanträge sowie Handels- und Nutzungsreservierungen.
+Nur der Dispatcher einer gerade autorisierten Gegenstandsnutzung darf die
+Reservierung dieser eigenen Nutzung ausnehmen. Die Pläne verändern
+ausschließlich `item.properties` des ausgewählten Exemplars und erhöhen die
+Inventarrevision. Figuren-, Vorlagen-, Inventaränderungen und der Physikbeleg
+werden in derselben vorhandenen Transaktion geschrieben.
+`gear_saved` trägt die gemeinsame `physics_execution_id`; der bestehende
+Dokumentschreiber leitet geteilte Inventare zum Basisbogen um. Der Nutzungs-
+schreiber übernimmt zwischenzeitliche Physik-Inventaränderungen, ohne einen
+bewussten Verbrauch rückgängig zu machen oder Nutzungsbelege zu verlieren.
+
+### Konkrete NPC-Teilnehmer am Tisch
+
+Die bestehenden ganzzahligen `actor`-/`target`-Teilnehmerkennungen dürfen in
+Runden- und Kampagnenvorschauen auch private `pspp_npc`-Datensätze desselben
+Kampagnenbereichs mit Status `figure` auswählen. Universumsvorlagen und fremde
+Bereiche werden nicht als Ersatz verwendet. Charaktere behalten ihre bisherigen
+Werte-, Ressourcen-, Freigabe- und Basisbogenwege.
+
+`physics_npc_sources()` ergänzt persistente lokale Quellensymbole für
+`actor|target:npc:value:<Name>`, `property:<Name>`, `kind`, optionale `level`/
+`entry_tag` und Tag-/Kategoriebedingungen. Bereits vorhandene NPCs ergänzen
+fehlende Symbole beim autorisierten Laden des Editors unter Bereichssperre
+und Transaktion; erneutes Laden erzeugt keine weiteren Revisionen.
+`participant_effect_sources` bietet nur numerische NPC-Ziele an.
+
+`runtime_context.actors.<role>` kann zusätzlich `npc` enthalten. Diese
+validierte NPC-Momentaufnahme enthält keine Beschreibung oder Geheimnotiz.
+Ihr Inventar wird im vorhandenen `gear`-Format bereitgestellt und gegen
+denselben eingefrorenen NPC-Stand geprüft. NPC-Rastermarker müssen ausdrücklich
+ausgewählt werden; die Autorenschaft des Datensatzes ist kein Markerbesitz.
+`physics_context_effect_targets()` und `physics_context_effect_state()` binden
+native NPC- und Exemplarziele an dieselbe eingefrorene Startwertprüfung in v12.
+
+`physics_plan_npc_effects()` vereint native Zahlenwirkungen und Änderungen des
+konkreten NPC-Inventars in genau einem NPC-Dokumentplan. Die bestehenden
+numerischen Schreiber berücksichtigen effektive Stufenwerte durch einen
+Anker an der aktuellen Stufe. Der vorhandene Entitätenschreiber speichert
+`npc_saved` mit `physics_execution_id` in derselben Transaktion wie
+Charakterwirkungen und Ausführungsbeleg. Private Ausgaben an eine NPC-Rolle
+verwenden `gm` statt die Autorenschaft des Datensatzes als Empfänger.
+
+Die Teilnehmerwahl ist zunächst manuell; automatische Abenteuerreaktionen
+verwenden weiterhin ihren eingefrorenen Reaktionskontext und erhalten keine
+stillschweigende Live-NPC-Zuordnung. Schreibende Rasterwirkungen bleiben offen.
+
+`_pspp_physics` akzeptiert optional `symbols` nach `revision, programs`.
+Die persistenten lokalen Register verwenden den Namensraum `scope-<id>`,
+werden mit den übergeordneten Registern komponiert und beim Rundenexport
+mitgenommen. Der Namensraum ist eine persistierte Identität, keine
+nachträglich aufzulösende Datenbankberechtigung. Quellenregistrierung und
+Quelldokument werden in derselben bestehenden Transaktion geschrieben.
+Universumsregeln dürfen keine lokalen Quellen referenzieren.
+
+Optionale `wiki`-Quellstände an Items/NPCs enthalten URL, Titel,
+Fingerprint, native Termidentitäten sowie getrennte Namen und Aliasse.
+Nur ausdrückliche Übernahme eines aktuellen öffentlichen Artikels im
+konfigurierten Universumsbaum erzeugt diesen Stand. Engine-Fakten,
+Ereignisse und Katalogfilter verwenden die zusammengeführten Tags.
+Termumbenennungen ergänzen die bestehenden Symbol-UUIDs um Aliasse;
+Namenskollisionen werden abgelehnt. Native IDs sind ausschließlich
+Vergleichsidentitäten innerhalb derselben verknüpften Artikel-URL,
+keine importierbaren Rechte zum Lesen oder Überschreiben anderer Artikel.
+
+Belegversion 12 ergänzt die bestehenden Sequenzbelege um `base_version`
+(6–11) und `runtime_context`. Die Prüfung rekonstruiert zusätzliche Fakten
+aus validierten Inventar-/Kartenmomentaufnahmen und gleicht die Quellenschlüssel
+mit den relevanten Programmen ab; frei mitgelieferte Fakten werden nicht
+akzeptiert. Alte Belege bleiben unverändert prüfbar. Die erneute Berechnung
+unter den Ausführungssperren bindet den Vorschautoken auch an Inventar und
+veröffentlichte Karte.
+
+Wiki-Regelverknüpfungen und die optionale hierarchische Artikelanlage sind
+implementiert. `_pspp_wiki.sync` enthält je Datenbereich `off`, `prepare`
+oder `publish`; die Universumsleitung erteilt die universumsweite Freigabe.
+Öffentliche Regeln stammen aus dem schriftlichen Handbuch, nicht aus privaten
+Physikprogrammen. Charakteradapter exportieren ausschließlich aktive Namen.
+Bestiarium und Gegenstände verwenden bestätigte Universumsvorlagen.
+
+`write_document_event()` schreibt bei relevanten Quellen einen dauerhaften
+`_pspp_wiki_sync_dirty`-Auftrag in derselben Transaktion. Der Worker läuft
+erst nach dem Commit beziehungsweise über den vorhandenen Minutentakt und
+verwendet sortierte Bereichssperren sowie eine eigene Wiki-Transaktion.
+Auftragsbestätigung vergleicht den vollständigen Auftrag, damit eine neuere
+Generation nicht gelöscht wird. Fehler bleiben sichtbar und wiederholbar.
+Quellenrücknahmen berücksichtigen auch Statuswechsel und Löschungen.
+
+Native Artikel tragen `_pspp_wiki_sync_universe` und `_pspp_wiki_managed`.
+Die Zuordnung enthält Bereich und Quellkennung; Kategorie-UUIDs behalten
+ihre Identität. Der Worker ersetzt ausschließlich das genau einmal vorhandene
+Markierungspaar `pspp:stammdaten:start` / `pspp:stammdaten:end`, nachdem
+der bisherige Abschnittshash geprüft wurde. Freigaben eines vorbereiteten
+Standes prüfen zusätzlich dessen Quellhash. Native Benachrichtigungen der
+unterstützten `pre_post_update`-/`post_updated`-Anbindungen werden während
+der Transaktion ausgesetzt und erst nach erfolgreichem Commit zugestellt.
+Backup-Importe aktivieren die externe Wiki-Anbindung nicht.
 
 ## Symbolindex
 

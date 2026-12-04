@@ -51,6 +51,9 @@ function ps_pen_paper_export_campaign( $campaign_id, $mode ) {
 		return new WP_Error( 'forbidden', __( 'Für den vollständigen Export musst du auch das zugeordnete Universum verwalten dürfen. Alternativ kannst du die lokale Variante mit ausgewiesenen Abhängigkeiten herunterladen.', 'ps-pen-paper' ) );
 	}
 	$types = ps_pen_paper_campaign_record_types();
+	$play = ps_pen_paper_play_round( $campaign_id );
+	if ( is_wp_error( $play ) ) { return $play; }
+	$physics_parent = $play ? $play['source_id'] : 0;
 	$scopes = array( $campaign_id );
 	if ( $universe_id ) { $scopes[] = $universe_id; }
 	$placeholders = implode( ',', array_fill( 0, count( $scopes ), '%d' ) );
@@ -61,10 +64,10 @@ function ps_pen_paper_export_campaign( $campaign_id, $mode ) {
 			m.meta_key, m.meta_value
 		FROM $wpdb->posts p
 		LEFT JOIN $wpdb->postmeta m ON m.post_id = p.ID AND m.meta_key LIKE %s
-		WHERE p.ID IN ($placeholders) OR
+		WHERE p.ID IN ($placeholders) OR p.ID = %d OR
 			(p.post_parent IN ($placeholders) AND p.post_type IN (" . implode( ',', array_fill( 0, count( $types ), '%s' ) ) . '))
 		ORDER BY p.ID, m.meta_id',
-		array_merge( array( $wpdb->esc_like( '_pspp_' ) . '%' ), $scopes, $scopes, $types )
+		array_merge( array( $wpdb->esc_like( '_pspp_' ) . '%' ), $scopes, array( $physics_parent ), $scopes, $types )
 	), ARRAY_A );
 	if ( $wpdb->last_error || ! is_array( $rows ) || ! $rows ) { return ps_pen_paper_export_error(); }
 	$records = array();
@@ -79,8 +82,8 @@ function ps_pen_paper_export_campaign( $campaign_id, $mode ) {
 				'meta' => array(),
 			);
 		}
-		// Event IDs belong to the local scheduling service, not a portable game backup.
-		if ( null !== $row['meta_key'] && '_pspp_booking_links' !== $row['meta_key'] && 0 === strpos( $row['meta_key'], '_pspp_' ) ) {
+		// Local scheduling and sync state are not portable game data.
+		if ( null !== $row['meta_key'] && ! in_array( $row['meta_key'], array( '_pspp_booking_links', '_pspp_wiki_sync_dirty', '_pspp_wiki_sync_error' ), true ) && 0 === strpos( $row['meta_key'], '_pspp_' ) ) {
 			$records[ $id ]['meta'][] = array( 'key' => $row['meta_key'], 'value' => $row['meta_value'] );
 		}
 	}
@@ -92,6 +95,51 @@ function ps_pen_paper_export_campaign( $campaign_id, $mode ) {
 		if ( '_pspp_gm' === $entry['key'] && (string) get_current_user_id() === $entry['value'] ) { $gm = true; }
 	}
 	if ( ! $gm ) { return new WP_Error( 'forbidden', __( 'Die Exportberechtigung wurde inzwischen geändert. Bitte lade die Seite neu.', 'ps-pen-paper' ) ); }
+	if ( $physics_parent ) {
+		$snapshot_play = ps_pen_paper_export_meta( $root, '_pspp_play_round' );
+		if ( is_wp_error( $snapshot_play ) || $snapshot_play !== $play || ! isset( $records[ $physics_parent ] ) ||
+			'pspp_campaign' !== $records[ $physics_parent ]['type'] || 'private' !== $records[ $physics_parent ]['status'] ) { return ps_pen_paper_export_error(); }
+		$parent_physics = ps_pen_paper_export_meta( $records[ $physics_parent ], '_pspp_physics' );
+		$local_physics = ps_pen_paper_export_meta( $root, '_pspp_physics' );
+		if ( is_wp_error( $parent_physics ) || is_wp_error( $local_physics ) ||
+			( null !== $parent_physics && ! ps_pen_paper_valid_scoped_physics( $parent_physics ) ) ||
+			( null !== $local_physics && ! ps_pen_paper_valid_scoped_physics( $local_physics ) ) ) { return ps_pen_paper_export_error(); }
+		if ( ! empty( $parent_physics['programs'] ) || ! empty( $parent_physics['symbols'] ) ) {
+			$programs = $parent_physics['programs'] ?? array();
+			foreach ( $local_physics['programs'] ?? array() as $id => $program ) {
+				if ( isset( $programs[ $id ] ) ) { return ps_pen_paper_export_error(); }
+				$programs[ $id ] = $program;
+			}
+			$physics = array( 'revision' => max( 1, $local_physics['revision'] ?? 0 ), 'programs' => $programs );
+			$symbols = $parent_physics['symbols'] ?? array();
+			foreach ( $local_physics['symbols'] ?? array() as $id => $symbol ) {
+				if ( isset( $symbols[ $id ] ) ) { return ps_pen_paper_export_error(); }
+				$symbols[ $id ] = $symbol;
+			}
+			if ( $symbols ) { $physics['symbols'] = $symbols; }
+			if ( ! ps_pen_paper_valid_scoped_physics( $physics ) ) { return ps_pen_paper_export_error(); }
+			$records[ $campaign_id ]['meta'] = array_values( array_filter( $root['meta'], static function ( $entry ) { return '_pspp_physics' !== $entry['key']; } ) );
+			$records[ $campaign_id ]['meta'][] = array( 'key' => '_pspp_physics', 'value' => maybe_serialize( $physics ) );
+		}
+		$parent_book = ps_pen_paper_export_meta( $records[ $physics_parent ], '_pspp_rulebook' );
+		$local_book = ps_pen_paper_export_meta( $root, '_pspp_rulebook' );
+		if ( is_wp_error( $parent_book ) || is_wp_error( $local_book ) ||
+			( null !== $parent_book && ! ps_pen_paper_valid_rulebook( $parent_book ) ) ||
+			( null !== $local_book && ! ps_pen_paper_valid_rulebook( $local_book ) ) ) { return ps_pen_paper_export_error(); }
+		if ( ! empty( $parent_book['entries'] ) || ! empty( $parent_book['categories'] ) ) {
+			$book = array( 'revision' => max( 1, $local_book['revision'] ?? 0 ), 'categories' => array(), 'entries' => array() );
+			foreach ( array( 'categories', 'entries' ) as $kind ) {
+				$book[ $kind ] = $parent_book[ $kind ];
+				foreach ( $local_book[ $kind ] ?? array() as $id => $entry ) {
+					if ( isset( $book[ $kind ][ $id ] ) ) { return ps_pen_paper_export_error(); }
+					$book[ $kind ][ $id ] = $entry;
+				}
+			}
+			if ( ! ps_pen_paper_valid_rulebook( $book ) ) { return ps_pen_paper_export_error(); }
+			$records[ $campaign_id ]['meta'] = array_values( array_filter( $records[ $campaign_id ]['meta'], static function ( $entry ) { return '_pspp_rulebook' !== $entry['key']; } ) );
+			$records[ $campaign_id ]['meta'][] = array( 'key' => '_pspp_rulebook', 'value' => maybe_serialize( $book ) );
+		}
+	}
 	$snapshot_link = ps_pen_paper_export_meta( $root, '_pspp_universe_link' );
 	if ( is_wp_error( $snapshot_link ) ) { return $snapshot_link; }
 	if ( ( null === $snapshot_link && 0 !== $link['revision'] ) || ( null !== $snapshot_link && $snapshot_link !== $link ) ) {

@@ -47,6 +47,7 @@ function ps_pen_paper_render_character_form( $campaign, $rules, $character = nul
 	}
 	?>
 	<h3><?php echo esc_html( $character ? __( 'Charakter bearbeiten', 'ps-pen-paper' ) : __( 'Charakter erstellen', 'ps-pen-paper' ) ); ?></h3>
+	<?php if ( $character ) { ps_pen_paper_render_source_wiki_link( $campaign, 'character:' . $character->ID ); } ?>
 	<?php if ( $requesting && ! $is_gm ) : ?>
 		<p><?php esc_html_e( 'Dieser neue Universumsbogen wird ausschließlich als Antrag gespeichert. Erst die Universumsleitung gibt ihn frei; eine Aufnahme in die Kampagne erfolgt danach gesondert.', 'ps-pen-paper' ); ?></p>
 	<?php elseif ( ! $is_gm ) : ?>

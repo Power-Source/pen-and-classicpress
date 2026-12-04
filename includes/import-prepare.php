@@ -10,7 +10,7 @@ function ps_pen_paper_prepare_import_error( $message = null ) {
 
 function ps_pen_paper_prepare_import_known_meta() {
 	return array(
-		'_pspp_condition_policy',
+		'_pspp_condition_policy', '_pspp_physics', '_pspp_rulebook',
 		'_pspp_play_result',
 		'_pspp_gm', '_pspp_player', '_pspp_access', '_pspp_membership', '_pspp_archived', '_pspp_rules',
 		'_pspp_universe_link', '_pspp_universe', '_pspp_turn', '_pspp_scene_selection', '_pspp_backdrop',
@@ -29,12 +29,12 @@ function ps_pen_paper_prepare_import_known_meta() {
 }
 
 function ps_pen_paper_prepare_import_type_meta() {
-	$campaign = array( '_pspp_condition_policy', '_pspp_gm', '_pspp_player', '_pspp_access', '_pspp_membership', '_pspp_archived',
+	$campaign = array( '_pspp_condition_policy', '_pspp_physics', '_pspp_rulebook', '_pspp_gm', '_pspp_player', '_pspp_access', '_pspp_membership', '_pspp_archived',
 		'_pspp_rules', '_pspp_invitations', '_pspp_wiki_links', '_pspp_universe_link', '_pspp_turn', '_pspp_scene_selection', '_pspp_backdrop',
 		'_pspp_style', '_pspp_sheet_style', '_pspp_equipment_schema', '_pspp_currency', '_pspp_trade_policy',
 		'_pspp_import_epoch', '_pspp_import_receipt', '_pspp_import_backup', '_pspp_import_archive', '_pspp_member_invitations', '_pspp_game_round', '_pspp_item_action_policy',
 		'_pspp_play_options', '_pspp_play_round', '_pspp_play_token' );
-	$universe = array( '_pspp_condition_policy', '_pspp_rules', '_pspp_universe', '_pspp_style', '_pspp_sheet_style', '_pspp_equipment_schema',
+	$universe = array( '_pspp_condition_policy', '_pspp_rulebook', '_pspp_rules', '_pspp_universe', '_pspp_style', '_pspp_sheet_style', '_pspp_equipment_schema',
 		'_pspp_currency', '_pspp_trade_policy', '_pspp_wiki', '_pspp_import_epoch', '_pspp_import_receipt',
 		'_pspp_import_backup', '_pspp_import_archive', '_pspp_character_policy', '_pspp_member_invitations', '_pspp_universe_members', '_pspp_item_action_policy' );
 	return array(
@@ -372,6 +372,8 @@ function ps_pen_paper_prepare_import_event_snapshot_valid( $kind, $snapshot, $ev
 		'character_resource_spent' => '_pspp_character',
 		'character_condition_changed' => '_pspp_character', 'condition_policy_saved' => '_pspp_condition_policy',
 		'play_result' => '_pspp_play_result',
+		'physics_rules_saved' => '_pspp_physics',
+		'rulebook_saved' => '_pspp_rulebook',
 		'scene_saved' => '_pspp_scene', 'scene_published' => '_pspp_scene', 'scene_withdrawn' => '_pspp_scene',
 		'map_moved' => '_pspp_scene', 'scene_selected' => '_pspp_scene_selection',
 		'folio_saved' => '_pspp_folio', 'folio_published' => '_pspp_folio', 'folio_withdrawn' => '_pspp_folio',
@@ -512,7 +514,7 @@ function ps_pen_paper_prepare_import_validate_event( $event, $record, $parsed ) 
 		! is_array( $event['before'] ) || ! is_array( $event['after'] ) || ! is_array( $event['fields'] ) ||
 		! is_int( $event['rules_revision'] ) || $event['rules_revision'] < 0 ) { return false; }
 	$kind = $event['kind'];
-	if ( isset( $event['physics_execution_id'] ) && ( ! in_array( $kind, array( 'character_saved', 'item_saved', 'npc_saved' ), true ) || ! is_string( $event['physics_execution_id'] ) || ! wp_is_uuid( $event['physics_execution_id'] ) ) ) { return false; }
+	if ( isset( $event['physics_execution_id'] ) && ( ! in_array( $kind, array( 'character_saved', 'item_saved', 'npc_saved', 'gear_saved' ), true ) || ! is_string( $event['physics_execution_id'] ) || ! wp_is_uuid( $event['physics_execution_id'] ) ) ) { return false; }
 	if ( 'physics_output' === $kind ) {
 		$scope = $parsed['records'][ $record['parent_id'] ] ?? null;
 		return $scope && in_array( $scope['type'], array( 'pspp_universe', 'pspp_campaign' ), true ) &&
@@ -635,6 +637,8 @@ function ps_pen_paper_prepare_import_validate_event( $event, $record, $parsed ) 
 function ps_pen_paper_prepare_import_validate_known( $key, $value, $record, $parsed ) {
 	$parent_id = $record['parent_id'];
 	switch ( $key ) {
+		case '_pspp_physics': return ps_pen_paper_valid_scoped_physics( $value );
+		case '_pspp_rulebook': return ps_pen_paper_valid_rulebook( $value );
 		case '_pspp_condition_policy': return ps_pen_paper_valid_condition_policy( $value );
 		case '_pspp_play_result': return ps_pen_paper_valid_play_result( $value );
 		case '_pspp_rules': return ps_pen_paper_import_rules_valid( $value );
@@ -1094,6 +1098,11 @@ function ps_pen_paper_prepare_import_remap_value( $key, &$value, $record, $parse
 		case '_pspp_item_origin': return true;
 		case '_pspp_handout_asset': return true;
 		case '_pspp_npc':
+			foreach ( $value['npc']['inventory']['items'] ?? array() as $uuid => $instance ) {
+				$result = ps_pen_paper_prepare_import_remap_item_snapshot( $value['npc']['inventory']['items'][ $uuid ], $records, $id_map, $options, $archive,
+					$key . '.npc.inventory.items.' . $uuid );
+				if ( is_wp_error( $result ) ) { return $result; }
+			}
 			if ( null !== $value['source'] ) {
 				// Template provenance is a frozen origin pointer, not an active link.
 				$value['source']['scope_id'] = isset( $id_map[ $value['source']['scope_id'] ] ) ? $id_map[ $value['source']['scope_id'] ] : $value['source']['scope_id'];

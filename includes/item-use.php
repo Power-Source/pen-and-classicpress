@@ -504,6 +504,14 @@ function ps_pen_paper_equipment_action_permission( $campaign, $context, $before,
 	$schema = ps_pen_paper_equipment_schema( $campaign );
 	if ( is_wp_error( $schema ) ) { return $schema; }
 	$entries = array();
+	foreach ( array_unique( array_merge( array_keys( $before['placements'] ?? array() ), array_keys( $after['placements'] ?? array() ) ) ) as $id ) {
+		$old = $before['placements'][ $id ] ?? null; $new = $after['placements'][ $id ] ?? null;
+		if ( $old === $new ) { continue; }
+		$entries[] = $after['items'][ $id ]['item'];
+		foreach ( array( $old, $new ) as $location ) {
+			if ( null !== $location ) { $entries[] = $after['items'][ $location['container'] ]['item']; }
+		}
+	}
 	foreach ( array_unique( array_merge( array_keys( $before['slots'] ), array_keys( $after['slots'] ) ) ) as $slot ) {
 		$old = $before['slots'][ $slot ] ?? null;
 		$new = $after['slots'][ $slot ] ?? null;
@@ -545,6 +553,11 @@ function ps_pen_paper_use_item_with_physics_locks( $scope, $character, $operatio
 	$aliases = $base_id ? ps_pen_paper_physics_shared_sources( $universe_id, array( $base_id ) ) : array();
 	if ( is_wp_error( $aliases ) ) { return $aliases; }
 	$locks = array_merge( array( (int) $scope->ID, (int) $character->ID, $universe_id ), array_keys( $aliases ) );
+	if ( 'pspp_campaign' === $scope->post_type ) {
+		$round = ps_pen_paper_play_round( (int) $scope->ID );
+		if ( is_wp_error( $round ) ) { return $round; }
+		if ( $round ) { $locks[] = $round['source_id']; }
+	}
 	if ( $base_id ) { $locks[] = (int) $base_id; }
 	try {
 		return ps_pen_paper_adventure_action_transaction( $scope, $locks, (int) $character->ID, function ( &$cache_ids ) use ( $scope, $character, $operation, $input, $revision, $context, $raw, $universe, $base_id, $aliases ) {
@@ -759,6 +772,11 @@ function ps_pen_paper_use_item_locked( $campaign, $character_id, $operation, $in
 		if ( null !== $result ) { $uses['receipts'][ $attempt_id ]['result'] = $result; }
 		unset( $uses['pending'][ $uuid ] );
 		if ( $consume ) {
+			foreach ( array( $before['active'], $before['pending'] ) as $snapshot ) {
+				if ( null === $snapshot ) { continue; }
+				$loose = ps_pen_paper_require_loose_inventory_item( $snapshot, $uuid );
+				if ( is_wp_error( $loose ) ) { return $loose; }
+			}
 			foreach ( array( 'active', 'pending' ) as $key ) { if ( null !== $after[ $key ] ) { unset( $after[ $key ]['items'][ $uuid ] ); } }
 		}
 		if ( $passed && $rule['effects'] ) {
@@ -776,13 +794,23 @@ function ps_pen_paper_use_item_locked( $campaign, $character_id, $operation, $in
 				'expires' => 'pspp_campaign' === $campaign->post_type && $rule['temporary'] && $rule['rounds'] ? $round['round'] + $rule['rounds'] : 0, 'ended' => false );
 		}
 		if ( $passed && is_array( $physics_context ) ) {
-			$event = array( 'event' => 'item_use', 'tags' => $item['tags'] ?? array(), 'properties' => $item['properties'],
+			$event = array( 'event' => 'item_use', 'tags' => ps_pen_paper_entity_tags( $item ), 'properties' => $item['properties'],
 				'reaction_total' => null, 'success' => null, 'kind' => $item['kind'],
-				'categories' => $item['categories'] ?? array(), 'entry_tag' => $item['entry_tag'] ?? null );
+				'categories' => ps_pen_paper_entity_tags( $item, 'categories' ), 'entry_tag' => $item['entry_tag'] ?? null );
 			$physics_context['require_global'] = 'physics' === ( $rule['effect_mode'] ?? null );
+			$physics_context['resolving_item_use'] = $uuid;
 			$physics = ps_pen_paper_execute_physics_game_event_locked( $campaign, $physics_context['universe'], $character,
 				$raw, $event, $physics_context, $physics_context['cache_ids'] );
 			if ( is_wp_error( $physics ) ) { return $physics; }
+			$physics_gear = ps_pen_paper_gear_state( $character_id );
+			if ( is_wp_error( $physics_gear ) ) { return $physics_gear; }
+			if ( $physics_gear !== $before ) {
+				foreach ( $physics_gear['active']['items'] as $id => $instance ) {
+					if ( isset( $after['active']['items'][ $id ] ) ) { $after['active']['items'][ $id ] = $instance; }
+				}
+				$after['revision'] = $physics_gear['revision'];
+				$before = $physics_gear;
+			}
 			$uses['receipts'][ $attempt_id ]['physics'] = $physics;
 		}
 	}

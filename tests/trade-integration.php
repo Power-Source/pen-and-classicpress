@@ -30,7 +30,8 @@ try {
 	$a = $chars['a']; $b = $chars['b'];
 	$check( true === ps_pen_paper_save_currency( $campaign, array( 'name' => 'Marks', 'symbol' => 'M', 'wallet_mode' => 'campaign' ), '0' ), 'Currency failed.' );
 	$check( true === ps_pen_paper_save_equipment_schema( $campaign, array( 'slots' => 'hand | Hand | tool', 'rarities' => 'normal | Normal | #abcdef' ), '0' ), 'Schema failed.' );
-	$item_input = array( 'name' => 'Trade compass', 'description' => 'Only offered item.', 'kind' => 'tool', 'rarity' => 'normal', 'properties' => '', 'binding' => 'tradeable' );
+	$item_input = array( 'name' => 'Trade compass', 'description' => 'Only offered item.', 'kind' => 'tool', 'rarity' => 'normal', 'properties' => 'Haltbarkeit | 7', 'binding' => 'tradeable',
+		'slots' => 'inside | Innenfach | *' );
 	$item = ps_pen_paper_save_item( $campaign, 0, $item_input, '0' ); $check( is_int( $item ), 'Item failed.' );
 	foreach ( array( $a, $b, $a ) as $id ) { $g = ps_pen_paper_gear_state( $id ); $check( true === ps_pen_paper_save_gear( $campaign, $id, 'grant_item', array( 'item_id' => (string) $item, 'item_revision' => '1' ), (string) $g['revision'] ), 'Grant failed.' ); }
 	$give = array_keys( ps_pen_paper_gear_state( $a )['active']['items'] )[0];
@@ -53,6 +54,18 @@ try {
 	$check( $trade === ps_pen_paper_offer_trade( $campaign, $a, $b, 'sale', $give, '5', '2', '1', $token ), 'Offer retry duplicated reservation.' );
 	$check( is_wp_error( ps_pen_paper_offer_trade( $campaign, $a, $b, 'gift', $give, '0', '2', '1', wp_generate_uuid4() ) ), 'Reserved item offered twice.' );
 	$check( is_wp_error( ps_pen_paper_save_gear( $campaign, $a, 'equip_items', array( 'slots' => array( 'hand' => $give ) ), '2' ) ), 'Reserved item equipped.' );
+	$reserved_key = 'actor:inventory:instance:' . $give . ':property:Haltbarkeit';
+	$reserved_snapshot = ps_pen_paper_physics_context_snapshot( $campaign, array( 'actor' => $a, 'target' => 0 ), array( $reserved_key ) );
+	$check( ! is_wp_error( $reserved_snapshot ), 'Reserved physics snapshot failed.' );
+	$reserved_plan = ps_pen_paper_physics_plan_inventory_effects( $campaign, array( 'actor' => $a, 'target' => 0 ), $reserved_snapshot,
+		array( array( 'target' => $reserved_key, 'before' => 7, 'after' => 6 ) ) );
+	$check( is_wp_error( $reserved_plan ) && 'item_reserved' === $reserved_plan->get_error_code() &&
+		'7' === ps_pen_paper_gear_state( $a )['active']['items'][ $give ]['item']['properties']['Haltbarkeit'], 'Physics changed a trade-reserved instance.' );
+	$check( is_wp_error( ps_pen_paper_save_gear( $campaign, $a, 'equip_items',
+		array( 'inventory_move' => array( 'instance' => $give, 'destination' => $other_item . ':inside' ) ), '2' ) ) &&
+		is_wp_error( ps_pen_paper_save_gear( $campaign, $a, 'equip_items',
+			array( 'inventory_move' => array( 'instance' => $other_item, 'destination' => $give . ':inside' ) ), '2' ) ) &&
+		2 === ps_pen_paper_gear_state( $a )['revision'], 'A trade-reserved instance was contained or filled, or a rejected move changed inventory.' );
 	$check( true === ps_pen_paper_save_gear( $campaign, $a, 'equip_items', array( 'slots' => array() ), '2' ) && null !== ps_pen_paper_gear_state( $a )['pending'], 'Sender pending inventory fixture failed.' );
 	$check( is_wp_error( ps_pen_paper_change_trade( $campaign, $trade, 'accept', '1', 'confirmed' ) ), 'Sender accepted own sale.' );
 	wp_set_current_user( $users['other'] ); $check( array() === ps_pen_paper_trade_records( $campaign ), 'Other member saw private offers.' );
@@ -332,7 +345,7 @@ try {
 	$sc = wp_insert_post( array( 'post_type' => 'pspp_campaign', 'post_status' => 'private', 'post_author' => $users['gm'], 'post_title' => 'Shared trade campaign' ), true );
 	$check( is_int( $sc ), 'Shared campaign failed.' ); $parents[] = $sc; $shared = ps_pen_paper_get_campaign( $sc );
 	foreach ( array( 'a', 'b' ) as $key ) { add_post_meta( $sc, '_pspp_player', (string) $users[ $key ] ); }
-	$check( ! is_wp_error( ps_pen_paper_save_universe_link( $sc, $u, '0', '1', 'confirmed' ) ) && ! is_wp_error( ps_pen_paper_adopt_universe_rules( $sc, '1', 'confirmed' ) ), 'Shared rules admission failed.' );
+	$check( ! is_wp_error( ps_pen_paper_save_universe_link( $sc, $u, '0', (string) ps_pen_paper_universe_document( $u )['revision'], 'confirmed' ) ) && ! is_wp_error( ps_pen_paper_adopt_universe_rules( $sc, '1', 'confirmed' ) ), 'Shared rules admission failed.' );
 	$bases = array(); $aliases = array();
 	foreach ( array( 'a', 'b' ) as $key ) {
 		$bases[ $key ] = ps_pen_paper_save_character( $u, 0, $users[ $key ], array( 'name' => 'Shared ' . $key, 'values' => array( $urules['fields'][0]['id'] => '2' ) ), '0', '1' );
@@ -373,7 +386,7 @@ try {
 		'post_title' => 'Transfer target fixture' ), true );
 	$check( is_int( $tc ), 'Transfer target campaign failed.' ); $parents[] = $tc; $target = ps_pen_paper_get_campaign( $tc );
 	foreach ( array( 'a', 'b' ) as $key ) { add_post_meta( $tc, '_pspp_player', (string) $users[ $key ] ); }
-	$check( ! is_wp_error( ps_pen_paper_save_universe_link( $tc, $u, '0', '1', 'confirmed' ) ) &&
+	$check( ! is_wp_error( ps_pen_paper_save_universe_link( $tc, $u, '0', (string) ps_pen_paper_universe_document( $u )['revision'], 'confirmed' ) ) &&
 		! is_wp_error( ps_pen_paper_adopt_universe_rules( $tc, '1', 'confirmed' ) ), 'Transfer target link failed.' );
 	$target_chars = array();
 	foreach ( array( 'a', 'b' ) as $key ) {
@@ -431,7 +444,7 @@ try {
 	$check( is_int( $foreign_u ), 'Foreign transfer universe failed.' ); $parents[] = $foreign_u;
 	$fc = wp_insert_post( array( 'post_type' => 'pspp_campaign', 'post_status' => 'private', 'post_author' => $users['gm'],
 		'post_title' => 'Foreign transfer campaign' ), true ); $check( is_int( $fc ), 'Foreign transfer campaign failed.' ); $parents[] = $fc;
-	$check( ! is_wp_error( ps_pen_paper_save_universe_link( $fc, $foreign_u, '0', '1', 'confirmed' ) ) &&
+	$check( ! is_wp_error( ps_pen_paper_save_universe_link( $fc, $foreign_u, '0', (string) ps_pen_paper_universe_document( $foreign_u )['revision'], 'confirmed' ) ) &&
 		is_wp_error( ps_pen_paper_transfer_campaign_assets( $shared, ps_pen_paper_get_campaign( $fc ), $aliases['a'], $a, $transfer ) ),
 		'Transfer crossed into a different universe.' );
 	$bad = $transfer; $bad['confirmation'] = '';
@@ -558,7 +571,7 @@ try {
 	$check( is_int( $lc ), 'Local currency campaign failed.' ); $parents[] = $lc; $local_target = ps_pen_paper_get_campaign( $lc );
 	add_post_meta( $lc, '_pspp_player', (string) $users['b'] );
 	$check( true === ps_pen_paper_save_currency( $local_target, array( 'name' => 'Local transfer currency', 'symbol' => 'LC', 'wallet_mode' => 'campaign' ), '0' ) &&
-		! is_wp_error( ps_pen_paper_save_universe_link( $lc, $u, '0', '1', 'confirmed', 'local' ) ) &&
+		! is_wp_error( ps_pen_paper_save_universe_link( $lc, $u, '0', (string) ps_pen_paper_universe_document( $u )['revision'], 'confirmed', 'local' ) ) &&
 		! is_wp_error( ps_pen_paper_adopt_universe_rules( $lc, '1', 'confirmed' ) ), 'Local currency transfer fixture failed.' );
 	$local_character = ps_pen_paper_attach_base_character( $lc, $bases['b'], '1', '1', 'shared', 'confirmed' );
 	$check( is_int( $local_character ), 'Local currency recipient failed.' );

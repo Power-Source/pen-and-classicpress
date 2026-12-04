@@ -116,11 +116,17 @@ function ps_pen_paper_render_table( $campaign, $page_id, $character_id ) {
 				<h2><?php echo esc_html( $round ? get_post_field( 'post_title', $round['source_id'] ) . ' · ' . $campaign->post_title : $campaign->post_title ); ?></h2>
 				<?php if ( $round ) : ?><p><?php echo esc_html( ps_pen_paper_play_modes()[ $round['mode'] ] . ' · ' . ps_pen_paper_play_statuses()[ $round['status'] ] ); ?></p><?php endif; ?>
 			</div>
-			<div class="pspp-turn-banner"<?php if ( ! $automatic ) { echo ' data-table-turn'; } ?>><?php echo esc_html( $automatic ? __( 'Automatische Spielleitung', 'ps-pen-paper' ) :
-				( $state['turn']['available'] ? ( $state['turn']['user_id'] ? $labels['turn'] . ' ' : '' ) . $state['turn']['name'] : $labels['unavailable'] ) ); ?></div>
+			<div class="pspp-table-header-actions">
+				<a class="pspp-table-tool-icon" href="#pspp-rulebook" data-table-view="rules" aria-label="<?php esc_attr_e( 'Spielregel-Handbuch', 'ps-pen-paper' ); ?>" title="<?php esc_attr_e( 'Spielregel-Handbuch', 'ps-pen-paper' ); ?>"><?php echo ps_pen_paper_universe_section_icon( 'rules' ); ?></a>
+				<div class="pspp-turn-banner"<?php if ( ! $automatic ) { echo ' data-table-turn'; } ?>><?php echo esc_html( $automatic ? __( 'Automatische Spielleitung', 'ps-pen-paper' ) :
+					( $state['turn']['available'] ? ( $state['turn']['user_id'] ? $labels['turn'] . ' ' : '' ) . $state['turn']['name'] : $labels['unavailable'] ) ); ?></div>
+				<?php if ( $is_gm && ! $automatic && ( ! $round || 'completed' !== $round['status'] ) ) { ps_pen_paper_render_table_physics( $campaign ); } ?>
+				<?php if ( $is_gm && ! $automatic && ( ! $round || 'completed' !== $round['status'] ) ) { ps_pen_paper_render_table_workshop( $campaign, $page_id ); } ?>
+			</div>
 		</header>
 		<nav class="pspp-table-tools" aria-label="<?php esc_attr_e( 'Spieltisch', 'ps-pen-paper' ); ?>">
 			<a href="<?php echo esc_url( ps_pen_paper_game_url( $page_id ) ); ?>"><?php esc_html_e( 'Spiele wechseln', 'ps-pen-paper' ); ?></a>
+			<?php if ( $is_gm ) : ?><a href="#pspp-log" data-table-view="log"><?php esc_html_e( 'Verlauf', 'ps-pen-paper' ); ?></a><?php endif; ?>
 			<?php if ( $character_id ) : ?><a href="#pspp-play" data-table-view="play"><?php esc_html_e( 'Zurück zum Spieltisch', 'ps-pen-paper' ); ?></a><?php endif; ?>
 			<?php if ( $round ) : ?>
 				<details class="pspp-table-round-controls"><summary><?php esc_html_e( 'Runde & Teilnahme', 'ps-pen-paper' ); ?></summary>
@@ -130,7 +136,7 @@ function ps_pen_paper_render_table( $campaign, $page_id, $character_id ) {
 			<details data-table-management>
 			<summary><?php echo esc_html( $is_gm ? __( 'Vorbereiten & verwalten', 'ps-pen-paper' ) : __( 'Weitere Informationen', 'ps-pen-paper' ) ); ?></summary>
 			<div class="pspp-table-tools">
-			<a href="<?php echo esc_url( ps_pen_paper_game_url( $page_id, $campaign->ID ) . '#pspp-log' ); ?>"><?php esc_html_e( 'Spielprotokoll', 'ps-pen-paper' ); ?></a>
+			<?php if ( ! $is_gm ) : ?><a href="<?php echo esc_url( ps_pen_paper_game_url( $page_id, $campaign->ID ) . '#pspp-log' ); ?>"><?php esc_html_e( 'Spielprotokoll', 'ps-pen-paper' ); ?></a><?php endif; ?>
 			<a href="<?php echo esc_url( ps_pen_paper_game_url( $page_id, $campaign->ID ) . '#pspp-rulebook' ); ?>"><?php esc_html_e( 'Regelwerk', 'ps-pen-paper' ); ?></a>
 			<a href="<?php echo esc_url( ps_pen_paper_game_url( $page_id, $campaign->ID ) . '#pspp-handouts' ); ?>"><?php esc_html_e( 'Handouts', 'ps-pen-paper' ); ?></a>
 			<?php if ( $is_gm ) : ?><a data-table-view="folio" href="<?php echo esc_url( ps_pen_paper_game_url( $page_id, $campaign->ID ) . '#pspp-folio' ); ?>"><?php esc_html_e( 'Spielleitermappe', 'ps-pen-paper' ); ?></a><?php endif; ?>
@@ -138,7 +144,13 @@ function ps_pen_paper_render_table( $campaign, $page_id, $character_id ) {
 			<?php if ( $is_gm ) : ?><a data-table-view="story" href="<?php echo esc_url( ps_pen_paper_game_url( $page_id, $campaign->ID ) . '#pspp-story' ); ?>"><?php esc_html_e( 'Szenen, Karten & Abenteuer vorbereiten', 'ps-pen-paper' ); ?></a><?php endif; ?>
 			<?php if ( $is_gm && ps_pen_paper_community_available() ) : ?><a data-table-view="equipment" href="<?php echo esc_url( ps_pen_paper_game_url( $page_id, $campaign->ID ) . '#pspp-equipment' ); ?>"><?php esc_html_e( 'Gegenstände', 'ps-pen-paper' ); ?></a><?php endif; ?>
 			<?php if ( ps_pen_paper_community_url() ) : ?><a href="<?php echo esc_url( ps_pen_paper_community_url() ); ?>"><?php esc_html_e( 'Mein Charakterprofil', 'ps-pen-paper' ); ?></a><?php endif; ?>
-			</div></details>
+			</div>
+			<?php if ( ! $automatic ) : ?><details class="pspp-fold">
+				<summary><?php esc_html_e( 'Mitspieler zu dieser Runde einladen', 'ps-pen-paper' ); ?></summary>
+				<?php ps_pen_paper_render_member_invitation_form( $campaign, $page_id ); ?>
+			</details><?php endif; ?>
+			<?php if ( $is_gm ) : ?><details class="pspp-fold"><summary><?php esc_html_e( 'Spielsitzung und Runden steuern', 'ps-pen-paper' ); ?></summary><?php ps_pen_paper_render_game_round_controls( $campaign, $page_id ); ?></details><?php endif; ?>
+			</details>
 		</nav>
 		<?php ps_pen_paper_render_notice(); ?>
 		<?php if ( is_wp_error( $backdrop ) ) : ?><p role="alert"><?php echo esc_html( $backdrop->get_error_message() ); ?></p><?php endif; ?>
@@ -190,10 +202,6 @@ function ps_pen_paper_render_table( $campaign, $page_id, $character_id ) {
 						</form>
 					<?php endif; ?>
 					</details>
-					<?php if ( ! $automatic ) : ?><details class="pspp-fold">
-						<summary><?php esc_html_e( 'Mitspieler zu dieser Runde einladen', 'ps-pen-paper' ); ?></summary>
-						<?php ps_pen_paper_render_member_invitation_form( $campaign, $page_id ); ?>
-					</details><?php endif; ?>
 				</aside>
 				<section id="pspp-play" class="pspp-table-panel pspp-table-stage pspp-scene" data-table-panel="play"<?php if ( ! is_wp_error( $backdrop ) && $backdrop ) :
 					$backdrop_state = ps_pen_paper_get_backdrop( $campaign->ID );
@@ -249,7 +257,6 @@ function ps_pen_paper_render_table( $campaign, $page_id, $character_id ) {
 						<?php ps_pen_paper_render_scenario_character_links( $campaign, $page_id ); ps_pen_paper_render_adventure_groups( $campaign, $page_id, true ); ?>
 					</div><?php endif; ?>
 					<?php endif; ?>
-					<?php if ( $is_gm ) : ?><details class="pspp-fold"><summary><?php esc_html_e( 'Spielsitzung und Runden steuern', 'ps-pen-paper' ); ?></summary><?php ps_pen_paper_render_game_round_controls( $campaign, $page_id ); ?></details><?php endif; ?>
 				</section>
 				<section id="pspp-sheet" class="pspp-table-panel pspp-table-character" data-table-panel="sheet">
 					<div class="pspp-table-sheet-tools"><a class="button" href="#pspp-play" data-table-view="play"><?php esc_html_e( 'Bogen schließen', 'ps-pen-paper' ); ?></a></div>
@@ -257,7 +264,18 @@ function ps_pen_paper_render_table( $campaign, $page_id, $character_id ) {
 				</section>
 				<div class="pspp-table-panel pspp-table-stage" data-table-panel="dice"><?php ps_pen_paper_render_dice( $campaign, $page_id, false ); ?></div>
 				<section id="pspp-log" class="pspp-table-panel pspp-table-stage" data-table-panel="log"><?php ps_pen_paper_render_journal( $campaign, $page_id ); ?></section>
-				<section id="pspp-rulebook" class="pspp-table-panel pspp-table-stage" data-table-panel="rules"><?php ps_pen_paper_render_rules( $campaign, $is_gm, $page_id ); ?></section>
+				<section id="pspp-rulebook" class="pspp-table-panel pspp-table-stage" data-table-panel="rules">
+					<div class="pspp-table-sheet-tools"><a href="#pspp-play" data-table-view="play"><?php esc_html_e( 'Zurück zum Spieltisch', 'ps-pen-paper' ); ?></a></div>
+					<?php ps_pen_paper_render_game_rulebook( $campaign, $page_id ); ?>
+					<?php if ( $is_gm ) : ?>
+						<h2><?php echo esc_html( $rules['name'] ); ?></h2>
+						<p class="pspp-multiline"><?php echo esc_html( $rules['description'] ); ?></p>
+						<?php ps_pen_paper_render_physics_rulebook( $campaign ); ?>
+						<details class="pspp-fold"><summary><?php esc_html_e( 'Regelwerk und Charakterfelder bearbeiten', 'ps-pen-paper' ); ?></summary>
+							<?php ps_pen_paper_render_rules( $campaign, true, $page_id ); ?>
+						</details>
+					<?php else : ps_pen_paper_render_rules( $campaign, false, $page_id ); endif; ?>
+				</section>
 				<section id="pspp-handouts" class="pspp-table-panel pspp-table-stage" data-table-panel="handouts"><?php ps_pen_paper_render_handouts( $campaign, $page_id ); ?></section>
 				<?php if ( $is_gm ) : ?>
 					<section id="pspp-folio" class="pspp-table-panel pspp-table-stage" data-table-panel="folio"><?php ps_pen_paper_render_folio( $campaign, $page_id ); ?></section>

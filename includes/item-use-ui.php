@@ -177,7 +177,7 @@ function ps_pen_paper_render_item_effects( $campaign, $character, $gear, $page_i
 					ps_pen_paper_render_event_details( array( 'kind' => 'physics_executed', 'physics' => $physics ), $campaign );
 				} else {
 					echo '<p>' . esc_html__( 'Wurf und Rechenweg sind verborgen.', 'ps-pen-paper' ) . '</p><ul>';
-					$runs = in_array( $physics['version'] ?? null, array( 3, 4, 5, 6, 7, 8, 9, 10, 11 ), true )
+					$runs = in_array( $physics['version'] ?? null, array( 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 ), true )
 						? array_column( $physics['sequence']['global_runs'], 'result' ) : array();
 					$runs[] = $physics['result'];
 					if ( isset( $physics['sequence']['chain_runs'] ) ) { $runs = array_merge( $runs, array_column( $physics['sequence']['chain_runs'], 'result' ) ); }

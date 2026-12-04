@@ -18,6 +18,8 @@ function ps_pen_paper_handle_npc_action( $operation ) {
 		ps_pen_paper_fail( __( 'Diese Figurenverwaltung ist für dich nicht verfügbar.', 'ps-pen-paper' ) );
 	}
 	$id = ps_pen_paper_posted_id( 'npc_id' );
+	$table = ps_pen_paper_workshop_post_context( $scope );
+	if ( is_wp_error( $table ) ) { ps_pen_paper_catalogue_ajax_error( $table ); }
 	$revision = ps_pen_paper_posted_text( 'npc_revision' );
 	if ( in_array( $operation, array( 'save_npc', 'submit_universe_npc' ), true ) ) {
 		if ( 'complete' !== ps_pen_paper_posted_text( 'npc_complete' ) ) { ps_pen_paper_fail( __( 'Das Figurenformular wurde nicht vollständig übertragen.', 'ps-pen-paper' ) ); }
@@ -45,6 +47,7 @@ function ps_pen_paper_handle_npc_action( $operation ) {
 	if ( is_wp_error( $result ) ) { ps_pen_paper_catalogue_ajax_error( $result ); }
 	$notices = array( 'save_npc' => 'npc_saved', 'submit_universe_npc' => 'npc_submitted', 'offer_npc' => 'npc_offered', 'copy_npc' => 'npc_copied', 'approve_npc' => 'npc_approved' );
 	$url = add_query_arg( 'pspp_notice', $notices[ $operation ], ps_pen_paper_npc_url( $scope, $page_id, $id ) );
+	if ( $table && 'save_npc' === $operation ) { $url = ps_pen_paper_workshop_return_url( $table, $scope, 'npc', $id, $page_id ); }
 	if ( wp_doing_ajax() && 'pspp_save_catalogue' === ps_pen_paper_posted_text( 'action' ) ) { wp_send_json_success( array( 'redirect' => $url ) ); }
 	wp_safe_redirect( $url );
 	exit;
@@ -56,6 +59,7 @@ function ps_pen_paper_render_npc_card( $scope, $state, $campaign = null, $histor
 	?>
 	<article class="pspp-npc-card">
 		<h4><?php echo esc_html( $npc['name'] . ' · ' . ps_pen_paper_npc_kinds()[ $npc['kind'] ] ); ?></h4>
+		<?php ps_pen_paper_render_entity_wiki_link( $npc ); ?>
 		<p><?php echo esc_html( ps_pen_paper_npc_statuses()[ $state['status'] ] ); ?></p>
 		<?php if ( isset( $npc['level'] ) ) : ?><p><?php echo esc_html( __( 'Stufe:', 'ps-pen-paper' ) . ' ' . $npc['level'] ); ?></p><?php endif; ?>
 		<p class="pspp-multiline"><?php echo esc_html( $npc['description'] ); ?></p>
@@ -90,15 +94,17 @@ function ps_pen_paper_render_npc_confirmation( $scope, $page_id, $id, $state, $o
 	<?php
 }
 
-function ps_pen_paper_render_npc_editor( $scope, $page_id, $id, $state, $submission_campaign = null ) {
+function ps_pen_paper_render_npc_editor( $scope, $page_id, $id, $state, $submission_campaign = null, $table_id = 0 ) {
 	$universe_scope = 'pspp_universe' === $scope->post_type;
 	$npc = $state['npc'] ?: array( 'kind' => 'npc', 'name' => '', 'description' => '', 'secret' => '', 'properties' => array(), 'values' => array(), 'scene_id' => 0, 'asset_id' => 0 );
 	$policy_scope = ps_pen_paper_portrait_policy_scope( $scope );
 	$policy = is_wp_error( $policy_scope ) ? $policy_scope : ( $policy_scope ? ps_pen_paper_character_policy( $policy_scope->ID ) : null );
 	?>
 	<h3><?php echo esc_html( $id ? __( 'Figur bearbeiten', 'ps-pen-paper' ) : __( 'Figur anlegen', 'ps-pen-paper' ) ); ?></h3>
+	<?php if ( $id ) { ps_pen_paper_render_source_wiki_link( $scope, 'npc:' . $id ); } ?>
 	<?php 	$form_scope = $submission_campaign ?: $scope;
 	ps_pen_paper_form_start( $submission_campaign ? 'submit_universe_npc' : 'save_npc', 'pspp_campaign_' . $form_scope->ID, $form_scope->ID, $page_id, true ); ?>
+		<?php if ( $table_id ) { echo '<input type="hidden" name="pspp_table_id" value="' . esc_attr( $table_id ) . '">'; } ?>
 		<input type="hidden" name="npc_id" value="<?php echo esc_attr( $id ); ?>"><input type="hidden" name="npc_revision" value="<?php echo esc_attr( $state['revision'] ); ?>">
 		<?php if ( $submission_campaign ) :
 			$epoch = ps_pen_paper_scope_epoch( $scope->ID );
@@ -116,6 +122,8 @@ function ps_pen_paper_render_npc_editor( $scope, $page_id, $id, $state, $submiss
 		<?php endif; ?>
 		<div data-physics-ajax-url="<?php echo esc_url( admin_url( 'admin-ajax.php' ) ); ?>" data-physics-ajax-action="pspp_save_catalogue" data-physics-network-error="<?php esc_attr_e( 'Die Antwort konnte nicht empfangen werden. Prüfe vor einem erneuten Versuch, ob der Eintrag gespeichert wurde.', 'ps-pen-paper' ); ?>">
 		<?php ps_pen_paper_render_physics_save_errors(); ?>
+		<?php ps_pen_paper_render_entity_wiki( $scope, $npc, 'npc' ); ?>
+		<?php ps_pen_paper_render_entity_slots( $npc, 'npc' ); ?>
 		<label><?php esc_html_e( 'Figurenart', 'ps-pen-paper' ); ?><select name="npc[kind]"><?php foreach ( ps_pen_paper_npc_kinds() as $key => $label ) : ?><option value="<?php echo esc_attr( $key ); ?>" <?php selected( $npc['kind'], $key ); ?>><?php echo esc_html( $label ); ?></option><?php endforeach; ?></select></label>
 		<label><?php esc_html_e( 'Name der Figur', 'ps-pen-paper' ); ?><input type="text" name="npc[name]" maxlength="200" value="<?php echo esc_attr( $npc['name'] ); ?>" required></label>
 		<?php if ( isset( $npc['entry_tag'] ) ) : ?><p><?php echo esc_html( __( 'Eintrags-Tag:', 'ps-pen-paper' ) . ' ' . $npc['entry_tag'] ); ?></p><?php endif; ?>
@@ -126,15 +134,17 @@ function ps_pen_paper_render_npc_editor( $scope, $page_id, $id, $state, $submiss
 		<label><?php esc_html_e( 'Beschreibung / Vita', 'ps-pen-paper' ); ?><textarea name="npc[description]" rows="4" maxlength="20000"><?php echo esc_textarea( $npc['description'] ); ?></textarea></label>
 		<label><?php esc_html_e( 'Geheimnisse der Figur – nur Spielleitung', 'ps-pen-paper' ); ?><textarea name="npc[secret]" rows="3" maxlength="20000"><?php echo esc_textarea( $npc['secret'] ); ?></textarea></label>
 		<?php if ( is_wp_error( $policy ) ) : ?><p role="alert"><?php echo esc_html( $policy->get_error_message() ); ?></p>
-		<?php elseif ( $policy ) : ?>
+		<?php else : ?>
 			<label><?php esc_html_e( 'Schlagwörter (durch Komma getrennt)', 'ps-pen-paper' ); ?><input name="npc[tags]" value="<?php echo esc_attr( implode( ', ', $npc['tags'] ?? array() ) ); ?>"></label>
-			<p><?php echo esc_html( __( 'Im Universum verfügbare Schlagwörter:', 'ps-pen-paper' ) . ' ' . implode( ', ', ps_pen_paper_gallery_settings( $policy )['tags'] ) ); ?></p>
+			<?php if ( $policy ) : ?><p><?php echo esc_html( __( 'Im Universum verfügbare Schlagwörter:', 'ps-pen-paper' ) . ' ' . implode( ', ', ps_pen_paper_gallery_settings( $policy )['tags'] ) ); ?></p><?php endif; ?>
 		<?php endif; ?>
 		<?php if ( ! is_wp_error( $policy ) ) { ps_pen_paper_render_catalogue_categories( $policy, 'npc', $npc['categories'] ?? array(), 'npc' ); } ?>
 		<?php foreach ( array( 'properties' => __( 'Eigenschaften: je Zeile Bezeichnung | Text', 'ps-pen-paper' ), 'values' => __( 'Werte: je Zeile Bezeichnung | ganze Zahl', 'ps-pen-paper' ) ) as $key => $label ) :
 			$lines = array(); foreach ( $npc[ $key ] as $field ) { $lines[] = $field['label'] . ' | ' . $field['value']; } ?>
 			<label><?php echo esc_html( $label ); ?><textarea name="npc[<?php echo esc_attr( $key ); ?>]" rows="4" maxlength="20000"><?php echo esc_textarea( implode( "\n", $lines ) ); ?></textarea></label>
 		<?php endforeach; ?>
+		<details class="pspp-fold"<?php if ( ! empty( $npc['level_growth'] ) || ! empty( $npc['level_steps'] ) ) { echo ' open'; } ?>>
+		<summary><?php esc_html_e( 'Stufenentwicklung & Charaktervorlagen (optional)', 'ps-pen-paper' ); ?></summary>
 		<fieldset><legend><?php esc_html_e( 'Stufenentwicklung der Werte (optional)', 'ps-pen-paper' ); ?></legend>
 			<p><?php esc_html_e( 'Die oben eingetragenen Werte gelten auf Stufe 0. Zuwächse gelten pro Stufe; ein Stufenwert ersetzt ab dieser Stufe den bisherigen Wert, danach gelten weitere Zuwächse ab dort. Die Bezeichnung muss einem Wert oben entsprechen. Zum Entfernen der Figurenstufe zuerst beide Listen leeren.', 'ps-pen-paper' ); ?></p>
 			<?php $growth_lines = array(); foreach ( $npc['level_growth'] ?? array() as $row ) { $growth_lines[] = $row['label'] . ' | ' . $row['amount']; } ?>
@@ -163,6 +173,7 @@ function ps_pen_paper_render_npc_editor( $scope, $page_id, $id, $state, $submiss
 				<input type="hidden" name="npc[character_values_complete]" value="complete">
 			</fieldset>
 		<?php endif; ?>
+		</details>
 		<?php if ( ! $universe_scope ) : ?>
 			<label><?php esc_html_e( 'Szenenverknüpfung', 'ps-pen-paper' ); ?><select name="npc[scene_id]"><option value="0"><?php esc_html_e( 'Keine', 'ps-pen-paper' ); ?></option>
 			<?php foreach ( get_posts( array( 'post_type' => 'pspp_scene', 'post_status' => 'private', 'post_parent' => $scope->ID, 'posts_per_page' => -1 ) ) as $scene_post ) :
@@ -183,6 +194,24 @@ function ps_pen_paper_render_npc_editor( $scope, $page_id, $id, $state, $submiss
 		<label><?php esc_html_e( 'Geschütztes Figurenbild (optional)', 'ps-pen-paper' ); ?><input type="file" name="npc_image" accept="image/png,image/jpeg,image/webp"></label>
 		<p><?php esc_html_e( 'PNG, JPEG oder WebP bis 2 MiB und 3000 × 3000 Pixel. Keine öffentliche Mediathek-URL.', 'ps-pen-paper' ); ?></p>
 		<?php if ( $npc['asset_id'] ) : ?><label class="pspp-check"><input type="checkbox" name="npc[remove_image]" value="1"><?php esc_html_e( 'Figurenbild entfernen (nicht gleichzeitig ein neues hochladen)', 'ps-pen-paper' ); ?></label><?php endif; ?>
+		<?php if ( $id && ! $submission_campaign && ps_pen_paper_community_available() ) :
+			$inventory = $npc['inventory'] ?? array( 'items' => array(), 'slots' => array() ); ?>
+			<details class="pspp-fold"><summary><?php esc_html_e( 'Inventar & Slotbelegung', 'ps-pen-paper' ); ?></summary>
+			<?php ps_pen_paper_render_inventory_move( $inventory, $npc['slots'] ?? array(), 'npc' ); ?>
+			<?php foreach ( $inventory['items'] as $uuid => $instance ) : ?>
+				<p><?php echo esc_html( $instance['item']['name'] . ' · ' . substr( $uuid, 0, 8 ) . ' · ' .
+					ps_pen_paper_inventory_location_label( $inventory, $npc['slots'] ?? array(), $uuid ) ); ?>
+					<button type="submit" name="npc[remove_inventory_item]" value="<?php echo esc_attr( $uuid ); ?>"><?php esc_html_e( 'Exemplar entfernen', 'ps-pen-paper' ); ?></button></p>
+			<?php endforeach; ?>
+			<?php $catalogue = ps_pen_paper_item_catalogue( $scope );
+			if ( is_wp_error( $catalogue ) ) : echo '<p role="alert">' . esc_html( $catalogue->get_error_message() ) . '</p>';
+			else : ?>
+				<label><?php esc_html_e( 'Ein Exemplar ausgeben (beim Speichern)', 'ps-pen-paper' ); ?><select name="npc[grant_inventory_item]"><option value=""><?php esc_html_e( 'Keine Ausgabe', 'ps-pen-paper' ); ?></option>
+				<?php foreach ( $catalogue as $item_id => $entry ) : ?><option value="<?php echo esc_attr( $item_id . ':' . $entry['revision'] ); ?>"><?php echo esc_html( $entry['item']['name'] ); ?></option><?php endforeach; ?>
+				</select></label>
+			<?php endif; ?>
+			</details>
+		<?php endif; ?>
 		<input type="hidden" name="npc_complete" value="complete">
 		<button type="submit" data-physics-save><?php esc_html_e( 'Figur speichern', 'ps-pen-paper' ); ?></button></div>
 	</form>
@@ -220,12 +249,12 @@ function ps_pen_paper_render_npcs( $scope, $page_id ) {
 			echo '<section data-catalogue-gallery>';
 			$filter_tags = $gallery_policy ? ps_pen_paper_gallery_settings( $gallery_policy )['tags'] : array();
 			$filter_categories = $gallery_policy ? ps_pen_paper_catalogue_categories( $gallery_policy, 'npc' ) : array();
-			foreach ( $records as $record ) { $filter_tags = array_merge( $filter_tags, $record['npc']['tags'] ?? array() ); $filter_categories = array_merge( $filter_categories, $record['npc']['categories'] ?? array() ); }
+			foreach ( $records as $record ) { $filter_tags = array_merge( $filter_tags, ps_pen_paper_entity_tags( $record['npc'] ) ); $filter_categories = array_merge( $filter_categories, ps_pen_paper_entity_tags( $record['npc'], 'categories' ) ); }
 			ps_pen_paper_catalogue_filters( array_values( array_unique( $filter_tags ) ), ps_pen_paper_npc_kinds(), array_values( array_unique( $filter_categories ) ) );
 			echo '<div class="pspp-catalogue-grid">';
 			foreach ( $records as $record_id => $record ) {
 				$entry = $record['npc'];
-				ps_pen_paper_catalogue_entry_start( $entry['name'], $entry['description'], $entry['kind'], $entry['tags'] ?? array(), $scope, $entry['asset_id'], '', $entry['categories'] ?? array() );
+				ps_pen_paper_catalogue_entry_start( $entry['name'], $entry['description'], $entry['kind'], ps_pen_paper_entity_tags( $entry ), $scope, $entry['asset_id'], '', ps_pen_paper_entity_tags( $entry, 'categories' ) );
 				ps_pen_paper_catalogue_popup_start( __( 'Details und Bearbeitung', 'ps-pen-paper' ) );
 				ps_pen_paper_render_npc_card( $scope, $record );
 				ps_pen_paper_render_npc_editor( $scope, $page_id, $record_id, $record );

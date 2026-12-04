@@ -1,0 +1,696 @@
+<?php
+/**
+ * Run with WP-CLI against a development site. Removes its own fixtures.
+ */
+if ( ! defined( 'WP_CLI' ) || ! WP_CLI ) { exit( "Run this test with WP-CLI.\n" ); }
+require_once dirname( __DIR__ ) . '/ps-pen-paper.php';
+require_once ABSPATH . 'wp-admin/includes/user.php';
+if ( is_multisite() ) { require_once ABSPATH . 'wp-admin/includes/ms.php'; }
+
+$check = static function ( $condition, $message ) { if ( ! $condition ) { throw new RuntimeException( $message ); } };
+$ok = static function ( $result, $message ) use ( $check ) {
+	$check( ! is_wp_error( $result ), $message . ( is_wp_error( $result ) ? ': ' . $result->get_error_message() : '' ) );
+	return $result;
+};
+$call = static function ( $id, $scope, $input = null ) {
+	$request = new WP_REST_Request( null === $input ? 'GET' : 'POST', '/ps-pen-paper/v1/campaigns/' . $id . '/physics-editor' );
+	$request->set_query_params( array( 'scope' => $scope ) );
+	if ( null !== $input ) {
+		$request->set_header( 'Content-Type', 'application/json' );
+		$request->set_body( wp_json_encode( $input ) );
+	}
+	$response = rest_do_request( $request );
+	return $response->is_error() ? $response->as_error() : $response->get_data();
+};
+$original_user = get_current_user_id(); $users = array(); $parents = array(); $tokens = array();
+// Simulated requests retain their previews and journals in this one CLI process.
+$memory_limit = ini_set( 'memory_limit', '768M' );
+set_error_handler( static function ( $severity, $message, $file, $line ) {
+	if ( 0 === strpos( $file, dirname( __DIR__ ) . '/includes/' ) ) { throw new ErrorException( $message, 0, $severity, $file, $line ); }
+	return false;
+} );
+try {
+	foreach ( array( 'world', 'gm', 'player' ) as $role ) {
+		$users[ $role ] = $ok( wp_insert_user( array( 'user_login' => 'pspp-scopes-' . $role . '-' . wp_generate_password( 10, false ),
+			'user_pass' => wp_generate_password( 40 ), 'role' => 'subscriber' ) ), 'Create test account' );
+	}
+	wp_set_current_user( $users['world'] ); wp_get_current_user()->add_cap( 'ps_pen_paper_create_campaigns' );
+	$world_id = $ok( ps_pen_paper_save_universe( 0, array( 'name' => 'Physics scopes fixture', 'description' => '' ), '0' ), 'Create universe' );
+	$parents[] = $world_id;
+	$rules = $ok( ps_pen_paper_save_rules( $world_id, array( 'name' => 'Scoped physics', 'description' => '', 'dice' => array( '6' ),
+		'fields' => array( array( 'id' => '', 'label' => 'Ausdauer', 'type' => 'resource', 'description' => '', 'min' => '0', 'max' => '20', 'start' => '10' ) ) ), '0' ), 'Create rules' );
+	$field = $rules['fields'][0]['id'];
+	$base_id = $ok( ps_pen_paper_save_character( $world_id, 0, $users['player'],
+		array( 'name' => 'Testfigur', 'values' => array( $field => array( 'current' => '10', 'maximum' => '20' ) ) ), '0', '1' ), 'Create base character' );
+	$source_id = $ok( wp_insert_post( array( 'post_type' => 'pspp_campaign', 'post_status' => 'private',
+		'post_author' => $users['world'], 'post_title' => 'Scoped physics campaign' ), true ), 'Create campaign' );
+	$parents[] = $source_id;
+	add_post_meta( $source_id, '_pspp_gm', (string) $users['gm'] );
+	add_post_meta( $source_id, '_pspp_player', (string) $users['player'] );
+	$ok( ps_pen_paper_save_universe_link( $source_id, $world_id, '0', (string) ps_pen_paper_universe_document( $world_id )['revision'], 'confirmed' ), 'Link universe' );
+	$ok( ps_pen_paper_adopt_universe_rules( $source_id, '1', 'confirmed' ), 'Adopt rules' );
+	$source = ps_pen_paper_get_campaign( $source_id );
+	wp_set_current_user( $users['gm'] );
+	$round_id = $ok( ps_pen_paper_create_play_round( $source, 'guided', 0, wp_generate_uuid4(), '0' ), 'Create guided round' );
+	$parents[] = $round_id;
+	$round = ps_pen_paper_get_campaign( $round_id );
+	wp_set_current_user( $users['player'] );
+	$ok( ps_pen_paper_change_play_round( $round, 'join', '1', $base_id, '1' ), 'Join guided round' );
+	$play = ps_pen_paper_play_round( $round_id ); $character_id = $play['participants'][0]['character_id'];
+	$check( is_wp_error( $call( $round_id, 'round' ) ), 'A player opened the GM editor endpoint.' );
+	wp_set_current_user( $users['gm'] );
+	$ok( ps_pen_paper_change_play_round( $round, 'start', (string) $play['revision'] ), 'Start guided round' );
+	$config = $ok( $call( $round_id, 'round' ), 'Load scoped editor' );
+	$check( isset( $config['characters'][ $character_id ] ) && ! isset( $config['characters'][ $base_id ] ), 'Editor did not use runtime figures.' );
+	$check( is_wp_error( $call( $round_id, 'universe' ) ), 'Campaign GM obtained universe editor rights.' );
+	$check( empty( $config['index']['items'] ) && empty( $config['index']['npcs'] ), 'Editor exposed private universe catalogue data.' );
+	$symbol = null;
+	foreach ( $config['index']['symbols'] as $candidate ) {
+		if ( 'source' === $candidate['kind'] && 'actor:' . $field === $candidate['value'] ) { $symbol = $candidate['id']; }
+	}
+	$check( is_string( $symbol ), 'Runtime resource symbol is missing.' );
+	$program = array( 'version' => 2, 'name' => 'Sprung über den Graben', 'description' => 'Der Versuch kostet zwei Ausdauer.', 'steps' => array(
+		array( 'type' => 'value', 'operand' => array( 'type' => 'literal', 'value' => 2 ) ),
+		array( 'type' => 'effect', 'target' => $symbol, 'operator' => 'subtract' ),
+		array( 'type' => 'message', 'text' => 'Der Sprung kostet {Ergebnis} Ausdauer.', 'visibility' => 'group' ),
+	) );
+	$input = array( 'operation' => 'save', 'program_id' => '', 'program' => $program,
+		'revision' => $config['revision'], 'epoch' => $config['epoch'], 'result_type' => 'number',
+		'participants' => array( 'actor' => $character_id, 'target' => 0 ) );
+	$saved = $ok( $call( $round_id, 'round', $input ), 'Save round rule' );
+	$check( is_wp_error( $call( $round_id, 'round', $input ) ), 'A stale rule save was accepted.' );
+	$check( empty( ps_pen_paper_scoped_physics( $source_id )['programs'] ), 'A round rule leaked into its source campaign.' );
+	$check( empty( ps_pen_paper_universe_document( $world_id )['physics_programs'] ), 'A round rule leaked into its universe.' );
+	$input['program_id'] = $saved['id']; $input['revision'] = $saved['revision']; $input['operation'] = 'prepare';
+	$prepared = $ok( $call( $round_id, 'round', $input ), 'Prepare round rule' );
+	$tokens[] = $prepared['token'];
+	$check( 10 === ps_pen_paper_raw_character_state( $base_id )['active']['values'][ $field ]['current'], 'Preview changed a shared resource.' );
+	$input['operation'] = 'execute'; $input['token'] = $prepared['token'];
+	$ok( $call( $round_id, 'round', $input ), 'Execute round rule' );
+	$check( 8 === ps_pen_paper_raw_character_state( $base_id )['active']['values'][ $field ]['current'], 'Confirmed execution did not update the shared resource exactly.' );
+	$check( is_wp_error( $call( $round_id, 'round', $input ) ), 'A confirmed execution token was reused.' );
+	$events = $ok( ps_pen_paper_get_events( $round, 1 ), 'Load execution journal' );
+	$receipts = array_filter( $events['events'], static function ( $event ) { return 'physics_executed' === $event['kind']; } );
+	$check( 1 === count( $receipts ) && ps_pen_paper_valid_physics_execution_event( reset( $receipts ) ), 'Execution receipt did not replay.' );
+	$input['operation'] = 'prepare';
+	$prepared = $ok( $call( $round_id, 'round', $input ), 'Prepare second execution' ); $tokens[] = $prepared['token'];
+	$campaign_config = $ok( $call( $round_id, 'campaign' ), 'Load campaign scope' );
+	$campaign_program = $program; $campaign_program['name'] = 'Kampagnenregel';
+	$campaign_program['steps'] = array( array( 'type' => 'value', 'operand' => array( 'type' => 'literal', 'value' => 1 ) ) );
+	$campaign_input = array_merge( $input, array( 'operation' => 'save', 'program_id' => '', 'program' => $campaign_program,
+		'revision' => $campaign_config['revision'] ) );
+	$campaign_saved = $ok( $call( $round_id, 'campaign', $campaign_input ), 'Save campaign rule' );
+	$input['operation'] = 'execute'; $input['token'] = $prepared['token'];
+	$check( is_wp_error( $call( $round_id, 'round', $input ) ), 'Changed inherited rules did not invalidate a prepared execution.' );
+	$document = ps_pen_paper_physics_campaign_document( $round, ps_pen_paper_universe_document( $world_id ) );
+	$check( isset( $document['physics_programs'][ $saved['id'] ], $document['physics_programs'][ $campaign_saved['id'] ] ), 'Runtime did not compose campaign and round rules.' );
+	$other_round = $ok( ps_pen_paper_create_play_round( $source, 'guided', 0, wp_generate_uuid4(), '0' ), 'Create sibling round' ); $parents[] = $other_round;
+	$document = ps_pen_paper_physics_campaign_document( ps_pen_paper_get_campaign( $other_round ), ps_pen_paper_universe_document( $world_id ) );
+	$check( isset( $document['physics_programs'][ $campaign_saved['id'] ] ) && ! isset( $document['physics_programs'][ $saved['id'] ] ), 'Round rules crossed sibling boundaries.' );
+	$config = $ok( $call( $round_id, 'round' ), 'Reload round editor' );
+	$check( isset( $config['programs'][ $campaign_saved['id'] ] ) &&
+		! in_array( $campaign_saved['id'], $config['editablePrograms'], true ), 'Inherited rules were missing or editable in the child scope.' );
+	$macro = $campaign_program; $macro['name'] = 'Rundenregel mit Basisbaustein';
+	$macro['steps'] = array( array( 'type' => 'macro', 'id' => $campaign_saved['id'] ) );
+	$macro_input = array_merge( $input, array( 'operation' => 'save', 'program_id' => '', 'program' => $macro, 'revision' => $config['revision'] ) );
+	$macro_saved = $ok( $call( $round_id, 'round', $macro_input ), 'Reuse an inherited campaign rule' );
+	$macro_input['operation'] = 'preview'; $macro_input['program_id'] = $macro_saved['id']; $macro_input['revision'] = $macro_saved['revision'];
+	$macro_result = $ok( $call( $round_id, 'round', $macro_input ), 'Preview inherited macro' );
+	$check( 1 === $macro_result['value'], 'The inherited macro did not execute its shared calculation.' );
+	$campaign_config = $ok( $call( $round_id, 'campaign' ), 'Reload campaign editor' );
+	$macro['steps'][0]['id'] = $saved['id'];
+	$check( is_wp_error( $call( $round_id, 'campaign', array_merge( $macro_input, array( 'operation' => 'save', 'program_id' => '',
+		'program' => $macro, 'revision' => $campaign_config['revision'] ) ) ) ), 'A parent rule referenced a child-only rule.' );
+	$reference = $ok( ps_pen_paper_campaign_physics_reference( $round ), 'Read GM rule reference' );
+	$check( 'campaign' === $reference['scopes'][ $campaign_saved['id'] ] && 'round' === $reference['scopes'][ $saved['id'] ],
+		'Rule reference lost rule provenance.' );
+	ob_start(); ps_pen_paper_render_physics_rulebook( $round ); $handbook = ob_get_clean();
+	$check( false !== strpos( $handbook, 'Sprung über den Graben' ) && false !== strpos( $handbook, 'Handelnde Figur' ) &&
+		false !== strpos( $handbook, 'pspp-physics-rule-' . $campaign_saved['id'] ), 'Rule reference omitted effects or navigable macro references.' );
+	ob_start(); ps_pen_paper_render_journal( $round ); $journal = ob_get_clean();
+	$check( false !== strpos( $journal, 'Sprung über den Graben' ), 'Saved rules could not be displayed in the GM journal.' );
+	wp_set_current_user( $users['player'] );
+	$check( is_wp_error( ps_pen_paper_campaign_physics_reference( $round ) ), 'A player read the private GM rule reference.' );
+	wp_set_current_user( $users['gm'] );
+	$config = $ok( $call( $round_id, 'round' ), 'Reload rule revision after macro save' );
+	$bad = $program; $bad['steps'][0]['operand'] = array( 'type' => 'source', 'value' => 'item:private:property:value' );
+	$check( is_wp_error( $call( $round_id, 'round', array_merge( $input, array( 'operation' => 'preview', 'program' => $bad, 'revision' => $config['revision'] ) ) ) ), 'A free source bypassed the editor source permissions.' );
+	$triggers = ps_pen_paper_physics_program_triggers( ps_pen_paper_universe_document( $world_id ) );
+	$item_trigger = null;
+	foreach ( $triggers as $key => $trigger ) { if ( 'item_use' === $trigger['event'] ) { $item_trigger = $key; break; } }
+	$automatic = $program; $automatic['name'] = 'Automatische Rundenwirkung';
+	array_unshift( $automatic['steps'], array( 'type' => 'global', 'enabled' => true, 'trigger' => $item_trigger, 'priority' => 'before' ) );
+	$ok( $call( $round_id, 'round', array_merge( $input, array( 'operation' => 'save', 'program_id' => '', 'program' => $automatic, 'revision' => $config['revision'] ) ) ), 'Save automatic round rule' );
+	wp_set_current_user( $users['player'] );
+	$context = $ok( ps_pen_paper_adventure_physics_context( $round, $character_id ), 'Resolve event context' );
+	$receipt = null;
+	$ok( ps_pen_paper_adventure_action_transaction( $round, array_merge( array( $round_id, $character_id ), $context['locks'] ), $round_id,
+		static function ( &$cache_ids ) use ( $round, $context, $character_id, &$receipt ) {
+			$receipt = ps_pen_paper_execute_physics_game_event_locked( $round, $context['universe'], ps_pen_paper_record_post( $character_id ),
+				$context['raw'], array( 'event' => 'item_use', 'tags' => array(), 'properties' => array(), 'reaction_total' => null,
+					'success' => null, 'kind' => 'supply', 'categories' => array(), 'entry_tag' => null ), $context, $cache_ids );
+			return is_wp_error( $receipt ) ? $receipt : 0;
+		} ), 'Dispatch automatic player event' );
+	$check( 6 === ps_pen_paper_raw_character_state( $base_id )['active']['values'][ $field ]['current'] && is_array( $receipt ),
+		'The normal player event did not execute its local rule exactly once.' );
+	wp_set_current_user( $users['world'] );
+	$universe_config = $ok( $call( $round_id, 'universe' ), 'Open universe scope as universe owner' );
+	$ok( $call( $round_id, 'universe', array_merge( $campaign_input, array( 'program_id' => '', 'revision' => $universe_config['revision'] ) ) ), 'Save universe rule from the table' );
+	$check( 1 === count( ps_pen_paper_universe_document( $world_id )['physics_programs'] ), 'Universe scope did not persist at the universe.' );
+	$meta_record = array( 'type' => 'pspp_campaign', 'parent_id' => 0 );
+	$check( ps_pen_paper_prepare_import_validate_known( '_pspp_physics', ps_pen_paper_scoped_physics( $round_id ), $meta_record, array() ),
+		'Scoped rules did not pass backup validation.' );
+	$cyclic = ps_pen_paper_scoped_physics( $round_id );
+	$cyclic['programs'][ $macro_saved['id'] ]['steps'][0]['id'] = $macro_saved['id'];
+	$check( ! ps_pen_paper_prepare_import_validate_known( '_pspp_physics', $cyclic, $meta_record, array() ),
+		'Backup validation accepted a recursive local rule.' );
+	wp_set_current_user( $users['gm'] );
+	$export = $ok( ps_pen_paper_export_campaign( $round_id, 'local' ), 'Export inherited rule dependencies' );
+	$records = array_column( $export['payload']['records'], null, 'id' );
+	$exported = ps_pen_paper_export_meta( $records[ $round_id ], '_pspp_physics' );
+	$check( ! isset( $records[ $source->ID ] ) && isset( $exported['programs'][ $campaign_saved['id'] ], $exported['programs'][ $macro_saved['id'] ] ) &&
+		ps_pen_paper_physics_programs_valid( array_merge( ps_pen_paper_universe_document( $world_id )['physics_programs'], $exported['programs'] ) ),
+		'Round export lost an inherited macro or included unrelated source campaign data.' );
+	$plain_id = $ok( wp_insert_post( array( 'post_type' => 'pspp_campaign', 'post_status' => 'private',
+		'post_author' => $users['gm'], 'post_title' => 'Written rules without physics' ), true ), 'Create independent handbook' );
+	$parents[] = $plain_id; $plain = ps_pen_paper_get_campaign( $plain_id );
+	$text_rule = array( 'name' => 'Freie Entscheidung', 'text' => 'Die Spielleitung entscheidet über Sonderfälle.',
+		'category' => '', 'visibility' => 'group', 'physics' => array() );
+	$ok( ps_pen_paper_save_rulebook_entry( $plain, 'entries', '', $text_rule, '0' ), 'Save a text-only rule without a universe' );
+	$check( ! ps_pen_paper_get_universe_link( $plain_id )['universe_id'] && ! ps_pen_paper_scoped_physics( $plain_id )['programs'],
+		'A written rule required or created physics.' );
+	$ok( ps_pen_paper_save_rulebook_entry( $source, 'categories', '', array( 'name' => 'Bewegung', 'parent' => '' ), '0' ), 'Create rule category' );
+	$book = ps_pen_paper_rulebook_document( $source_id ); $category = array_key_first( $book['categories'] );
+	$ok( ps_pen_paper_save_rulebook_entry( $source, 'categories', '', array( 'name' => 'Sprünge', 'parent' => $category ), '1' ), 'Create nested category' );
+	$book = ps_pen_paper_rulebook_document( $source_id ); $subcategory = array_key_last( $book['categories'] );
+	$check( is_wp_error( ps_pen_paper_save_rulebook_entry( $source, 'categories', $category,
+		array( 'name' => 'Zyklus', 'parent' => $subcategory ), '2' ) ), 'Category cycle was accepted.' );
+	$ok( ps_pen_paper_save_rulebook_entry( $source, 'categories', $category, array( 'name' => 'Fortbewegung', 'parent' => '' ), '2' ), 'Rename category' );
+	$text_rule['category'] = $subcategory; $text_rule['physics'] = array( $saved['id'] );
+	$check( is_wp_error( ps_pen_paper_save_rulebook_entry( $source, 'entries', '', $text_rule, '3' ) ), 'Parent handbook linked child physics.' );
+	$text_rule['physics'] = array( $campaign_saved['id'] );
+	$ok( ps_pen_paper_save_rulebook_entry( $source, 'entries', '', $text_rule, '3' ), 'Link optional physics' );
+	$book = ps_pen_paper_rulebook_document( $source_id ); $written_id = array_key_first( $book['entries'] );
+	$check( 'Fortbewegung / Sprünge' === ps_pen_paper_rulebook_category_path( $book['categories'], $subcategory ) &&
+		isset( $book['categories'][ $category ] ), 'A category rename changed its identity or hierarchy.' );
+	$text_rule['name'] = 'Geheime SL-Ausnahme'; $text_rule['category'] = ''; $text_rule['visibility'] = 'gm';
+	$ok( ps_pen_paper_save_rulebook_entry( $round, 'entries', '', $text_rule, '0' ), 'Save GM-only rule' );
+	$check( is_wp_error( ps_pen_paper_save_rulebook_entry( $round, 'entries', '', $text_rule, '0' ) ), 'Stale handbook edit succeeded.' );
+	ob_start(); ps_pen_paper_render_game_rulebook( $round ); $handbook = ob_get_clean();
+	$check( false !== strpos( $handbook, 'Geheime SL-Ausnahme' ) && false !== strpos( $handbook, 'Kampagnenregel' ),
+		'GM handbook lost inherited physics names or private rules.' );
+	ob_start(); ps_pen_paper_render_journal( $round ); $journal = ob_get_clean();
+	$check( false !== strpos( $journal, 'Geheime SL-Ausnahme' ), 'Written rule journal did not render.' );
+	wp_set_current_user( $users['player'] );
+	ob_start(); ps_pen_paper_render_game_rulebook( $round ); $handbook = ob_get_clean();
+	$check( false !== strpos( $handbook, 'Freie Entscheidung' ) && false === strpos( $handbook, 'Geheime SL-Ausnahme' ) &&
+		false === strpos( $handbook, 'rulebook_text' ), 'Player handbook hid shared text or exposed GM data/forms.' );
+	$check( is_wp_error( ps_pen_paper_save_rulebook_entry( $round, 'entries', '', $text_rule, '1' ) ), 'Player changed a written rule.' );
+	wp_set_current_user( $users['gm'] );
+	$export = $ok( ps_pen_paper_export_campaign( $round_id, 'local' ), 'Export written rules' );
+	$records = array_column( $export['payload']['records'], null, 'id' );
+	$exported_book = ps_pen_paper_export_meta( $records[ $round_id ], '_pspp_rulebook' );
+	$check( isset( $exported_book['entries'][ $written_id ], $exported_book['categories'][ $subcategory ] ) &&
+		ps_pen_paper_prepare_import_validate_known( '_pspp_rulebook', $exported_book, $meta_record, array() ),
+		'Round backup lost inherited written rules/categories or rejected their document.' );
+	$event = ps_pen_paper_get_events( $round, 1 )['events'][0];
+	$check( 'rulebook_saved' === $event['kind'] && ps_pen_paper_prepare_import_event_snapshot_valid(
+		$event['kind'], $event['after'], $event, $meta_record, array() ), 'Written rule event failed backup validation.' );
+
+	wp_set_current_user( $users['world'] ); $world = ps_pen_paper_get_universe( $world_id );
+	$universe_text = array( 'name' => 'Universumsgrundsatz', 'text' => 'Auch ohne Automatik entscheidet die Spielleitung.',
+		'category' => '', 'visibility' => 'group', 'physics' => array() );
+	$ok( ps_pen_paper_save_rulebook_entry( $world, 'entries', '', $universe_text, '0' ), 'Save independent universe handbook' );
+	$ok( ps_pen_paper_save_equipment_schema( $world, array( 'slots' => '', 'rarities' => 'normal | Normal | #abcdef' ), '0' ), 'Configure inventory rarity' );
+	$item_id = $ok( ps_pen_paper_save_item( $world, 0, array( 'name' => 'Stock', 'description' => '', 'kind' => 'supply',
+		'rarity' => 'normal', 'binding' => 'tradeable', 'properties' => '', 'bonuses' => array() ), '0' ), 'Create stock template' );
+	$item_tag = ps_pen_paper_get_item( $world, $item_id )['item']['entry_tag'];
+	$unavailable_item = $ok( ps_pen_paper_save_item( $world, 0, array( 'name' => 'Nicht am Tisch', 'description' => '', 'kind' => 'supply',
+		'rarity' => 'normal', 'binding' => 'tradeable', 'properties' => '', 'bonuses' => array() ), '0' ), 'Create unavailable catalogue template' );
+	$unavailable_tag = ps_pen_paper_get_item( $world, $unavailable_item )['item']['entry_tag'];
+	$ok( ps_pen_paper_save_gear( $world, $base_id, 'grant_item', array( 'item_id' => (string) $item_id, 'item_revision' => '1' ), '0', 'profile' ), 'Grant actual stock instance' );
+	$owner_config = $ok( $call( $round_id, 'universe' ), 'Apply table restrictions to universe owner' );
+	$check( ! $owner_config['index']['items'] && ! in_array( 'actor:inventory:entry:' . $unavailable_tag,
+		array_column( $owner_config['index']['symbols'], 'value' ), true ), 'Universe owner bypassed table availability restrictions.' );
+	wp_set_current_user( $users['gm'] ); $config = $ok( $call( $round_id, 'round' ), 'Load table inventory sources' );
+	$inventory_symbol = null;
+	foreach ( $config['index']['symbols'] as $candidate ) {
+		if ( 'actor:inventory:entry:' . $item_tag === $candidate['value'] ) { $inventory_symbol = $candidate['id']; }
+	}
+	$check( is_string( $inventory_symbol ) && ! $config['index']['items'], 'Actual inventory source missing or templates exposed at table.' );
+	$jump = $campaign_program; $jump['name'] = 'Sprung mit optionaler Ausrüstung';
+	$jump['steps'] = array(
+		array( 'type' => 'value', 'operand' => array( 'type' => 'literal', 'value' => 3 ) ),
+		array( 'type' => 'variable', 'name' => 'basis' ),
+		array( 'type' => 'value', 'operand' => array( 'type' => 'symbol', 'value' => $inventory_symbol ) ),
+		array( 'type' => 'condition', 'operator' => 'eq', 'operand' => array( 'type' => 'literal', 'value' => true ),
+			'then' => array(
+				array( 'type' => 'value', 'operand' => array( 'type' => 'variable', 'value' => 'basis' ) ),
+				array( 'type' => 'math', 'operator' => 'multiply', 'operand' => array( 'type' => 'literal', 'value' => 2 ), 'rounding' => 'down' ),
+			), 'else' => array( array( 'type' => 'value', 'operand' => array( 'type' => 'variable', 'value' => 'basis' ) ) ) ),
+	);
+	$jump_input = array_merge( $input, array( 'operation' => 'save', 'program_id' => '', 'program' => $jump, 'revision' => $config['revision'] ) );
+	$jump_saved = $ok( $call( $round_id, 'round', $jump_input ), 'Save inventory condition' );
+	$jump_input['program_id'] = $jump_saved['id']; $jump_input['revision'] = $jump_saved['revision']; $jump_input['operation'] = 'prepare';
+	$jump_preview = $ok( $call( $round_id, 'round', $jump_input ), 'Prepare inventory-dependent result' ); $tokens[] = $jump_preview['token'];
+	$check( 6 === $jump_preview['result']['result']['value'], 'Possession did not double jump distance.' );
+	$gear = ps_pen_paper_gear_state( $base_id ); $empty_gear = $gear; $empty_gear['revision']++; $empty_gear['active']['items'] = array();
+	update_post_meta( $base_id, '_pspp_gear', $empty_gear );
+	$jump_input['operation'] = 'execute'; $jump_input['token'] = $jump_preview['token'];
+	$check( is_wp_error( $call( $round_id, 'round', $jump_input ) ), 'Inventory changes did not invalidate confirmation.' );
+	$jump_input['operation'] = 'preview';
+	$without_stock = $ok( $call( $round_id, 'round', $jump_input ), 'Evaluate saved condition after removing the item' );
+	$check( 3 === $without_stock['value'], 'A saved possession condition did not become false after removal.' );
+	update_post_meta( $base_id, '_pspp_gear', $gear );
+	$jump_input['operation'] = 'prepare';
+	$jump_preview = $ok( $call( $round_id, 'round', $jump_input ), 'Reprepare actual inventory' ); $tokens[] = $jump_preview['token'];
+	$jump_input['operation'] = 'execute'; $jump_input['token'] = $jump_preview['token'];
+	$ok( $call( $round_id, 'round', $jump_input ), 'Confirm inventory-dependent result' );
+	$receipt_event = ps_pen_paper_get_events( $round, 1 )['events'][0];
+	$check( 12 === $receipt_event['physics']['version'] && ps_pen_paper_valid_physics_execution_event( $receipt_event ),
+		'Frozen inventory receipt did not replay.' );
+	$tampered = $receipt_event; $tampered['physics']['runtime_context']['actors']['actor']['gear']['active']['items'] = array();
+	$check( ! ps_pen_paper_valid_physics_execution_event( $tampered ), 'Replay accepted forged inventory facts.' );
+	wp_update_post( array( 'ID' => $item_id, 'post_status' => 'trash' ) );
+	$jump_input['operation'] = 'preview';
+	$check( 6 === $ok( $call( $round_id, 'round', $jump_input ), 'Read actual instance after template retirement' )['value'],
+		'A retired catalogue entry hid an existing inventory instance.' );
+	wp_update_post( array( 'ID' => $item_id, 'post_status' => 'private' ) );
+
+	$map_input = array( 'title' => 'Rasterkontext', 'text' => '', 'secret' => 'Nicht im Beleg', 'grid' => '50', 'tokens' => array(
+		array( 'id' => '', 'name' => 'Ausgangspunkt', 'type' => 'object', 'color' => '#123456', 'owner_id' => '0', 'x' => '0', 'y' => '0' ),
+		array( 'id' => '', 'name' => 'Ziel', 'type' => 'npc', 'color' => '#654321', 'owner_id' => '0', 'x' => '21', 'y' => '40' ),
+	) );
+	$scene_id = $ok( ps_pen_paper_save_scene( $round, 0, $map_input, '0' ), 'Create generic object/NPC markers' );
+	$ok( ps_pen_paper_publish_scene( $round, $scene_id, '1', 'confirmed' ), 'Publish marker scene' );
+	$ok( ps_pen_paper_select_scene( $round, $scene_id, '0' ), 'Select marker scene' );
+	$scene = ps_pen_paper_get_scene( $round, $scene_id );
+	$config = $ok( $call( $round_id, 'round' ), 'Load generic map sources' ); $distance_symbol = null;
+	foreach ( $config['index']['symbols'] as $candidate ) { if ( 'table:map:distance100' === $candidate['value'] ) { $distance_symbol = $candidate['id']; } }
+	$distance_program = $campaign_program; $distance_program['name'] = 'Abstand zwischen zwei Markern';
+	$distance_program['steps'] = array( array( 'type' => 'value', 'operand' => array( 'type' => 'symbol', 'value' => $distance_symbol ) ) );
+	$map_request = array_merge( $input, array( 'operation' => 'save', 'program_id' => '', 'program' => $distance_program,
+		'revision' => $config['revision'], 'participants' => array( 'actor' => 0, 'target' => 0 ),
+		'map_tokens' => array( 'actor' => $scene['published']['tokens'][0]['id'], 'target' => $scene['published']['tokens'][1]['id'] ) ) );
+	$map_saved = $ok( $call( $round_id, 'round', $map_request ), 'Save generic distance rule' );
+	$map_request['program_id'] = $map_saved['id']; $map_request['revision'] = $map_saved['revision']; $map_request['operation'] = 'prepare';
+	$missing_marker = $map_request; $missing_marker['map_tokens']['target'] = '';
+	$check( is_wp_error( $call( $round_id, 'round', $missing_marker ) ), 'Distance silently chose an unspecified target marker.' );
+	$missing_marker['map_tokens']['target'] = wp_generate_uuid4();
+	$check( is_wp_error( $call( $round_id, 'round', $missing_marker ) ), 'Distance accepted a marker outside the published scene.' );
+	$map_preview = $ok( $call( $round_id, 'round', $map_request ), 'Prepare explicit generic markers' ); $tokens[] = $map_preview['token'];
+	$check( 700 === $map_preview['result']['result']['value'], 'Raster distance or percentage/pixel conversion is incorrect.' );
+	$map_request['operation'] = 'execute'; $map_request['token'] = $map_preview['token'];
+	$ok( $call( $round_id, 'round', $map_request ), 'Confirm map calculation without player-owned markers' );
+	$map_receipt = ps_pen_paper_get_events( $round, 1 )['events'][0];
+	$check( ps_pen_paper_valid_physics_execution_event( $map_receipt ) && false === strpos( wp_json_encode( $map_receipt ), 'Nicht im Beleg' ),
+		'Map receipt did not replay or exposed unpublished text.' );
+	$map_request['operation'] = 'prepare'; $map_preview = $ok( $call( $round_id, 'round', $map_request ), 'Prepare marker mutation check' ); $tokens[] = $map_preview['token'];
+	foreach ( $map_input['tokens'] as $i => &$token ) { $token['id'] = $scene['published']['tokens'][ $i ]['id']; } unset( $token );
+	$map_input['tokens'][1]['x'] = '21.01';
+	$ok( ps_pen_paper_save_scene( $round, $scene_id, $map_input, '2' ), 'Move draft marker' );
+	$ok( ps_pen_paper_publish_scene( $round, $scene_id, '3', 'confirmed' ), 'Publish moved marker' );
+	$map_request['operation'] = 'execute'; $map_request['token'] = $map_preview['token'];
+	$check( is_wp_error( $call( $round_id, 'round', $map_request ) ), 'Published marker movement did not invalidate confirmation.' );
+	$map_request['operation'] = 'preview';
+	$check( 701 === $ok( $call( $round_id, 'round', $map_request ), 'Check exact upward rounding' )['value'], 'Fractional grid distance was rounded down.' );
+	$config = $ok( $call( $round_id, 'round' ), 'Reload for automatic inventory rule' );
+	$automatic_inventory = $jump; $automatic_inventory['name'] = 'Inventarbedingung im Spielereignis';
+	array_unshift( $automatic_inventory['steps'], array( 'type' => 'global', 'enabled' => true, 'trigger' => $item_trigger, 'priority' => 'before' ) );
+	$auto_saved = $ok( $call( $round_id, 'round', array_merge( $jump_input, array( 'operation' => 'save', 'program_id' => '',
+		'program' => $automatic_inventory, 'revision' => $config['revision'] ) ) ), 'Save automatic inventory condition' );
+	wp_set_current_user( $users['player'] );
+	$context = $ok( ps_pen_paper_adventure_physics_context( $round, $character_id ), 'Resolve automatic inventory context' );
+	$auto_physics = null;
+	$ok( ps_pen_paper_adventure_action_transaction( $round, array_merge( array( $round_id, $character_id ), $context['locks'] ), $round_id,
+		static function ( &$cache_ids ) use ( $round, $context, $character_id, &$auto_physics ) {
+			$auto_physics = ps_pen_paper_execute_physics_game_event_locked( $round, $context['universe'], ps_pen_paper_record_post( $character_id ),
+				$context['raw'], array( 'event' => 'item_use', 'tags' => array(), 'properties' => array(), 'reaction_total' => null,
+					'success' => null, 'kind' => 'supply', 'categories' => array(), 'entry_tag' => null ), $context, $cache_ids );
+			return is_wp_error( $auto_physics ) ? $auto_physics : 0;
+		} ), 'Dispatch automatic event with real inventory' );
+	$auto_runs = array_column( $auto_physics['sequence']['global_runs'], 'result', 'id' );
+	$check( 12 === $auto_physics['version'] && 6 === $auto_runs[ $auto_saved['id'] ]['value'],
+		'Automatic events did not use the same frozen inventory context as manual execution.' );
+	wp_set_current_user( $users['gm'] );
+	$archive = $ok( ps_pen_paper_export_campaign( $round_id, 'local' ), 'Export context-aware receipts and written rules' );
+	$parsed = $ok( ps_pen_paper_parse_import( wp_json_encode( $archive, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES ) ), 'Parse connected engine backup' );
+	$report = ps_pen_paper_import_documents( $parsed );
+	$check( ! $report['conflicts'], 'Connected engine documents failed import validation: ' . implode( ' | ', $report['conflicts'] ) );
+	wp_set_current_user( $users['world'] );
+	$complete = $ok( ps_pen_paper_export_campaign( $source_id, 'complete' ), 'Export complete written-rule universe' );
+	$complete_records = array_column( $complete['payload']['records'], null, 'id' );
+	$universe_book = ps_pen_paper_export_meta( $complete_records[ $world_id ], '_pspp_rulebook' );
+	$check( $universe_book === ps_pen_paper_rulebook_document( $world_id ), 'Complete backup lost universe written rules.' );
+	$parsed = $ok( ps_pen_paper_parse_import( wp_json_encode( $complete, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES ) ), 'Parse complete rulebook backup' );
+	$report = ps_pen_paper_import_documents( $parsed );
+	$check( ! $report['conflicts'], 'Universe rulebook documents failed import validation: ' . implode( ' | ', $report['conflicts'] ) );
+	wp_set_current_user( $users['gm'] );
+	$schema_input = array( 'slots' => 'grip | Griff | supply', 'rarities' => 'normal | Normal | #abcdef' );
+	$ok( ps_pen_paper_save_equipment_schema( $source, $schema_input, '0' ), 'Configure campaign workshop' );
+	$ok( ps_pen_paper_save_equipment_schema( $round, $schema_input, '0' ), 'Configure round workshop' );
+	$local_item_input = array( 'name' => 'Improvisierter Hebel', 'description' => '', 'kind' => 'supply',
+		'rarity' => 'normal', 'binding' => 'tradeable', 'properties' => 'Reichweite | 7', 'tags' => 'improvisiert', 'bonuses' => array() );
+	$campaign_item = $ok( ps_pen_paper_save_item( $source, 0, $local_item_input, '0' ), 'Create campaign-local item' );
+	$local_item_input['name'] = 'Nur dieser Tisch';
+	$round_item = $ok( ps_pen_paper_save_item( $round, 0, $local_item_input, '0' ), 'Create round-local item' );
+	$round_catalogue = $ok( ps_pen_paper_item_catalogue( $round ), 'Read inherited workshop catalogue' );
+	$sibling_catalogue = $ok( ps_pen_paper_item_catalogue( ps_pen_paper_get_campaign( $other_round ) ), 'Read sibling catalogue' );
+	$check( isset( $round_catalogue[ $campaign_item ], $round_catalogue[ $round_item ], $sibling_catalogue[ $campaign_item ] ) &&
+		! isset( $sibling_catalogue[ $round_item ] ), 'Workshop templates did not respect chosen scopes.' );
+	$check( ! isset( $ok( ps_pen_paper_item_catalogue( $world, true ), 'Read universe catalogue' )[ $campaign_item ] ), 'Local template leaked into the universe catalogue.' );
+	$npc_input = array( 'kind' => 'enemy', 'name' => 'Spontanes Wesen', 'description' => '', 'secret' => '',
+		'properties' => '', 'values' => 'Kraft | 9', 'scene_id' => '0', 'tags' => 'improvisiert' );
+	$npc_id = $ok( ps_pen_paper_save_npc( $round, 0, $npc_input, '0' ), 'Create spontaneous tagged bestiary figure' );
+	$check( 'figure' === ps_pen_paper_get_npc( $round, $npc_id )['status'], 'Spontaneous figure was promoted to a universe template.' );
+	$workshop = $ok( ps_pen_paper_workshop_scopes( $round ), 'Load GM workshop scopes' );
+	$check( isset( $workshop[ $round_id ], $workshop[ $source_id ] ) && ! isset( $workshop[ $world_id ] ), 'Workshop granted universe rights to the campaign GM.' );
+	$gear = ps_pen_paper_gear_state( $character_id );
+	$ok( ps_pen_paper_save_gear( $round, $character_id, 'grant_item', array( 'item_id' => (string) $campaign_item, 'item_revision' => '1' ), (string) $gear['revision'] ), 'Issue a campaign-local item at the table' );
+	$gear = ps_pen_paper_gear_state( $character_id );
+	$instance_id = array_key_last( $gear['active']['items'] );
+	$ok( ps_pen_paper_save_gear( $round, $character_id, 'equip_items', array( 'slots' => array( 'grip' => $instance_id ) ), (string) $gear['revision'] ), 'Assign actual local item to its slot' );
+	$config = $ok( $call( $round_id, 'round' ), 'Load local item and slot sources' );
+	$by_key = array_column( $config['index']['symbols'], 'id', 'value' );
+	$check( isset( $by_key['actor:slot:grip:item:property:Reichweite'], $by_key['actor:inventory:tag:improvisiert'] ), 'Actual local item properties/tags were not available as stable sources.' );
+	$slot_program = $campaign_program;
+	$slot_program['name'] = 'Wert aus dem tatsächlich belegten Slot';
+	$slot_program['steps'] = array( array( 'type' => 'value', 'operand' => array( 'type' => 'symbol', 'value' => $by_key['actor:slot:grip:item:property:Reichweite'] ) ) );
+	$slot_request = array_merge( $input, array( 'operation' => 'save', 'program_id' => '', 'program' => $slot_program, 'revision' => $config['revision'] ) );
+	$slot_saved = $ok( $call( $round_id, 'round', $slot_request ), 'Save slot property rule' );
+	$slot_request['operation'] = 'prepare'; $slot_request['program_id'] = $slot_saved['id']; $slot_request['revision'] = $slot_saved['revision'];
+	$slot_preview = $ok( $call( $round_id, 'round', $slot_request ), 'Read numeric property from an actual equipped instance' ); $tokens[] = $slot_preview['token'];
+	$check( 7 === $slot_preview['result']['result']['value'], 'Equipped item property was not resolved numerically.' );
+	$slot_request['operation'] = 'execute'; $slot_request['token'] = $slot_preview['token'];
+	$ok( $call( $round_id, 'round', $slot_request ), 'Confirm slot property calculation' );
+	$check( ps_pen_paper_valid_physics_execution_event( ps_pen_paper_get_events( $round, 1 )['events'][0] ), 'Slot property receipt did not replay.' );
+	$archive = $ok( ps_pen_paper_export_campaign( $round_id, 'local' ), 'Export inherited local source identities' );
+	$parsed = $ok( ps_pen_paper_parse_import( wp_json_encode( $archive ) ), 'Parse local source identities' );
+	$report = ps_pen_paper_import_documents( $parsed );
+	$check( ! $report['conflicts'], 'Scoped symbol registry failed backup validation: ' . implode( ' | ', $report['conflicts'] ) );
+	$container_input = $local_item_input;
+	$container_input['name'] = 'Verschachtelter Behälter'; $container_input['slots'] = "inside | Innenfach | *\ngem | Edelstein | gem";
+	$container_id = $ok( ps_pen_paper_save_item( $round, 0, $container_input, '0' ), 'Create item with its own slots' );
+	$containers = array();
+	for ( $i = 0; $i < 2; $i++ ) {
+		$gear = ps_pen_paper_gear_state( $character_id );
+		$ok( ps_pen_paper_save_gear( $round, $character_id, 'grant_item', array( 'item_id' => (string) $container_id, 'item_revision' => '1' ), (string) $gear['revision'] ), 'Issue a concrete container' );
+		$containers[] = array_key_last( ps_pen_paper_gear_state( $character_id )['active']['items'] );
+	}
+	$move = static function ( $instance, $destination ) use ( $round, $character_id ) {
+		$gear = ps_pen_paper_gear_state( $character_id );
+		return ps_pen_paper_save_gear( $round, $character_id, 'equip_items', array( 'slots' => $gear['active']['slots'],
+			'inventory_move' => array( 'instance' => $instance, 'destination' => $destination ) ), (string) $gear['revision'] );
+	};
+	$ok( $move( $instance_id, $containers[0] . ':inside' ), 'Put an equipped item inside a container' );
+	$ok( $move( $containers[0], $containers[1] . ':inside' ), 'Nest one concrete container inside another' );
+	$ok( $move( $containers[1], 'root:grip' ), 'Equip the outer container' );
+	$nested_gear = ps_pen_paper_gear_state( $character_id );
+	$check( $containers[0] === $nested_gear['active']['placements'][ $instance_id ]['container'] &&
+		$containers[1] === $nested_gear['active']['placements'][ $containers[0] ]['container'], 'Nested locations did not persist.' );
+	$check( is_wp_error( $move( $containers[1], $containers[0] . ':inside' ) ) &&
+		is_wp_error( $move( $containers[0], $containers[0] . ':gem' ) ) &&
+		is_wp_error( $move( $instance_id, $containers[1] . ':inside' ) ) &&
+		is_wp_error( $move( $instance_id, $containers[1] . ':gem' ) ) &&
+		$nested_gear === ps_pen_paper_gear_state( $character_id ), 'Cycle, duplicate occupancy or incompatible kinds were accepted or partially saved.' );
+	$check( is_wp_error( ps_pen_paper_trade_item( $round, $character_id, $containers[0] ) ) &&
+		is_wp_error( ps_pen_paper_trade_item( $round, $character_id, $instance_id ) ) &&
+		is_wp_error( ps_pen_paper_save_gear( $round, $character_id, 'remove_items',
+			array( 'ids' => array( $containers[1] ), 'confirmation' => 'confirmed' ), (string) $nested_gear['revision'] ) ), 'Attached inventory could be lost through trade or removal.' );
+	$config = $ok( $call( $round_id, 'round' ), 'Load concrete nested inventory sources' );
+	$by_key = array_column( $config['index']['symbols'], 'id', 'value' );
+	$nested_key = 'actor:inventory:instance:' . $instance_id . ':property:Reichweite';
+	$check( isset( $by_key[ $nested_key ] ), 'Nested actual-instance property was not selectable in physics.' );
+	$slot_program['name'] = 'Wert aus verschachteltem Exemplar';
+	$slot_program['steps'][0]['operand']['value'] = $by_key[ $nested_key ];
+	$nested_request = array_merge( $input, array( 'operation' => 'save', 'program_id' => '', 'program' => $slot_program, 'revision' => $config['revision'] ) );
+	$nested_saved = $ok( $call( $round_id, 'round', $nested_request ), 'Save nested inventory calculation' );
+	$nested_request['program_id'] = $nested_saved['id']; $nested_request['revision'] = $nested_saved['revision']; $nested_request['operation'] = 'prepare';
+	$nested_preview = $ok( $call( $round_id, 'round', $nested_request ), 'Prepare nested instance property' ); $tokens[] = $nested_preview['token'];
+	$check( 7 === $nested_preview['result']['result']['value'], 'Nested property was not calculated from the actual instance.' );
+	$nested_request['operation'] = 'execute'; $nested_request['token'] = $nested_preview['token'];
+	$ok( $call( $round_id, 'round', $nested_request ), 'Confirm nested inventory calculation' );
+	$check( ps_pen_paper_valid_physics_execution_event( ps_pen_paper_get_events( $round, 1 )['events'][0] ), 'Nested inventory receipt did not replay.' );
+	$gear = ps_pen_paper_gear_state( $character_id );
+	$ok( ps_pen_paper_save_gear( $round, $character_id, 'grant_item', array( 'item_id' => (string) $campaign_item,
+		'item_revision' => '1' ), (string) $gear['revision'] ), 'Issue an independent instance of the same item' );
+	$other_instance = array_key_last( ps_pen_paper_gear_state( $character_id )['active']['items'] );
+	$config = $ok( $call( $round_id, 'round' ), 'Load concrete numeric effect targets' );
+	$check( in_array( $nested_key, $config['index']['instance_effect_sources'], true ), 'Numeric concrete property was not offered as an effect target.' );
+	$instance_program = $slot_program;
+	$instance_program['name'] = 'Nur dieses konkrete Exemplar verändern';
+	$instance_program['steps'] = array(
+		array( 'type' => 'value', 'operand' => array( 'type' => 'literal', 'value' => 2 ) ),
+		array( 'type' => 'effect', 'target' => $by_key[ $nested_key ], 'operator' => 'subtract' ),
+		array( 'type' => 'value', 'operand' => array( 'type' => 'symbol', 'value' => $by_key[ $nested_key ] ) ),
+	);
+	$instance_request = array_merge( $input, array( 'operation' => 'save', 'program_id' => '', 'program' => $instance_program, 'revision' => $config['revision'] ) );
+	$instance_saved = $ok( $call( $round_id, 'round', $instance_request ), 'Save concrete instance effect' );
+	$instance_request['program_id'] = $instance_saved['id']; $instance_request['revision'] = $instance_saved['revision']; $instance_request['operation'] = 'prepare';
+	$gear_before = ps_pen_paper_gear_state( $character_id ); $template_before = ps_pen_paper_get_item( $source, $campaign_item );
+	$instance_preview = $ok( $call( $round_id, 'round', $instance_request ), 'Prepare nested instance effect' ); $tokens[] = $instance_preview['token'];
+	$check( 5 === $instance_preview['result']['result']['value'] && $gear_before === ps_pen_paper_gear_state( $character_id ),
+		'Instance preview failed to read its own effect or changed persisted inventory.' );
+	wp_set_current_user( $users['player'] );
+	$check( is_wp_error( $call( $round_id, 'round', array_merge( $instance_request, array( 'operation' => 'execute', 'token' => $instance_preview['token'] ) ) ) ) &&
+		$gear_before === ps_pen_paper_gear_state( $character_id ), 'A player applied the GM instance confirmation.' );
+	wp_set_current_user( $users['gm'] );
+	$ok( $move( $instance_id, '' ), 'Change the inventory after preparing an instance effect' );
+	$instance_request['operation'] = 'execute'; $instance_request['token'] = $instance_preview['token'];
+	$check( is_wp_error( $call( $round_id, 'round', $instance_request ) ) &&
+		'7' === ps_pen_paper_gear_state( $character_id )['active']['items'][ $instance_id ]['item']['properties']['Reichweite'],
+		'Stale inventory confirmation applied an instance effect.' );
+	$ok( $move( $instance_id, $containers[0] . ':inside' ), 'Restore the nested location' );
+	$config = $ok( $call( $round_id, 'round' ), 'Refresh instance confirmation' );
+	$instance_request['revision'] = $config['revision']; $instance_request['operation'] = 'prepare';
+	$instance_preview = $ok( $call( $round_id, 'round', $instance_request ), 'Prepare current nested instance effect' ); $tokens[] = $instance_preview['token'];
+	$instance_request['operation'] = 'execute'; $instance_request['token'] = $instance_preview['token'];
+	$ok( $call( $round_id, 'round', $instance_request ), 'Commit nested instance effect' );
+	$changed_gear = ps_pen_paper_gear_state( $character_id );
+	$check( '5' === $changed_gear['active']['items'][ $instance_id ]['item']['properties']['Reichweite'], 'Instance effect did not persist its calculated property.' );
+	$check( '7' === $changed_gear['active']['items'][ $other_instance ]['item']['properties']['Reichweite'] &&
+		$gear_before['active']['placements'] == $changed_gear['active']['placements'] &&
+		$template_before === ps_pen_paper_get_item( $source, $campaign_item ), 'Instance effect changed the template, another instance or locations.' );
+	$check( $changed_gear === ps_pen_paper_gear_state( $base_id ), 'Instance effect wrote the wrong shared inventory.' );
+	$instance_receipt = ps_pen_paper_get_events( $round, 1 )['events'][0];
+	$check( ps_pen_paper_valid_physics_execution_event( $instance_receipt ), 'Instance effect receipt did not replay from frozen inventory.' );
+	$tampered = $instance_receipt;
+	$tampered['physics']['runtime_context']['actors']['actor']['gear']['active']['items'][ $instance_id ]['item']['properties']['Reichweite'] = '8';
+	$check( ! ps_pen_paper_valid_physics_execution_event( $tampered ) &&
+		is_wp_error( $call( $round_id, 'round', $instance_request ) ), 'A forged instance starting value or reused confirmation was accepted.' );
+	$config = $ok( $call( $round_id, 'round' ), 'Refresh after instance effect' );
+	$bad_effect = $instance_program; $bad_effect['steps'][0]['operand']['value'] = 1000000; $bad_effect['steps'][1]['operator'] = 'add';
+	$check( is_wp_error( $call( $round_id, 'round', array_merge( $instance_request, array( 'operation' => 'preview',
+		'program' => $bad_effect, 'revision' => $config['revision'] ) ) ) ) &&
+		$changed_gear === ps_pen_paper_gear_state( $character_id ), 'Out-of-range instance effect changed inventory.' );
+	$bad_effect['steps'][1]['operator'] = 'set';
+	$check( 1000000 === $ok( $call( $round_id, 'round', array_merge( $instance_request, array( 'operation' => 'preview',
+		'program' => $bad_effect, 'revision' => $config['revision'] ) ) ), 'Allow exact instance numeric boundary' )['value'] &&
+		$changed_gear === ps_pen_paper_gear_state( $character_id ), 'The exact numeric limit was rejected or a preview changed inventory.' );
+	$mixed_program = $instance_program; $mixed_program['name'] = 'Atomare Figuren- und Exemplarwirkung';
+	array_unshift( $mixed_program['steps'],
+		array( 'type' => 'value', 'operand' => array( 'type' => 'literal', 'value' => 1 ) ),
+		array( 'type' => 'effect', 'target' => $symbol, 'operator' => 'subtract' ) );
+	$mixed_request = array_merge( $instance_request, array( 'operation' => 'save', 'program_id' => '', 'program' => $mixed_program, 'revision' => $config['revision'] ) );
+	$mixed_saved = $ok( $call( $round_id, 'round', $mixed_request ), 'Save combined character and instance effect' );
+	$mixed_request['program_id'] = $mixed_saved['id']; $mixed_request['revision'] = $mixed_saved['revision']; $mixed_request['operation'] = 'prepare';
+	$mixed_preview = $ok( $call( $round_id, 'round', $mixed_request ), 'Prepare atomic combined effect' ); $tokens[] = $mixed_preview['token'];
+	$character_before_failure = ps_pen_paper_raw_character_state( $base_id );
+	$fail_inventory = static function ( $check, $id, $key ) use ( $base_id ) { return $id === $base_id && '_pspp_gear' === $key ? false : $check; };
+	add_filter( 'update_post_metadata', $fail_inventory, 10, 3 );
+	try {
+		$failed_write = $call( $round_id, 'round', array_merge( $mixed_request, array( 'operation' => 'execute', 'token' => $mixed_preview['token'] ) ) );
+	} finally { remove_filter( 'update_post_metadata', $fail_inventory, 10 ); }
+	$check( is_wp_error( $failed_write ) && $changed_gear === ps_pen_paper_gear_state( $character_id ) &&
+		$character_before_failure === ps_pen_paper_raw_character_state( $base_id ), 'A failed inventory write left a character or inventory effect partially committed.' );
+	$oil_input = $local_item_input; $oil_input['name'] = 'Pflegeöl';
+	$oil_input['use'] = array( 'condition' => 'immediate', 'expression' => '', 'attribute' => '', 'threshold' => '0',
+		'failure' => 'keep', 'effects' => array(), 'temporary' => 'permanent', 'rounds' => '0', 'effect_mode' => 'physics' );
+	$oil_id = $ok( ps_pen_paper_save_item( $round, 0, $oil_input, '0' ), 'Create a physics-driven consumable' );
+	$gear = ps_pen_paper_gear_state( $character_id );
+	$ok( ps_pen_paper_save_gear( $round, $character_id, 'grant_item', array( 'item_id' => (string) $oil_id,
+		'item_revision' => '1' ), (string) $gear['revision'] ), 'Issue a physics-driven consumable' );
+	$oil_instance = array_key_last( ps_pen_paper_gear_state( $character_id )['active']['items'] );
+	$automatic_instance = $instance_program; $automatic_instance['name'] = 'Automatische Exemplarwirkung';
+	$automatic_instance['steps'][0]['operand']['value'] = 1;
+	array_unshift( $automatic_instance['steps'], array( 'type' => 'global', 'enabled' => true, 'trigger' => $item_trigger, 'priority' => 'before' ) );
+	$config = $ok( $call( $round_id, 'round' ), 'Load revision for automatic instance effect' );
+	$ok( $call( $round_id, 'round', array_merge( $instance_request, array( 'operation' => 'save', 'program_id' => '',
+		'program' => $automatic_instance, 'revision' => $config['revision'] ) ) ), 'Save automatic instance effect' );
+	$gear = ps_pen_paper_gear_state( $character_id ); $character_state = ps_pen_paper_character_state( $round, ps_pen_paper_record_post( $character_id ) );
+	$ok( ps_pen_paper_use_item( $round, $character_id, 'use_item', array( 'instance_id' => $oil_instance,
+		'character_revision' => ps_pen_paper_item_use_character_revision( $character_state ), 'rules_revision' => (string) ps_pen_paper_get_rules( $round_id )['revision'],
+		'round_revision' => (string) ps_pen_paper_game_round( $round_id )['revision'],
+		'policy_revision' => (string) ps_pen_paper_item_action_policy( $round )['revision'] ), (string) $gear['revision'] ), 'Use an item with an automatic nested instance effect' );
+	$gear = $ok( ps_pen_paper_gear_state( $character_id ), 'Validate merged usage and inventory effects' );
+	$check( '4' === $gear['active']['items'][ $instance_id ]['item']['properties']['Reichweite'] &&
+		! isset( $gear['active']['items'][ $oil_instance ] ) && isset( $gear['uses']['receipts'][ $oil_instance ]['physics'] ),
+		'Item use overwrote its physics inventory effect, resurrected a consumed item or lost its receipt.' );
+	$npc_input['slots'] = 'hand | Hand | *'; $npc_input['grant_inventory_item'] = $container_id . ':1';
+	$ok( ps_pen_paper_save_npc( $round, $npc_id, $npc_input, '1' ), 'Give a concrete container to a bestiary figure' );
+	$npc_state = ps_pen_paper_get_npc( $round, $npc_id );
+	$npc_container = array_key_first( $npc_state['npc']['inventory']['items'] );
+	$npc_input['grant_inventory_item'] = $round_item . ':1';
+	$npc_input['inventory_move'] = array( 'instance' => $npc_container, 'destination' => 'root:hand' );
+	$ok( ps_pen_paper_save_npc( $round, $npc_id, $npc_input, '2' ), 'Equip bestiary container and issue an item' );
+	$npc_state = ps_pen_paper_get_npc( $round, $npc_id ); $npc_item = array_key_last( $npc_state['npc']['inventory']['items'] );
+	$npc_input['grant_inventory_item'] = '';
+	$npc_input['inventory_move'] = array( 'instance' => $npc_item, 'destination' => $npc_container . ':inside' );
+	$ok( ps_pen_paper_save_npc( $round, $npc_id, $npc_input, '3' ), 'Place a concrete item inside the bestiary container' );
+	$npc_state = ps_pen_paper_get_npc( $round, $npc_id );
+	$check( $npc_container === $npc_state['npc']['inventory']['placements'][ $npc_item ]['container'] &&
+		is_wp_error( ps_pen_paper_save_npc( $round, $npc_id, $npc_input, '3' ) ), 'Bestiary nesting was lost or accepted a stale revision.' );
+	$npc_input['slots'] = '';
+	$check( is_wp_error( ps_pen_paper_save_npc( $round, $npc_id, $npc_input, '4' ) ), 'An occupied bestiary slot could be removed.' );
+	$archive = $ok( ps_pen_paper_export_campaign( $round_id, 'local' ), 'Export nested inventories' );
+	$parsed = $ok( ps_pen_paper_parse_import( wp_json_encode( $archive ) ), 'Parse nested inventories' );
+	$report = ps_pen_paper_import_documents( $parsed );
+	$check( ! $report['conflicts'], 'Nested inventory documents failed backup validation: ' . implode( ' | ', $report['conflicts'] ) );
+	$id_map = array();
+	foreach ( array_keys( $parsed['records'] ) as $id ) { $id_map[ $id ] = $id + 1000000; }
+	$remapped_npc = $npc_state; $remap_archive = array();
+	$ok( ps_pen_paper_prepare_import_remap_value( '_pspp_npc', $remapped_npc, $parsed['records'][ $npc_id ], $parsed, array(), $id_map, $remap_archive ),
+		'Remap nested NPC inventory for import' );
+	$check( $id_map[ $round_id ] === $remapped_npc['npc']['inventory']['items'][ $npc_item ]['scope_id'] &&
+		$npc_container === $remapped_npc['npc']['inventory']['placements'][ $npc_item ]['container'], 'Import lost provenance mapping or nested instance identities.' );
+	wp_set_current_user( $users['world'] );
+	$offered_npc = $ok( ps_pen_paper_transfer_npc( $round, $npc_id, '4', 'confirmed', true ), 'Adopt equipped NPC into the universe' );
+	$sibling = ps_pen_paper_get_campaign( $other_round );
+	$copied_npc = $ok( ps_pen_paper_transfer_npc( $sibling, $offered_npc, '1', 'confirmed' ), 'Copy equipped NPC into another round' );
+	$cloned_inventory = ps_pen_paper_get_npc( $sibling, $copied_npc )['npc']['inventory'];
+	$check( ! array_intersect( array_keys( $cloned_inventory['items'] ), array_keys( $npc_state['npc']['inventory']['items'] ) ) &&
+		ps_pen_paper_valid_npc_inventory( $cloned_inventory, $npc_state['npc']['slots'] ), 'Cloned NPC reused concrete item IDs or lost its nested assignments.' );
+	wp_set_current_user( $users['gm'] );
+	$npc_input['slots'] = 'hand | Hand | *'; unset( $npc_input['inventory_move'] );
+	$npc_input['properties'] = "Rüstung | 4\nFarbe | Rot";
+	$npc_input['level'] = '2'; $npc_input['level_growth'] = 'Kraft | 2';
+	$npc_input['secret'] = 'NPC-Geheimnis nicht im Physikbeleg';
+	$ok( ps_pen_paper_save_npc( $round, $npc_id, $npc_input, (string) ps_pen_paper_get_npc( $round, $npc_id )['revision'] ), 'Prepare levelled NPC physics participant' );
+	$npc_before = ps_pen_paper_get_npc( $round, $npc_id );
+	$legacy_id = $ok( wp_insert_post( array( 'post_type' => 'pspp_npc', 'post_status' => 'private',
+		'post_parent' => $round_id, 'post_author' => $users['gm'], 'post_title' => 'Legacy NPC participant' ), true ), 'Create existing NPC without new index entries' );
+	$legacy_state = $npc_before;
+	$legacy_state['npc']['name'] = 'Bestehende Figur'; $legacy_state['npc']['values'] = array( array( 'label' => 'Altwert', 'value' => 4 ) );
+	unset( $legacy_state['npc']['level'], $legacy_state['npc']['level_growth'], $legacy_state['npc']['level_steps'], $legacy_state['npc']['inventory'] );
+	update_post_meta( $legacy_id, '_pspp_npc', $legacy_state );
+	$config = $ok( $call( $round_id, 'round' ), 'Load concrete NPC participants including existing records' );
+	$by_key = array_column( $config['index']['symbols'], 'id', 'value' );
+	$npc_value = 'target:npc:value:Kraft'; $npc_property = 'target:npc:property:Rüstung';
+	$npc_inventory_key = 'target:inventory:instance:' . $npc_item . ':property:Reichweite';
+	$check( isset( $config['characters'][ $npc_id ], $config['characters'][ $legacy_id ], $by_key['actor:npc:value:Altwert'], $by_key[ $npc_value ], $by_key[ $npc_inventory_key ] ) &&
+		! isset( $config['characters'][ $offered_npc ], $config['characters'][ $copied_npc ] ), 'NPC participant index omitted existing figures or crossed scope/template boundaries.' );
+	$check( $config['revision'] === $ok( $call( $round_id, 'round' ), 'Reload NPC index without new writes' )['revision'] &&
+		in_array( $npc_value, $config['index']['participant_effect_sources'], true ) &&
+		! in_array( 'target:npc:property:Farbe', $config['index']['participant_effect_sources'], true ), 'NPC index synchronization was not idempotent or offered a text property as numeric.' );
+	$npc_program = array( 'version' => 2, 'name' => 'Figur und NPC samt Inventar', 'description' => 'Verändert beide Figuren und ein konkretes NPC-Exemplar.', 'steps' => array(
+		array( 'type' => 'value', 'operand' => array( 'type' => 'literal', 'value' => 5 ) ),
+		array( 'type' => 'effect', 'target' => $symbol, 'operator' => 'set' ),
+		array( 'type' => 'value', 'operand' => array( 'type' => 'literal', 'value' => 2 ) ),
+		array( 'type' => 'effect', 'target' => $by_key[ $npc_value ], 'operator' => 'subtract' ),
+		array( 'type' => 'value', 'operand' => array( 'type' => 'literal', 'value' => 1 ) ),
+		array( 'type' => 'effect', 'target' => $by_key[ $npc_property ], 'operator' => 'subtract' ),
+		array( 'type' => 'effect', 'target' => $by_key[ $npc_inventory_key ], 'operator' => 'subtract' ),
+		array( 'type' => 'value', 'operand' => array( 'type' => 'symbol', 'value' => $by_key[ $npc_value ] ) ),
+		array( 'type' => 'message', 'text' => 'Private NPC-Nachricht', 'visibility' => 'target' ),
+	) );
+	$npc_request = array_merge( $input, array( 'operation' => 'save', 'program_id' => '', 'program' => $npc_program,
+		'revision' => $config['revision'], 'participants' => array( 'actor' => $character_id, 'target' => $npc_id ) ) );
+	$npc_saved = $ok( $call( $round_id, 'round', $npc_request ), 'Save mixed NPC participant rule' );
+	$npc_request['program_id'] = $npc_saved['id']; $npc_request['revision'] = $npc_saved['revision']; $npc_request['operation'] = 'prepare';
+	$npc_preview = $ok( $call( $round_id, 'round', $npc_request ), 'Prepare effective NPC values and nested inventory effects' ); $tokens[] = $npc_preview['token'];
+	$check( 11 === $npc_preview['result']['result']['value'] && $npc_before === ps_pen_paper_get_npc( $round, $npc_id ),
+		'NPC preview ignored level growth, did not read its changed value or persisted effects.' );
+	wp_set_current_user( $users['player'] );
+	$check( is_wp_error( $call( $round_id, 'round', array_merge( $npc_request, array( 'operation' => 'execute', 'token' => $npc_preview['token'] ) ) ) ),
+		'A player confirmed a GM NPC effect.' );
+	wp_set_current_user( $users['gm'] );
+	$npc_input['description'] = 'Zwischen Vorschau und Bestätigung geändert';
+	$ok( ps_pen_paper_save_npc( $round, $npc_id, $npc_input, (string) $npc_before['revision'] ), 'Change NPC after preview' );
+	$check( is_wp_error( $call( $round_id, 'round', array_merge( $npc_request, array( 'operation' => 'execute', 'token' => $npc_preview['token'] ) ) ) ),
+		'A stale NPC confirmation was accepted.' );
+	$config = $ok( $call( $round_id, 'round' ), 'Refresh changed NPC context' ); $npc_request['revision'] = $config['revision'];
+	$npc_preview = $ok( $call( $round_id, 'round', $npc_request ), 'Prepare fresh NPC effects' ); $tokens[] = $npc_preview['token'];
+	$npc_before = ps_pen_paper_get_npc( $round, $npc_id ); $character_before = ps_pen_paper_raw_character_state( $base_id );
+	$fail_npc = static function ( $check, $id, $key ) use ( $npc_id ) { return $id === $npc_id && '_pspp_npc' === $key ? false : $check; };
+	add_filter( 'update_post_metadata', $fail_npc, 10, 3 );
+	try {
+		$failed_npc = $call( $round_id, 'round', array_merge( $npc_request, array( 'operation' => 'execute', 'token' => $npc_preview['token'] ) ) );
+	} finally { remove_filter( 'update_post_metadata', $fail_npc, 10 ); }
+	$check( is_wp_error( $failed_npc ) && $npc_before === ps_pen_paper_get_npc( $round, $npc_id ) &&
+		$character_before === ps_pen_paper_raw_character_state( $base_id ), 'NPC write failure left partial character, NPC or inventory effects.' );
+	$ok( $call( $round_id, 'round', array_merge( $npc_request, array( 'operation' => 'execute', 'token' => $npc_preview['token'] ) ) ), 'Commit mixed character/NPC effects atomically' );
+	$npc_after = ps_pen_paper_get_npc( $round, $npc_id );
+	$check( $npc_before['revision'] + 1 === $npc_after['revision'] && 11 === ps_pen_paper_npc_effective_values( $npc_after['npc'] )[0]['value'] &&
+		'3' === $npc_after['npc']['properties'][0]['value'] && '6' === $npc_after['npc']['inventory']['items'][ $npc_item ]['item']['properties']['Reichweite'] &&
+		$npc_before['npc']['inventory']['placements'] === $npc_after['npc']['inventory']['placements'] &&
+		5 === ps_pen_paper_raw_character_state( $base_id )['active']['values'][ $field ]['current'], 'Mixed NPC effects overwrote each other, their level anchor or nested assignments.' );
+	$npc_events = $ok( ps_pen_paper_get_events( $round, 1 ), 'Read mixed NPC execution journal' )['events'];
+	$npc_receipts = array_values( array_filter( $npc_events, static function ( $event ) use ( $npc_saved ) {
+		return 'physics_executed' === $event['kind'] && $npc_saved['id'] === $event['physics']['program_id'];
+	} ) );
+	$check( 1 === count( $npc_receipts ) && ps_pen_paper_valid_physics_execution_event( $npc_receipts[0] ) &&
+		false === strpos( wp_json_encode( $npc_receipts[0] ), 'NPC-Geheimnis' ), 'NPC receipt failed frozen replay or included a private note.' );
+	$tampered = $npc_receipts[0]; $tampered['physics']['runtime_context']['actors']['target']['npc']['npc']['values'][0]['value']++;
+	$check( ! ps_pen_paper_valid_physics_execution_event( $tampered ), 'NPC receipt accepted a forged starting value.' );
+	$private_outputs = array_values( array_filter( $npc_events, static function ( $event ) {
+		return 'physics_output' === $event['kind'] && 'Private NPC-Nachricht' === $event['physics_output']['text'];
+	} ) );
+	$check( 1 === count( $private_outputs ) && 'gm' === $private_outputs[0]['visibility'] && 0 === $private_outputs[0]['recipient_id'],
+		'A private NPC message was delivered to a player or the NPC record author.' );
+	$config = $ok( $call( $round_id, 'round' ), 'Reload NPC roles' );
+	$npc_pair = $npc_program; $npc_pair['steps'] = array(
+		array( 'type' => 'value', 'operand' => array( 'type' => 'symbol', 'value' => $by_key['actor:npc:value:Altwert'] ) ),
+		array( 'type' => 'effect', 'target' => $by_key[ $npc_value ], 'operator' => 'subtract' ),
+	);
+	$pair_result = $ok( $call( $round_id, 'round', array_merge( $npc_request, array( 'operation' => 'preview', 'program_id' => '',
+		'program' => $npc_pair, 'revision' => $config['revision'], 'participants' => array( 'actor' => $legacy_id, 'target' => $npc_id ) ) ) ), 'Use two independent NPC roles' );
+	$check( 7 === $pair_result['state'][ $npc_value ] && $npc_after === ps_pen_paper_get_npc( $round, $npc_id ), 'NPC actor/target roles were confused or preview changed them.' );
+	$npc_read = $npc_pair;
+	$npc_read['steps'] = array( array( 'type' => 'value', 'operand' => array( 'type' => 'symbol', 'value' => $by_key['actor:slot:hand:item:name'] ) ) );
+	$read_request = array_merge( $npc_request, array( 'operation' => 'preview', 'program_id' => '', 'program' => $npc_read,
+		'revision' => $config['revision'], 'participants' => array( 'actor' => $npc_id, 'target' => 0 ) ) );
+	$check( 'Verschachtelter Behälter' === $ok( $call( $round_id, 'round', $read_request ), 'Read actual NPC equipment slot' )['value'],
+		'NPC slot reads substituted a character or catalogue item.' );
+	$npc_read['steps'][0]['operand']['value'] = $by_key['actor:npc:tag:improvisiert']; $read_request['program'] = $npc_read;
+	$check( true === $ok( $call( $round_id, 'round', $read_request ), 'Read NPC entity tag' )['value'], 'NPC entity tags were not available to the interpreter.' );
+	$foreign_npc = array_merge( $npc_request, array( 'operation' => 'preview', 'revision' => $config['revision'],
+		'participants' => array( 'actor' => $character_id, 'target' => $copied_npc ) ) );
+	$check( is_wp_error( $call( $round_id, 'round', $foreign_npc ) ), 'A sibling-round NPC was accepted as a participant.' );
+	$archive = $ok( ps_pen_paper_export_campaign( $round_id, 'local' ), 'Export NPC participant receipts' );
+	$parsed = $ok( ps_pen_paper_parse_import( wp_json_encode( $archive ) ), 'Parse NPC participant receipts' );
+	$report = ps_pen_paper_import_documents( $parsed );
+	$check( ! $report['conflicts'], 'NPC participant receipts failed backup validation: ' . implode( ' | ', $report['conflicts'] ) );
+	$check( 'approval' === ps_pen_paper_character_mode( ps_pen_paper_get_rules( $round_id ) ), 'Approval fixture mode changed.' );
+	wp_set_current_user( $users['player'] );
+	$ok( $move( $instance_id, '' ), 'Request taking an item out of its nested container' );
+	$pending_gear = ps_pen_paper_gear_state( $character_id );
+	$check( isset( $pending_gear['active']['placements'][ $instance_id ] ) && ! isset( $pending_gear['pending']['placements'][ $instance_id ] ),
+		'Nested player request bypassed equipment approval.' );
+	$ok( ps_pen_paper_save_gear( $round, $character_id, 'equip_items', array( 'slots' => $pending_gear['pending']['slots'] ),
+		(string) $pending_gear['revision'] ), 'Edit pending equipment without losing the requested container change' );
+	$pending_gear = ps_pen_paper_gear_state( $character_id );
+	$check( ! isset( $pending_gear['pending']['placements'][ $instance_id ] ), 'A subsequent equipment edit silently discarded pending nested changes.' );
+	wp_set_current_user( $users['gm'] );
+	$config = $ok( $call( $round_id, 'round' ), 'Load current revision with pending inventory' );
+	$pending_effect = $call( $round_id, 'round', array_merge( $instance_request, array( 'operation' => 'prepare', 'revision' => $config['revision'] ) ) );
+	$check( is_wp_error( $pending_effect ) && 'physics_inventory_pending' === $pending_effect->get_error_code() &&
+		$pending_gear === ps_pen_paper_gear_state( $character_id ), 'Instance effect overwrote an open equipment request.' );
+	$ok( ps_pen_paper_save_gear( $round, $character_id, 'review_gear', array( 'decision' => 'approve' ), (string) $pending_gear['revision'] ),
+		'Approve nested inventory change' );
+	$check( ! isset( ps_pen_paper_gear_state( $character_id )['active']['placements'][ $instance_id ] ), 'Nested approval did not become active.' );
+	wp_set_current_user( $users['player'] );
+	$check( is_wp_error( ps_pen_paper_workshop_scopes( $round ) ) &&
+		is_wp_error( ps_pen_paper_save_item( $round, 0, $local_item_input, '0' ) ), 'A player obtained workshop or local creation rights.' );
+	echo "Scoped physics, concrete NPC participants, atomic character/NPC inventories, actual slot properties, independent rules, raster context and frozen receipts passed.\n";
+} finally {
+	foreach ( $tokens as $token ) { delete_transient( 'pspp_program_preview_' . $token ); }
+	foreach ( array_reverse( $parents ) as $id ) {
+		foreach ( get_posts( array( 'post_type' => array_values( get_post_types() ), 'post_status' => 'any', 'post_parent' => $id,
+			'posts_per_page' => -1, 'fields' => 'ids' ) ) as $child ) { wp_delete_post( $child, true ); }
+		wp_delete_post( $id, true );
+	}
+	foreach ( $users as $id ) { if ( is_multisite() ) { wpmu_delete_user( $id ); } else { wp_delete_user( $id ); } }
+	wp_set_current_user( $original_user );
+	ini_set( 'memory_limit', $memory_limit );
+	restore_error_handler();
+}

@@ -30,6 +30,7 @@ function ps_pen_paper_can_manage_character_scope( $scope ) { return false; }
 function ps_pen_paper_get_rules( $id ) { return array(); }
 function ps_pen_paper_item_effect_fields( $rules ) { return array( 'life' => array( 'label' => 'Leben' ) ); }
 
+require dirname( __DIR__ ) . '/includes/entity-workshop.php';
 require dirname( __DIR__ ) . '/includes/dice.php';
 require dirname( __DIR__ ) . '/includes/universe-physics-triggers.php';
 require dirname( __DIR__ ) . '/includes/universe-physics-program.php';

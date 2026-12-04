@@ -41,6 +41,9 @@ function ps_pen_paper_physics_sync_written_source( $id ) {
 	$GLOBALS['synced'][] = array( $id, get_post_meta( 3, '_pspp_item', true ), get_post_status( 3 ) );
 	return ! empty( $GLOBALS['fail_sync'] ) ? new WP_Error( 'sync_failed' ) : 0;
 }
+function ps_pen_paper_physics_sync_local_source( $scope, $key, $data, $before ) { return 0; }
+function ps_pen_paper_wiki_sync_queue( $scope_id, $key, $before, $after ) { return true; }
+function ps_pen_paper_shared_gear_target( $id ) { return null; }
 
 require dirname( __DIR__ ) . '/includes/events.php';
 
@@ -64,7 +67,7 @@ $after = array( 'revision' => 1, 'item' => 'new' );
 $result = ps_pen_paper_write_document_event( 1, 3, '_pspp_item', $before, $after, $event, true );
 check_write( is_int( $result ) && $GLOBALS['synced'] === array( array( 1, $after, 'private' ) ),
 	'Universe source was not synchronized after publication.' );
-foreach ( array( '_pspp_rules', '_pspp_character_policy', '_pspp_equipment_schema', '_pspp_npc' ) as $key ) {
+foreach ( array( '_pspp_rules', '_pspp_character_policy', '_pspp_equipment_schema', '_pspp_npc', '_pspp_gear' ) as $key ) {
 	$count = count( $GLOBALS['synced'] );
 	$result = ps_pen_paper_write_document_event( 1, 3, $key, array( 'revision' => 0 ), array( 'revision' => 1 ), $event, false );
 	check_write( is_int( $result ) && count( $GLOBALS['synced'] ) === $count + 1, 'Universe source was not synchronized: ' . $key );

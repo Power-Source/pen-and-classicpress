@@ -121,6 +121,7 @@ document.querySelectorAll('[data-physics-ajax-url]').forEach((editor, index) => 
 		clearFieldError();
 		error.hidden = true;
 		const payload = new FormData(form);
+		if (event.submitter?.name) payload.set(event.submitter.name, event.submitter.value);
 		payload.set('action', editor.dataset.physicsAjaxAction || 'pspp_save_universe_physics');
 		button.disabled = true;
 		form.inert = true;

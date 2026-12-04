@@ -194,6 +194,11 @@ function ps_pen_paper_trade_item( $campaign, $character_id, $uuid, $except = 0 )
 	$gear = ps_pen_paper_gear_state( $character_id ); $reserved = ps_pen_paper_reserved_trade_items( $campaign, $character_id, $except );
 	if ( is_wp_error( $gear ) ) { return $gear; }
 	if ( is_wp_error( $reserved ) ) { return $reserved; }
+	foreach ( array( $gear['active'], $gear['pending'] ) as $snapshot ) {
+		if ( null === $snapshot || ! is_string( $uuid ) ) { continue; }
+		$loose = ps_pen_paper_require_loose_inventory_item( $snapshot, $uuid );
+		if ( is_wp_error( $loose ) ) { return $loose; }
+	}
 	if ( ! is_string( $uuid ) || ! isset( $gear['active']['items'][ $uuid ] ) ||
 		in_array( $uuid, $reserved, true ) || in_array( $uuid, $gear['active']['slots'], true ) ||
 		( $gear['pending'] && ( ! isset( $gear['pending']['items'][ $uuid ] ) || in_array( $uuid, $gear['pending']['slots'], true ) ) ) ||

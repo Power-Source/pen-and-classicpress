@@ -12,6 +12,7 @@
 Figuren sind private Werkzeuge der Spielleitung, unabhängig von PS Community
 und PS Wiki. Eine Personenkarte bleibt eine Erzählnotiz; sie wird nicht
 automatisch in einen Gegner oder NPC umgewandelt.
+Das optionale Inventar konkreter Gegenstandsexemplare benötigt PS Community.
 
 ### Das Bestiarium im Universum
 
@@ -77,6 +78,20 @@ Fortschrittsfelder sind davon ausgenommen. Nicht mehr zum Regelwerk passende
 Vorlagenwerte bleiben erhalten, bis sie ausdrücklich entfernt werden.
 
 ### Eine Kampagnenfigur vorbereiten
+
+Figuren und Vorlagen können unter **Eigene Slots & Behälter** eigene Slots
+erhalten, etwa `hand | Hand | waffe`. `*` erlaubt jeden Gegenstandstyp.
+Nach dem ersten Speichern öffnet **Inventar & Slotbelegung** die Ausgabe aus
+dem verfügbaren Katalog und die Zuordnung konkreter Exemplare.
+Mit **Figur speichern** werden Ausgabe und Umpacken gemeinsam gespeichert.
+Ausgegebene Behälter können weitere Items aufnehmen, auch auf mehreren Ebenen.
+
+Ein belegter Figurenslot kann nicht einfach entfernt oder inkompatibel
+umdefiniert werden: Zuerst seine Belegung ändern. Beim Kopieren einer Figur
+entstehen eigenständige Exemplare mit neuen Kennungen; Vorlage und Kopie teilen
+kein veränderliches Inventar. Gegenstandsinhalte erzeugen keine automatischen
+Figurenboni und werden nicht als Beute ausgegeben. Öffentliche Wiki-Stammdaten
+übertragen dieses private Inventar nicht.
 
 1. **Spielleitermappe → Gegner und NPCs verwalten** öffnen.
 2. **Neue Kampagnenfigur** wählen, die Art **NPC** oder **Gegner** einstellen.

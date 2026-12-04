@@ -47,6 +47,7 @@ function ps_pen_paper_valid_wiki_config( $state ) {
 		if ( ! is_array( $category ) || ! isset( $category['id'], $category['name'] ) || ! is_int( $category['id'] ) || $category['id'] < 1 ||
 			! is_string( $category['name'] ) || '' === trim( $category['name'] ) || strlen( $category['name'] ) > 200 ) { return false; }
 	}
+	if ( array_key_exists( 'sync', $state ) && ! ps_pen_paper_valid_wiki_sync_policy( $state['sync'] ) ) { return false; }
 	return true;
 }
 
@@ -157,7 +158,31 @@ function ps_pen_paper_wiki_fingerprint( $wiki_id, $universe_id, $entry_id ) {
 
 function ps_pen_paper_wiki_public_html( $text ) {
 	// Escaping HTML alone would still let the_content execute shortcodes.
-	return wpautop( str_replace( array( '[', ']' ), array( '&#91;', '&#93;' ), esc_html( $text ) ) );
+	return wpautop( ps_pen_paper_wiki_public_text( $text ) );
+}
+
+function ps_pen_paper_wiki_public_text( $text ) {
+	return str_replace( array( '[', ']' ), array( '&#91;', '&#93;' ), esc_html( $text ) );
+}
+
+function ps_pen_paper_wiki_suspend_notifications() {
+	$state = array( 'callback' => array( Wiki::get_instance()->notifications, 'send_notifications' ), 'hooks' => array() );
+	foreach ( array( 'pre_post_update', 'post_updated' ) as $hook ) {
+		$priority = has_action( $hook, $state['callback'] );
+		if ( false !== $priority ) { remove_action( $hook, $state['callback'], $priority ); $state['hooks'][ $hook ] = $priority; }
+	}
+	return $state;
+}
+
+function ps_pen_paper_wiki_restore_notifications( $state ) {
+	foreach ( $state['hooks'] as $hook => $priority ) { add_action( $hook, $state['callback'], $priority, 'post_updated' === $hook ? 3 : 1 ); }
+}
+
+function ps_pen_paper_wiki_notify_committed( $state, $id, $before ) {
+	if ( ! $state['hooks'] ) { return; }
+	$after = get_post( $id );
+	if ( ! $before ) { $before = clone $after; $before->post_status = 'draft'; }
+	call_user_func( $state['callback'], $id, $after, $before );
 }
 
 function ps_pen_paper_valid_wiki_links( $state ) {
@@ -165,9 +190,10 @@ function ps_pen_paper_valid_wiki_links( $state ) {
 		! is_int( $state['revision'] ) || $state['revision'] < 0 || ! is_array( $state['links'] ) ||
 		count( $state['links'] ) > 200 || ( ! $state['revision'] && $state['links'] ) ) { return false; }
 	foreach ( $state['links'] as $target => $entry_id ) {
-		if ( ! is_string( $target ) || ! preg_match( '/^(?:scene:[1-9]\d{0,10}|field:[a-f0-9-]{36})$/D', $target ) ||
+		if ( ! is_string( $target ) || ! preg_match( '/^(?:scene:[1-9]\d{0,10}|(?:field|physics):[a-f0-9-]{36})$/D', $target ) ||
 			! is_int( $entry_id ) || $entry_id < 1 ) { return false; }
 		if ( 0 === strpos( $target, 'field:' ) && ! wp_is_uuid( substr( $target, 6 ) ) ) { return false; }
+		if ( 0 === strpos( $target, 'physics:' ) && ! wp_is_uuid( substr( $target, 8 ) ) ) { return false; }
 	}
 	return true;
 }
@@ -199,6 +225,7 @@ function ps_pen_paper_public_wiki_link_entry( $campaign, $entry_id ) {
 
 function ps_pen_paper_wiki_link_for_target( $campaign, $target ) {
 	if ( ! ps_pen_paper_can_access_site() || ! ps_pen_paper_can_view_campaign( $campaign ) ) { return ps_pen_paper_wiki_error(); }
+	if ( is_string( $target ) && 0 === strpos( $target, 'physics:' ) && ! ps_pen_paper_can_manage_campaign( $campaign ) ) { return null; }
 	if ( is_string( $target ) && 0 === strpos( $target, 'scene:' ) && ! ps_pen_paper_can_manage_campaign( $campaign ) ) {
 		$selection = ps_pen_paper_map_selection( $campaign );
 		$scene = ! is_wp_error( $selection ) && $selection['scene_id'] ? ps_pen_paper_get_scene( $campaign, $selection['scene_id'] ) : null;
@@ -225,6 +252,10 @@ function ps_pen_paper_save_wiki_link( $campaign, $target, $entry_id, $revision, 
 				if ( ! preg_match( '/^[1-9]\d{0,10}$/D', $id ) || is_wp_error( ps_pen_paper_get_scene( $campaign, (int) $id ) ) ) { return ps_pen_paper_wiki_error(); }
 			} elseif ( 0 === strpos( $target, 'field:' ) ) {
 				if ( ! in_array( substr( $target, 6 ), array_column( $rules['fields'], 'id' ), true ) ) { return ps_pen_paper_wiki_error(); }
+			} elseif ( 0 === strpos( $target, 'physics:' ) ) {
+				$reference = ps_pen_paper_campaign_physics_reference( $campaign );
+				if ( is_wp_error( $reference ) ) { return $reference; }
+				if ( ! isset( $reference['programs'][ substr( $target, 8 ) ] ) ) { return ps_pen_paper_wiki_error(); }
 			} else { return ps_pen_paper_wiki_error(); }
 			if ( is_wp_error( ps_pen_paper_public_wiki_link_entry( $campaign, $entry_id ) ) ) { return ps_pen_paper_wiki_error(); }
 		} elseif ( ! isset( $before['links'][ $target ] ) ) { return ps_pen_paper_wiki_error(); }
@@ -243,18 +274,18 @@ function ps_pen_paper_save_wiki_entry( $universe, $id, $input, $revision, $confi
 	}
 	if ( ! preg_match( '/^(0|[1-9]\d{0,10})$/D', $input['source_id'] ) || ! preg_match( '/^(0|[1-9]\d{0,10})$/D', $input['source_revision'] ) ) { return ps_pen_paper_wiki_error(); }
 	$wiki_id = 0; $term_ids = array(); $notify = false;
-	$notifications = array( Wiki::get_instance()->notifications, 'send_notifications' );
-	$notification_priority = has_action( 'pre_post_update', $notifications );
-	// PS Wiki otherwise mails subscribers before the transaction can commit.
-	if ( false !== $notification_priority ) { remove_action( 'pre_post_update', $notifications, $notification_priority ); }
+	$notifications = ps_pen_paper_wiki_suspend_notifications(); $notification_before = null;
 	try {
-		$result = ps_pen_paper_wiki_transaction( $universe, function () use ( $universe, &$id, $input, $revision, $config_revision, $publish, &$wiki_id, &$term_ids, &$notify ) {
+		$result = ps_pen_paper_wiki_transaction( $universe, function () use ( $universe, &$id, $input, $revision, $config_revision, $publish, &$wiki_id, &$term_ids, &$notify, &$notification_before ) {
 			global $wpdb;
 			$universe = ps_pen_paper_get_universe( $universe->ID ); $config = ps_pen_paper_wiki_config( $universe );
 			if ( is_wp_error( $config ) || ! $config['enabled'] || ! is_string( $config_revision ) || (string) $config['revision'] !== $config_revision || ! ps_pen_paper_wiki_config_terms_valid( $config ) ) { return ps_pen_paper_wiki_error(); }
 			if ( $id ) { clean_post_cache( $id ); }
 			$before = $id ? ps_pen_paper_get_wiki_entry( $universe, $id ) : ps_pen_paper_wiki_entry_default();
 			if ( is_wp_error( $before ) || ! is_string( $revision ) || (string) $before['revision'] !== $revision || ( $publish && ! $id ) ) { return ps_pen_paper_wiki_error(); }
+			if ( $id && '' !== get_post_meta( $before['wiki_id'], '_pspp_wiki_managed', true ) ) {
+				return new WP_Error( 'wiki_managed', __( 'Dieser Artikel verwendet den Stammdatenabgleich. Bitte verwalte seine Stammdaten im Abgleichbereich und redaktionellen Text direkt im Wiki.', 'ps-pen-paper' ) );
+			}
 			$after = $before; $after['revision']++;
 			if ( $publish ) {
 				foreach ( array( 'source_id', 'source_revision', 'title', 'content', 'category' ) as $key ) {
@@ -291,6 +322,7 @@ function ps_pen_paper_save_wiki_entry( $universe, $id, $input, $revision, $confi
 			}
 			$term_id = $config['categories'][ $after['category'] ]['id']; $term_ids[] = $term_id;
 			if ( $new || $publish ) {
+				$notification_before = $new ? null : get_post( $wiki_id );
 				$post = array( 'post_type' => 'psource_wiki', 'post_title' => $after['title'], 'post_content' => ps_pen_paper_wiki_public_html( $after['content'] ),
 					'post_status' => $publish ? 'publish' : 'draft', 'post_excerpt' => '', 'post_parent' => 0, 'post_password' => '', 'comment_status' => 'closed' );
 				if ( $new ) {
@@ -315,10 +347,10 @@ function ps_pen_paper_save_wiki_entry( $universe, $id, $input, $revision, $confi
 				array( 'kind' => $publish ? 'wiki_published' : 'wiki_prepared', 'visibility' => 'gm', 'recipient_id' => 0, 'fields' => array(), 'rules_revision' => 0 ), $new );
 		} );
 	} finally {
-		if ( false !== $notification_priority ) { add_action( 'pre_post_update', $notifications, $notification_priority, 1 ); }
+		ps_pen_paper_wiki_restore_notifications( $notifications );
 		foreach ( array( $id, $wiki_id ) as $cache_id ) { if ( is_int( $cache_id ) && $cache_id ) { clean_post_cache( $cache_id ); } }
 		if ( $term_ids ) { clean_term_cache( $term_ids, 'psource_wiki_category' ); }
 	}
-	if ( true === $result && $notify && false !== $notification_priority ) { call_user_func( $notifications, $wiki_id ); }
+	if ( true === $result && $notify ) { ps_pen_paper_wiki_notify_committed( $notifications, $wiki_id, $notification_before ); }
 	return is_wp_error( $result ) ? $result : $id;
 }

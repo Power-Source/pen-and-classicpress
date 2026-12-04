@@ -121,7 +121,7 @@ const fetch = async (url, options) => {
 	throw new Error(`Unexpected physics API URL: ${url}`);
 };
 vm.runInNewContext(fs.readFileSync(require.resolve('../assets/program-editor.js'), 'utf8'), {
-	document: { createElement: (tag) => new Element(tag), querySelectorAll: () => [root] },
+	document: { createElement: (tag) => new Element(tag), querySelectorAll: (selector) => selector === '[data-program-editor]' ? [root] : [] },
 	window, URL, fetch, structuredClone, TextEncoder
 });
 
@@ -354,7 +354,7 @@ vm.runInNewContext(fs.readFileSync(require.resolve('../assets/program-editor.js'
 	currencyRoot.dataset.programConfig = JSON.stringify(currencyConfig);
 	currencyRoot.app = new Element('div'); currencyRoot.append(currencyRoot.app);
 	vm.runInNewContext(fs.readFileSync(require.resolve('../assets/program-editor.js'), 'utf8'), {
-		document: { createElement: (tag) => new Element(tag), querySelectorAll: () => [currencyRoot] },
+		document: { createElement: (tag) => new Element(tag), querySelectorAll: (selector) => selector === '[data-program-editor]' ? [currencyRoot] : [] },
 		window, URL, fetch, structuredClone, TextEncoder
 	});
 	assert.equal(byText(currencyRoot, 'summary', 'Bisherige Regelcontainer verwalten'), undefined);
@@ -412,7 +412,7 @@ vm.runInNewContext(fs.readFileSync(require.resolve('../assets/program-editor.js'
 	const diceRoot = new Element('section');
 	diceRoot.dataset.programConfig = JSON.stringify(diceConfig); diceRoot.app = new Element('div'); diceRoot.append(diceRoot.app);
 	vm.runInNewContext(fs.readFileSync(require.resolve('../assets/program-editor.js'), 'utf8'), {
-		document: { createElement: (tag) => new Element(tag), querySelectorAll: () => [diceRoot] },
+		document: { createElement: (tag) => new Element(tag), querySelectorAll: (selector) => selector === '[data-program-editor]' ? [diceRoot] : [] },
 		window, URL, fetch, structuredClone, TextEncoder
 	});
 	let oldRoll = all(diceRoot).find((element) => element.class === 'pspp-program-step');
@@ -444,14 +444,18 @@ vm.runInNewContext(fs.readFileSync(require.resolve('../assets/program-editor.js'
 	];
 	chainConfig.program.steps = [
 		{ type: 'global', enabled: true, trigger: 'trigger-a', priority: 'before' },
-		{ type: 'effect', target: '', operator: 'subtract' }
+		{ type: 'effect', target: '', operator: 'subtract' },
+		{ type: 'value', operand: { type: 'symbol', value: watchedTag } }
 	];
 	const chainRoot = new Element('section');
 	chainRoot.dataset.programConfig = JSON.stringify(chainConfig); chainRoot.app = new Element('div'); chainRoot.append(chainRoot.app);
 	vm.runInNewContext(fs.readFileSync(require.resolve('../assets/program-editor.js'), 'utf8'), {
-		document: { createElement: (tag) => new Element(tag), querySelectorAll: () => [chainRoot] },
+		document: { createElement: (tag) => new Element(tag), querySelectorAll: (selector) => selector === '[data-program-editor]' ? [chainRoot] : [] },
 		window, URL, fetch, structuredClone, TextEncoder
 	});
+	const indexedOperand = all(chainRoot).find((element) => element.class === 'pspp-program-step' && byText(element, 'strong', '3. Wert oder Quelle'));
+	assert.equal(byText(indexedOperand, 'label', 'Quelle ').querySelector('select').value, 'symbol');
+	assert.equal(byText(indexedOperand, 'label', 'Indexwert auswählen ').querySelector('select').value, watchedTag);
 	let triggerSelect = all(chainRoot).find((element) => element.tag === 'label' && element.textContent === 'Auslöser ').querySelector('select');
 	triggerSelect.value = watchTrigger; triggerSelect.dispatch('change');
 	const watchSelect = all(chainRoot).find((element) => element.tag === 'label' && element.textContent === 'Überwachten Wert auswählen ').querySelector('select');

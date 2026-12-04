@@ -48,6 +48,9 @@ function ps_pen_paper_adventure_physics_context( $campaign, $character_id ) {
 	$aliases = $base_id ? ps_pen_paper_physics_shared_sources( (int) $universe->ID, array( $base_id ) ) : array();
 	if ( is_wp_error( $aliases ) ) { return $aliases; }
 	$locks = array_merge( array( (int) $universe->ID ), array_keys( $aliases ) );
+	$round = ps_pen_paper_play_round( (int) $campaign->ID );
+	if ( is_wp_error( $round ) ) { return $round; }
+	if ( $round ) { $locks[] = $round['source_id']; }
 	if ( $base_id ) { $locks[] = $base_id; }
 	return array( 'universe' => $universe, 'aliases' => $aliases, 'locks' => $locks, 'raw' => $raw );
 }

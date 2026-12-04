@@ -18,6 +18,9 @@ function wp_generate_uuid4() {
 	return sprintf( '00000000-0000-4000-8000-%012x', $next++ );
 }
 function ps_pen_paper_get_universe( $id ) { return (object) array( 'ID' => $id, 'post_type' => 'pspp_universe' ); }
+function ps_pen_paper_get_characters( $scope ) { return array(); }
+function ps_pen_paper_record_post( $id ) { return (object) array( 'ID' => $id, 'post_type' => 'pspp_character' ); }
+function ps_pen_paper_physics_campaign_document( $scope, $document ) { return $document; }
 function ps_pen_paper_can_manage_universe( $universe ) { return empty( $GLOBALS['not_universe_manager'] ); }
 function ps_pen_paper_universe_document( $id ) { return $GLOBALS['document']; }
 function ps_pen_paper_scope_epoch( $id ) { return 'epoch'; }
@@ -138,6 +141,8 @@ require dirname( __DIR__ ) . '/includes/universe-physics-triggers.php';
 require dirname( __DIR__ ) . '/includes/universe-time.php';
 require dirname( __DIR__ ) . '/includes/universe-physics-program.php';
 require dirname( __DIR__ ) . '/includes/universe-physics-execution.php';
+require dirname( __DIR__ ) . '/includes/entity-workshop.php';
+require dirname( __DIR__ ) . '/includes/physics-context.php';
 require dirname( __DIR__ ) . '/includes/import-prepare.php';
 
 function check_sync( $condition, $message ) {

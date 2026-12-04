@@ -860,8 +860,23 @@ Erstell- und Spielleiterrechte, Formularschutz und Revisionsprüfungen bleiben
 verbindlich; Spieler erhalten dadurch keine Verwaltungsrechte.
 Danach folgen Abenteuer-, Regel-/Universums- und Spielwelterweiterungen.
 Qualitätsprüfungen begleiten diese Arbeit, ersetzen sie aber nicht.
-Das Plugin unterstützt die Spielleitung; eine vollständige Game-Engine
-ist weiterhin kein Ziel.
+Die Universumsphysik wird zur gemeinsamen Ursache-Wirkungs-Engine:
+Spielaktionen liefern ihren Kontext, Regeln lesen verfügbare Spieldaten,
+berechnen und prüfen Wirkungen und speichern sie mit nachvollziehbarem
+Ausführungsbeleg. Spontane Regeln am Spieltisch und komplexe Vorbereitung
+verwenden dasselbe Modell. Die Spielleitung bleibt handlungsfähig; neue
+Regeln können während des Spiels entstehen. Schriftliche Spielregeln sind
+eigenständige, hierarchisch kategorisierte Einträge; Physikverweise sind
+optional und aktivieren keine Automatik. Der Tisch bietet Inventarbedingungen
+aus tatsächlich vorhandenen Exemplaren statt aus dem ganzen Katalog an.
+Manuelle Ausführungen und Spielereignisse verwenden eingefrorene Inventarfakten;
+veröffentlichte Rasterkarten liefern auch Abstände zwischen frei gewählten
+Objekt- und NSC-Markern. Die optionale hierarchische Wiki-Stammdatensynchronisierung
+ist je Datenbereich durch die Universumsleitung freigebbar. Numerische
+Eigenschaften konkreter Charakterinventare sind les- und schreibbar.
+Konkrete NPC-Kampagnenfiguren sind manuell als Handelnde/Ziele mit eigenen
+Werten, Eigenschaften und Inventaren eingebunden. Weitere Instanzwirkungen
+und die Live-NPC-Zuordnung automatischer Abenteuerreaktionen bleiben ausstehend.
 
 ### Reihenfolge der nächsten Schritte
 
@@ -1202,8 +1217,8 @@ Abenteuerabläufe in Phase 7.
 
 **Erster öffentlicher Ausbau seit 0.19.0.** PS Wiki liefert native Artikel,
 Kategorien, Suche, Frontend-Bearbeitung und Revisionen. Es ist derzeit kein
-privates Kampagnen-Wiki. Die Integration verwaltet ausschließlich separat
-gewählte öffentliche Titel/Texte; Spielregeln und Werte bleiben im Kern.
+privates Kampagnen-Wiki. Neben separat gewählten öffentlichen Titel/Texten
+gibt es einen ausdrücklich aktivierbaren Stammdatenabgleich.
 
 - [x] Wiki-Seiten mit einer Kampagne, einem Charakterfeld oder einer Szene
   verknüpfen, damit die passenden Erläuterungen schnell erreichbar sind.
@@ -1217,18 +1232,28 @@ gewählte öffentliche Titel/Texte; Spielregeln und Werte bleiben im Kern.
 - [x] Bestätigte Universumsvorlagen stabil mit Artikelentwürfen verbinden,
   daneben freie Welt-/Regelartikel erlauben. Keine zweite Zuordnung bei
   Umbenennung oder erneutem Angebot derselben Vorlage.
-- [x] Titel/Text ausdrücklich separat eingeben und Entwurf von bestätigter
-  Veröffentlichung trennen. Keine automatischen Kopien privater Beschreibungen,
-  Bilder, Geheimnisse, Werte, Eigenschaften oder Beutedaten.
+- [x] Im manuellen Verfahren Titel/Text ausdrücklich separat eingeben und
+  Entwurf von bestätigter Veröffentlichung trennen. Ohne zusätzliche
+  Stammdatenfreigabe keine automatischen Kopien von Quelldaten.
 - [x] Bestehende öffentliche Fassungen beim Vorbereiten von Änderungen
-  erhalten. Direkt im Wiki redaktionell geänderte Artikel nicht überschreiben;
-  diese werden vorerst dort weitergepflegt, ohne automatischen Abgleich.
+  erhalten. Redaktionell geänderte Ganztextartikel nicht überschreiben;
+  beim Stammdatenabgleich nur den adaptereigenen Abschnitt ersetzen.
 - [x] Kategorien, native Artikel, Zuordnungen und Pflichtprotokolle atomar
   speichern. Wiki-Benachrichtigungen erst nach erfolgreichem Commit.
 - [x] Anbindung pausieren und Zuordnungen bei fehlendem Plugin erhalten.
   Pausieren oder Deaktivieren löscht keine öffentlichen Inhalte.
-- [ ] Freie zusätzliche Kategorieebenen, umfangreichere Vorlage-Assistenten
-  und einen ausdrücklich geprüften Wiederabgleich redaktioneller Änderungen.
+- [x] Universumsweite Freigabe je Datenbereich: deaktiviert, nur vorbereiten
+  oder automatisch veröffentlichen. Schriftliche Spielgruppenregeln unabhängig
+  von Physik, bestätigte Bestiarium-/Itemvorlagen sowie aktive Basisnamen;
+  keine SL-Geheimnisse oder privaten Charakterfelder.
+- [x] Regelhierarchien und Katalogkategorien übernehmen, Artikel stabil
+  zuordnen und nur den gehashten Stammdatenabschnitt aktualisieren.
+  Redaktionelle Texte, eigene Titel und zusätzliche Kategorien erhalten.
+- [x] Aufträge mit den Quellen atomar speichern, nach dem Commit verarbeiten,
+  Fehler anzeigen und wiederholen. Veraltete Freigaben ablehnen;
+  zurückgenommene Quellen bei aktivem Abgleich als Entwürfe zurückziehen.
+- [ ] Umfangreichere Vorlage-Assistenten und redaktionelle Zusammenführung
+  für freie, nicht abschnittsweise verwaltete Artikel.
 - [ ] Private oder kampagnenspezifische Wikis erst nach einer durchgängigen
   Leserechte-Schnittstelle in PS Wiki. Kategorien und Links sind kein Schutz.
 
@@ -1244,6 +1269,32 @@ nicht mit einem grafischen Papierpuppen- oder Drag-and-drop-Editor.
 Bestände sind auf 100 einzelne Exemplare pro Charakter begrenzt.
 Grundwerte bleiben unverändert; unzulässige kombinierte Werte werden
 ausdrücklich gemeldet und lassen sich durch Ablegen reparieren.
+
+- [x] Inline-Werkstatt am geführten Tisch: Items und Bestiariumseinträge
+  im ausdrücklich gewählten, berechtigten Runden-/Kampagnen-/Universumsbereich
+  anlegen und weiterbearbeiten. Kampagnenkataloge an Runden vererben.
+- [x] Öffentliche Wiki-Einträge des konfigurierten Universums als Ausgangspunkt
+  verknüpfen; Namen, Tags und Kategorien geprüft übernehmen, ohne Fließtext
+  auszuführen oder Veröffentlichung einzuschalten. Termumbenennungen erhalten
+  bestehende Engine-Symbolkennungen.
+- [x] Tatsächlich angelegte Exemplare über Slots als Physikquellen lesen:
+  Identität, Eigenschaften einschließlich Zahlen, Tags und Kategorien;
+  inklusive eingefrorener Bestätigung und Belegprüfung.
+- [x] Eigene Slots an Items und Bestiarien; konkrete Exemplare über mehrere
+  Behälterebenen zuordnen, zyklusfrei und ohne Kopien im selben Inventar.
+  Freigaben, sichere Entnahme/Weitergabe, eigenständige Figurenkopien und
+  eingefrorene Physikquellen für konkrete Charakterinventare berücksichtigen.
+- [x] Numerische Eigenschaften konkreter Charakterinventare als Physikziele:
+  verschachtelte Exemplare, unveränderte Vorlagen und andere Exemplare,
+  verbindliche Vorschau, eingefrorene Belege, Reservierungsschutz und
+  atomare manuelle/automatische Ausführung einschließlich Gegenstandsverbrauch.
+- [x] Konkrete NPCs manuell als Handelnde/Ziele in Runden- und Kampagnenregeln:
+  eigene effektive Zahlenwerte, numerische Eigenschaften und Inventarwirkungen,
+  gemeinsame atomare Charakter-/NPC-Wirkungen, bereichsgebundene Auswahl,
+  eingefrorene Belege ohne Geheimnotizen und private Ausgaben an die Spielleitung.
+- [ ] Weitere Exemplarwirkungen und Live-NPC-Zuordnung automatischer Abenteuerreaktionen.
+- [ ] Die übrigen Frontend-Verwaltungen zur einheitlichen Werkstatt
+  mit konsistenter Bereichsnavigation zusammenführen.
 
 - Seit 0.13.0: private Personen-, Orts- und Notizkarten mit Kapitel- und
   Szenenverknüpfungen. Seit 0.17.0 ergänzen davon getrennte strukturierte

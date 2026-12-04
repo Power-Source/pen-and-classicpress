@@ -8,6 +8,237 @@ gespeicherte Regeln aufrufen. So kannst du gemeinsame Berechnungen wie
 Nahkampfschaden definieren und sie in Regeln für Waffen, Gegenstände,
 Bestiariumseinträge oder Situationen wiederverwenden.
 
+## Schriftliche Regeln zuerst
+
+Eine **Spielregel ist zunächst Text**. Das Regel-Handbuch funktioniert auch
+ohne Universumsverknüpfung und ohne Physikprogramm. Du kannst Regeln für
+Universum, Kampagne oder Runde anlegen, bearbeiten, durchsuchen und
+hierarchischen Kategorien zuordnen. Umbenennungen erhalten die Kennungen und
+Kategoriezuordnungen. Regeln sind entweder für die Spielgruppe oder nur für
+die Spielleitung sichtbar.
+
+Im Handbuch kannst du einer schriftlichen Regel **optional Physikbausteine**
+zuordnen. Die Verknüpfung aktiviert und startet nichts. Sie führt zum
+nachschlagbaren Ablauf; ausgeführt wird dieser weiterhin über den Generator
+oder einen ausdrücklich konfigurierten Ereignisauslöser. Im geführten Spiel
+entscheidet die Spielleitung auch über Ausnahmen und nicht automatisierte Fälle.
+
+## Am Spieltisch und in der Vorbereitung
+
+### Gemeinsam erfinden
+
+Über **Neu …** öffnet die Spielleitung eine Inline-Werkstatt, ohne den Tisch
+zu verlassen. Zuerst wählt sie ausdrücklich **Runde**, **Kampagne** oder
+**Universum**; sichtbar sind nur verwaltbare Geltungsbereiche. Anschließend
+stehen dieselben Gegenstands- und Bestiariumsformulare wie in der Vorbereitung
+zur Verfügung. Nach dem Speichern bleibt der Eintrag am Tisch weiter bearbeitbar.
+Schriftliche Regeln und der optionale Physikgenerator sind von dort erreichbar.
+
+Kampagnenvorlagen stehen auch den zugehörigen Runden zur Verfügung;
+Rundenvorlagen werden nicht in den Katalog anderer Runden übernommen.
+Für Items gelten die eingerichteten Slots und Seltenheitsstufen des gewählten
+Bereichs. Das vorhandene Inventar benötigt weiterhin PS Community.
+Ausgegebene Exemplare bleiben eigenständig. Bei geteilten Bögen gehört
+das Inventar weiterhin zum Universumscharakter: Der Katalog-Geltungsbereich
+ist keine zusätzliche Sperre für den Transport bereits ausgegebener Exemplare.
+
+Verknüpfte Wiki-Tags und Kategorien können zusammen mit den eigenen
+Tags für Inventarbedingungen und Ereignisse verwendet werden. Die lokale
+Symboltabelle speichert ihre Kennungen im gewählten Geltungsbereich;
+lokale Quellen verändern nicht die universumsweite Symboltabelle.
+
+### Werte angelegter Gegenstände
+
+Neben **Slot belegt** kann die Physik den Namen, die Eintragskennung,
+Eigenschaften, Tags und Kategorien des tatsächlich in diesem Slot
+angelegten Exemplars lesen. Ganze Zahlen in Eigenschaften werden dabei
+als Zahlen bereitgestellt. So lässt sich beispielsweise mit der Reichweite
+der tatsächlich angelegten Waffe rechnen, statt mit einer beliebigen
+Katalogvorlage. Die Quellenauswahl zeigt nur Eigenschaften angelegter
+Gegenstände am aktuellen Tisch.
+
+Leere Slots haben keine erfundenen Standardwerte: Namen und Eigenschaften
+sind dann nicht verfügbar; Tag-/Kategoriebedingungen ergeben `false`.
+Solche Rechnungen sollten zuerst die Slotbelegung prüfen. Bestätigungen
+und Protokolle binden diese Quellen an den eingefrorenen Inventarstand.
+Zusätzlich sind konkrete Inventarexemplare am aktuellen Tisch über ihre
+Kennung auswählbar, auch innerhalb verschachtelter Behälter. Die Physik liest
+ihren Namen, Zahlen-/Texteigenschaften, Lagerplatz und die Belegung eigener
+Slots. Diese Quellen verwenden keine Katalogwerte als Ersatz. Vor dem Lesen
+einer Eigenschaft nennt **Vorhanden** das weiterhin vorhandene Exemplar.
+Konkrete NPC-Kampagnenfiguren können ihre eigenen Slots und verschachtelten
+Inventare ebenfalls als handelnde oder betroffene Physikteilnehmer verwenden.
+
+### Eigenschaften konkreter Exemplare verändern
+
+Im Baustein **Wert verändern** sind die vorhandenen **numerischen Eigenschaften
+konkreter Inventarexemplare** als Ziele auswählbar. Das funktioniert auch in
+verschachtelten Behältern. Beispielsweise kann eine Regel die Haltbarkeit einer
+bestimmten Axt um `1` verringern. Die Vorlage und andere ausgegebene Äxte
+bleiben unverändert. Eine spätere Abfrage derselben Exemplarquelle im Ablauf
+liest bereits den berechneten neuen Wert.
+
+Die Auswahl bindet die Regel an die Exemplar-Kennung und an die handelnde
+oder betroffene Figur, nicht an einen Anzeigenamen. Die Quelle für einen
+angelegten Slot bleibt dagegen eine lesende Momentaufnahme. Namen, Texte,
+Tags und Lagerplätze sind keine numerischen Wirkungsziele. Es werden nur
+vorhandene ganzzahlige Eigenschaften im Bereich −1.000.000 bis 1.000.000
+verändert; neue Eigenschaften werden nicht stillschweigend angelegt.
+
+Die manuelle Übernahme entscheidet die Spielleitung über die verbindliche
+Vorschau. Geänderte Inventare machen diese ungültig. Offene Ausrüstungsanträge
+müssen zuerst geklärt werden; für Handel oder eine andere Gegenstandsnutzung
+reservierte Exemplare sind gesperrt. Die gerade bestätigte Gegenstandsnutzung
+darf ihre eigene Physik ausführen. Automatische Spielereignisse verwenden
+dieselben Wirkungen und Prüfungen. Bei einem Fehler bleiben auch gleichzeitig
+berechnete Figurenänderungen unverändert.
+
+Geteilte Inventare werden am bestehenden Universumsbasisbogen gespeichert.
+Eine automatische Gegenstandsnutzung erhält sowohl die Exemplarwirkung
+als auch ihren Verbrauch und Nutzungsbeleg. Inventaränderungen sind im
+Eigentümerprotokoll mit dem Physikbeleg verknüpft.
+
+### NPCs als Handelnde und Ziele
+
+Im Tischgenerator für **Runden- und Kampagnenregeln** erscheinen konkrete
+Bestiariumsfiguren mit dem Zusatz **NPC** in derselben Figurenauswahl wie
+Charaktere. Beide Rollen dürfen NPCs sein. Figuren anderer Kampagnen oder
+Runden und Universumsvorlagen sind keine austauschbaren Teilnehmer.
+
+Die Quellen **Handelnde/Betroffene Figur · NPC** liefern die eigenen Zahlenwerte,
+Eigenschaften, Art, vorhandene Stufe, Eintragskennung, Tags und Kategorien.
+Die Zahlenwerte berücksichtigen die konfigurierte Stufenentwicklung.
+**Wert verändern** kann diese Zahlenwerte, ganzzahlige Eigenschaften und
+numerische Eigenschaften konkreter NPC-Inventargegenstände verändern.
+Es gilt jeweils die Grenze von −1.000.000 bis 1.000.000; fehlende Werte werden
+nicht erfunden. Änderungen betreffen nur die ausgewählte Kampagnenfigur,
+nicht deren Universumsvorlage oder andere Figurenkopien.
+
+Auch gemischte Charakter-/NPC-Wirkungen werden gemeinsam bestätigt und
+vollständig zurückgerollt, wenn ein Teil nicht gespeichert werden kann.
+Geänderte NPC-Daten machen eine vorbereitete Übernahme ungültig.
+Der Beleg friert die benötigten NPC-Daten ohne Beschreibung und Geheimnotiz ein.
+Private Ausgaben an einen NPC erhält ausschließlich die Spielleitung.
+
+Diese Teilnehmerauswahl gilt zunächst für die manuelle Vorschau und Übernahme.
+Vorbereitete Abenteuerreaktionen behalten ihre bisherigen eingefrorenen
+Reaktionsdaten; sie werden nicht automatisch an eine lebende NPC-Figur gebunden.
+
+### Physikgenerator
+
+Die Universumsverwaltung ist die Werkstatt für komplexere Regeln,
+Basisberechnungen und Automatisierungen. Am geleiteten Spieltisch öffnet die
+Spielleitung den Generator über das **Universumsphysik-Icon im Spielheader**.
+Geschlossen belegt er keinen Platz auf der Spielfläche. Schließen oder Escape
+blendet ihn aus und erhält die aktuelle Bearbeitung; das ist noch kein Speichern.
+
+![Spielheader mit Regel-Handbuch, Physik-Icon und protokollierter Ausdauerwirkung](../images/43-physik-spielheader.png)
+
+Vor dem Speichern wählst du den **Geltungsbereich**:
+
+- **Nur diese Runde:** Die Regel bleibt auf diese Spielrunde beschränkt.
+- **Ganze Kampagne, einschließlich ihrer Runden:** Die Regel wird in den
+  zugehörigen Runden mitverwendet.
+- **Ganzes Universum, einschließlich anderer Kampagnen:** Die Regel gilt
+  universumsweit. Dafür sind Universums-Verwaltungsrechte erforderlich.
+
+Angeboten werden nur Bereiche, die du verwalten darfst. Übergeordnete Regeln
+erscheinen als wiederverwendbare Bausteine, können aber nicht aus dem
+untergeordneten Bereich heraus bearbeitet werden. Eine Rundenregel darf
+Kampagnen- und Universumsregeln aufrufen, nicht umgekehrt. Rundenregeln werden
+nicht in andere Runden kopiert.
+
+![Inline-Generator mit Geltungsbereich und Bausteinbibliothek](../images/44-physik-generator.png)
+
+### Eine neue Regel anwenden
+
+1. Namen, Beschreibung und Ablauf anlegen und **Physikregel speichern** wählen.
+2. **Vorschau mit Figuren am Tisch** öffnen und die handelnde sowie
+   gegebenenfalls eine andere betroffene Figur auswählen.
+3. Die Vorschau prüfen. Sie verändert noch keinen Spielstand.
+4. **Verbindliche Vorschau vorbereiten** wählen und den berechneten Ablauf
+   kontrollieren.
+5. Erst **Vorschau verbindlich übernehmen** speichert die Wirkungen und ihren
+   Ausführungsbeleg. Derselbe Übernahmebeleg kann nicht zweimal benutzt werden.
+
+Beispiel: Ein Sprung kostet zwei Ausdauer. Der Ablauf übernimmt die Zahl `2`,
+zieht sie vom Ausdauerfeld der handelnden Figur ab und gibt
+`Der Sprung kostet {Ergebnis} Ausdauer.` aus. Im geprüften Beispiel bleibt
+die Figur während der Vorschau bei **10 / 20**, nach der bestätigten Ausführung
+steht sie bei **8 / 20**.
+
+Bei gemeinsam genutzten Charakteren kann die Wirkung auch den zugehörigen
+Universumsbasisbogen verändern. Geänderte Regeln oder Spielstände machen eine
+veraltete verbindliche Vorschau ungültig; bereite sie dann erneut vor.
+Ungespeicherte Änderungen und laufende Anfragen werden beim Wechsel des
+Geltungsbereichs berücksichtigt.
+
+### Regeln nachschlagen und Verlauf lesen
+
+Das **Spielregel-Handbuch-Icon im Header** öffnet die geltenden Spielregeln.
+Die Spielleitung kann Physikregeln nach Text und Geltungsbereich filtern,
+ihre Abläufe lesen und aufgerufene Regeln direkt öffnen. Das Nachschlagen
+führt keine Regel aus. Die Bearbeitung des klassischen Regelwerks befindet
+sich darunter in einem getrennten aufklappbaren Bereich.
+
+**Verlauf** öffnet das Spielprotokoll. Einladungen und Rundenverwaltung stehen
+in den Werkzeugmenüs statt mitten auf der Spielfläche.
+
+Bei einer Rundensicherung werden benötigte Kampagnenregeln als fester
+Regelstand mitgesichert, einschließlich schriftlicher Regeln und ihrer
+Kategoriehierarchie; das stellt nicht die aktive Verbindung zur
+ursprünglichen Kampagne wieder her. Ein lokaler Export benötigt weiterhin
+das passende Universum für universumsweite Bausteine.
+
+### Tatsächliches Inventar und Rastertisch
+
+Die Tischpalette bietet Inventarbedingungen nur für Gegenstände, Tags und
+Kategorien an, die in den tatsächlichen Inventaren dieses Tisches vorkommen.
+Das gilt auch für die Universumsleitung. Universumsweite Katalogvorlagen
+werden dort nicht als konkrete Tischobjekte angeboten. Eine bereits
+gespeicherte Besitzbedingung ergibt nach dem Entfernen des Gegenstands
+`Nein`, statt die Regel unbenutzbar zu machen.
+
+Beispiel **„Mit Stock doppelt so weit springen“**: Grundweite als Variable
+speichern, die Besitzquelle für den entsprechenden Eintrag übernehmen,
+mit `Ja` vergleichen und im erfüllten Zweig die Grundweite mit `2`
+multiplizieren. Im anderen Zweig bleibt die Grundweite unverändert.
+Das ist eine frei gebaute Inventarbedingung, keine eingebaute Stock-Sonderregel.
+Manuelle Ausführungen und passende automatische Spielereignisse lesen dafür
+dieselben tatsächlichen Inventardaten.
+
+Rasterquellen lesen ausschließlich die veröffentlichte aktive Karte. In der
+Figurenvorschau wählst du Ausgangs- und Zielmarker ausdrücklich aus; sie dürfen
+auch NSCs oder Objekte ohne Spielerbesitzer sein. Die Luftlinie wird in
+**Hundertstel Rasterzellen, aufgerundet**, geliefert. `700` entspricht sieben
+Rasterzellen. Es werden weder Meter noch eine diagonale Bewegungsregel
+unterstellt. Ohne Raster oder passende Marker meldet die Berechnung einen
+Fehler. Bei automatischen Ereignissen ist eine besitzerbezogene Markerzuordnung
+nur möglich, wenn sie eindeutig ist.
+
+Inventar- und veröffentlichte Kartenänderungen machen vorbereitete
+Übernahmen ungültig. Ausführungsbelege frieren die verwendeten Daten ein und
+prüfen den Ablauf daraus nach; spätere Inventaränderungen schreiben alte
+Belege nicht um.
+
+### Noch offene Ausbaustufen
+
+Der Header-Generator verwendet das vorhandene Bausteinmodell. Eine vollständig
+situationsgeführte Oberfläche bleibt ein weiterer Ausbau. Inventarquellen
+liefern Besitzbedingungen, Slotbelegung, Namen, Avatarstatus und konkrete
+Eigenschaften. Numerische Exemplarwirkungen und manuelle NPC-Wirkungen sind
+angebunden; weitere Exemplaraktionen und die Live-NPC-Zuordnung automatischer
+Abenteuerreaktionen bleiben offen. Rasterquellen
+berechnen Daten, bewegen aber keine Marker automatisch.
+
+Öffentliche Wiki-Artikel können mit Physikregeln verknüpft werden.
+Für schriftliche Spielgruppenregeln, Bestiarium und Gegenstände gibt es
+zusätzlich einen hierarchischen Stammdatenabgleich; bei Basischarakteren
+wird ausschließlich der bestätigte Name übertragen. Die Universumsleitung
+wählt je Datenbereich zwischen deaktiviert, vorbereiten und automatisch
+veröffentlichen. Redaktioneller Text außerhalb des markierten Abschnitts
+bleibt erhalten. Einzelheiten stehen im [Weltlexikon-Handbuch](19-weltlexikon.md#stammdaten-automatisch-abgleichen).
+
 ## Physikregel erstellen
 
 Eine Physikregel hat einen Namen, eine Beschreibung und einen Ablauf aus

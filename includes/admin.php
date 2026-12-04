@@ -41,14 +41,14 @@ function ps_pen_paper_enqueue_admin_assets( $hook ) {
 	$url = plugin_dir_url( dirname( __DIR__ ) . '/ps-pen-paper.php' );
 	wp_enqueue_style( 'ps-pen-paper-admin', $url . 'assets/admin.css', array(), '0.7.1' );
 	wp_enqueue_style( 'ps-pen-paper-game', $url . 'assets/frontend.css', array(), '0.29.6' );
-	wp_enqueue_script( 'ps-pen-paper-admin', $url . 'assets/admin.js', array(), '1.0.40', true );
-	wp_enqueue_script( 'ps-pen-paper-program-editor', $url . 'assets/program-editor.js', array(), '0.1.27', true );
+	wp_enqueue_script( 'ps-pen-paper-admin', $url . 'assets/admin.js', array(), '1.0.41', true );
+	wp_enqueue_script( 'ps-pen-paper-program-editor', $url . 'assets/program-editor.js', array(), '0.1.33', true );
 	wp_enqueue_script( 'ps-pen-paper-style', $url . 'assets/styles.js', array(), '0.7.0', true );
 	wp_enqueue_script( 'ps-pen-paper-dice', $url . 'assets/dice.js', array( 'ps-pen-paper-admin' ), '0.7.0', true );
 	wp_enqueue_style( 'ps-pen-paper-maps', $url . 'assets/maps.css', array( 'ps-pen-paper-game' ), '0.15.0' );
 	wp_enqueue_script( 'ps-pen-paper-maps', $url . 'assets/maps.js', array(), '0.29.2', true );
 	wp_enqueue_style( 'ps-pen-paper-folio', $url . 'assets/folio.css', array( 'ps-pen-paper-game' ), '0.17.0' );
-	wp_enqueue_style( 'ps-pen-paper-equipment', $url . 'assets/equipment.css', array( 'ps-pen-paper-game' ), '1.0.28' );
+	wp_enqueue_style( 'ps-pen-paper-equipment', $url . 'assets/equipment.css', array( 'ps-pen-paper-game' ), '1.0.30' );
 	wp_enqueue_script( 'ps-pen-paper-character', $url . 'assets/character.js', array(), '0.1.0', true );
 }
 
@@ -156,6 +156,7 @@ function ps_pen_paper_handle_admin_action() {
 	}
 	if ( in_array( $operation, array( 'save_play_options', 'create_play_round', 'begin_solo_play', 'begin_group_play', 'change_play_round' ), true ) ) { ps_pen_paper_handle_play_action( $operation, $page_id, $scope_id ); }
 	if ( 'change_booking_link' === $operation ) { ps_pen_paper_handle_booking_action( $page_id, $scope_id ); }
+	if ( 'save_rulebook_entry' === $operation ) { ps_pen_paper_handle_rulebook_action(); }
 	if ( 'group_adventure' === $operation ) { ps_pen_paper_handle_adventure_group_action(); }
 	if ( 'leave_campaign' === $operation ) {
 		if ( ! ps_pen_paper_frontend_page( $page_id ) ) { ps_pen_paper_fail( __( 'Die Spielbereich-Seite ist nicht mehr verfügbar.', 'ps-pen-paper' ) ); }
@@ -175,7 +176,7 @@ function ps_pen_paper_handle_admin_action() {
 	if ( in_array( $operation, array( 'save_trade_policy', 'offer_trade', 'change_trade' ), true ) ) { ps_pen_paper_handle_trade_action( $operation ); }
 	if ( 'transfer_campaign_assets' === $operation ) { ps_pen_paper_handle_transfer_action(); }
 	if ( 'save_wiki_link' === $operation ) { ps_pen_paper_handle_wiki_link_action(); }
-	if ( in_array( $operation, array( 'configure_wiki', 'prepare_wiki', 'publish_wiki' ), true ) ) { ps_pen_paper_handle_wiki_action( $operation ); }
+	if ( in_array( $operation, array( 'configure_wiki', 'prepare_wiki', 'publish_wiki', 'configure_wiki_sync', 'retry_wiki_sync', 'publish_wiki_sync' ), true ) ) { ps_pen_paper_handle_wiki_action( $operation ); }
 	if ( in_array( $operation, array( 'save_loot_table', 'roll_loot', 'award_loot' ), true ) ) { ps_pen_paper_handle_loot_action( $operation ); }
 	if ( in_array( $operation, array( 'save_npc', 'submit_universe_npc', 'offer_npc', 'copy_npc', 'approve_npc' ), true ) ) {
 		ps_pen_paper_handle_npc_action( $operation );
@@ -662,7 +663,7 @@ function ps_pen_paper_render_campaign( $campaign ) {
 		<?php ps_pen_paper_render_dice( $campaign ); ?>
 	</div>
 	<?php ps_pen_paper_render_characters( $campaign ); ?>
-	<?php ps_pen_paper_render_rules( $campaign, $can_manage ); ?>
+	<?php ps_pen_paper_render_game_rulebook( $campaign ); ps_pen_paper_render_rules( $campaign, $can_manage ); ?>
 	<?php if ( $can_physics ) : ?><section id="pspp-campaign-physics" class="pspp-game"><?php ps_pen_paper_render_campaign_physics( $campaign ); ?></section><?php endif; ?>
 	<?php if ( $can_manage ) : ?><section id="pspp-story" class="pspp-game"><?php ps_pen_paper_render_story( $campaign, 0 ); ?></section><?php endif; ?>
 	<?php if ( $can_manage ) : ?><section id="pspp-folio" class="pspp-game"><?php ps_pen_paper_render_folio( $campaign, 0 ); ?></section><?php endif; ?>

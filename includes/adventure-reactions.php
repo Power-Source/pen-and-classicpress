@@ -72,8 +72,8 @@ function ps_pen_paper_prepare_adventure_reaction( $campaign, $input, $states, $r
 		$expression = $parsed['expression'];
 	}
 	$reaction_npc = array( 'name' => $npc['npc']['name'], 'kind' => $npc['npc']['kind'], 'value' => $value,
-		'tags' => $npc['npc']['tags'] ?? array() );
-	if ( isset( $npc['npc']['categories'] ) ) { $reaction_npc['categories'] = $npc['npc']['categories']; }
+		'tags' => ps_pen_paper_entity_tags( $npc['npc'] ) );
+	if ( isset( $npc['npc']['categories'] ) || isset( $npc['npc']['wiki'] ) ) { $reaction_npc['categories'] = ps_pen_paper_entity_tags( $npc['npc'], 'categories' ); }
 	if ( isset( $npc['npc']['entry_tag'] ) ) { $reaction_npc['entry_tag'] = $npc['npc']['entry_tag']; }
 	$reaction = array( 'npc' => $reaction_npc,
 		'expression' => $expression, 'threshold' => (int) $input['threshold'], 'when' => $input['when'],
@@ -129,7 +129,7 @@ function ps_pen_paper_valid_adventure_reaction_result( $reaction, $result, $snap
 	if ( is_wp_error( $expected ) ) { return false; }
 	if ( array_key_exists( 'physics', $result ) ) {
 		$physics = $result['physics'];
-		if ( ! is_array( $physics ) || ! in_array( $physics['version'] ?? null, array( 3, 4, 5, 6, 7, 8, 9, 10, 11 ), true ) ||
+		if ( ! is_array( $physics ) || ! in_array( $physics['version'] ?? null, array( 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 ), true ) ||
 			! is_array( $physics['rules'] ?? null ) ) { return false; }
 		$event = array( 'visibility' => 'gm', 'recipient_id' => 0, 'before' => array( 'revision' => 0 ),
 			'after' => array( 'revision' => 0 ), 'fields' => array(),

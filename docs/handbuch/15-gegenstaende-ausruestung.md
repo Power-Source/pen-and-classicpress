@@ -10,6 +10,7 @@
 - [Verbrauchsgüter und Gegenstandswirkungen](#verbrauchsgüter-und-gegenstandswirkungen)
 - [Aktionen im Profil außerhalb des Spiels](#aktionen-im-profil-außerhalb-des-spiels)
 - [Ausrüstung auswählen und freigeben](#ausrüstung-auswählen-und-freigeben)
+- [Eigene Slots und verschachtelte Behälter](#eigene-slots-und-verschachtelte-behälter)
 - [Grenzen, Fehlerbehebung und Deaktivierung](#grenzen-fehlerbehebung-und-deaktivierung)
 - [Gegenstände entziehen / entfernen](#gegenstände-entziehen--entfernen)
 
@@ -166,11 +167,10 @@ entfällt der Bonus. Ein Gegenstand im Inventar allein verändert keine Werte.
 
 ![Tatsächlich angelegte Nebelhafen-Vorlagen mit freien Seltenheiten und geschützter Grafik](../images/19-gegenstandskatalog.png)
 
-Neue Gegenstände werden im zugeordneten Universum angelegt oder vorgeschlagen;
-die Universumsleitung entscheidet in den Charaktervorgaben, ob Vorschläge
-freigegeben werden müssen. Bereits vorhandene lokale Kampagnenvorlagen bleiben
-sichtbar und verwendbar. Ohne zugeordnetes Universum können keine neuen
-Gegenstandsvorlagen angelegt werden.
+Die Spielleitung kann Vorlagen lokal für eine Kampagne oder Runde anlegen.
+Runden übernehmen auch den Katalog ihrer Ausgangskampagne. Universumsvorlagen
+werden im Universum angelegt oder vorgeschlagen; die Universumsleitung
+entscheidet in den Charaktervorgaben, ob Vorschläge freigegeben werden müssen.
 Die Universumsleitung kann Vorlagen direkt unter **Universen → Universum öffnen →
 Itemkatalog → Neue Gegenstandsvorlage** anlegen; dafür muss
 keine Kampagne angelegt werden. Eine Kampagnenleitung öffnet dagegen im
@@ -211,6 +211,32 @@ Ausrüstungswechsel zählen Boni abgelegter und neu angelegter Gegenstände
 nicht für diese Prüfung. Sinkt der Wert später, wird vorhandene Ausrüstung
 nicht automatisch abgelegt. Die Voraussetzung gehört zum ausgegebenen
 Exemplar und ändert sich nicht nachträglich mit der Vorlage.
+
+### Eigene Slots und verschachtelte Behälter
+
+Unter **Eigene Slots & Behälter** erhält eine Gegenstandsvorlage bis zu
+30 eigene Slots, je Zeile `Kennung | Bezeichnung | Gegenstandstyp`.
+Beispiel: `fach | Innenfach | *`. Der Typ `*` nimmt jeden Gegenstandstyp auf;
+ein bestimmter Typ beschränkt die Belegung. Jeder Slot fasst ein Exemplar.
+
+Im Inventar wählst du unter **Exemplar zuordnen / umpacken** ein vorhandenes
+Exemplar und seinen neuen Platz. Ein eingesetztes Item kann selbst Slots
+besitzen: Tasche → Beutel → Edelstein ist damit möglich. Der angezeigte
+Lagerpfad zeigt die gesamte Zuordnung. **Loses Inventar** nimmt das Exemplar
+wieder heraus. Belegte Zielslots zuerst leeren.
+
+Alle Ebenen gehören zur bestehenden Grenze von 100 Exemplaren pro Inventar.
+Ein Exemplar existiert nur einmal; Zyklen, Selbstbelegung, unpassende Typen
+und doppelte Slotbelegung werden abgelehnt. Umpacken folgt derselben
+Freigabe- und Profilpolitik wie Ausrüstung. Bis zur Freigabe bleibt der
+aktive Stand wirksam. Nur die direkt am Charakter angelegte Ausrüstung
+liefert native Boni, nicht der Inhalt ihrer Behälter.
+
+Vor Verbrauch, Weitergabe oder Entfernen muss ein Exemplar aus seinem
+Behälter genommen und seine eigene Slotbelegung geleert werden. Reservierte
+Handelsgegenstände können nicht umgepackt oder als Behälter befüllt werden.
+Bereits ausgegebene Items behalten ihre eigenen Slotdefinitionen, auch wenn
+die Vorlage später geändert wird.
 
 ### Verbrauchsgüter und Gegenstandswirkungen
 

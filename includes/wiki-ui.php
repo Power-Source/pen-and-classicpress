@@ -29,10 +29,10 @@ function ps_pen_paper_handle_wiki_link_action() {
 	wp_safe_redirect( $url . '#pspp-wiki-links' ); exit;
 }
 
-function ps_pen_paper_render_wiki_target_link( $campaign, $target ) {
+function ps_pen_paper_render_wiki_target_link( $campaign, $target, $new_tab = false ) {
 	$link = ps_pen_paper_wiki_link_for_target( $campaign, $target );
 	if ( is_wp_error( $link ) ) { echo '<span role="alert">' . esc_html__( 'Lexikonverknüpfung nicht verfügbar.', 'ps-pen-paper' ) . '</span>'; }
-	elseif ( $link ) { echo '<a href="' . esc_url( $link['url'] ) . '">' . esc_html( $link['title'] ) . '</a>'; }
+	elseif ( $link ) { echo '<a href="' . esc_url( $link['url'] ) . '"' . ( $new_tab ? ' target="_blank" rel="noopener noreferrer"' : '' ) . '>' . esc_html( $link['title'] ) . '</a>'; }
 }
 
 function ps_pen_paper_render_campaign_wiki_links( $campaign, $page_id ) {
@@ -41,7 +41,7 @@ function ps_pen_paper_render_campaign_wiki_links( $campaign, $page_id ) {
 	$link = ps_pen_paper_get_universe_link( $campaign->ID );
 	if ( is_wp_error( $state ) || is_wp_error( $link ) ) { echo '<p role="alert">' . esc_html__( 'Lexikonverknüpfungen sind nicht verfügbar.', 'ps-pen-paper' ) . '</p>'; return; }
 	?><section id="pspp-wiki-links"><h3><?php esc_html_e( 'Lexikonverknüpfungen', 'ps-pen-paper' ); ?></h3>
-	<p><?php esc_html_e( 'Verknüpfe Szenen oder Charakterfelder mit öffentlichen Artikeln des zugeordneten Universums. Die Verknüpfung veröffentlicht keine Kampagnendaten und vergibt keine Rechte.', 'ps-pen-paper' ); ?></p>
+	<p><?php esc_html_e( 'Verknüpfe Szenen, Charakterfelder oder Physikregeln mit öffentlichen Artikeln des zugeordneten Universums. Die Verknüpfung veröffentlicht keine Kampagnendaten und vergibt keine Rechte.', 'ps-pen-paper' ); ?></p>
 	<?php if ( ! $link['universe_id'] || ! ps_pen_paper_wiki_available() ) : ?>
 		<p><?php esc_html_e( 'Ein zugeordnetes Universum und PS Wiki sind erforderlich.', 'ps-pen-paper' ); ?></p>
 	<?php else :
@@ -52,6 +52,9 @@ function ps_pen_paper_render_campaign_wiki_links( $campaign, $page_id ) {
 			$targets[ 'scene:' . $post->ID ] = __( 'Szene:', 'ps-pen-paper' ) . ' ' . $scene['draft']['title'];
 		}
 		foreach ( $rules['fields'] as $field ) { $targets[ 'field:' . $field['id'] ] = __( 'Charakterfeld:', 'ps-pen-paper' ) . ' ' . $field['label']; }
+		$reference = ps_pen_paper_campaign_physics_reference( $campaign );
+		if ( is_wp_error( $reference ) ) { echo '<p role="alert">' . esc_html( $reference->get_error_message() ) . '</p></section>'; return; }
+		foreach ( $reference['programs'] as $id => $program ) { $targets[ 'physics:' . $id ] = __( 'Physikregel:', 'ps-pen-paper' ) . ' ' . $program['name']; }
 		$entries = array();
 		foreach ( get_posts( array( 'post_type' => 'pspp_wiki_entry', 'post_status' => 'private', 'post_parent' => $link['universe_id'], 'posts_per_page' => -1 ) ) as $post ) {
 			$entry = ps_pen_paper_public_wiki_link_entry( $campaign, (int) $post->ID );
@@ -67,7 +70,7 @@ function ps_pen_paper_render_campaign_wiki_links( $campaign, $page_id ) {
 		if ( $targets && $entries ) :
 			ps_pen_paper_form_start( 'save_wiki_link', 'pspp_campaign_' . $campaign->ID, $campaign->ID, $page_id ); ?>
 			<input type="hidden" name="wiki_link_revision" value="<?php echo esc_attr( $state['revision'] ); ?>"><input type="hidden" name="wiki_link_rules_revision" value="<?php echo esc_attr( $rules['revision'] ); ?>">
-			<label><?php esc_html_e( 'Szene oder Feld', 'ps-pen-paper' ); ?><select name="wiki_link_target"><?php foreach ( $targets as $target => $label ) : ?><option value="<?php echo esc_attr( $target ); ?>"><?php echo esc_html( $label ); ?></option><?php endforeach; ?></select></label>
+			<label><?php esc_html_e( 'Szene, Feld oder Physikregel', 'ps-pen-paper' ); ?><select name="wiki_link_target"><?php foreach ( $targets as $target => $label ) : ?><option value="<?php echo esc_attr( $target ); ?>"><?php echo esc_html( $label ); ?></option><?php endforeach; ?></select></label>
 			<label><?php esc_html_e( 'Öffentlicher Artikel', 'ps-pen-paper' ); ?><select name="wiki_link_entry"><?php foreach ( $entries as $entry_id => $title ) : ?><option value="<?php echo esc_attr( $entry_id ); ?>"><?php echo esc_html( $title ); ?></option><?php endforeach; ?></select></label>
 			<button type="submit"><?php esc_html_e( 'Verknüpfung speichern', 'ps-pen-paper' ); ?></button></form>
 		<?php endif;
@@ -88,11 +91,23 @@ function ps_pen_paper_handle_wiki_action( $operation ) {
 		$input['source_id'] = $parts[1]; $input['source_revision'] = $parts[2];
 	}
 	if ( 'complete' !== ps_pen_paper_posted_text( 'wiki_complete' ) ) { ps_pen_paper_fail( __( 'Das Lexikonformular wurde nicht vollständig übertragen.', 'ps-pen-paper' ) ); }
-	$result = 'configure_wiki' === $operation
+	if ( in_array( $operation, array( 'configure_wiki_sync', 'retry_wiki_sync', 'publish_wiki_sync' ), true ) ) {
+		if ( 'confirmed' !== ps_pen_paper_posted_text( 'wiki_confirmation' ) ) { ps_pen_paper_fail( ps_pen_paper_wiki_error()->get_error_message() ); }
+		if ( 'publish_wiki_sync' === $operation && ! $entry_id ) { ps_pen_paper_fail( ps_pen_paper_wiki_sync_error()->get_error_message() ); }
+		$config = ps_pen_paper_wiki_config( $universe );
+		if ( is_wp_error( $config ) || (string) $config['revision'] !== ps_pen_paper_posted_text( 'wiki_config_revision' ) ) { ps_pen_paper_fail( ps_pen_paper_wiki_error()->get_error_message() ); }
+		$result = 'configure_wiki_sync' === $operation
+			? ps_pen_paper_configure_wiki_sync( $universe, $input, ps_pen_paper_posted_text( 'wiki_config_revision' ), 'confirmed' )
+			: ps_pen_paper_run_wiki_sync( (int) $universe->ID, 'publish_wiki_sync' === $operation ? $entry_id : 0, ps_pen_paper_posted_text( 'wiki_managed_revision' ) );
+		if ( true === $result ) { delete_post_meta( $universe->ID, '_pspp_wiki_sync_error' ); }
+		$entry_id = 0;
+	} else {
+		$result = 'configure_wiki' === $operation
 		? ps_pen_paper_configure_wiki( $universe, $input, ps_pen_paper_posted_text( 'wiki_config_revision' ), ps_pen_paper_posted_text( 'wiki_confirmation' ) )
 		: ps_pen_paper_save_wiki_entry( $universe, $entry_id, $input, ps_pen_paper_posted_text( 'wiki_revision' ), ps_pen_paper_posted_text( 'wiki_config_revision' ), ps_pen_paper_posted_text( 'wiki_confirmation' ), 'publish_wiki' === $operation );
+		if ( 'configure_wiki' !== $operation && ! is_wp_error( $result ) ) { $entry_id = $result; }
+	}
 	if ( is_wp_error( $result ) ) { ps_pen_paper_fail( $result->get_error_message() ); }
-	if ( 'configure_wiki' !== $operation ) { $entry_id = $result; }
 	wp_safe_redirect( ps_pen_paper_wiki_url( $universe, $page_id, $entry_id ) );
 	exit;
 }
@@ -102,7 +117,13 @@ function ps_pen_paper_render_wiki_snapshot( $state ) {
 	if ( isset( $state['enabled'] ) ) {
 		echo '<h4>' . esc_html( $state['name'] ) . '</h4><p>' . esc_html( $state['enabled'] ? __( 'Anbindung aktiv', 'ps-pen-paper' ) : __( 'Anbindung pausiert', 'ps-pen-paper' ) ) . '</p><ul>';
 		foreach ( $state['categories'] as $category ) { echo '<li>' . esc_html( $category['name'] ) . '</li>'; }
-		echo '</ul>'; return;
+		echo '</ul>';
+		if ( isset( $state['sync'] ) ) {
+			echo '<ul>';
+			foreach ( ps_pen_paper_wiki_sync_domains() as $domain => $label ) { echo '<li>' . esc_html( $label . ': ' . ps_pen_paper_wiki_sync_modes()[ $state['sync'][ $domain ] ] ) . '</li>'; }
+			echo '</ul>';
+		}
+		return;
 	}
 	echo '<h4>' . esc_html( $state['title'] ) . '</h4><p class="pspp-multiline">' . esc_html( $state['content'] ) . '</p>';
 	echo '<p>' . esc_html( $state['published'] ? __( 'Dieser vorbereitete Stand wurde veröffentlicht.', 'ps-pen-paper' ) : __( 'Vorbereitet – noch nicht über diese Freigabe veröffentlicht. Eine bestehende öffentliche Fassung bleibt unverändert.', 'ps-pen-paper' ) ) . '</p>';
@@ -123,7 +144,7 @@ function ps_pen_paper_render_wiki( $universe, $page_id ) {
 	if ( is_wp_error( $config ) ) { echo '<p role="alert">' . esc_html( $config->get_error_message() ) . '</p>'; return; }
 	?>
 	<section id="pspp-wiki" class="pspp-npcs"><h2><?php esc_html_e( 'Öffentliches Weltlexikon · PS Wiki', 'ps-pen-paper' ); ?></h2>
-	<p><?php esc_html_e( 'Optionales öffentliches Lexikon, kein privates Kampagnen-Wiki. Nur separat eingegebene öffentliche Namen und Texte werden übertragen. Geheimnisse, Bilder, Eigenschaften, Werte, Beutetabellen und interne Universumsbeschreibungen werden niemals automatisch übernommen.', 'ps-pen-paper' ); ?></p>
+	<p><?php esc_html_e( 'Optionales öffentliches Lexikon, kein privates Kampagnen-Wiki. Standardmäßig werden nur separat freigegebene Artikeltexte übertragen. Die Universumsleitung kann zusätzlich je Datenbereich einen automatischen Stammdatenabgleich aktivieren. SL-Geheimnisse, private Charakterfelder, Inventare, Beutetabellen, Bilder und interne Universumsbeschreibungen werden dabei nicht übertragen.', 'ps-pen-paper' ); ?></p>
 	<?php if ( ! ps_pen_paper_wiki_available() ) : ?>
 		<p role="alert"><?php esc_html_e( 'Aktives PS Wiki mit Kategorien wird benötigt. Gespeicherte Zuordnungen bleiben erhalten; die Runde bleibt ohne Wiki spielbar.', 'ps-pen-paper' ); ?></p></section>
 		<?php return;
@@ -152,6 +173,7 @@ function ps_pen_paper_render_wiki( $universe, $page_id ) {
 		if ( is_wp_error( $link ) ) { echo '<p role="alert">' . esc_html( $link->get_error_message() ) . '</p>'; }
 		else { echo '<p><a href="' . esc_url( $link ) . '">' . esc_html__( 'Öffentliche Lexikonkategorie öffnen', 'ps-pen-paper' ) . '</a></p>'; }
 	endif; ?>
+	<?php if ( $config['revision'] ) { ps_pen_paper_render_wiki_sync( $universe, $config, $page_id ); } ?>
 	<h3><?php esc_html_e( 'Zugeordnete Artikel', 'ps-pen-paper' ); ?></h3>
 	<ul><?php foreach ( $entries as $entry_id => $entry ) : ?><li><a href="<?php echo esc_url( ps_pen_paper_wiki_url( $universe, $page_id, $entry_id ) ); ?>"><?php echo esc_html( $entry['title'] ); ?></a></li><?php endforeach; ?></ul>
 	<?php if ( ! $config['enabled'] ) : ?><p><?php esc_html_e( 'Aktiviere die Anbindung, um Artikel vorzubereiten oder freizugeben.', 'ps-pen-paper' ); ?></p></details></section><?php return; endif;
@@ -160,6 +182,10 @@ function ps_pen_paper_render_wiki( $universe, $page_id ) {
 	?>
 	<p><a href="<?php echo esc_url( ps_pen_paper_wiki_url( $universe, $page_id ) ); ?>"><?php esc_html_e( 'Neuen Artikel vorbereiten', 'ps-pen-paper' ); ?></a></p>
 	<?php if ( $id ) :
+		if ( '' !== get_post_meta( $state['wiki_id'], '_pspp_wiki_managed', true ) ) {
+			echo '<p>' . esc_html__( 'Dieser zugeordnete Artikel verwendet jetzt den Stammdatenabgleich. Bitte öffne dessen Bereich oben. Redaktionellen Text direkt im Wiki bearbeiten; die bisherigen Artikelverknüpfungen bleiben erhalten.', 'ps-pen-paper' ) . '</p></details></section>';
+			return;
+		}
 		ps_pen_paper_render_wiki_snapshot( $state );
 		$fingerprint = ps_pen_paper_wiki_fingerprint( $state['wiki_id'], $universe->ID, $id );
 		$conflict = is_wp_error( $fingerprint ) || $fingerprint !== $state['fingerprint'];
@@ -190,5 +216,48 @@ function ps_pen_paper_render_wiki( $universe, $page_id ) {
 		<button type="submit"><?php esc_html_e( 'Artikelentwurf vorbereiten', 'ps-pen-paper' ); ?></button>
 	</form>
 	</details></section>
+	<?php
+}
+
+function ps_pen_paper_wiki_sync_modes() {
+	return array( 'off' => __( 'Deaktiviert', 'ps-pen-paper' ), 'prepare' => __( 'Nur vorbereiten', 'ps-pen-paper' ), 'publish' => __( 'Automatisch veröffentlichen', 'ps-pen-paper' ) );
+}
+
+function ps_pen_paper_render_wiki_sync( $universe, $config, $page_id ) {
+	$policy = $config['sync'] ?? ps_pen_paper_wiki_sync_default();
+	$error = get_post_meta( $universe->ID, '_pspp_wiki_sync_error', true );
+	?>
+	<details class="pspp-fold"><summary><?php esc_html_e( 'Automatischer Stammdatenabgleich', 'ps-pen-paper' ); ?></summary>
+	<p><?php esc_html_e( 'Die Freigabe gilt universumsweit für alle bestätigten Einträge des gewählten Bereichs. Regeln umfassen auch Spielgruppenregeln verknüpfter Kampagnen und Runden, aber keine SL-Regeln oder privaten Physikprogramme. Bestiarium und Gegenstände übertragen Namen, Beschreibung, Eigenschaften, Zahlenwerte, Tags und Kategorien bestätigter Universumsvorlagen. Bei Charakteren wird ausschließlich der bestätigte Basisname übertragen, kein Benutzerkonto und kein privates Charakterfeld.', 'ps-pen-paper' ); ?></p>
+	<p><?php esc_html_e( 'Im Modus „Nur vorbereiten“ bleibt ein bereits öffentlicher Artikel bis zur Freigabe unverändert. Neue Artikel sind Wiki-Entwürfe; ihre Kategorien sind trotzdem öffentlich. Der markierte Stammdatenabschnitt gehört dem Adapter. Eigenen Text davor oder dahinter ergänzen. Deaktivieren oder Pausieren lässt bestehende Veröffentlichungen unverändert. Bei aktivem Abgleich werden entfernte oder nicht mehr freigegebene Quellen zu Entwürfen zurückgezogen; alte Wiki-Revisionen bleiben erhalten.', 'ps-pen-paper' ); ?></p>
+	<?php if ( $error ) : ?><p role="alert"><?php echo esc_html( $error ); ?></p><?php endif;
+	ps_pen_paper_form_start( 'configure_wiki_sync', 'pspp_campaign_' . $universe->ID, $universe->ID, $page_id ); ps_pen_paper_render_wiki_hidden( $config );
+	foreach ( ps_pen_paper_wiki_sync_domains() as $domain => $label ) : ?>
+		<label><?php echo esc_html( $label ); ?><select name="wiki[<?php echo esc_attr( $domain ); ?>]">
+			<?php foreach ( ps_pen_paper_wiki_sync_modes() as $mode => $caption ) : ?><option value="<?php echo esc_attr( $mode ); ?>" <?php selected( $policy[ $domain ], $mode ); ?>><?php echo esc_html( $caption ); ?></option><?php endforeach; ?>
+		</select></label>
+	<?php endforeach; ?>
+	<label class="pspp-check"><input type="checkbox" name="wiki_confirmation" value="confirmed" required><?php esc_html_e( 'Alle oben beschriebenen Stammdaten dieser Bereiche dürfen in öffentliche Wiki-Artikel gelangen. Die gewählten Modi gelten auch für künftig bestätigte Einträge und Änderungen.', 'ps-pen-paper' ); ?></label>
+	<button type="submit"><?php esc_html_e( 'Stammdatenfreigabe speichern', 'ps-pen-paper' ); ?></button></form>
+	<?php ps_pen_paper_form_start( 'retry_wiki_sync', 'pspp_campaign_' . $universe->ID, $universe->ID, $page_id ); ps_pen_paper_render_wiki_hidden( $config ); ?>
+	<label class="pspp-check"><input type="checkbox" name="wiki_confirmation" value="confirmed" required><?php esc_html_e( 'Aktuelle Quellen nach den gespeicherten Freigaben erneut abgleichen.', 'ps-pen-paper' ); ?></label>
+	<button type="submit"><?php esc_html_e( 'Jetzt abgleichen / erneut versuchen', 'ps-pen-paper' ); ?></button></form>
+	<?php foreach ( ps_pen_paper_wiki_managed_articles( (int) $universe->ID ) as $article ) :
+		$state = get_post_meta( $article->ID, '_pspp_wiki_managed', true );
+		if ( ! ps_pen_paper_valid_wiki_managed_state( $state ) || (int) $universe->ID !== $state['owner'][0] ) { echo '<p role="alert">' . esc_html( ps_pen_paper_wiki_sync_error()->get_error_message() ) . '</p>'; continue; }
+		?>
+		<details class="pspp-fold"><summary><?php echo esc_html( $article->post_title ); ?></summary>
+		<?php if ( 'publish' === $article->post_status && '' === $article->post_password ) : ?><p><a href="<?php echo esc_url( get_permalink( $article->ID ) ); ?>"><?php esc_html_e( 'Wiki-Artikel öffnen', 'ps-pen-paper' ); ?></a></p><?php endif; ?>
+		<?php if ( null !== $state['pending'] ) :
+			echo wp_kses_post( $state['pending']['section'] );
+			ps_pen_paper_form_start( 'publish_wiki_sync', 'pspp_campaign_' . $universe->ID, $universe->ID, $page_id ); ps_pen_paper_render_wiki_hidden( $config ); ?>
+			<input type="hidden" name="wiki_entry_id" value="<?php echo esc_attr( $article->ID ); ?>">
+			<input type="hidden" name="wiki_managed_revision" value="<?php echo esc_attr( hash( 'sha256', serialize( $state ) ) ); ?>">
+			<label class="pspp-check"><input type="checkbox" name="wiki_confirmation" value="confirmed" required><?php esc_html_e( 'Genau diese Stammdaten veröffentlichen, wenn die Quelle weiterhin diesem Stand entspricht. Redaktionellen Text erhalten.', 'ps-pen-paper' ); ?></label>
+			<button type="submit"><?php esc_html_e( 'Stammdaten veröffentlichen', 'ps-pen-paper' ); ?></button></form>
+		<?php else : ?><p><?php esc_html_e( 'Keine vorbereitete Änderung. Der aktuelle Quellstand und seine Freigabe werden beim nächsten Abgleich erneut geprüft.', 'ps-pen-paper' ); ?></p><?php endif; ?>
+		</details>
+	<?php endforeach; ?>
+	</details>
 	<?php
 }

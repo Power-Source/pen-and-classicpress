@@ -40,6 +40,8 @@ function ps_pen_paper_write_document_event( $scope, $id, $key, $before, $after, 
 	return 1;
 }
 
+require dirname( __DIR__ ) . '/includes/entity-workshop.php';
+require dirname( __DIR__ ) . '/includes/entity-inventory.php';
 require dirname( __DIR__ ) . '/includes/item-use.php';
 
 $field = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -90,6 +92,10 @@ $use = static function ( $physics = true, $operation = 'use_item', $extra = arra
 
 $reset( $rule );
 $check( is_wp_error( $use( false ) ) && isset( $GLOBALS['gear']['active']['items'][ $uuid ] ), 'Unlinked physics use consumed the item.' );
+$reset( $rule );
+$GLOBALS['gear']['active']['placements'][ $uuid ] = array( 'container' => '22222222-2222-4222-8222-222222222222', 'slot' => 'pocket' );
+$check( is_wp_error( $use() ) && isset( $GLOBALS['gear']['active']['items'][ $uuid ] ) &&
+	5 === $GLOBALS['character']['active']['values'][ $field ], 'Consumption of a contained item left a dangling location or applied an effect.' );
 $reset( $rule ); $GLOBALS['fail_physics'] = true;
 $check( is_wp_error( $use() ) && isset( $GLOBALS['gear']['active']['items'][ $uuid ] ) && 5 === $GLOBALS['character']['active']['values'][ $field ], 'Failed physics use changed state.' );
 $reset( $rule );

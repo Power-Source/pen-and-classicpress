@@ -48,6 +48,11 @@ function ps_pen_paper_valid_npc_state( $state ) {
 	if ( array_key_exists( 'level', $npc ) && ( ! is_int( $npc['level'] ) || $npc['level'] < 0 || $npc['level'] > 1000000 ) ) { return false; }
 	if ( array_key_exists( 'tags', $npc ) && ! ps_pen_paper_valid_gallery_tags( $npc['tags'] ) ) { return false; }
 	if ( array_key_exists( 'categories', $npc ) && ! ps_pen_paper_valid_gallery_tags( $npc['categories'] ) ) { return false; }
+	if ( array_key_exists( 'slots', $npc ) && ! ps_pen_paper_valid_entity_slots( $npc['slots'] ) ) { return false; }
+	if ( array_key_exists( 'inventory', $npc ) && ! ps_pen_paper_valid_npc_inventory( $npc['inventory'], $npc['slots'] ?? array() ) ) { return false; }
+	if ( array_key_exists( 'wiki', $npc ) && ( ! ps_pen_paper_valid_entity_wiki( $npc['wiki'] ) ||
+		! ps_pen_paper_valid_gallery_tags( ps_pen_paper_entity_tags( $npc ) ) ||
+		! ps_pen_paper_valid_gallery_tags( ps_pen_paper_entity_tags( $npc, 'categories' ) ) ) ) { return false; }
 	if ( array_key_exists( 'entry_tag', $npc ) && ( ! is_string( $npc['entry_tag'] ) || ! wp_is_uuid( $npc['entry_tag'] ) ) ) { return false; }
 	if ( array_key_exists( 'character_values', $npc ) ) {
 		if ( 'playable' !== $npc['kind'] || ! is_array( $npc['character_values'] ) || count( $npc['character_values'] ) > 30 ) { return false; }
@@ -262,6 +267,8 @@ function ps_pen_paper_save_npc_locked( $scope, $id, $input, $revision, $image_pa
 		if ( $id ) { clean_post_cache( $id ); }
 		$before = $id ? ps_pen_paper_get_npc( $scope, $id ) : ps_pen_paper_npc_default( $scope );
 		if ( is_wp_error( $before ) || ! is_string( $revision ) || (string) $before['revision'] !== $revision ) { return ps_pen_paper_npc_error(); }
+		$input = ps_pen_paper_prepare_entity_wiki( $scope, $input, $before['npc'] ?? array(), 'npc' );
+		if ( is_wp_error( $input ) ) { return $input; }
 		$after = $before;
 		$after['revision']++;
 		if ( $campaign ) {
@@ -276,6 +283,13 @@ function ps_pen_paper_save_npc_locked( $scope, $id, $input, $revision, $image_pa
 			'properties' => $properties, 'values' => $values,
 		);
 		$after['npc']['entry_tag'] = $before['npc']['entry_tag'] ?? wp_generate_uuid4();
+		$slots = array_key_exists( 'slots', $input ) ? ps_pen_paper_parse_entity_slots( $input['slots'] ) : ( $before['npc']['slots'] ?? array() );
+		if ( is_wp_error( $slots ) ) { return $slots; }
+		if ( $slots ) { $after['npc']['slots'] = $slots; }
+		$inventory = ps_pen_paper_prepare_npc_inventory( $scope, $input, $before['npc'] ?? array(), $slots );
+		if ( is_wp_error( $inventory ) ) { return $inventory; }
+		if ( $inventory['items'] || isset( $before['npc']['inventory'] ) ) { $after['npc']['inventory'] = $inventory; }
+		if ( isset( $input['wiki'] ) ) { $after['npc']['wiki'] = $input['wiki']; }
 		if ( 'pspp_universe' === $scope->post_type && ! isset( $before['npc']['entry_tag'] ) ) {
 			$tag_check = ps_pen_paper_catalogue_entry_tag_available( $scope, $after['npc']['entry_tag'] );
 			if ( is_wp_error( $tag_check ) ) { return $tag_check; }
@@ -303,7 +317,7 @@ function ps_pen_paper_save_npc_locked( $scope, $id, $input, $revision, $image_pa
 			if ( is_wp_error( $policy ) ) { return $policy; }
 			$permitted_tags = $policy ? ps_pen_paper_gallery_settings( $policy )['tags'] : array();
 			if ( $before['npc'] ) { $permitted_tags = array_merge( $permitted_tags, $before['npc']['tags'] ?? array() ); }
-			if ( $policy && array_diff( $after['npc']['tags'], $permitted_tags ) ) {
+			if ( $policy && 'pspp_universe' === $scope->post_type && array_diff( $after['npc']['tags'], $permitted_tags ) ) {
 				return new WP_Error( 'invalid_npc_tags', __( 'Bitte verwende nur die im Universum konfigurierten Schlagwörter.', 'ps-pen-paper' ) );
 			}
 		} elseif ( isset( $before['npc']['tags'] ) ) { $after['npc']['tags'] = $before['npc']['tags']; }
@@ -441,6 +455,11 @@ function ps_pen_paper_transfer_npc( $campaign, $source_id, $revision, $confirmat
 		$after['status'] = $offer ? ( ps_pen_paper_can_manage_universe( $universe ) ? 'template' : 'proposed' ) : 'figure';
 		$after['source'] = array( 'scope_id' => (int) $source->ID, 'record_id' => (int) $source_id, 'revision' => $state['revision'] );
 		$after['npc']['scene_id'] = 0;
+		if ( isset( $after['npc']['inventory'] ) ) {
+			$inventory = ps_pen_paper_copy_inventory( $after['npc']['inventory'] );
+			if ( is_wp_error( $inventory ) ) { return $inventory; }
+			$after['npc']['inventory'] = $inventory;
+		}
 		$loot_id = $state['npc']['loot_table_id'] ?? 0;
 		$loot_post = $loot_id ? ps_pen_paper_record_post( $loot_id ) : null;
 		$after['npc']['loot_table_id'] = $loot_post && (int) $loot_post->post_parent === (int) $universe->ID &&

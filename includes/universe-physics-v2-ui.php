@@ -2,6 +2,11 @@
 
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
+require_once __DIR__ . '/physics-scopes.php';
+require_once __DIR__ . '/physics-rulebook.php';
+require_once __DIR__ . '/game-rulebook.php';
+require_once __DIR__ . '/physics-context.php';
+
 function ps_pen_paper_physics_engine_permission( $request ) {
 	$universe = ps_pen_paper_get_universe( (int) $request['id'] );
 	return current_user_can( 'read' ) && ps_pen_paper_can_manage_universe( $universe )
@@ -146,6 +151,10 @@ function ps_pen_paper_physics_engine_request( $request ) {
 }
 
 function ps_pen_paper_register_program_routes() {
+	register_rest_route( 'ps-pen-paper/v1', '/campaigns/(?P<id>[1-9]\d*)/physics-editor', array(
+		'methods' => array( 'GET', 'POST' ), 'callback' => 'ps_pen_paper_physics_editor_request',
+		'permission_callback' => 'ps_pen_paper_physics_editor_permission',
+	) );
 	register_rest_route( 'ps-pen-paper/v1', '/universes/(?P<id>[1-9]\d*)/physics-engine', array(
 		'methods' => array( 'GET', 'POST' ), 'callback' => 'ps_pen_paper_physics_engine_request', 'permission_callback' => 'ps_pen_paper_physics_engine_permission',
 	) );
@@ -242,6 +251,7 @@ function ps_pen_paper_render_physics_program_editor( $universe, $document ) {
 }
 
 function ps_pen_paper_render_universe_physics( $universe, $page_id, $document, $campaign = null ) {
+	if ( ! $campaign ) { ps_pen_paper_render_game_rulebook( $universe, $page_id ); }
 	echo '<h3>' . esc_html__( 'Universumsphysik', 'ps-pen-paper' ) . '</h3>';
 	if ( $campaign ) {
 		echo '<p>' . esc_html__( 'Die V2-Physikregeln des Universums bestimmen Ereignisse und Wirkungen. Bearbeite sie im Physikeditor des Universums.', 'ps-pen-paper' ) . '</p>';

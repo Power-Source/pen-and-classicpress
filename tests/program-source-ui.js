@@ -53,17 +53,45 @@ const config = { program: { steps: [
 		{ id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', kind: 'source', value: 'universe:time:cycle_count:abc', label: 'Zyklusumlauf · Mond', active: true }
 	]
 } };
+const instanceKey = 'actor:inventory:instance:abababab-abab-4bab-8bab-abababababab:property:Haltbarkeit';
+const textKey = 'actor:inventory:instance:abababab-abab-4bab-8bab-abababababab:property:Farbe';
+config.index.table_sources = [
+	{ id: '12121212-1212-4212-8212-121212121212', kind: 'source', value: instanceKey, label: 'Konkrete Axt · Haltbarkeit', active: true },
+	{ id: '13131313-1313-4313-8313-131313131313', kind: 'source', value: textKey, label: 'Konkrete Axt · Farbe', active: true },
+	{ id: '14141414-1414-4414-8414-141414141414', kind: 'source', value: instanceKey.replace('actor:', 'target:'), label: 'Konkrete Axt · Haltbarkeit', active: true },
+	{ id: '15151515-1515-4515-8515-151515151515', kind: 'source', value: 'target:npc:value:Mut', label: 'Betroffene Figur · NPC · Wert: Mut', active: true },
+	{ id: '16161616-1616-4616-8616-161616161616', kind: 'source', value: 'target:npc:property:Farbe', label: 'Betroffene Figur · NPC · Eigenschaft: Farbe', active: true }
+];
+config.index.symbols.push(...config.index.table_sources);
+config.index.instance_effect_sources = [instanceKey, instanceKey.replace('actor:', 'target:')];
+config.index.participant_effect_sources = ['target:npc:value:Mut'];
 const display = source.slice(source.indexOf("\t\tlet actor = '0'"), source.indexOf('\t\tconst characters = '));
 config.characters = { 7: 'Mira', 8: 'Ada' };
 const { sourceSelector, displayState, displayTrace, displayMessage, selectActor } = vm.runInNewContext(
 	`(() => { ${helpers} const program = config.program; ${selectors} ${display} return { sourceSelector, displayState, displayTrace, displayMessage, selectActor: (id) => { actor = id; } }; })()`, {
-	config, document: { createElement: (tag) => new Element(tag) }, TextEncoder
+	config, localScope: false, document: { createElement: (tag) => new Element(tag) }, TextEncoder
 });
 assert.equal(config.program.steps[0].operand.type, 'symbol');
 assert.equal(config.program.steps[0].operand.value, '33333333-3333-4333-8333-333333333333');
 assert.equal(config.program.steps[1].target, '33333333-3333-4333-8333-333333333333');
 assert.equal(config.program.steps[2].key, '99999999-9999-4999-8999-999999999999');
 const options = (select) => select.children.flatMap((child) => child.tag === 'optgroup' ? child.children : [child]);
+const localSelector = vm.runInNewContext(
+	`(() => { ${helpers} const program = config.program; ${selectors} return sourceSelector; })()`, {
+		config: { ...config, inline: true }, localScope: true, document: { createElement: (tag) => new Element(tag) }, TextEncoder
+	}
+);
+const localTargets = options(localSelector('Figurenwert', '', () => {}, true, false).querySelector('select')).map((option) => option.value);
+assert.ok(localTargets.includes('33333333-3333-4333-8333-333333333333'));
+assert.ok(localTargets.includes('44444444-4444-4444-8444-444444444444'));
+assert.equal(localTargets.includes('77777777-7777-4777-8777-777777777777'), false);
+assert.equal(localTargets.includes('88888888-8888-4888-8888-888888888888'), false);
+assert.equal(localTargets.includes('event:changed_target'), false);
+assert.equal(localTargets.includes('__pspp_custom_source__'), false);
+assert.ok(localTargets.includes('12121212-1212-4212-8212-121212121212'), 'A concrete numeric property is missing from local effect targets.');
+assert.equal(localTargets.includes('13131313-1313-4313-8313-131313131313'), false, 'A text property was offered as a numeric effect target.');
+assert.ok(localTargets.includes('15151515-1515-4515-8515-151515151515'), 'A concrete NPC value is missing from local effect targets.');
+assert.equal(localTargets.includes('16161616-1616-4616-8616-161616161616'), false, 'A text NPC property was offered as a numeric effect target.');
 let current = 'actor:a';
 let ui = sourceSelector('Wert auswählen', current, (value) => { current = value; });
 let select = ui.querySelector('select');
@@ -73,6 +101,8 @@ assert.equal(options(select).some((option) => option.value === 'actor:c'), false
 assert.equal(options(select).find((option) => option.value === '66666666-6666-4666-8666-666666666666').textContent, 'Elixier · Eintrags-Tag');
 assert.equal(options(select).find((option) => option.value === '77777777-7777-4777-8777-777777777777').textContent, 'Elixier · Eigenschaft: Stärke');
 assert.equal(options(select).find((option) => option.value === '88888888-8888-4888-8888-888888888888').textContent, 'Nebelwache · Wert: Mut');
+assert.equal(options(select).find((option) => option.value === '12121212-1212-4212-8212-121212121212').textContent, 'Handelnde Figur · Konkrete Axt · Haltbarkeit');
+assert.equal(options(select).find((option) => option.value === '14141414-1414-4414-8414-141414141414').textContent, 'Betroffene Figur · Konkrete Axt · Haltbarkeit');
 assert.equal(options(select).find((option) => option.value === 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb').textContent, 'Zyklus · Mond');
 assert.equal(options(select).find((option) => option.value === 'cccccccc-cccc-4ccc-8ccc-cccccccccccc').textContent, 'Zyklusumlauf · Mond');
 select.value = '88888888-8888-4888-8888-888888888888'; select.dispatch('change');
@@ -123,3 +153,17 @@ select.value = '88888888-8888-4888-8888-888888888888'; select.dispatch('change')
 assert.equal(current, '88888888-8888-4888-8888-888888888888');
 ui = sourceSelector('Überwachten Wert auswählen', 'fehlendes-symbol', () => {}, true, false);
 assert.equal(ui.children[2].hidden, false);
+
+const mapControls = source.slice(source.indexOf('\t\tif (config.mapTokens) {'), source.indexOf('\t\tconst pathLabel = '));
+const markerId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+const markerControls = vm.runInNewContext(
+	`(() => { ${helpers} const program = config.program; ${selectors} ${display}
+		const characters = node('div', null); ${mapControls} return { characters, mapTokens }; })()`, {
+		config: { ...config, mapTokens: { [markerId]: 'Tor · object' } }, localScope: true,
+		document: { createElement: (tag) => new Element(tag) }, TextEncoder
+	}
+);
+const markerSelect = markerControls.characters.children.find((child) => child.textContent === 'Ausgangsmarker ').querySelector('select');
+assert.deepEqual(markerSelect.children.map((option) => [option.value, option.textContent]), [['', 'Kein Marker'], [markerId, 'Tor · object']]);
+markerSelect.value = markerId; markerSelect.dispatch('change');
+assert.equal(markerControls.mapTokens.actor, markerId);

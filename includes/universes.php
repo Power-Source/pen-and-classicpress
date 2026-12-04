@@ -88,6 +88,8 @@ function ps_pen_paper_universe_document( $id ) {
 		( isset( $document['physics_programs'] ) && ! ps_pen_paper_physics_program_triggers_valid( $document['physics_programs'], $document ) ) ||
 		( array_key_exists( 'physics_event_tags', $document ) && ! ps_pen_paper_valid_physics_event_tags( $document['physics_event_tags'] ) ) ||
 		( array_key_exists( 'physics_symbols', $document ) && ! ps_pen_paper_valid_physics_symbols( $document['physics_symbols'] ) ) ||
+		( array_key_exists( 'physics_schedules', $document ) && ( ! isset( $document['time'] ) ||
+			! ps_pen_paper_valid_physics_schedules( $document['physics_schedules'], $document['physics_programs'] ?? array() ) ) ) ||
 		( array_key_exists( 'time', $document ) && ! ps_pen_paper_valid_universe_time( $document['time'] ) ) ) {
 		return new WP_Error( 'invalid_universe', __( 'Das Universum ist unvollständig. Bitte informiere den Administrator.', 'ps-pen-paper' ) );
 	}
@@ -123,6 +125,7 @@ function ps_pen_paper_save_universe( $id, $input, $revision ) {
 	if ( isset( $before['physics_triggers'] ) ) { $after['physics_triggers'] = $before['physics_triggers']; }
 	if ( isset( $before['physics_event_tags'] ) ) { $after['physics_event_tags'] = $before['physics_event_tags']; }
 	if ( isset( $before['physics_symbols'] ) ) { $after['physics_symbols'] = $before['physics_symbols']; }
+	if ( isset( $before['physics_schedules'] ) ) { $after['physics_schedules'] = $before['physics_schedules']; }
 	if ( isset( $before['time'] ) ) { $after['time'] = $before['time']; }
 	$creating = ! $id;
 	if ( $creating ) {

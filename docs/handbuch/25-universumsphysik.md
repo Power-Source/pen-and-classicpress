@@ -38,10 +38,15 @@ Ereigniskontext der Aktion ausgeführt. Änderungen und V2-Belege gehören zur
 gleichen Transaktion wie die Aktion.
 
 Für eine Wechselwirkung wählst du bei einer globalen Regel den Auslöser
-**Wertänderung** und den zu überwachenden Zahlenwert. Der Ereignisbaustein
-kann den vorherigen Wert, den neuen Wert oder das Ziel abfragen. Die Regel
-reagiert nur auf tatsächliche Änderungen. Bedingungen und Wirkungen können
-weitere Regeln auslösen, auch mehrfach.
+**Wertänderung** und einen Zahlenwert, ein Tag, eine Kategorie oder einen
+Katalogeintrag. Bei Tags und Kategorien reagiert die Regel auf Änderungen
+aller zugehörigen Gegenstands- und Bestiariumsvorlagen; Kategorien gelten
+jeweils für ihren ausgewählten Katalogbereich. Der Ereignisbaustein kann den
+vorherigen Wert, den neuen Wert oder das Ziel abfragen. Das Wirkungsziel
+**Der gerade geänderte Wert** ist in einer solchen Wechselwirkung verfügbar
+und bezieht sich auf den jeweils betroffenen Wert.
+Die Regel reagiert nur auf tatsächliche Änderungen. Bedingungen und Wirkungen
+können weitere Regeln auslösen, auch mehrfach.
 
 Zuerst laufen die zum ursprünglichen Ereignis passenden globalen Regeln und
 die lokale Regel. Ihre Änderungen werden danach in Ausführungsreihenfolge
@@ -49,8 +54,20 @@ abgearbeitet; passende Folgeregeln laufen nach ihrer Kennung sortiert und
 teilen den aktuellen Zustand. Geschützte Werte bleiben dabei geschützt. Bei
 mehr als 100 Folgeregelausführungen oder 100 Würfeln wird die gesamte Aktion
 mit einer Fehlermeldung abgebrochen, statt einen Teilstand zu speichern.
-Der Auslöser überwacht bislang einen konkret ausgewählten Wert, nicht
-automatisch alle Exemplare einer Gruppe.
+Eine Änderung wird bei manuellen, zeitgesteuerten und angebundenen Ausführungen
+überwacht. Bestehende Exemplare werden dabei noch nicht weitergeführt.
+
+Mit **Gruppenwerte verändern** wirkt ein berechneter Zahlenwert auf alle
+passenden Gegenstands- oder Bestiariumsvorlagen. Mehrere ausgewählte Tags und
+Kategorien müssen gleichzeitig zutreffen. Gib den Namen einer numerischen
+Eigenschaft oder eines Bestiariumswerts an. Fehlt bei einem passenden Eintrag
+die Kennung oder der Zahlenwert, wird die ganze Ausführung abgebrochen. Die
+Gruppe wird bei jeder Ausführung neu bestimmt. Der zuvor berechnete Wert gilt
+für alle Treffer; ein Würfel davor wird nicht für jeden Eintrag erneut
+geworfen. Bei einer prozentualen Wirkung wird der Anteil für jeden Treffer
+aus dessen eigenem aktuellen Zielwert berechnet. Der Baustein läuft innerhalb
+einer manuell gestarteten, zeitgesteuerten oder durch ein angebundenes
+Spielereignis gestarteten Regel; er verändert keine Exemplare.
 
 **Gegenstandsnutzung:** Du kannst für einen Gegenstand „Wirkung nur durch
 Physikregeln“ wählen. Entferne dazu die nativen Werteänderungen und
@@ -73,8 +90,9 @@ Mit der Rechenart **Prozent des aktuellen Werts** kannst du einen Anteil
 einer zuvor ausgewählten Quelle berechnen und anschließend als Wirkung
 verwenden. Wähle beispielsweise den aktuellen Lebenswert oder dessen Maximum
 als Quelle, berechne 100 Prozent und ziehe das Ergebnis vom gewünschten Ziel
-ab. Die Rundung ist einstellbar. Zeitgesteuerte Wirkungen über mehrere Zyklen
-sind damit noch nicht eingerichtet.
+ab. Alternativ kannst du bei **Wert verändern** oder **Gruppenwerte verändern**
+einen Prozentsatz direkt zum aktuellen Zielwert addieren oder davon abziehen.
+Die Rundung ist einstellbar.
 
 ### Universumszeit
 
@@ -87,8 +105,35 @@ einstellbaren Verhältnis zur Echtzeit fortschreiben. Unterschiedlich lange
 Monate oder Schaltjahre werden derzeit nicht abgebildet. Die Zeitrechnung
 benötigt 64-Bit-PHP.
 
-Die Zeitrechnung ist noch nicht mit Physikregeln verbunden: Termine und
-verzögerte Wirkungen werden dadurch noch nicht ausgelöst.
+Im Physikeditor stehen die aktuellen Werte der benannten Einheiten und Zyklen
+als lesbare Quellen in der Bibliothek **Universumszeit** zur Verfügung.
+So kann eine Regel bei einem bereits unterstützten Spielereignis beispielsweise
+die Tagesphase prüfen. Zusätzlich gibt es fortlaufende Einheitenzahlen seit dem
+Zeitursprung und die Nummer des aktuellen Zyklusumlaufs. Damit lassen sich auch
+Einheiten und vollständige Zyklusumlaufgrenzen vergleichen; vor dem Zeitursprung
+werden die Zahlen entsprechend negativ. Ein Zyklusversatz verschiebt auch den
+Beginn seiner Umläufe. Die Zeit selbst ist noch kein Wirkungsziel. Beim
+Umbenennen oder Entfernen einer Einheit oder eines Zyklus wird deren bisherige
+Quelle inaktiv; betroffene Regeln müssen auf die neue Quelle umgestellt werden.
+Zeitquellen stehen in der lesenden Spielervorschau noch nicht zur Verfügung.
+
+Unter **Zeitgesteuerte Ausführung** kannst du für eine gespeicherte Regel
+einen ersten Zeitpunkt und bis zu 1.000 Ausführungen festlegen. Der Zeitpunkt
+und der Abstand verwenden die kleinste Zeiteinheit; für den Abstand lässt sich
+auch die Länge eines eingerichteten Zyklus übernehmen. Optional wählst du
+Universumsfiguren für die Rollen. Beim Anlegen werden bereits vergangene
+Zeitpunkte nicht nachträglich ausgeführt. Beim Zurückstellen werden spätere
+Termine wieder vorgemerkt. Ein manueller Zeitsprung führt erreichte Termine
+aus; bei Echtzeitfortschritt prüft WordPress-Cron die Termine, dessen
+Ausführung von Seitenaufrufen abhängt. Zeitquellen der Regel beziehen sich auf
+den jeweiligen Termin, auch wenn mehrere Termine bei einem Zeitsprung erreicht
+werden. Ein Fehler stoppt die betroffene Ausführung; die übrigen Termine
+bleiben vorgemerkt.
+
+Wiederholte Regeln verteilen ihre Wirkung nicht automatisch auf einen einmal
+eingefrorenen Gesamtbetrag. Bezugswert und Rundung müssen in der Regel
+festgelegt werden. Die automatische Anlage einer verzögerten Wirkung durch
+einen anderen Auslöser ist noch nicht verfügbar.
 
 In der Figurenvorschau kannst du auch numerische Eigenschaften von
 Gegenstandsvorlagen und numerische Werte von Bestiariumsvorlagen verändern

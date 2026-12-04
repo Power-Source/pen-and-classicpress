@@ -100,13 +100,23 @@ Der Rechenoperator `percent` berechnet den angegebenen ganzzahligen
 Prozentsatz des aktuellen Werts mit der ausgewählten Rundung. Das Ergebnis
 kann anschließend mit einem Wirkungsbaustein auf ein Zahlenziel angewendet
 werden. Auch bei großen Zwischenprodukten gelten die regulären Ergebnisgrenzen.
+Die Wirkungsoperatoren `percent_add` und `percent_subtract` berechnen den
+gerundeten Anteil jeweils vom aktuellen Zielwert. Bei Gruppenwirkungen wird
+dies für jedes Ziel einzeln berechnet; der Prozentwert bleibt derselbe.
 
 Die optionale Universumszeit wird im Universumsdokument gespeichert. Ihre
 benannten Einheiten verwenden feste Umrechnungsfaktoren, zusätzliche benannte
 Zyklen eine Einheit, Länge und Verschiebung. Die Echtzeituhr speichert einen
 Anker und ein ganzzahliges Verhältnis; ein Rest erhält die Teilfortschritte
-beim Speichern. Zeitgesteuerte Physikereignisse und Kalender mit wechselnden
-Periodenlängen sind noch nicht angebunden.
+beim Speichern. Ein Zeitplan im Universumsdokument enthält einen ersten Tick,
+Abstand, Anzahl, nächsten Termin und optionale Universumsfiguren. Manuelle
+Zeitsprünge und WordPress-Cron führen erreichte Termine aus; beim Zurückstellen
+werden die nach dem neuen Tick liegenden Termine wieder vorgemerkt. Die
+Ausführung und das Vorrücken des Zeitplans erfolgen in derselben Transaktion.
+Zeitquellen im Beleg werden auf den Termin eingefroren. Beim Import werden
+Figurenverweise umgeschrieben und bereits vergangene Termine nicht nachträglich
+aktiviert. Das Anlegen zeitverteilter Wirkungen durch Spielereignisse und
+Kalender mit wechselnden Periodenlängen sind noch nicht angebunden.
 
 Für Gegenstandsnutzungen kann ausdrücklich „Wirkung nur durch Physikregeln“
 gewählt werden. Native Werteänderungen und temporäre native Wirkungen müssen
@@ -138,8 +148,11 @@ Stufenschritt festgehalten; frühere Stufen bleiben unverändert und die
 Entwicklung wirkt ab dieser Stufe weiter. Stufenänderungen selbst sind noch
 nicht als Wirkungsziel verfügbar.
 
-Globale Regeln mit dem Auslöser `value_changed` überwachen jeweils eine
-Quellen-UUID. Nach dem ursprünglichen Regelablauf erzeugt jede tatsächliche
+Globale Regeln mit dem Auslöser `value_changed` überwachen eine Quellen-UUID
+oder ein Tag, eine bereichsgebundene Kategorie oder einen einzelnen
+Katalogeintrag. Gruppenüberwachung erfasst Änderungen an den numerischen
+Werten und Eigenschaften der jeweils passenden Vorlagen. Nach dem
+ursprünglichen Regelablauf erzeugt jede tatsächliche
 Wertänderung ein Ereignis mit Ziel, vorherigem und neuem Wert. Die Ereignisse
 werden in Reihenfolge der Wirkungsschritte abgearbeitet; passende Regeln
 laufen UUID-sortiert und können weitere Änderungen auslösen. Der gemeinsame
@@ -148,6 +161,46 @@ bricht bei mehr als 100 Folgeregelausführungen, 10.000 Bausteinen oder 100
 Würfeln ab. Belege der Version 8 enthalten die Folgeereignisse und
 Regelläufe; ihre Würfe, Grenzen und der Endzustand werden beim Replay
 überprüft. Belege älterer Versionen behalten ihre bisherige Semantik.
+Belege der Version 10 frieren zusätzlich die für Gruppenwechselwirkungen
+benötigten Mitgliedschaften und bei Kategorieüberwachung deren Katalogbereich
+ein; ein optionaler Zeitsnapshot bleibt ebenfalls reproduzierbar. Das Ziel
+`event:changed_target` löst sich im Wertänderungsereignis zum tatsächlich
+geänderten Wert auf. Gruppenwechselwirkungen reagieren auf bestehende
+Ereignisse, einschließlich geplanter Ausführungen; eine Weitergabe an
+Exemplare ist noch nicht angebunden.
+
+Der Baustein `group_effect` wählt Gegenstands- oder Bestiariumsvorlagen über
+die Schnittmenge der angegebenen Tag- und Kategorie-UUIDs aus und verändert
+den benannten numerischen Wert aller Treffer. Fehlende Eintragskennungen oder
+Zahlenwerte brechen den Lauf ab. Die Auswahl wird für jede Ausführung neu
+ermittelt; bei verbindlicher Übernahme wird eine geänderte Auswahl als
+Konflikt erkannt. Belege der Version 11 frieren die Auswahl und ihre
+Katalogquellen für Replay ein. Wirkungen erzeugen normale
+Wertänderungsereignisse und werden zusammen mit anderen Wirkungen
+transaktional gespeichert. Ein berechneter Wert gilt für alle ausgewählten
+Vorlagen; individuelle Würfe pro Gruppenmitglied, automatische Zeitläufe und
+die Weitergabe an Exemplare sind damit nicht umgesetzt.
+
+Die Bibliothek „Universumszeit“ stellt konfigurierte Einheiten und Zyklen als
+lesbare Quellen für die Figurenvorschau und angebundene Spielereignisse bereit,
+nicht als Wirkungsziele oder Quellen der lesenden Spielervorschau. Zeitwerte
+unterliegen wie andere numerische Physikwerte der Grenze von ±1.000.000; ein
+verwendeter Wert außerhalb dieses Bereichs führt zu einem Fehler. Die Quellen
+werden aus ihren Namen identifiziert: Eine Umbenennung oder Entfernung macht
+bisherige Symbolverweise inaktiv und erfordert eine Anpassung der Regeln.
+Neben den Positionen stehen die fortlaufenden Einheitenzahlen und die Nummern
+der Zyklusumläufe zur Verfügung. Einheitenzahlen ergeben sich durch Abrunden
+des Ticks auf die jeweilige Einheit. Die Umlaufnummer ist die abgerundete
+Division aus Einheitenzahl zuzüglich Zyklusversatz und Zykluslänge. Die
+Abrundung gilt auch vor dem Zeitursprung.
+
+Zeitabhängige Ausführungen verwenden Belegversion 9 mit eingefrorener
+Uhrkonfiguration, Abfragezeit und Quellenliste. Das Replay berechnet daraus die
+Zeitwerte erneut; ältere Belegversionen bleiben unverändert gültig. Bei der
+verbindlichen Übernahme einer Vorschau führen eine geänderte Uhrkonfiguration
+oder ein inzwischen fortgeschrittener Tick zu einem Konflikt. Das Lesen der
+Zeit implementiert weder automatische Termine noch über Zyklen verteilte
+Wirkungen oder eine Änderung der Uhr durch Regeln.
 
 Für jede Physikregel lässt sich die geplante Weitergabe an bestehende
 Exemplare speichern: keine Weitergabe, dieselbe Wirkung auf die jeweiligen

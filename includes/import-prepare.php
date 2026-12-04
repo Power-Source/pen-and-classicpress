@@ -649,6 +649,8 @@ function ps_pen_paper_prepare_import_validate_known( $key, $value, $record, $par
 				( ! isset( $value['physics_programs'] ) || ps_pen_paper_physics_program_triggers_valid( $value['physics_programs'], $value ) ) &&
 				( ! array_key_exists( 'physics_event_tags', $value ) || ps_pen_paper_valid_physics_event_tags( $value['physics_event_tags'] ) ) &&
 				( ! array_key_exists( 'physics_symbols', $value ) || ps_pen_paper_valid_physics_symbols( $value['physics_symbols'] ) ) &&
+				( ! array_key_exists( 'physics_schedules', $value ) || ( isset( $value['time'] ) &&
+					ps_pen_paper_valid_physics_schedules( $value['physics_schedules'], $value['physics_programs'] ?? array() ) ) ) &&
 				( ! array_key_exists( 'time', $value ) || ps_pen_paper_valid_universe_time( $value['time'] ) );
 		case '_pspp_character':
 			$rules = ps_pen_paper_import_meta( $parsed, $parent_id, '_pspp_rules' );
@@ -898,6 +900,30 @@ function ps_pen_paper_prepare_import_remap_value( $key, &$value, $record, $parse
 		return array( 'key' => '_pspp_join_' . $user, 'value' => $value );
 	}
 	switch ( $key ) {
+		case '_pspp_universe':
+			$import_time = null;
+			if ( 'pspp_universe' === $record['type'] && ! empty( $value['physics_schedules'] ) ) {
+				$import_time = ps_pen_paper_universe_time_read( $value['time'], time() );
+				if ( is_wp_error( $import_time ) ) { return $import_time; }
+			}
+			foreach ( $value['physics_schedules'] ?? array() as $id => $schedule ) {
+				foreach ( array( 'actor', 'target' ) as $role ) {
+					$source = $schedule[ $role ];
+					if ( ! $source ) { continue; }
+					if ( 'pspp_event' === $record['type'] && ! isset( $id_map[ $source ] ) ) {
+						$archive['references'][] = array( 'kind' => 'historical_base', 'path' => $key . '.physics_schedules.' . $id . '.' . $role, 'source_id' => $source );
+						continue;
+					}
+					$mapped = ps_pen_paper_prepare_import_id( $source, 'pspp_character', $records, $id_map, $scope_id );
+					if ( is_wp_error( $mapped ) ) { return $mapped; }
+					$value['physics_schedules'][ $id ][ $role ] = $mapped;
+				}
+				if ( null !== $import_time ) {
+					$value['physics_schedules'][ $id ]['next'] = max( $schedule['next'],
+						ps_pen_paper_physics_schedule_next( $schedule, $import_time['tick'] ) );
+				}
+			}
+			return true;
 		case '_pspp_universe_link':
 			$source_universe = $value['universe_id'];
 			if ( 0 === $source_universe ) { return true; }

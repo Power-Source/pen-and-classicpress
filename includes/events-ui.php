@@ -34,9 +34,9 @@ function ps_pen_paper_render_rule_snapshot( $rules ) {
 function ps_pen_paper_render_event_details( $event, $scope = null ) {
 	if ( 'physics_executed' === $event['kind'] ) {
 		$physics = $event['physics'];
-		$runs = in_array( $physics['version'], array( 3, 4, 5, 6, 7, 8 ), true ) ? array_column( $physics['sequence']['global_runs'], 'result' ) : array();
+		$runs = in_array( $physics['version'], array( 3, 4, 5, 6, 7, 8, 9, 10, 11 ), true ) ? array_column( $physics['sequence']['global_runs'], 'result' ) : array();
 		$runs[] = $physics['result'];
-		if ( 8 === $physics['version'] ) { $runs = array_merge( $runs, array_column( $physics['sequence']['chain_runs'], 'result' ) ); }
+		if ( isset( $physics['sequence']['chain_runs'] ) ) { $runs = array_merge( $runs, array_column( $physics['sequence']['chain_runs'], 'result' ) ); }
 		foreach ( $runs as $run ) {
 			echo '<p>' . esc_html( sprintf( __( 'Physikregel: %s', 'ps-pen-paper' ), $run['program']['name'] ) ) . '</p><ol>';
 			foreach ( $run['trace'] as $step ) {

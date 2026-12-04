@@ -115,6 +115,10 @@ add_filter( 'cpc_profile_tab_content', 'ps_pen_paper_community_content', 10, 4 )
 add_action( 'template_redirect', 'ps_pen_paper_community_prepare' );
 add_action( 'wp_enqueue_scripts', 'ps_pen_paper_community_assets' );
 add_action( 'init', 'ps_pen_paper_register_universe_type' );
+add_filter( 'cron_schedules', 'ps_pen_paper_physics_cron_schedules' );
+add_action( 'init', 'ps_pen_paper_register_physics_cron' );
+add_action( 'pspp_physics_time_tick', 'ps_pen_paper_physics_cron_tick' );
+register_deactivation_hook( __FILE__, 'ps_pen_paper_clear_physics_cron' );
 add_action( 'before_delete_post', 'ps_pen_paper_delete_campaign_assets', 10, 2 );
 add_action( 'admin_menu', 'ps_pen_paper_register_admin_menu' );
 add_action( 'admin_enqueue_scripts', 'ps_pen_paper_enqueue_admin_assets' );

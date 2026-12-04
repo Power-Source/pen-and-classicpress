@@ -36,6 +36,10 @@ const config = { program: { steps: [
 	},
 	items: { 12: { entry_tag: '11111111-1111-4111-8111-111111111111', name: 'Elixier', properties: { Stärke: '2', Farbe: 'Blau' }, tags: ['Trank'] } },
 	npcs: { 34: { entry_tag: '22222222-2222-4222-8222-222222222222', name: 'Nebelwache', properties: [], values: [{ label: 'Mut', value: 3 }], tags: ['Wache'] } },
+	time_sources: [
+		{ key: 'universe:time:cycle:abc', label: 'Zyklus · Mond' },
+		{ key: 'universe:time:cycle_count:abc', label: 'Zyklusumlauf · Mond' }
+	],
 	symbols: [
 		{ id: '33333333-3333-4333-8333-333333333333', kind: 'source', value: 'actor:a', label: 'Handelnde Figur · Geschick', active: true },
 		{ id: '44444444-4444-4444-8444-444444444444', kind: 'source', value: 'target:a', label: 'Betroffene Figur · Geschick', active: true },
@@ -44,7 +48,9 @@ const config = { program: { steps: [
 		{ id: '77777777-7777-4777-8777-777777777777', kind: 'source', value: 'item:11111111-1111-4111-8111-111111111111:property:Stärke', label: 'Elixier · Eigenschaft: Stärke', active: true },
 		{ id: '88888888-8888-4888-8888-888888888888', kind: 'source', value: 'npc:22222222-2222-4222-8222-222222222222:value:Mut', label: 'Nebelwache · Wert: Mut', active: true },
 		{ id: '99999999-9999-4999-8999-999999999999', kind: 'tag', scope: 'universe', value: 'Wache', active: true },
-		{ id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', kind: 'source', value: 'item:11111111-1111-4111-8111-111111111111:property:Farbe', label: 'Elixier · Eigenschaft: Farbe', active: true }
+		{ id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', kind: 'source', value: 'item:11111111-1111-4111-8111-111111111111:property:Farbe', label: 'Elixier · Eigenschaft: Farbe', active: true },
+		{ id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', kind: 'source', value: 'universe:time:cycle:abc', label: 'Zyklus · Mond', active: true },
+		{ id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', kind: 'source', value: 'universe:time:cycle_count:abc', label: 'Zyklusumlauf · Mond', active: true }
 	]
 } };
 const display = source.slice(source.indexOf("\t\tlet actor = '0'"), source.indexOf('\t\tconst characters = '));
@@ -67,6 +73,8 @@ assert.equal(options(select).some((option) => option.value === 'actor:c'), false
 assert.equal(options(select).find((option) => option.value === '66666666-6666-4666-8666-666666666666').textContent, 'Elixier · Eintrags-Tag');
 assert.equal(options(select).find((option) => option.value === '77777777-7777-4777-8777-777777777777').textContent, 'Elixier · Eigenschaft: Stärke');
 assert.equal(options(select).find((option) => option.value === '88888888-8888-4888-8888-888888888888').textContent, 'Nebelwache · Wert: Mut');
+assert.equal(options(select).find((option) => option.value === 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb').textContent, 'Zyklus · Mond');
+assert.equal(options(select).find((option) => option.value === 'cccccccc-cccc-4ccc-8ccc-cccccccccccc').textContent, 'Zyklusumlauf · Mond');
 select.value = '88888888-8888-4888-8888-888888888888'; select.dispatch('change');
 assert.equal(current, '88888888-8888-4888-8888-888888888888');
 assert.equal(ui.children[1].hidden, true);
@@ -96,6 +104,8 @@ ui = sourceSelector('Figurenwert auswählen', '', (value) => { current = value; 
 select = ui.querySelector('select');
 assert.equal(options(select).some((option) => option.value === '66666666-6666-4666-8666-666666666666'), false);
 assert.equal(options(select).some((option) => option.value === 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'), false);
+assert.equal(options(select).some((option) => option.value === 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'), false);
+assert.equal(options(select).some((option) => option.value === 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'), false);
 assert.equal(options(select).some((option) => option.value === '77777777-7777-4777-8777-777777777777'), true);
 assert.equal(options(select).some((option) => option.value === '88888888-8888-4888-8888-888888888888'), true);
 select.value = '77777777-7777-4777-8777-777777777777'; select.dispatch('change');

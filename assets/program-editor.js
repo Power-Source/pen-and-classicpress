@@ -3,7 +3,7 @@
 
 (() => {
 	let editorCount = 0;
-	const labels = { value: 'Wert oder Quelle', variable: 'Variable speichern', math: 'Rechnen', condition: 'Wenn / sonst', effect: 'Wert verändern', limit: 'Grenze', roll: 'Würfeln', macro: 'Physikregel aufrufen', message: 'Frontend-Ausgabe', global: 'Globale Regel', event: 'Ereigniswert abfragen' };
+	const labels = { value: 'Wert oder Quelle', variable: 'Variable speichern', math: 'Rechnen', condition: 'Wenn / sonst', effect: 'Wert verändern', group_effect: 'Gruppenwerte verändern', limit: 'Grenze', roll: 'Würfeln', macro: 'Physikregel aufrufen', message: 'Frontend-Ausgabe', global: 'Globale Regel', event: 'Ereigniswert abfragen' };
 	const operand = () => ({ type: 'literal', value: 0 });
 	const makeStep = (type, id) => {
 		switch (type) {
@@ -12,6 +12,7 @@
 			case 'math': return { type, operator: 'add', operand: operand(), rounding: 'nearest' };
 			case 'condition': return { type, operator: 'eq', operand: operand(), then: [], else: [] };
 			case 'effect': return { type, target: '', operator: 'set' };
+			case 'group_effect': return { type, selectors: [''], domain: 'item', field_type: 'property', field: '', operator: 'add' };
 			case 'limit': return { type, min: 0, max: null };
 			case 'roll': return { type, expression: 'W6', mechanic: 'sum', threshold: null };
 			case 'macro': return { type, id };
@@ -58,7 +59,8 @@
 			{ label: 'Betroffene Figur', options: [] },
 			{ label: 'Gegenstandsvorlagen', options: [] },
 			{ label: 'Bestiariumsvorlagen', options: [] },
-			{ label: 'Spielervorschau', options: [['actor:name', 'Spielercharakter · Name'], ['actor:avatar:present', 'Spielercharakter · Avatar vorhanden']] }
+			{ label: 'Spielervorschau', options: [['actor:name', 'Spielercharakter · Name'], ['actor:avatar:present', 'Spielercharakter · Avatar vorhanden']] },
+			{ label: 'Universumszeit', options: [] }
 		];
 		const symbols = config.index.symbols || [];
 		const sourceId = (key) => symbols.find((symbol) => symbol.kind === 'source' && symbol.value === key)?.id || '';
@@ -120,6 +122,7 @@
 		addSource(4, 'actor:avatar:present', 'Spielercharakter · Avatar vorhanden');
 		Object.entries(config.index.player_slots || {}).forEach(([id, slot]) => addSource(4, `actor:slot:${id}:occupied`, `Slot ${slot.label} · belegt`));
 		Object.values(config.index.fields).filter((field) => field.type === 'resource').forEach((field) => addSource(4, `actor:resource:${field.id}:maximum`, `${field.label} · Maximum`));
+		(config.index.time_sources || []).forEach((source) => addSource(5, source.key, source.label));
 		Object.values(config.index.items).filter((item) => item.entry_tag).forEach((item) => addSource(4, `actor:inventory:entry:${item.entry_tag}`, `Inventar · ${item.name}`));
 		const inventoryTags = new Set(Object.values(config.index.items).flatMap((item) => item.tags || []));
 		[...inventoryTags].sort((a, b) => a.localeCompare(b, 'de')).forEach((tag) => addSource(4, `actor:inventory:tag:${tag}`, `Inventar · Tag ${tag}`));
@@ -134,11 +137,24 @@
 				}
 			});
 		});
-		const sourceSelector = (label, value, change, target = false, allowCustom = true) => {
+		const sourceSelector = (label, value, change, target = false, allowCustom = true, watchGroups = false) => {
 			const container = node('div', null);
 			const wrap = node('label', `${label} `);
 			const input = node('select', null);
 			const groups = target ? sourceGroups.map((group) => ({ ...group, options: group.options.filter(([id]) => effectSources.has(id)) })) : sourceGroups;
+			if (watchGroups) {
+				groups.push({ label: 'Alle Einträge mit Tag', options: symbols
+					.filter((symbol) => symbol.kind === 'tag' && symbol.active)
+					.map((symbol) => [symbol.id, symbol.label]) });
+				groups.push({ label: 'Alle Einträge einer Kategorie', options: symbols
+					.filter((symbol) => symbol.kind === 'category' && symbol.active)
+					.map((symbol) => [symbol.id, `${symbol.scope === 'item' ? 'Gegenstände' : 'Bestiarium'} · ${symbol.label}`]) });
+				groups.push({ label: 'Einzelner Katalogeintrag', options: symbols
+					.filter((symbol) => ['item', 'bestiary_entry'].includes(symbol.kind) && symbol.active)
+					.map((symbol) => [symbol.id, symbol.label]) });
+			} else if (target) {
+				groups.push({ label: 'Wechselwirkung', options: [['event:changed_target', 'Der gerade geänderte Wert']] });
+			}
 			const known = groups.some((group) => group.options.some(([key]) => key === value));
 			const legacy = groups.flatMap((group) => group.options).find(([id]) => symbols.some((symbol) => symbol.id === id && symbol.value === value));
 			input.append(node('option', 'Bitte auswählen', { value: '' }));
@@ -220,6 +236,20 @@
 		const number = (label, value, change, nullable = false) => text(label, value === null ? '' : String(value), (v) => {
 			change(nullable && v === '' ? null : (/^-?\d+$/.test(v) ? Number(v) : v));
 		}, { type: 'number', step: '1' });
+		const effectControls = (card, step) => {
+			card.append(select('Wirkung', step.operator, {
+				set: 'Setzen', add: 'Addieren', subtract: 'Abziehen',
+				percent_add: 'Prozent des Zielwerts addieren', percent_subtract: 'Prozent des Zielwerts abziehen'
+			}, (v) => {
+				step.operator = v;
+				if (v.startsWith('percent_')) step.rounding = step.rounding ?? 'nearest';
+				else delete step.rounding;
+				render();
+			}));
+			if (step.operator.startsWith('percent_')) {
+				card.append(select('Rundung des Anteils', step.rounding, { down: 'Abwärts', nearest: 'Nächste Zahl', up: 'Aufwärts' }, (v) => { step.rounding = v; }));
+			}
+		};
 		canvas.append(text('Name der Physikregel', program.name, (v) => { program.name = v; }, { required: 'required' }));
 		const descriptionLabel = node('label', 'Beschreibung der Physikregel ');
 		const description = node('textarea', null, { required: 'required' });
@@ -244,6 +274,7 @@
 			if (step.type === 'event') return step.key || step.source;
 			if (step.type === 'global') return config.triggers[step.trigger] ? triggerCaption(config.triggers[step.trigger]) : 'Auslöser auswählen';
 			if (step.type === 'effect') return step.target || 'Ziel auswählen';
+			if (step.type === 'group_effect') return step.field || 'Gruppe und Wert auswählen';
 			if (step.type === 'limit') return `${step.min ?? '–'} bis ${step.max ?? '–'}`;
 			if (step.operand) {
 				const value = step.operand.value === '' ? 'auswählen' : String(step.operand.value);
@@ -367,8 +398,29 @@
 					}
 					if (step.type === 'effect') {
 						card.append(sourceSelector('Wirkungsziel auswählen', step.target, (v) => { step.target = v; }, true));
-						card.append(node('p', 'Vorlagenwirkungen können manuell und bei angebundenen Spielereignissen ohne Weitergabe an Exemplare übernommen werden.'));
-						card.append(select('Wirkung', step.operator, { set: 'Setzen', add: 'Addieren', subtract: 'Abziehen' }, (v) => { step.operator = v; }));
+						card.append(node('p', 'Vorlagenwirkungen können manuell und bei angebundenen Spielereignissen ohne Weitergabe an Exemplare übernommen werden. Der gerade geänderte Wert ist nur in einer Wechselwirkung verfügbar.'));
+						effectControls(card, step);
+					}
+					if (step.type === 'group_effect') {
+						card.append(select('Bereich', step.domain, { item: 'Gegenstandsvorlagen', npc: 'Bestiariumsvorlagen' }, (v) => {
+							step.domain = v; step.field_type = 'property'; render();
+						}));
+						const selectors = { '': 'Tag oder Kategorie auswählen' };
+						symbols.filter((symbol) => symbol.active && (symbol.kind === 'tag' ||
+							(symbol.kind === 'category' && symbol.scope === step.domain))).forEach((symbol) => {
+							selectors[symbol.id] = `${symbol.kind === 'tag' ? 'Tag' : 'Kategorie'} · ${symbol.label}`;
+						});
+						step.selectors.forEach((id, i) => {
+							const options = { ...selectors };
+							if (id && !options[id]) options[id] = `${id} (für diesen Bereich nicht verfügbar)`;
+							card.append(select('Alle Bedingungen müssen zutreffen', id, options, (v) => { step.selectors[i] = v; }));
+							if (step.selectors.length > 1) card.append(button('Bedingung entfernen', () => { step.selectors.splice(i, 1); render(); }));
+						});
+						if (step.selectors.length < 8) card.append(button('Tag oder Kategorie hinzufügen', () => { step.selectors.push(''); render(); }));
+						if (step.domain === 'npc') card.append(select('Art des Werts', step.field_type, { property: 'Eigenschaft', value: 'Bestiariumswert' }, (v) => { step.field_type = v; }));
+						card.append(text('Name des Werts', step.field, (v) => { step.field = v; }));
+						effectControls(card, step);
+						card.append(node('p', 'Die Wirkung wird auf jede passende Vorlage angewendet. Alle ausgewählten Tags und Kategorien müssen zutreffen; fehlende oder nichtnumerische Werte brechen die Ausführung ab.'));
 					}
 					if (step.type === 'limit') {
 						card.append(number('Minimum', step.min, (v) => { step.min = v; }, true), number('Maximum', step.max, (v) => { step.max = v; }, true));
@@ -415,8 +467,8 @@
 							changed(); render();
 						}));
 						if (config.triggers[step.trigger]?.event === 'value_changed') {
-							card.append(sourceSelector('Überwachten Wert auswählen', step.watch || '', (v) => { step.watch = v; }, true, false));
-							card.append(node('p', 'Die Regel reagiert auf jede tatsächliche Änderung dieses Werts. Endlose Wechselwirkungen brechen die gesamte Ausführung ab.'));
+							card.append(sourceSelector('Überwachten Wert auswählen', step.watch || '', (v) => { step.watch = v; }, true, false, true));
+							card.append(node('p', 'Ein Tag, eine Kategorie oder ein Eintrag überwacht Wertänderungen der zugehörigen Gegenstands- und Bestiariumsvorlagen. Endlose Wechselwirkungen brechen die gesamte Ausführung ab.'));
 						}
 						card.append(select('Vorrang', step.priority, { protect: 'Wert schützen', before: 'Zuerst ausführen, spätere Änderungen erlauben' }, (v) => { step.priority = v; }));
 					}
@@ -502,10 +554,11 @@
 				unusedPanels.set(key, value);
 				return value;
 			})());
-		['value', 'variable', 'condition', 'effect', 'message', 'global', 'event'].forEach((type) => addPalette(panel('basic'), labels[type], makeStep(type)));
+		['value', 'variable', 'condition', 'effect', 'group_effect', 'message', 'global', 'event'].forEach((type) => addPalette(panel('basic'), labels[type], makeStep(type)));
 		const playerPanel = panel('player');
 		const playerSource = (key) => ({ type: 'value', operand: sourceId(key)
 			? { type: 'symbol', value: sourceId(key) } : { type: 'source', value: key } });
+		(config.index.time_sources || []).forEach((source) => addPalette(panel('time'), source.label, playerSource(source.key)));
 		addPalette(playerPanel, 'Name des Spielercharakters', playerSource('actor:name'));
 		addPalette(playerPanel, 'Avatar vorhanden', playerSource('actor:avatar:present'));
 		Object.values(config.index.fields).filter((field) => ['number', 'attribute', 'resource'].includes(field.type)).forEach((field) => {
@@ -890,7 +943,84 @@
 			playerPreview.append(select('Eigene Spielrunde', playerRound, Object.fromEntries(Object.entries(playerRounds).map(([id, round]) => [id, round.name])), (value) => { playerRound = value; }),
 				button('Spielervorschau', () => request('preview_player')));
 		} else playerPreview.append(node('p', 'Keine eigene aktive Teilnahme in diesem Universum gefunden.'));
-		canvas.append(button('Physikregel speichern', () => request('save')), characterPreview, playerPreview, feedback, output);
+		const schedulePanel = node('details', null);
+		schedulePanel.append(node('summary', 'Zeitgesteuerte Ausführung'));
+		schedulePanel.addEventListener('input', (event) => event.stopPropagation());
+		schedulePanel.addEventListener('change', (event) => event.stopPropagation());
+		if (!config.timeConfigured) {
+			schedulePanel.append(node('p', 'Richte zuerst die Universumszeit ein.'));
+		} else {
+			let scheduleAt = config.schedule ? String(config.schedule.start) : '';
+			let scheduleInterval = String(config.schedule?.interval ?? 0), scheduleCount = String(config.schedule?.count ?? 1);
+			let scheduleActor = String(config.schedule?.actor ?? 0), scheduleTarget = String(config.schedule?.target ?? 0);
+			const scheduleStatus = node('p', '', { role: 'status' });
+			const showSchedule = () => {
+				const schedule = config.schedule;
+				scheduleStatus.textContent = schedule
+					? schedule.next < schedule.count
+						? `Nächster Termin: ${schedule.start + schedule.next * schedule.interval} (${schedule.next + 1} von ${schedule.count}).`
+						: 'Alle Termine ausgeführt; erneutes Erreichen nach Zurückstellen löst wieder aus.'
+					: 'Kein Termin eingerichtet.';
+			};
+			const saveSchedule = async (remove) => {
+				if (pending) return;
+				if (!config.id || dirty) { scheduleStatus.textContent = 'Speichere zuerst die Physikregel.'; return; }
+				if (!remove && (!/^-?\d+$/.test(scheduleAt) || !Number.isSafeInteger(Number(scheduleAt)) || Math.abs(Number(scheduleAt)) > 1000000000000)) {
+					scheduleStatus.textContent = 'Gib einen gültigen Zeitpunkt in kleinsten Zeiteinheiten ein.'; return;
+				}
+				if (!remove && (!/^\d+$/.test(scheduleInterval) || !/^\d+$/.test(scheduleCount) ||
+					Number(scheduleCount) < 1 || Number(scheduleCount) > 1000 ||
+					(Number(scheduleCount) === 1 ? Number(scheduleInterval) !== 0 : Number(scheduleInterval) < 1) ||
+					Number(scheduleInterval) > 1000000000000 ||
+					Number(scheduleAt) + (Number(scheduleCount) - 1) * Number(scheduleInterval) > 1000000000000)) {
+					scheduleStatus.textContent = 'Prüfe Abstand und Anzahl der Ausführungen.'; return;
+				}
+				pending = true; previewToken = ''; execute.disabled = true;
+				try {
+					const response = await fetch(config.restUrl, { method: 'POST', credentials: 'same-origin', cache: 'no-store',
+						headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': config.restNonce },
+						body: JSON.stringify({ operation: 'schedule', program_id: config.id, at: remove ? null : Number(scheduleAt),
+							interval: remove ? 0 : Number(scheduleInterval), count: remove ? 1 : Number(scheduleCount),
+							participants: { actor: Number(scheduleActor), target: Number(scheduleTarget) },
+							revision: String(config.revision), epoch: config.epoch }) });
+					const payload = await response.json();
+					if (!response.ok) { scheduleStatus.textContent = payload.message; return; }
+					config.revision = payload.revision; config.schedule = payload.schedule;
+					showSchedule();
+				} catch (error) {
+					scheduleStatus.textContent = 'Die Antwort zum Zeitplan konnte nicht empfangen werden. Lade den gespeicherten Stand neu.';
+				} finally { pending = false; }
+			};
+			const intervalField = number('Abstand in kleinsten Zeiteinheiten (0 bei einmaliger Ausführung)', scheduleInterval, (value) => { scheduleInterval = String(value); });
+			const unitScales = {}; let scale = 1;
+			(config.clock?.units || []).forEach((unit) => {
+				unitScales[unit.name] = scale;
+				if (unit.length !== null) scale *= unit.length;
+			});
+			const cycleOptions = { '': 'Abstand selbst eingeben' };
+			(config.clock?.cycles || []).forEach((cycle) => {
+				const duration = unitScales[cycle.unit] * cycle.length;
+				if (Number.isSafeInteger(duration) && duration > 0 && duration <= 1000000000000) {
+					cycleOptions[cycle.name] = `${cycle.name} (${duration} kleinste Zeiteinheiten)`;
+				}
+			});
+			schedulePanel.append(node('p', 'Der Termin verwendet die kleinste Einheit der Universumszeit. Ein bereits vergangener Termin wird beim Anlegen nicht nachträglich ausgeführt.'),
+				number('Erster Zeitpunkt', scheduleAt, (value) => { scheduleAt = String(value); }),
+				select('Oder Abstand eines Zyklus übernehmen', '', cycleOptions, (value) => {
+					const cycle = (config.clock?.cycles || []).find((entry) => entry.name === value);
+					if (cycle) {
+						scheduleInterval = String(unitScales[cycle.unit] * cycle.length);
+						intervalField.querySelector('input').value = scheduleInterval;
+					}
+				}), intervalField,
+				number('Anzahl der Ausführungen', scheduleCount, (value) => { scheduleCount = String(value); }),
+				select('Handelnde Figur', scheduleActor, characterOptions, (value) => { scheduleActor = value; }),
+				select('Betroffene Figur', scheduleTarget, characterOptions, (value) => { scheduleTarget = value; }),
+				button('Zeitplan speichern', () => saveSchedule(false)), button('Zeitplan entfernen', () => saveSchedule(true)), scheduleStatus);
+			showSchedule();
+			if (config.scheduleError) schedulePanel.append(node('p', `Letzter Fehler der Zeitautomatik: ${config.scheduleError}`, { role: 'alert' }));
+		}
+		canvas.append(button('Physikregel speichern', () => request('save')), characterPreview, playerPreview, schedulePanel, feedback, output);
 		edit.append(palette, canvas); app.append(edit);
 		render(); dirty = false;
 	}

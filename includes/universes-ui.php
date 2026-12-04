@@ -62,7 +62,7 @@ function ps_pen_paper_render_universe_time( $universe, $document, $page_id ) {
 		<input name="universe_time[numerator]" type="number" min="0" max="1000000" value="<?php echo esc_attr( $clock['rate']['numerator'] ?? 0 ); ?>" required></label>
 		<label><?php esc_html_e( 'pro Echtzeitsekunden', 'ps-pen-paper' ); ?>
 		<input name="universe_time[denominator]" type="number" min="1" max="1000000" value="<?php echo esc_attr( $clock['rate']['denominator'] ?? 1 ); ?>" required></label></p>
-	<p><?php esc_html_e( 'Bei 0 läuft die Zeit nur durch manuelles Stellen. Die Zeitrechnung ist noch nicht mit zeitgesteuerten Physikregeln verbunden.', 'ps-pen-paper' ); ?></p>
+	<p><?php esc_html_e( 'Bei 0 läuft die Zeit nur durch manuelles Stellen. Physikregeln können Zeitwerte bei unterstützten Ereignissen lesen; Zeitfortschritt löst noch keine Regeln automatisch aus.', 'ps-pen-paper' ); ?></p>
 	<button type="submit"><?php esc_html_e( 'Universumszeit speichern', 'ps-pen-paper' ); ?></button></form>
 	<?php
 }

@@ -86,6 +86,20 @@ $replay = ps_pen_paper_physics_program_preview( $percentage, $result['macros'], 
 	array( 'actor:life' => 8 ), array(), null, null, array(), count( $result['trace'] ) );
 check_runtime( $result === $replay, 'The percentage effect could not be replayed.' );
 
+$relative = array( 'version' => 2, 'name' => 'Lebensverlust', 'description' => 'Anteil des aktuellen Werts', 'steps' => array(
+	array( 'type' => 'value', 'operand' => array( 'type' => 'literal', 'value' => 50 ) ),
+	array( 'type' => 'effect', 'target' => 'actor:life', 'operator' => 'percent_subtract', 'rounding' => 'down' ),
+) );
+$result = ps_pen_paper_physics_program_preview( $relative, array(), array(), array( 'actor:life' => 7 ), array() );
+check_runtime( ! is_wp_error( $result ) && 4 === $result['state']['actor:life'], 'The percentage effect did not round its target-relative amount down.' );
+$relative['steps'][1]['rounding'] = 'up';
+$result = ps_pen_paper_physics_program_preview( $relative, array(), array(), array( 'actor:life' => 7 ), array() );
+check_runtime( ! is_wp_error( $result ) && 3 === $result['state']['actor:life'], 'The percentage effect did not round its target-relative amount up.' );
+$relative['steps'][1]['operator'] = 'percent_add';
+$relative['steps'][1]['rounding'] = 'down';
+$result = ps_pen_paper_physics_program_preview( $relative, array(), array(), array( 'actor:life' => -7 ), array() );
+check_runtime( ! is_wp_error( $result ) && -11 === $result['state']['actor:life'], 'The percentage addition did not round a negative target-relative amount down.' );
+
 $macro_id = '00000000-0000-4000-8000-000000000001';
 $macro = arithmetic_program( 3, 'multiply', 2 );
 $macro['steps'][] = array( 'type' => 'effect', 'target' => 'actor:life', 'operator' => 'add' );

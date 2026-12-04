@@ -39,6 +39,40 @@ $clock = ps_pen_paper_prepare_universe_time( $input, null, 100 );
 check_time( is_array( $clock ) && 8640 === $clock['tick'], 'A custom year was not converted to base units.' );
 $position = ps_pen_paper_universe_time_position( $clock, $clock['tick'] );
 check_time( array( 0, 0, 0, 1 ) === $position['units'] && 27 === $position['cycles']['Mond'], 'Calendar units or the independent cycle were incorrect.' );
+$sources = ps_pen_paper_universe_time_sources( $clock );
+$year_key = $sources[3]['key']; $cycle_key = $sources[4]['key'];
+$keys = array( $year_key, $cycle_key ); sort( $keys, SORT_STRING );
+$snapshot = array( 'clock' => $clock, 'at' => 100, 'keys' => $keys );
+$facts = ps_pen_paper_universe_time_facts( $snapshot );
+check_time( is_array( $facts ) && 1 === $facts[ $year_key ] && 27 === $facts[ $cycle_key ], 'Time sources did not expose unit and cycle positions.' );
+$day_count_key = 'universe:time:unit_count:' . hash( 'sha256', 'Tag' );
+$cycle_count_key = 'universe:time:cycle_count:' . hash( 'sha256', 'Mond' );
+$count_keys = array( $day_count_key, $cycle_count_key ); sort( $count_keys, SORT_STRING );
+$count_snapshot = array( 'clock' => $clock, 'at' => 100, 'keys' => $count_keys );
+$facts = ps_pen_paper_universe_time_facts( $count_snapshot );
+check_time( 360 === $facts[ $day_count_key ] && 12 === $facts[ $cycle_count_key ],
+	'Elapsed units and completed cycles were not derived from the configured calendar.' );
+$count_snapshot['clock']['tick'] = 8640 + 3 * 28 * 24;
+$later = ps_pen_paper_universe_time_facts( $count_snapshot );
+check_time( 3 === $later[ $cycle_count_key ] - $facts[ $cycle_count_key ],
+	'Three complete cycles did not advance the cycle count by three.' );
+$count_snapshot['clock']['tick'] = -96;
+$facts = ps_pen_paper_universe_time_facts( $count_snapshot );
+check_time( -4 === $facts[ $day_count_key ] && -1 === $facts[ $cycle_count_key ],
+	'Negative unit and cycle counts did not round down across the time origin.' );
+$count_snapshot['clock']['tick'] = -72;
+$facts = ps_pen_paper_universe_time_facts( $count_snapshot );
+check_time( -3 === $facts[ $day_count_key ] && 0 === $facts[ $cycle_count_key ],
+	'The cycle offset was not included at a negative-time boundary.' );
+$count_snapshot['clock']['tick'] = 1000000000000;
+check_time( is_wp_error( ps_pen_paper_universe_time_facts( $count_snapshot ) ),
+	'An elapsed count outside the physics scalar range was accepted.' );
+$invalid_snapshot = $snapshot; $invalid_snapshot['keys'][] = $year_key;
+check_time( is_wp_error( ps_pen_paper_universe_time_facts( $invalid_snapshot ) ), 'Duplicate time sources were accepted.' );
+$invalid_snapshot = $snapshot; $invalid_snapshot['keys'] = array( 'universe:time:cycle:unknown' );
+check_time( is_wp_error( ps_pen_paper_universe_time_facts( $invalid_snapshot ) ), 'An unknown time source was accepted.' );
+$invalid_snapshot = $snapshot; $invalid_snapshot['clock']['tick'] = 1000000000000;
+check_time( is_wp_error( ps_pen_paper_universe_time_facts( $invalid_snapshot ) ), 'An out-of-range time source was accepted.' );
 foreach ( array( -1000000000000, -8650, -1, 0, 1, 1000000000000 ) as $tick ) {
 	$parts = ps_pen_paper_universe_time_position( $clock, $tick );
 	check_time( ! is_wp_error( $parts ) && $tick === ps_pen_paper_universe_time_tick( $clock, $parts['units'] ),

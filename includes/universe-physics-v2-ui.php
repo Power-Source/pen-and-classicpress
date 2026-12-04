@@ -20,6 +20,22 @@ function ps_pen_paper_physics_engine_request( $request ) {
 		return $response;
 	}
 	$input = $request->get_json_params();
+	if ( is_array( $input ) && 'schedule' === ( $input['operation'] ?? null ) ) {
+		if ( array( 'operation', 'program_id', 'at', 'interval', 'count', 'participants', 'revision', 'epoch' ) !== array_keys( $input ) ||
+			! is_string( $input['program_id'] ) || ! wp_is_uuid( $input['program_id'] ) ||
+			( null !== $input['at'] && ! is_int( $input['at'] ) ) || ! is_int( $input['interval'] ) ||
+			! is_int( $input['count'] ) || ! is_array( $input['participants'] ) ||
+			! is_string( $input['revision'] ) || ! is_string( $input['epoch'] ) ) {
+			return new WP_Error( 'invalid_schedule', __( 'Der Zeitplan ist unvollständig.', 'ps-pen-paper' ), array( 'status' => 400 ) );
+		}
+		$result = ps_pen_paper_save_physics_schedule( $id, $input['program_id'], $input['at'], $input['interval'], $input['count'], $input['participants'], $input['revision'], $input['epoch'] );
+		if ( is_wp_error( $result ) ) { return $result; }
+		$document = ps_pen_paper_universe_document( $id );
+		if ( is_wp_error( $document ) ) { return $document; }
+		$response = rest_ensure_response( array( 'revision' => $document['revision'], 'schedule' => $document['physics_schedules'][ $input['program_id'] ] ?? null ) );
+		$response->header( 'Cache-Control', 'no-store, private' );
+		return $response;
+	}
 	if ( is_array( $input ) && 'create_symbol' === ( $input['operation'] ?? null ) ) {
 		if ( array( 'operation', 'kind', 'scope', 'key', 'label', 'revision', 'epoch' ) !== array_keys( $input ) ||
 			! is_string( $input['kind'] ) || ! is_string( $input['scope'] ) || ! is_string( $input['key'] ) ||
@@ -215,6 +231,8 @@ function ps_pen_paper_render_physics_program_editor( $universe, $document ) {
 	$data = array( 'program' => $program, 'programs' => $programs,
 		'triggers' => ps_pen_paper_physics_program_triggers( $document ), 'id' => $id,
 		'index' => $index, 'characters' => $characters, 'playerRounds' => $player_rounds, 'universe' => (int) $universe->ID, 'revision' => $document['revision'],
+		'schedule' => $document['physics_schedules'][ $id ] ?? null, 'clock' => $document['time'] ?? null, 'timeConfigured' => isset( $document['time'] ),
+		'scheduleError' => get_transient( 'pspp_physics_schedule_error_' . (int) $universe->ID ),
 		'epoch' => $epoch, 'restUrl' => rest_url( 'ps-pen-paper/v1/universes/' . $universe->ID . '/physics-engine' ),
 		'restNonce' => wp_create_nonce( 'wp_rest' ) );
 	echo '<section class="pspp-card" id="pspp-program-editor" data-program-editor data-program-config="' . esc_attr( wp_json_encode( $data ) ) . '">';

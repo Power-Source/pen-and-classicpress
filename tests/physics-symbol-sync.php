@@ -135,8 +135,10 @@ function ps_pen_paper_adventure_action_transaction( $scope, $locks, $id, $write 
 }
 
 require dirname( __DIR__ ) . '/includes/universe-physics-triggers.php';
+require dirname( __DIR__ ) . '/includes/universe-time.php';
 require dirname( __DIR__ ) . '/includes/universe-physics-program.php';
 require dirname( __DIR__ ) . '/includes/universe-physics-execution.php';
+require dirname( __DIR__ ) . '/includes/import-prepare.php';
 
 function check_sync( $condition, $message ) {
 	if ( ! $condition ) { throw new RuntimeException( $message ); }
@@ -622,5 +624,434 @@ $saved_before = $GLOBALS['document'];
 check_sync( is_wp_error( ps_pen_paper_save_universe_physics_program( 1, $saved_watch_id, $invalid_watch,
 	(string) $saved_before['revision'], 'epoch' ) ) && $saved_before === $GLOBALS['document'],
 	'A listener with an unavailable watched source was saved.' );
+
+$GLOBALS['items'] = $before_items; $GLOBALS['npcs'] = $before_npcs; $GLOBALS['character_state'] = $original_character;
+$GLOBALS['execution_events'] = array(); $GLOBALS['catalogue_events'] = array();
+$GLOBALS['document']['time'] = ps_pen_paper_prepare_universe_time( array(
+	'units' => "Stunde | 24\nTag", 'cycles' => 'Tagesphase | Stunde | 24 | 0',
+	'position' => '3 | 0', 'numerator' => '0', 'denominator' => '1',
+), null, time() );
+$index = ps_pen_paper_sync_physics_symbol_index( 1, (string) $GLOBALS['document']['revision'], 'epoch' );
+$time_key = 'universe:time:cycle:' . hash( 'sha256', 'Tagesphase' );
+$time_symbol = find_source( $index, $time_key );
+$count_key = 'universe:time:cycle_count:' . hash( 'sha256', 'Tagesphase' );
+$count_symbol = find_source( $index, $count_key );
+check_sync( is_array( $index ) && $time_symbol && $time_symbol['active'] &&
+	$count_symbol && $count_symbol['active'] && ! empty( $index['libraries']['time']['available'] ),
+	'The calendar cycle and its elapsed count were not synchronized as editor sources.' );
+$time_program = array( 'version' => 2, 'name' => 'Nachts', 'description' => 'Wirkt bei der dritten Tagesphase.',
+	'steps' => array(
+		array( 'type' => 'global', 'enabled' => true, 'trigger' => 'a10a0001-0000-4000-8000-000000000001', 'priority' => 'before' ),
+		array( 'type' => 'value', 'operand' => array( 'type' => 'symbol', 'value' => $time_symbol['id'] ) ),
+		array( 'type' => 'condition', 'operator' => 'eq', 'operand' => array( 'type' => 'literal', 'value' => 3 ),
+			'then' => array(
+				array( 'type' => 'value', 'operand' => array( 'type' => 'literal', 'value' => 2 ) ),
+				array( 'type' => 'effect', 'target' => 'actor:strength', 'operator' => 'add' ),
+			), 'else' => array() ),
+	) );
+$GLOBALS['document']['physics_programs'] = array( $global_id => $time_program );
+$result = $run_game( $event, true );
+check_sync( true === $result && 6 === $GLOBALS['character_state']['active']['values']['strength'] &&
+	9 === $game_receipt['version'] && ps_pen_paper_valid_physics_execution_event( $GLOBALS['execution_events'][0] ),
+	'A time-dependent game rule did not run with a verifiable time snapshot.' );
+$time_event = $GLOBALS['execution_events'][0];
+$GLOBALS['document']['time']['tick'] = 4;
+check_sync( ps_pen_paper_valid_physics_execution_event( $time_event ), 'A later clock change invalidated a frozen receipt.' );
+$tampered = $time_event; $tampered['physics']['time_snapshot']['clock']['tick'] = 4;
+check_sync( ! ps_pen_paper_valid_physics_execution_event( $tampered ), 'A changed time snapshot was accepted.' );
+$tampered = $time_event; $tampered['physics']['time_snapshot']['keys'] = array();
+check_sync( ! ps_pen_paper_valid_physics_execution_event( $tampered ), 'A receipt without its time source was accepted.' );
+$tampered = $time_event; unset( $tampered['physics']['time_snapshot'] );
+check_sync( ! ps_pen_paper_valid_physics_execution_event( $tampered ), 'A time-dependent receipt without a snapshot was accepted.' );
+$GLOBALS['document']['time']['tick'] = 3;
+$GLOBALS['character_state'] = $original_character; $GLOBALS['execution_events'] = array();
+$revision = (string) $GLOBALS['document']['revision'];
+$prepared = ps_pen_paper_prepare_program_character_execution( 1, $revision, $global_id, $time_program,
+	array( 'actor' => 7, 'target' => 0 ), 'epoch', null );
+check_sync( is_array( $prepared ), 'The time-dependent execution could not be prepared.' );
+$GLOBALS['document']['time']['tick'] = 4;
+$result = ps_pen_paper_execute_program_character_preview( 1, $prepared['token'], $time_program,
+	array( 'actor' => 7, 'target' => 0 ), null, $global_id );
+check_sync( is_wp_error( $result ) && $original_character === $GLOBALS['character_state'] && empty( $GLOBALS['execution_events'] ),
+	'A changed clock did not invalidate the prepared execution.' );
+$GLOBALS['document']['time']['tick'] = 3;
+$result = ps_pen_paper_execute_program_character_preview( 1, $prepared['token'], $time_program,
+	array( 'actor' => 7, 'target' => 0 ), null, $global_id );
+check_sync( true === $result && 6 === $GLOBALS['character_state']['active']['values']['strength'] &&
+	9 === $GLOBALS['execution_events'][0]['physics']['version'] &&
+	ps_pen_paper_valid_physics_execution_event( $GLOBALS['execution_events'][0] ),
+	'The manual time-dependent execution did not commit a replayable receipt.' );
+$GLOBALS['items'] = $before_items; $GLOBALS['npcs'] = $before_npcs; $GLOBALS['character_state'] = $original_character;
+$GLOBALS['execution_events'] = array(); $GLOBALS['catalogue_events'] = array();
+$chained_time_program = $game_program;
+array_splice( $chained_time_program['steps'], 1, 0, array(
+	array( 'type' => 'value', 'operand' => array( 'type' => 'symbol', 'value' => $time_symbol['id'] ) ),
+) );
+$GLOBALS['document']['physics_programs'] = array( $global_id => $chained_time_program, $watch_id => $watch_program );
+$result = $run_game( $event );
+check_sync( true === $result && 9 === $game_receipt['version'] && count( $game_receipt['sequence']['chain_runs'] ) === 1 &&
+	ps_pen_paper_valid_physics_execution_event( $GLOBALS['execution_events'][0] ),
+	'A time-dependent chain did not produce a replayable receipt.' );
+
+$realtime_document = $GLOBALS['document'];
+$realtime_document['time']['anchor'] = time() - 10;
+$realtime_document['time']['rate'] = array( 'numerator' => 1, 'denominator' => 1000000 );
+$replay = array( 'clock' => $realtime_document['time'], 'at' => time() - 5, 'keys' => array( $time_key ) );
+check_sync( $replay === ps_pen_paper_physics_program_time_snapshot( $realtime_document, $replay['keys'], $replay ),
+	'Real time passing without a tick invalidated the prepared snapshot.' );
+$realtime_document['time']['rate']['denominator'] = 1;
+$replay['clock'] = $realtime_document['time'];
+check_sync( is_wp_error( ps_pen_paper_physics_program_time_snapshot( $realtime_document, $replay['keys'], $replay ) ),
+	'A realtime tick advance did not invalidate the prepared snapshot.' );
+check_sync( is_wp_error( ps_pen_paper_physics_program_time_snapshot( array(), array( $time_key ) ) ),
+	'A missing calendar did not produce an error.' );
+
+$GLOBALS['document']['time']['tick'] = 27;
+$count_program = $time_program;
+$count_program['steps'][1]['operand']['value'] = $count_symbol['id'];
+$count_program['steps'][2]['operand']['value'] = 1;
+$GLOBALS['document']['physics_programs'] = array( $global_id => $count_program );
+$GLOBALS['character_state'] = $original_character; $GLOBALS['execution_events'] = array();
+$result = $run_game( $event, true );
+check_sync( true === $result && 6 === $GLOBALS['character_state']['active']['values']['strength'] &&
+	9 === $game_receipt['version'] && array( $count_key ) === $game_receipt['time_snapshot']['keys'] &&
+	ps_pen_paper_valid_physics_execution_event( $GLOBALS['execution_events'][0] ) &&
+	ps_pen_paper_valid_physics_execution_event( $time_event ),
+	'An elapsed-cycle source did not run and replay without invalidating older time receipts.' );
+
+$GLOBALS['document']['time']['cycles'][0]['name'] = 'Neue Tagesphase';
+$index = ps_pen_paper_sync_physics_symbol_index( 1, (string) $GLOBALS['document']['revision'], 'epoch' );
+$old_time_symbol = find_source( $index, $time_key );
+check_sync( $old_time_symbol && ! $old_time_symbol['active'] &&
+	find_source( $index, 'universe:time:cycle:' . hash( 'sha256', 'Neue Tagesphase' ) )['active'],
+	'Renaming a cycle did not deactivate its old source and create the new source.' );
+
+$GLOBALS['items'] = $before_items; $GLOBALS['npcs'] = $before_npcs; $GLOBALS['character_state'] = $original_character;
+$GLOBALS['items'][21]['item']['tags'] = array( 'Pflanze' );
+$GLOBALS['npcs'][22]['npc']['tags'] = array( 'Pflanze' );
+$GLOBALS['items'][21]['item']['categories'] = array( 'Wald' );
+$GLOBALS['npcs'][22]['npc']['categories'] = array( 'Wald' );
+$group_items = $GLOBALS['items']; $group_npcs = $GLOBALS['npcs'];
+$GLOBALS['execution_events'] = array(); $GLOBALS['catalogue_events'] = array();
+$index = ps_pen_paper_sync_physics_symbol_index( 1, (string) $GLOBALS['document']['revision'], 'epoch' );
+$tag_symbol = null; $npc_category = null;
+foreach ( $index['symbols'] as $candidate ) {
+	if ( 'tag' === $candidate['kind'] && 'Pflanze' === $candidate['value'] && $candidate['active'] ) { $tag_symbol = $candidate; }
+	if ( 'category' === $candidate['kind'] && 'npc' === $candidate['scope'] && 'Wald' === $candidate['value'] && $candidate['active'] ) { $npc_category = $candidate; }
+}
+check_sync( is_array( $tag_symbol ) && is_array( $npc_category ), 'A catalogue tag or category was not available as a group watcher.' );
+$group_watch = array( 'version' => 2, 'name' => 'Pflanzenreaktion', 'description' => 'Reagiert auf geänderte Pflanzenwerte.', 'steps' => array(
+	array( 'type' => 'global', 'enabled' => true, 'trigger' => 'b2000001-0000-4000-8000-000000000002', 'priority' => 'before', 'watch' => $tag_symbol['id'] ),
+	array( 'type' => 'event', 'source' => 'changed_after', 'key' => '' ),
+	array( 'type' => 'condition', 'operator' => 'eq', 'operand' => array( 'type' => 'literal', 'value' => 5 ),
+		'then' => array(
+			array( 'type' => 'value', 'operand' => array( 'type' => 'literal', 'value' => 1 ) ),
+			array( 'type' => 'effect', 'target' => 'event:changed_target', 'operator' => 'subtract' ),
+		), 'else' => array() ),
+) );
+$GLOBALS['document']['physics_programs'] = array( $global_id => $game_program, $watch_id => $group_watch );
+$result = $run_game( $event );
+check_sync( true === $result && '4' === $GLOBALS['items'][21]['item']['properties']['Schaden'] &&
+	4 === $GLOBALS['npcs'][22]['npc']['values'][0]['value'] && 10 === $game_receipt['version'] &&
+	4 === count( $game_receipt['sequence']['chain_runs'] ) &&
+	ps_pen_paper_valid_physics_execution_event( $GLOBALS['execution_events'][0] ),
+	'The tag watcher did not react to both matching catalogue entries and replay their individual effects: ' .
+		( is_wp_error( $result ) ? $result->code . ' ' . $result->message : '' ) );
+$group_event = $GLOBALS['execution_events'][0];
+$tampered = $group_event; $tampered['physics']['catalogue_sources']['items'][ $item_tag ]['tags'] = array();
+check_sync( ! ps_pen_paper_valid_physics_execution_event( $tampered ), 'A group receipt accepted altered membership.' );
+$tampered = $group_event; $tampered['physics']['version'] = 8;
+check_sync( ! ps_pen_paper_valid_physics_execution_event( $tampered ), 'A group execution was accepted as an older receipt version.' );
+$GLOBALS['items'] = $group_items; $GLOBALS['npcs'] = $group_npcs; $GLOBALS['character_state'] = $original_character;
+$GLOBALS['items'][21]['item']['tags'] = array();
+$GLOBALS['execution_events'] = array(); $GLOBALS['catalogue_events'] = array();
+$result = $run_game( $event );
+check_sync( true === $result && '5' === $GLOBALS['items'][21]['item']['properties']['Schaden'] &&
+	4 === $GLOBALS['npcs'][22]['npc']['values'][0]['value'] && 2 === count( $game_receipt['sequence']['chain_runs'] ) &&
+	ps_pen_paper_valid_physics_execution_event( $GLOBALS['execution_events'][0] ),
+	'The group watcher affected a nonmember or missed the remaining member.' );
+
+$GLOBALS['items'] = $group_items; $GLOBALS['npcs'] = $group_npcs; $GLOBALS['character_state'] = $original_character;
+$GLOBALS['execution_events'] = array(); $GLOBALS['catalogue_events'] = array();
+$entry_watch = $group_watch; $entry_watch['steps'][0]['watch'] = $item_tag;
+$GLOBALS['document']['physics_programs'] = array( $global_id => $game_program, $watch_id => $entry_watch );
+$result = $run_game( $event );
+check_sync( true === $result && '4' === $GLOBALS['items'][21]['item']['properties']['Schaden'] &&
+	5 === $GLOBALS['npcs'][22]['npc']['values'][0]['value'] && 2 === count( $game_receipt['sequence']['chain_runs'] ) &&
+	ps_pen_paper_valid_physics_execution_event( $GLOBALS['execution_events'][0] ),
+	'An individual entry watcher did not restrict its reactions to the selected item.' );
+
+$GLOBALS['items'] = $group_items; $GLOBALS['npcs'] = $group_npcs; $GLOBALS['character_state'] = $original_character;
+$GLOBALS['execution_events'] = array(); $GLOBALS['catalogue_events'] = array();
+$category_watch = $group_watch; $category_watch['steps'][0]['watch'] = $npc_category['id'];
+$GLOBALS['document']['physics_programs'] = array( $global_id => $game_program, $watch_id => $category_watch );
+$result = $run_game( $event );
+check_sync( true === $result && '5' === $GLOBALS['items'][21]['item']['properties']['Schaden'] &&
+	4 === $GLOBALS['npcs'][22]['npc']['values'][0]['value'] && 10 === $game_receipt['version'] &&
+	ps_pen_paper_valid_physics_execution_event( $GLOBALS['execution_events'][0] ),
+	'A category watcher reacted outside its catalogue domain or did not replay.' );
+$tampered = $GLOBALS['execution_events'][0];
+foreach ( $tampered['physics']['symbols'] as &$symbol ) {
+	if ( $symbol['id'] === $npc_category['id'] ) { $symbol['scope'] = 'item'; }
+}
+unset( $symbol );
+check_sync( ! ps_pen_paper_valid_physics_execution_event( $tampered ), 'A category watcher accepted a changed catalogue domain.' );
+
+$GLOBALS['items'] = $group_items; $GLOBALS['npcs'] = $group_npcs; $GLOBALS['character_state'] = $original_character;
+$GLOBALS['execution_events'] = array(); $GLOBALS['catalogue_events'] = array();
+$source_watch = $group_watch; $source_watch['steps'][0]['watch'] = $item_source;
+$GLOBALS['document']['physics_programs'] = array( $global_id => $game_program, $watch_id => $source_watch );
+$result = $run_game( $event );
+check_sync( true === $result && '4' === $GLOBALS['items'][21]['item']['properties']['Schaden'] &&
+	5 === $GLOBALS['npcs'][22]['npc']['values'][0]['value'] && 10 === $game_receipt['version'] &&
+	ps_pen_paper_valid_physics_execution_event( $GLOBALS['execution_events'][0] ),
+	'The changed-value target did not work with a concrete watched source.' );
+
+$GLOBALS['items'] = $group_items; $GLOBALS['npcs'] = $group_npcs; $GLOBALS['character_state'] = $original_character;
+$GLOBALS['execution_events'] = array(); $GLOBALS['catalogue_events'] = array();
+$loop_watch = $group_watch;
+$loop_watch['steps'] = array( $loop_watch['steps'][0],
+	array( 'type' => 'value', 'operand' => array( 'type' => 'literal', 'value' => 1 ) ),
+	array( 'type' => 'effect', 'target' => 'event:changed_target', 'operator' => 'add' ) );
+$GLOBALS['document']['physics_programs'] = array( $global_id => $game_program, $watch_id => $loop_watch );
+$result = $run_game( $event );
+check_sync( is_wp_error( $result ) && $group_items === $GLOBALS['items'] && $group_npcs === $GLOBALS['npcs'] &&
+	$original_character === $GLOBALS['character_state'] && empty( $GLOBALS['execution_events'] ) && empty( $GLOBALS['catalogue_events'] ),
+	'An endless group reaction did not abort the entire game event.' );
+
+$GLOBALS['items'] = $group_items; $GLOBALS['npcs'] = $group_npcs; $GLOBALS['character_state'] = $original_character;
+$GLOBALS['execution_events'] = array(); $GLOBALS['catalogue_events'] = array();
+$group_with_time = $group_watch;
+$time_unit = find_source( $index, 'universe:time:unit:' . hash( 'sha256', 'Stunde' ) );
+array_splice( $group_with_time['steps'], 1, 0, array(
+	array( 'type' => 'value', 'operand' => array( 'type' => 'symbol', 'value' => $time_unit['id'] ) ),
+) );
+$GLOBALS['document']['physics_programs'] = array( $program_id => $template_program, $watch_id => $group_with_time );
+$revision = (string) $GLOBALS['document']['revision'];
+$prepared = ps_pen_paper_prepare_program_character_execution( 1, $revision, $program_id, $template_program,
+	array( 'actor' => 0, 'target' => 0 ), 'epoch', null );
+check_sync( is_array( $prepared ) && 4 === count( $prepared['result']['chain_runs'] ),
+	'The manual preview did not include the time-dependent group reactions.' );
+$GLOBALS['fail_npc_write'] = true;
+$result = ps_pen_paper_execute_program_character_preview( 1, $prepared['token'], $template_program,
+	array( 'actor' => 0, 'target' => 0 ), null, $program_id );
+check_sync( is_wp_error( $result ) && $group_items === $GLOBALS['items'] && $group_npcs === $GLOBALS['npcs'] &&
+	empty( $GLOBALS['execution_events'] ) && empty( $GLOBALS['catalogue_events'] ),
+	'A failed group write did not roll back every affected template and receipt.' );
+unset( $GLOBALS['fail_npc_write'] );
+$result = ps_pen_paper_execute_program_character_preview( 1, $prepared['token'], $template_program,
+	array( 'actor' => 0, 'target' => 0 ), null, $program_id );
+check_sync( true === $result && '4' === $GLOBALS['items'][21]['item']['properties']['Schaden'] &&
+	4 === $GLOBALS['npcs'][22]['npc']['values'][0]['value'] && 10 === $GLOBALS['execution_events'][0]['physics']['version'] &&
+	isset( $GLOBALS['execution_events'][0]['physics']['time_snapshot'] ) &&
+	ps_pen_paper_valid_physics_execution_event( $GLOBALS['execution_events'][0] ),
+	'The manual time-dependent group execution did not commit and replay.' );
+$tampered = $GLOBALS['execution_events'][0]; unset( $tampered['physics']['time_snapshot'] );
+check_sync( ! ps_pen_paper_valid_physics_execution_event( $tampered ), 'A time-dependent group receipt was accepted without its clock.' );
+$saved_id = ps_pen_paper_save_universe_physics_program( 1, '', $category_watch, (string) $GLOBALS['document']['revision'], 'epoch' );
+check_sync( is_string( $saved_id ) && $category_watch === $GLOBALS['document']['physics_programs'][ $saved_id ],
+	'A category watcher could not be saved.' );
+
+$GLOBALS['items'] = $group_items; $GLOBALS['npcs'] = $group_npcs; $GLOBALS['character_state'] = $original_character;
+$GLOBALS['npcs'][23] = $GLOBALS['npcs'][22];
+$GLOBALS['npcs'][23]['npc']['entry_tag'] = '00000000-0000-4000-8000-000000000093';
+$GLOBALS['npcs'][23]['npc']['name'] = 'Zweite Pflanze';
+$GLOBALS['npcs'][23]['npc']['values'][0]['value'] = 12;
+$GLOBALS['npcs'][24] = $GLOBALS['npcs'][23];
+$GLOBALS['npcs'][24]['npc']['entry_tag'] = '00000000-0000-4000-8000-000000000094';
+$GLOBALS['npcs'][24]['npc']['categories'] = array( 'Wiese' );
+$GLOBALS['document']['physics_programs'] = array();
+$GLOBALS['execution_events'] = array(); $GLOBALS['catalogue_events'] = array();
+$index = ps_pen_paper_sync_physics_symbol_index( 1, (string) $GLOBALS['document']['revision'], 'epoch' );
+$plant_id = $tag_symbol['id']; $forest_id = $npc_category['id'];
+$group_rule = array( 'version' => 2, 'name' => 'Pflanzen im Wald', 'description' => 'Ändert alle passenden Pflanzen.', 'steps' => array(
+	array( 'type' => 'value', 'operand' => array( 'type' => 'literal', 'value' => 2 ) ),
+	array( 'type' => 'group_effect', 'selectors' => array( $plant_id, $forest_id ), 'domain' => 'npc',
+		'field_type' => 'value', 'field' => 'Angriff', 'operator' => 'subtract' ),
+) );
+$saved_id = ps_pen_paper_save_universe_physics_program( 1, '', $group_rule, (string) $GLOBALS['document']['revision'], 'epoch' );
+check_sync( is_string( $saved_id ), 'A group effect could not be saved.' );
+$original_group_npcs = $GLOBALS['npcs'];
+$prepared = ps_pen_paper_prepare_program_character_execution( 1, (string) $GLOBALS['document']['revision'], $saved_id, $group_rule,
+	array( 'actor' => 0, 'target' => 0 ), 'epoch', null );
+check_sync( is_array( $prepared ), 'The group effect could not be prepared: ' . ( is_wp_error( $prepared ) ? $prepared->message : '' ) );
+$result = ps_pen_paper_execute_program_character_preview( 1, $prepared['token'], $group_rule,
+	array( 'actor' => 0, 'target' => 0 ), null, $saved_id );
+check_sync( true === $result && 8 === $GLOBALS['npcs'][22]['npc']['values'][0]['value'] &&
+	10 === $GLOBALS['npcs'][23]['npc']['values'][0]['value'] && 12 === $GLOBALS['npcs'][24]['npc']['values'][0]['value'] &&
+	11 === $GLOBALS['execution_events'][0]['physics']['version'] &&
+	ps_pen_paper_valid_physics_execution_event( $GLOBALS['execution_events'][0] ),
+	'Group execution failed to modify all and only matching templates or replay its receipt: ' .
+		( is_wp_error( $result ) ? $result->message : '' ) );
+$group_effect_event = $GLOBALS['execution_events'][0];
+$tampered = $group_effect_event;
+$tampered['physics']['catalogue_sources']['npcs'][ $npc_tag ]['categories'] = array( 'Wiese' );
+check_sync( ! ps_pen_paper_valid_physics_execution_event( $tampered ), 'A group effect receipt accepted altered membership.' );
+$percent_group = $group_rule;
+$percent_group['steps'][0]['operand']['value'] = 50;
+$percent_group['steps'][1]['operator'] = 'percent_subtract';
+$percent_group['steps'][1]['rounding'] = 'nearest';
+$GLOBALS['document']['physics_programs'][ $saved_id ] = $percent_group;
+$GLOBALS['npcs'] = $original_group_npcs; $GLOBALS['execution_events'] = array(); $GLOBALS['catalogue_events'] = array();
+$prepared = ps_pen_paper_prepare_program_character_execution( 1, (string) $GLOBALS['document']['revision'], $saved_id, $percent_group,
+	array( 'actor' => 0, 'target' => 0 ), 'epoch', null );
+check_sync( is_array( $prepared ), 'The percentage group effect could not be prepared.' );
+$result = ps_pen_paper_execute_program_character_preview( 1, $prepared['token'], $percent_group,
+	array( 'actor' => 0, 'target' => 0 ), null, $saved_id );
+check_sync( true === $result && 5 === $GLOBALS['npcs'][22]['npc']['values'][0]['value'] &&
+	6 === $GLOBALS['npcs'][23]['npc']['values'][0]['value'] && 12 === $GLOBALS['npcs'][24]['npc']['values'][0]['value'] &&
+	ps_pen_paper_valid_physics_execution_event( $GLOBALS['execution_events'][0] ),
+	'The percentage group effect did not use each individual value or replay.' );
+$GLOBALS['document']['physics_programs'][ $saved_id ] = $group_rule;
+$GLOBALS['npcs'] = $original_group_npcs; $GLOBALS['execution_events'] = array(); $GLOBALS['catalogue_events'] = array();
+$before_scheduled_document = $GLOBALS['document'];
+$scheduled_rule = $group_rule;
+$scheduled_rule['steps'][0]['operand'] = array( 'type' => 'symbol', 'value' => $time_unit['id'] );
+$GLOBALS['document']['physics_programs'][ $saved_id ] = $scheduled_rule;
+$GLOBALS['document']['time']['tick'] = 4;
+$GLOBALS['document']['physics_schedules'] = array( $saved_id => array(
+	'start' => 3, 'interval' => 0, 'count' => 1, 'next' => 0, 'actor' => 0, 'target' => 0,
+) );
+$scheduled = ps_pen_paper_run_physics_schedules( 1 );
+check_sync( true === $scheduled && 7 === $GLOBALS['npcs'][22]['npc']['values'][0]['value'] &&
+	9 === $GLOBALS['npcs'][23]['npc']['values'][0]['value'] &&
+	1 === $GLOBALS['document']['physics_schedules'][ $saved_id ]['next'] &&
+	'time_reached' === $GLOBALS['execution_events'][0]['physics']['sequence']['event']['event'] &&
+	ps_pen_paper_valid_physics_execution_event( $GLOBALS['execution_events'][0] ),
+	'The scheduled group effect did not run with a replayable time event.' );
+$tampered_schedule = $GLOBALS['execution_events'][0];
+$tampered_schedule['physics']['sequence']['event']['properties']['at'] = '4';
+check_sync( ! ps_pen_paper_valid_physics_execution_event( $tampered_schedule ), 'A scheduled receipt accepted a different event time.' );
+check_sync( true === ps_pen_paper_run_physics_schedules( 1 ) && 1 === count( $GLOBALS['execution_events'] ),
+	'An already completed time schedule ran twice.' );
+$GLOBALS['document'] = $before_scheduled_document;
+$GLOBALS['document']['time']['tick'] = 4;
+$GLOBALS['document']['physics_schedules'] = array( $saved_id => array(
+	'start' => 2, 'interval' => 1, 'count' => 3, 'next' => 0, 'actor' => 0, 'target' => 0,
+) );
+$GLOBALS['npcs'] = $original_group_npcs; $GLOBALS['execution_events'] = array(); $GLOBALS['catalogue_events'] = array();
+$GLOBALS['fail_npc_write'] = true;
+$failed = ps_pen_paper_run_physics_schedules( 1 );
+check_sync( is_wp_error( $failed ) && 0 === $GLOBALS['document']['physics_schedules'][ $saved_id ]['next'] &&
+	$GLOBALS['npcs'] === $original_group_npcs && empty( $GLOBALS['execution_events'] ),
+	'A failed scheduled execution advanced the schedule or left effects behind.' );
+unset( $GLOBALS['fail_npc_write'] );
+check_sync( true === ps_pen_paper_run_physics_schedules( 1 ) &&
+	3 === $GLOBALS['document']['physics_schedules'][ $saved_id ]['next'] &&
+	4 === $GLOBALS['npcs'][22]['npc']['values'][0]['value'] && 6 === $GLOBALS['npcs'][23]['npc']['values'][0]['value'] &&
+	3 === count( $GLOBALS['execution_events'] ), 'A time jump did not execute each scheduled occurrence.' );
+$time_input = array( 'units' => "Stunde | 24\nTag", 'cycles' => 'Tagesphase | Stunde | 24 | 0',
+	'position' => '2 | 0', 'numerator' => '0', 'denominator' => '1' );
+check_sync( true === ps_pen_paper_save_universe_time( 1, $time_input, (string) $GLOBALS['document']['revision'], 'epoch' ) &&
+	1 === $GLOBALS['document']['physics_schedules'][ $saved_id ]['next'], 'Rewinding did not rearm the later occurrences.' );
+$time_input['position'] = '3 | 0';
+check_sync( true === ps_pen_paper_save_universe_time( 1, $time_input, (string) $GLOBALS['document']['revision'], 'epoch' ) &&
+	2 === $GLOBALS['document']['physics_schedules'][ $saved_id ]['next'] &&
+	2 === $GLOBALS['npcs'][22]['npc']['values'][0]['value'] && 4 === count( $GLOBALS['execution_events'] ),
+	'A manually advanced clock did not execute the rearmed occurrence.' );
+$imported = $GLOBALS['document'];
+$imported['physics_schedules'][ $saved_id ]['actor'] = 7;
+$parsed = array( 'records' => array(
+	1 => array( 'id' => 1, 'type' => 'pspp_universe', 'parent_id' => 0 ),
+	7 => array( 'id' => 7, 'type' => 'pspp_character', 'parent_id' => 1 ),
+) );
+$archive = array( 'references' => array() );
+check_sync( true === ps_pen_paper_prepare_import_remap_value( '_pspp_universe', $imported, $parsed['records'][1],
+	$parsed, array(), array( 1 => 101, 7 => 107 ), $archive ) &&
+	107 === $imported['physics_schedules'][ $saved_id ]['actor'] &&
+	2 === $imported['physics_schedules'][ $saved_id ]['next'],
+	'Import did not remap a scheduled character or preserve the next future occurrence.' );
+$GLOBALS['document']['physics_programs'][ $saved_id ] = array( 'version' => 2, 'name' => 'Keine Wirkung',
+	'description' => 'Eine Bedingung muss nicht immer eine Wirkung auslösen.', 'steps' => array(
+		array( 'type' => 'value', 'operand' => array( 'type' => 'literal', 'value' => 1 ) ),
+	) );
+$GLOBALS['document']['physics_schedules'][ $saved_id ] = array(
+	'start' => 3, 'interval' => 0, 'count' => 1, 'next' => 0, 'actor' => 0, 'target' => 0,
+);
+check_sync( true === ps_pen_paper_run_physics_schedules( 1 ) &&
+	1 === $GLOBALS['document']['physics_schedules'][ $saved_id ]['next'],
+	'A scheduled rule without an effect blocked later occurrences.' );
+$GLOBALS['document'] = $before_scheduled_document;
+$GLOBALS['npcs'] = $original_group_npcs; $GLOBALS['execution_events'] = array(); $GLOBALS['catalogue_events'] = array();
+$prepared = ps_pen_paper_prepare_program_character_execution( 1, (string) $GLOBALS['document']['revision'], $saved_id, $group_rule,
+	array( 'actor' => 0, 'target' => 0 ), 'epoch', null );
+$GLOBALS['npcs'][24]['npc']['categories'] = array( 'Wald' );
+$changed_group = $GLOBALS['npcs'];
+$result = ps_pen_paper_execute_program_character_preview( 1, $prepared['token'], $group_rule,
+	array( 'actor' => 0, 'target' => 0 ), null, $saved_id );
+check_sync( is_wp_error( $result ) && $changed_group === $GLOBALS['npcs'] && empty( $GLOBALS['execution_events'] ),
+	'Changing group membership did not invalidate the prepared execution.' );
+$GLOBALS['npcs'] = $original_group_npcs;
+$GLOBALS['npcs'][23]['npc']['entry_tag'] = null;
+check_sync( is_wp_error( ps_pen_paper_physics_program_character_preview( 1, (string) $GLOBALS['document']['revision'], $saved_id,
+	$group_rule, array( 'actor' => 0, 'target' => 0 ), 'epoch', null ) ),
+	'A matching entry without an identity was silently skipped.' );
+$GLOBALS['npcs'] = $original_group_npcs; $GLOBALS['execution_events'] = array(); $GLOBALS['catalogue_events'] = array();
+$GLOBALS['npcs'][23]['npc']['values'][0]['value'] = 1000000;
+$overflow_rule = $group_rule; $overflow_rule['steps'][1]['operator'] = 'add';
+$GLOBALS['document']['physics_programs'][ $saved_id ] = $overflow_rule;
+$failed_before = $GLOBALS['npcs'];
+$prepared = ps_pen_paper_prepare_program_character_execution( 1, (string) $GLOBALS['document']['revision'], $saved_id, $overflow_rule,
+	array( 'actor' => 0, 'target' => 0 ), 'epoch', null );
+check_sync( is_wp_error( $prepared ) && $failed_before === $GLOBALS['npcs'] && empty( $GLOBALS['execution_events'] ),
+	'An invalid group member did not abort without writes.' );
+
+$GLOBALS['npcs'] = $original_group_npcs;
+$game_group = $group_rule;
+$game_group['steps'] = array(
+	array( 'type' => 'global', 'enabled' => true, 'trigger' => 'a10a0001-0000-4000-8000-000000000001', 'priority' => 'before' ),
+	array( 'type' => 'value', 'operand' => array( 'type' => 'symbol', 'value' => $time_unit['id'] ) ),
+	array( 'type' => 'condition', 'operator' => 'eq', 'operand' => array( 'type' => 'literal', 'value' => 3 ),
+		'then' => $group_rule['steps'], 'else' => array() ),
+);
+$GLOBALS['document']['physics_programs'] = array( $global_id => $game_group );
+$result = $run_game( $event, true );
+check_sync( true === $result && 8 === $GLOBALS['npcs'][22]['npc']['values'][0]['value'] &&
+	10 === $GLOBALS['npcs'][23]['npc']['values'][0]['value'] && 12 === $GLOBALS['npcs'][24]['npc']['values'][0]['value'] &&
+	11 === $game_receipt['version'] && isset( $game_receipt['time_snapshot'] ) &&
+	ps_pen_paper_valid_physics_execution_event( $GLOBALS['execution_events'][0] ),
+	'A game event did not apply and replay the selected group: ' . ( is_wp_error( $result ) ? $result->message : '' ) );
+$tampered = $GLOBALS['execution_events'][0]; unset( $tampered['physics']['time_snapshot'] );
+check_sync( ! ps_pen_paper_valid_physics_execution_event( $tampered ), 'A time-dependent group receipt was accepted without its clock.' );
+$GLOBALS['npcs'] = $original_group_npcs; $GLOBALS['execution_events'] = array(); $GLOBALS['catalogue_events'] = array();
+$GLOBALS['document']['physics_programs'][ $watch_id ] = $group_watch;
+$result = $run_game( $event, true );
+check_sync( true === $result && count( $game_receipt['sequence']['chain_runs'] ) > 0 &&
+	ps_pen_paper_valid_physics_execution_event( $GLOBALS['execution_events'][0] ),
+	'Group effects did not trigger and replay the corresponding value-change listeners.' );
+
+$GLOBALS['items'] = $group_items; $GLOBALS['npcs'] = $original_group_npcs;
+$GLOBALS['execution_events'] = array(); $GLOBALS['catalogue_events'] = array();
+$mixed_group = $game_group;
+$mixed_group['steps'][] = array( 'type' => 'group_effect', 'selectors' => array( $plant_id ), 'domain' => 'item',
+	'field_type' => 'property', 'field' => 'Schaden', 'operator' => 'add' );
+$GLOBALS['document']['physics_programs'] = array( $global_id => $mixed_group );
+$GLOBALS['fail_npc_write'] = true;
+$result = $run_game( $event, true );
+unset( $GLOBALS['fail_npc_write'] );
+check_sync( is_wp_error( $result ) && $group_items === $GLOBALS['items'] && $original_group_npcs === $GLOBALS['npcs'] &&
+	empty( $GLOBALS['execution_events'] ) && empty( $GLOBALS['catalogue_events'] ),
+	'A failed group member write did not roll back all templates and receipts.' );
+
+$GLOBALS['items'] = $group_items; $GLOBALS['npcs'] = $original_group_npcs;
+$GLOBALS['items'][25] = $GLOBALS['items'][21];
+$GLOBALS['items'][25]['item']['entry_tag'] = '00000000-0000-4000-8000-000000000095';
+$GLOBALS['items'][25]['item']['properties']['Schaden'] = '9';
+$GLOBALS['execution_events'] = array(); $GLOBALS['catalogue_events'] = array();
+$item_group = array( 'version' => 2, 'name' => 'Gegenstände', 'description' => 'Wirkt auf passende Gegenstände.', 'steps' => array(
+	array( 'type' => 'value', 'operand' => array( 'type' => 'literal', 'value' => 2 ) ),
+	array( 'type' => 'group_effect', 'selectors' => array( $plant_id ), 'domain' => 'item',
+		'field_type' => 'property', 'field' => 'Schaden', 'operator' => 'add' ),
+) );
+$GLOBALS['document']['physics_programs'] = array( $program_id => $item_group );
+$prepared = ps_pen_paper_prepare_program_character_execution( 1, (string) $GLOBALS['document']['revision'], $program_id, $item_group,
+	array( 'actor' => 0, 'target' => 0 ), 'epoch', null );
+check_sync( is_array( $prepared ), 'The item group could not be prepared.' );
+$result = ps_pen_paper_execute_program_character_preview( 1, $prepared['token'], $item_group,
+	array( 'actor' => 0, 'target' => 0 ), null, $program_id );
+check_sync( true === $result && '5' === $GLOBALS['items'][21]['item']['properties']['Schaden'] &&
+	'11' === $GLOBALS['items'][25]['item']['properties']['Schaden'] && $original_group_npcs === $GLOBALS['npcs'] &&
+	ps_pen_paper_valid_physics_execution_event( $GLOBALS['execution_events'][0] ),
+	'Item groups did not modify and replay the selected item properties.' );
 
 echo "Physics symbol synchronization passed.\n";

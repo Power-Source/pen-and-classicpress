@@ -49,6 +49,12 @@ const config = {
 		20: { entry_tag: '22222222-2222-4222-8222-222222222222', name: 'Wolf', properties: [{ label: 'Rolle', value: 'Jäger' }],
 			values: [{ label: 'Mut', value: 12 }], level: 3, tags: ['Wald'], categories: ['Tiere'] }
 	}, gallery_tags: ['Heilung'], chapter_tags: ['123'], categories: { item: ['Waffen'], npc: ['Tiere'] }, event_tags: { item_use: ['Aktion'] },
+		time_sources: [{ key: 'universe:time:cycle_count:abc', label: 'Zyklusumlauf · Mond' }],
+		symbols: [
+			{ id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', kind: 'source', value: 'universe:time:cycle_count:abc', active: true },
+			{ id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', kind: 'tag', scope: 'universe', label: 'Natur', value: 'Natur', active: true },
+			{ id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', kind: 'category', scope: 'npc', label: 'Pflanzen', value: 'Pflanzen', active: true }
+		],
 		libraries: {
 			basic: { label: 'Grundbausteine', description: 'Grundfunktionen.', available: true },
 			player: { label: 'Figuren', description: 'Figurenwerte.', available: true },
@@ -56,10 +62,13 @@ const config = {
 			npcs: { label: 'Bestiarium', description: 'Bestiariumwerte.', available: true },
 			items: { label: 'Gegenstände', description: 'Gegenstandswerte.', available: true },
 			tags: { label: 'Tags', description: 'Tags.', available: true },
+			time: { label: 'Universumszeit', description: 'Zeitwerte.', available: true },
 			currency: { label: 'Währung', description: 'Währung.', available: false }
 		} },
 	triggers: { 'trigger-a': { name: 'Gegenstand benutzen' } },
-	characters: {}, universe: 1, revision: 1, epoch: 'epoch',
+	characters: {}, universe: 1, revision: 1, epoch: 'epoch', timeConfigured: true,
+	clock: { units: [{ name: 'Stunde', length: 24 }, { name: 'Tag', length: null }],
+		cycles: [{ name: 'Mond', unit: 'Tag', length: 3, offset: 0 }] },
 	restUrl: '/rest/physics-engine', restNonce: 'rest-nonce'
 };
 const root = new Element('section');
@@ -84,6 +93,12 @@ const fetch = async (url, options) => {
 	if (url === config.restUrl) {
 		const body = JSON.parse(options.body);
 		restRequests.push({ body, options });
+		if (body.operation === 'schedule') {
+			return { ok: true, json: async () => ({ revision: 1, schedule: {
+				start: body.at, interval: body.interval, count: body.count, next: 0,
+				actor: body.participants.actor, target: body.participants.target
+			} }) };
+		}
 		if (body.operation === 'create_symbol') {
 			config.index.symbols ||= [];
 			const symbol = {
@@ -111,6 +126,19 @@ vm.runInNewContext(fs.readFileSync(require.resolve('../assets/program-editor.js'
 });
 
 (async () => {
+	const scheduleStart = byText(root, 'label', 'Erster Zeitpunkt ').querySelector('input');
+	const scheduleCount = byText(root, 'label', 'Anzahl der Ausführungen ').querySelector('input');
+	const scheduleCycle = byText(root, 'label', 'Oder Abstand eines Zyklus übernehmen ').querySelector('select');
+	scheduleStart.value = '10'; scheduleStart.dispatch('input');
+	scheduleCount.value = '3'; scheduleCount.dispatch('input');
+	scheduleCycle.value = 'Mond'; scheduleCycle.dispatch('change');
+	byText(root, 'button', 'Zeitplan speichern').dispatch('click');
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.equal(restRequests[0].body.operation, 'schedule');
+	assert.equal(restRequests[0].body.at, 10);
+	assert.equal(restRequests[0].body.interval, 72);
+	assert.equal(restRequests[0].body.count, 3);
+	restRequests.length = 0;
 	const search = byLabel(root, 'Physikregeln suchen');
 	const filter = byLabel(root, 'Physikregeln nach Geltung filtern');
 	const trigger = byLabel(root, 'Physikregeln nach Auslöser filtern');
@@ -220,6 +248,19 @@ vm.runInNewContext(fs.readFileSync(require.resolve('../assets/program-editor.js'
 	value = all(root).find((element) => element.class === 'pspp-program-step' && byText(element, 'strong', '4. Wert oder Quelle'));
 	name = value.children.find((element) => element.tag === 'label' && element.textContent === 'Variablenname ').querySelector('input');
 	name.value = 'Bonus'; name.dispatch('input');
+	byText(root, 'button', 'Gruppenwerte verändern').dispatch('click');
+	let group = all(root).find((element) => element.class === 'pspp-program-step' && byText(element, 'strong', '5. Gruppenwerte verändern'));
+	const domain = group.children.find((element) => element.tag === 'label' && element.textContent === 'Bereich ').querySelector('select');
+	domain.value = 'npc'; domain.dispatch('change');
+	group = all(root).find((element) => element.class === 'pspp-program-step' && byText(element, 'strong', '5. Gruppenwerte verändern'));
+	let selector = group.children.find((element) => element.tag === 'label' && element.textContent === 'Alle Bedingungen müssen zutreffen ').querySelector('select');
+	selector.value = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'; selector.dispatch('change');
+	byText(group, 'button', 'Tag oder Kategorie hinzufügen').dispatch('click');
+	group = all(root).find((element) => element.class === 'pspp-program-step' && byText(element, 'strong', '5. Gruppenwerte verändern'));
+	selector = group.children.filter((element) => element.tag === 'label' && element.textContent === 'Alle Bedingungen müssen zutreffen ')[1].querySelector('select');
+	selector.value = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'; selector.dispatch('change');
+	const field = group.children.find((element) => element.tag === 'label' && element.textContent === 'Name des Werts ').querySelector('input');
+	field.value = 'Mut'; field.dispatch('input');
 	const propagation = all(root).find((element) => element.tag === 'label' && element.textContent === 'Weitergabe an bestehende Exemplare ').querySelector('select');
 	assert.equal(propagation.value, 'none');
 	assert.ok(byText(root, 'p', 'Die Weitergabe an bestehende Exemplare ist noch nicht umgesetzt. Bei „Keine Weitergabe“ können Vorlagenwirkungen manuell und bei angebundenen Spielereignissen verbindlich übernommen werden; andere Einstellungen sind nur für die Vorschau verfügbar.'));
@@ -233,6 +274,9 @@ vm.runInNewContext(fs.readFileSync(require.resolve('../assets/program-editor.js'
 	assert.equal(savedProgram.steps[2].name, 'Bonus');
 	assert.equal(savedProgram.steps[3].operand.type, 'variable');
 	assert.equal(savedProgram.steps[3].operand.value, 'Bonus');
+	assert.deepEqual(savedProgram.steps[4].selectors, ['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc']);
+	assert.equal(savedProgram.steps[4].domain, 'npc');
+	assert.equal(savedProgram.steps[4].field, 'Mut');
 	const title = all(root).find((element) => element.tag === 'input' && element.value === 'Aktuelle Regel');
 	title.value = 'Noch nicht gespeichert'; title.dispatch('input');
 	resolveSave({ ok: true, json: async () => ({ id: 'id1', revision: 2 }) });
@@ -257,6 +301,9 @@ vm.runInNewContext(fs.readFileSync(require.resolve('../assets/program-editor.js'
 	byText(bestiaryPanel, 'button', 'Stufe als Quelle').dispatch('click');
 	byText(bestiaryPanel, 'button', 'Eintrag „Wolf“ im Ereignis prüfen').dispatch('click');
 	byText(bestiaryPanel, 'button', 'Kategorie „Tiere“ im Ereignis prüfen').dispatch('click');
+	const timeTab = byText(root, 'button', 'Universumszeit'); timeTab.dispatch('click');
+	const timePanel = all(root).find((element) => element.id === timeTab['aria-controls']);
+	byText(timePanel, 'button', 'Zyklusumlauf · Mond').dispatch('click');
 	const itemTab = byText(root, 'button', 'Gegenstände'); itemTab.dispatch('click');
 	const itemPanel = all(root).find((element) => element.id === itemTab['aria-controls']);
 	assert.ok(byText(itemPanel, 'summary', 'Tränke'));
@@ -278,9 +325,10 @@ vm.runInNewContext(fs.readFileSync(require.resolve('../assets/program-editor.js'
 	byText(root, 'button', 'Physikregel speichern').dispatch('click');
 	assert.equal(savedProgram.instance_propagation, 'operation');
 	assert.ok(savedProgram.steps.some((step) => step.type === 'value' && step.operand.value === 'npc:22222222-2222-4222-8222-222222222222:level'));
-	assert.deepEqual(savedProgram.steps.slice(-6).map((step) => step.type), ['event', 'condition', 'event', 'value', 'event', 'math']);
-	assert.equal(savedProgram.steps.at(-5).operand.value, '22222222-2222-4222-8222-222222222222');
-	assert.equal(savedProgram.steps.at(-4).key, 'Tiere');
+	assert.ok(savedProgram.steps.some((step) => step.type === 'value' && step.operand.type === 'symbol' && step.operand.value === 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'));
+	assert.deepEqual(savedProgram.steps.slice(-7).map((step) => step.type), ['event', 'condition', 'event', 'value', 'value', 'event', 'math']);
+	assert.equal(savedProgram.steps.at(-6).operand.value, '22222222-2222-4222-8222-222222222222');
+	assert.equal(savedProgram.steps.at(-5).key, 'Tiere');
 	assert.equal(savedProgram.steps.at(-2).key, '88888888-8888-4888-8888-888888888888');
 	resolveSave({ ok: true, json: async () => ({ id: 'id1', revision: 3 }) });
 	await new Promise((resolve) => setImmediate(resolve));
@@ -387,8 +435,17 @@ vm.runInNewContext(fs.readFileSync(require.resolve('../assets/program-editor.js'
 	const watchedSource = '66666666-6666-4666-8666-666666666666';
 	chainConfig.triggers[watchTrigger] = { name: 'Wertänderung', event: 'value_changed' };
 	chainConfig.index.fields = { experience: { id: 'experience', label: 'Erfahrung', type: 'number' } };
-	chainConfig.index.symbols = [{ id: watchedSource, kind: 'source', value: 'actor:experience', active: true }];
-	chainConfig.program.steps = [{ type: 'global', enabled: true, trigger: 'trigger-a', priority: 'before' }];
+	const watchedTag = '77777777-7777-4777-8777-777777777777';
+	chainConfig.index.symbols = [
+		{ id: watchedSource, kind: 'source', value: 'actor:experience', active: true },
+		{ id: watchedTag, kind: 'tag', value: 'Pflanze', label: 'Pflanze', active: true },
+		{ id: '99999999-9999-4999-8999-999999999999', kind: 'category', scope: 'npc', value: 'Wald', label: 'Wald', active: true },
+		{ id: '11111111-1111-4111-8111-111111111111', kind: 'item', value: '11111111-1111-4111-8111-111111111111', label: 'Elixier', active: true }
+	];
+	chainConfig.program.steps = [
+		{ type: 'global', enabled: true, trigger: 'trigger-a', priority: 'before' },
+		{ type: 'effect', target: '', operator: 'subtract' }
+	];
 	const chainRoot = new Element('section');
 	chainRoot.dataset.programConfig = JSON.stringify(chainConfig); chainRoot.app = new Element('div'); chainRoot.append(chainRoot.app);
 	vm.runInNewContext(fs.readFileSync(require.resolve('../assets/program-editor.js'), 'utf8'), {
@@ -398,11 +455,24 @@ vm.runInNewContext(fs.readFileSync(require.resolve('../assets/program-editor.js'
 	let triggerSelect = all(chainRoot).find((element) => element.tag === 'label' && element.textContent === 'Auslöser ').querySelector('select');
 	triggerSelect.value = watchTrigger; triggerSelect.dispatch('change');
 	const watchSelect = all(chainRoot).find((element) => element.tag === 'label' && element.textContent === 'Überwachten Wert auswählen ').querySelector('select');
+	assert.ok(all(watchSelect).find((option) => option.value === watchedTag && option.textContent === 'Pflanze'));
+	assert.ok(all(watchSelect).find((option) => option.value === '99999999-9999-4999-8999-999999999999' && option.textContent === 'Bestiarium · Wald'));
+	assert.ok(all(watchSelect).find((option) => option.value === '11111111-1111-4111-8111-111111111111'));
+	const effectSelect = all(chainRoot).find((element) => element.tag === 'label' && element.textContent === 'Wirkungsziel auswählen ').querySelector('select');
+	assert.ok(all(effectSelect).find((option) => option.value === 'event:changed_target'));
+	effectSelect.value = 'event:changed_target'; effectSelect.dispatch('change');
 	watchSelect.value = watchedSource; watchSelect.dispatch('change');
 	byText(chainRoot, 'button', 'Physikregel speichern').dispatch('click');
 	assert.equal(savedProgram.steps[0].trigger, watchTrigger);
 	assert.equal(savedProgram.steps[0].watch, watchedSource);
+	assert.equal(savedProgram.steps[1].target, 'event:changed_target');
 	resolveSave({ ok: true, json: async () => ({ id: 'id1', revision: 2 }) });
+	await new Promise((resolve) => setImmediate(resolve));
+	const groupWatchSelect = all(chainRoot).find((element) => element.tag === 'label' && element.textContent === 'Überwachten Wert auswählen ').querySelector('select');
+	groupWatchSelect.value = watchedTag; groupWatchSelect.dispatch('change');
+	byText(chainRoot, 'button', 'Physikregel speichern').dispatch('click');
+	assert.equal(savedProgram.steps[0].watch, watchedTag);
+	resolveSave({ ok: true, json: async () => ({ id: 'id1', revision: 3 }) });
 	await new Promise((resolve) => setImmediate(resolve));
 	triggerSelect = all(chainRoot).find((element) => element.tag === 'label' && element.textContent === 'Auslöser ').querySelector('select');
 	triggerSelect.value = 'trigger-a'; triggerSelect.dispatch('change');

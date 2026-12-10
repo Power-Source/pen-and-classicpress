@@ -188,4 +188,143 @@
 			}
 		});
 	});
+
+	document.querySelectorAll('.pspp-table [data-character-tabs]').forEach(function (sheet) {
+		const table = sheet.closest('.pspp-table');
+		const status = sheet.querySelector('[data-character-review-status]');
+		if (!status || !table.dataset.characterReviewEndpoint || typeof window.fetch !== 'function') return;
+		sheet.addEventListener('submit', async function (event) {
+			const form = event.target;
+			if (!form.matches('form') || !form.querySelector('[name="pspp_operation"][value="review_character"]')) return;
+			const submitter = event.submitter;
+			if (!submitter || submitter.name !== 'decision' || !['approve', 'reject'].includes(submitter.value)) return;
+			event.preventDefault();
+			if (form.getAttribute('aria-busy') === 'true') return;
+			const fields = new FormData(form);
+			const buttons = Array.from(form.querySelectorAll('button')).map(function (button) { return [button, button.disabled]; });
+			buttons.forEach(function (entry) { entry[0].disabled = true; });
+			form.setAttribute('aria-busy', 'true');
+			status.setAttribute('role', 'status');
+			status.textContent = '';
+			try {
+				const response = await fetch(table.dataset.characterReviewEndpoint, {
+					method: 'POST', credentials: 'same-origin', cache: 'no-store',
+					headers: { 'X-WP-Nonce': table.dataset.tableNonce, 'Content-Type': 'application/json' },
+					body: JSON.stringify({
+						scope_epoch: fields.get('pspp_scope_epoch'), player_view: table.dataset.tablePlayerView === '1',
+						page_id: Number(fields.get('pspp_frontend_page')), character_id: Number(fields.get('character_id')),
+						revision: fields.get('character_revision'), decision: submitter.value
+					})
+				});
+				const data = await response.json();
+				if (!response.ok) {
+					status.setAttribute('role', 'alert');
+					status.textContent = typeof data.message === 'string' ? data.message : status.dataset.networkError;
+					return;
+				}
+				if (typeof data.html !== 'string' || typeof data.active_name !== 'string' || typeof data.pending !== 'boolean' ||
+					(data.level !== null && typeof data.level !== 'string') ||
+					(data.status_html !== null && typeof data.status_html !== 'string') || typeof data.message !== 'string') throw new Error('Invalid response');
+				sheet.querySelector('[data-character-panel="stats"]').innerHTML = data.html;
+				sheet.querySelector('[data-character-live-name]').textContent = data.active_name;
+				sheet.querySelector('[data-character-live-pending]').hidden = !data.pending;
+				const level = sheet.querySelector('[data-character-live-level]');
+				if (level) {
+					level.hidden = data.level === null;
+					level.querySelector('strong').textContent = data.level || '';
+				}
+				const tableStatus = table.querySelector('.pspp-table-character-status');
+				if (tableStatus && data.status_html !== null) tableStatus.outerHTML = data.status_html;
+				form.dispatchEvent(new Event('pspp:form-saved'));
+				table.dispatchEvent(new Event('pspp:table-refresh'));
+				status.textContent = data.message + ' ' + status.dataset.refreshWarning;
+			} catch (error) {
+				status.setAttribute('role', 'alert');
+				status.textContent = status.dataset.networkError;
+			} finally {
+				buttons.forEach(function (entry) { entry[0].disabled = entry[1]; });
+				form.removeAttribute('aria-busy');
+			}
+		});
+	});
+
+	document.querySelectorAll('.pspp-table [data-character-panel="inventory"]').forEach(function (panel) {
+		const sheet = panel.closest('[data-character-tabs]');
+		const table = panel.closest('.pspp-table');
+		const status = panel.querySelector('[data-inventory-status]');
+		if (!sheet || !status || !table.dataset.inventoryEndpoint || typeof window.fetch !== 'function') return;
+		const dirty = new Set();
+		const operations = ['equip_items', 'review_gear', 'grant_item', 'remove_items', 'set_item_outside', 'use_item', 'review_item_use', 'end_item_effect'];
+		function markDirty(event) {
+			const form = event.target.closest('form');
+			if (form && form.closest('[data-character-inventory]')) dirty.add(form);
+		}
+		panel.addEventListener('input', markDirty);
+		panel.addEventListener('change', markDirty);
+		panel.addEventListener('submit', async function (event) {
+			const form = event.target;
+			const inventory = form.closest('[data-character-inventory]');
+			const operation = form.querySelector('[name="pspp_operation"]');
+			if (!inventory || !operation || !operations.includes(operation.value)) return;
+			event.preventDefault();
+			if (inventory.getAttribute('aria-busy') === 'true') return;
+			if (Array.from(dirty).some(function (other) { return other !== form && inventory.contains(other); })) {
+				status.setAttribute('role', 'alert');
+				status.textContent = status.dataset.dirtyError;
+				return;
+			}
+			const fields = new FormData(form);
+			if (event.submitter && event.submitter.name) fields.append(event.submitter.name, event.submitter.value);
+			fields.append('pspp_player_view', table.dataset.tablePlayerView);
+			const controls = Array.from(inventory.querySelectorAll('input, select, textarea, button')).map(function (control) { return [control, control.disabled]; });
+			controls.forEach(function (entry) { entry[0].disabled = true; });
+			inventory.setAttribute('aria-busy', 'true');
+			status.setAttribute('role', 'status');
+			status.textContent = '';
+			try {
+				const response = await fetch(table.dataset.inventoryEndpoint, {
+					method: 'POST', credentials: 'same-origin', cache: 'no-store',
+					headers: { 'X-WP-Nonce': table.dataset.tableNonce, 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+					body: new URLSearchParams(fields)
+				});
+				const data = await response.json();
+				if (!response.ok) {
+					status.setAttribute('role', 'alert');
+					status.textContent = typeof data.message === 'string' ? data.message : status.dataset.networkError;
+					return;
+				}
+				if (typeof data.inventory_html !== 'string' || typeof data.loadout_html !== 'string' ||
+					typeof data.html !== 'string' || typeof data.active_name !== 'string' || typeof data.pending !== 'boolean' ||
+					(data.level !== null && typeof data.level !== 'string') ||
+					(data.status_html !== null && typeof data.status_html !== 'string') || typeof data.message !== 'string') throw new Error('Invalid response');
+				const template = document.createElement('template');
+				template.innerHTML = data.inventory_html;
+				const next = template.content.firstElementChild;
+				if (!next || !next.matches('[data-character-inventory]') || next.nextElementSibling) throw new Error('Invalid inventory');
+				sheet.querySelector('[data-character-panel="stats"]').innerHTML = data.html;
+				sheet.querySelector('[data-character-live-name]').textContent = data.active_name;
+				sheet.querySelector('[data-character-live-pending]').hidden = !data.pending;
+				sheet.querySelector('[data-character-live-loadout]').innerHTML = data.loadout_html;
+				const level = sheet.querySelector('[data-character-live-level]');
+				if (level) {
+					level.hidden = data.level === null;
+					level.querySelector('strong').textContent = data.level || '';
+				}
+				const tableStatus = table.querySelector('.pspp-table-character-status');
+				if (tableStatus && data.status_html !== null) tableStatus.outerHTML = data.status_html;
+				form.dispatchEvent(new Event('pspp:form-saved'));
+				dirty.delete(form);
+				inventory.replaceWith(next);
+				next.dispatchEvent(new Event('pspp:content-rendered', { bubbles: true }));
+				table.dispatchEvent(new Event('pspp:table-refresh'));
+				status.textContent = data.message + ' ' + status.dataset.refreshWarning;
+			} catch (error) {
+				status.setAttribute('role', 'alert');
+				status.textContent = status.dataset.networkError;
+			} finally {
+				controls.forEach(function (entry) { entry[0].disabled = entry[1]; });
+				inventory.removeAttribute('aria-busy');
+			}
+		});
+	});
 }());

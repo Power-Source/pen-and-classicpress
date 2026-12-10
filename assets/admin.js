@@ -2,6 +2,25 @@
 'use strict';
 
 const psppDirtyForms = new Set();
+const psppInitializers = [];
+let psppInitCount = 0;
+function psppInit(selector, initialize) {
+	const seen = new WeakSet();
+	const run = (root) => {
+		if (root.matches && root.matches(selector) && !seen.has(root)) { seen.add(root); initialize(root, psppInitCount++); }
+		root.querySelectorAll(selector).forEach((element) => {
+			if (seen.has(element)) return;
+			seen.add(element);
+			initialize(element, psppInitCount++);
+		});
+	};
+	psppInitializers.push(run);
+	run(document);
+}
+window.psppInit = psppInit;
+document.addEventListener('pspp:content-rendered', (event) => {
+	psppInitializers.forEach((run) => run(event.target));
+});
 const openRuleAnchor = () => {
 	if (!['#pspp-rules-fields', '#pspp-rules-progression'].includes(window.location.hash)) return;
 	const target = document.getElementById(window.location.hash.slice(1));
@@ -12,7 +31,7 @@ const openRuleAnchor = () => {
 };
 openRuleAnchor();
 window.addEventListener('hashchange', openRuleAnchor);
-document.querySelectorAll('[data-dice-preview]').forEach((preview) => {
+psppInit('[data-dice-preview]', (preview) => {
 	const frame = preview.querySelector('[data-preview-frame]');
 	if (!frame) return;
 	const sides = frame.querySelector('[data-preview-sides]');
@@ -66,7 +85,7 @@ document.querySelectorAll('[data-dice-preview]').forEach((preview) => {
 	frame.hidden = false;
 	update();
 });
-document.querySelectorAll('[data-item-outcomes]').forEach((editor) => {
+psppInit('[data-item-outcomes]', (editor) => {
 	const rows = editor.querySelector('[data-item-outcome-rows]');
 	const template = editor.querySelector('[data-item-outcome-template]');
 	editor.querySelector('[data-item-outcome-add]').hidden = false;
@@ -91,7 +110,7 @@ document.querySelectorAll('[data-item-outcomes]').forEach((editor) => {
 		if (button) { button.closest('[data-item-outcome]').remove(); updateAdd(); }
 	});
 });
-document.querySelectorAll('[data-physics-ajax-url]').forEach((editor, index) => {
+psppInit('[data-physics-ajax-url]', (editor, index) => {
 	const form = editor.closest('form');
 	const dialog = editor.querySelector('[data-physics-error-dialog]');
 	const serverError = editor.querySelector('[data-physics-server-error]');
@@ -156,7 +175,7 @@ document.querySelectorAll('[data-physics-ajax-url]').forEach((editor, index) => 
 		else { error.textContent = serverError.textContent; error.hidden = false; error.focus(); }
 	});
 });
-document.querySelectorAll('[data-universe-tabs]').forEach((workspace) => {
+psppInit('[data-universe-tabs]', (workspace) => {
 	const navigation = workspace.querySelector('nav');
 	const tabs = Array.from(navigation.querySelectorAll('[data-universe-tab]'));
 	const panels = Array.from(workspace.querySelectorAll('[data-universe-panel]'));
@@ -206,7 +225,7 @@ document.querySelectorAll('[data-universe-tabs]').forEach((workspace) => {
 		});
 	});
 });
-document.querySelectorAll('[data-universe-settings]').forEach((settings) => {
+psppInit('[data-universe-settings]', (settings) => {
 	const navigation = settings.querySelector('[data-settings-nav]');
 	const tabs = Array.from(navigation.querySelectorAll('[data-settings-tab]'));
 	const panels = Array.from(settings.querySelectorAll('[data-settings-panel]'));
@@ -281,7 +300,7 @@ document.querySelectorAll('[data-universe-settings]').forEach((settings) => {
 	followHash();
 	window.addEventListener('hashchange', followHash);
 });
-document.querySelectorAll('[data-universe-menu-toggle]').forEach((button) => {
+psppInit('[data-universe-menu-toggle]', (button) => {
 	const navigation = document.getElementById(button.getAttribute('aria-controls'));
 	const mobile = window.matchMedia('(max-width: 700px)');
 	const update = () => {
@@ -303,7 +322,7 @@ document.querySelectorAll('[data-universe-menu-toggle]').forEach((button) => {
 	mobile.addEventListener('change', update);
 	update();
 });
-document.querySelectorAll('[data-universe-search]').forEach((search) => {
+psppInit('[data-universe-search]', (search) => {
 	const mobile = window.matchMedia('(max-width: 700px)');
 	const input = search.querySelector('input[type="search"]');
 	const summary = search.querySelector(':scope > summary');
@@ -325,7 +344,7 @@ document.querySelectorAll('[data-universe-search]').forEach((search) => {
 	mobile.addEventListener('change', update);
 	update();
 });
-document.querySelectorAll('[data-universe-filter]').forEach((filter) => {
+psppInit('[data-universe-filter]', (filter) => {
 	const summary = filter.querySelector('summary');
 	const label = filter.querySelector('[data-universe-filter-label]');
 	const options = filter.querySelector('fieldset');
@@ -362,7 +381,7 @@ document.querySelectorAll('[data-universe-filter]').forEach((filter) => {
 		if (filter.open && !filter.contains(event.target)) filter.open = false;
 	});
 });
-document.querySelectorAll('[data-item-gallery]').forEach((select) => {
+psppInit('[data-item-gallery]', (select) => {
 	const form = select.closest('form');
 	const tagsInput = form.querySelector('[name="equipment[tags]"]');
 	const slots = form.querySelectorAll('[data-gallery-slot-kind]');
@@ -392,7 +411,7 @@ document.querySelectorAll('[data-item-gallery]').forEach((select) => {
 	select.addEventListener('change', update);
 	update();
 });
-document.querySelectorAll('[data-catalogue-gallery]').forEach((gallery) => {
+psppInit('[data-catalogue-gallery]', (gallery) => {
 	const search = gallery.querySelector('[data-catalogue-search]');
 	const tag = gallery.querySelector('[data-catalogue-tag]');
 	const kind = gallery.querySelector('[data-catalogue-kind]');
@@ -410,7 +429,7 @@ document.querySelectorAll('[data-catalogue-gallery]').forEach((gallery) => {
 	};
 	[search, tag, kind, category].forEach((control) => control.addEventListener('input', update));
 });
-document.querySelectorAll('[data-pspp-popup]').forEach((details) => {
+psppInit('[data-pspp-popup]', (details) => {
 	if (typeof HTMLDialogElement === 'undefined' || typeof HTMLDialogElement.prototype.showModal !== 'function') return;
 	const summary = details.querySelector('summary');
 	const content = details.querySelector('[data-pspp-popup-content]');
@@ -437,13 +456,14 @@ document.querySelectorAll('[data-pspp-popup]').forEach((details) => {
 	dialog.addEventListener('close', () => button.focus());
 	if (details.hasAttribute('data-pspp-popup-auto')) dialog.showModal();
 });
-document.querySelectorAll('[data-pspp-form]').forEach((form) => {
+function psppTrackForm(form) {
 	if (form.hasAttribute('data-pspp-download')) return;
 	form.addEventListener('input', () => psppDirtyForms.add(form));
 	form.addEventListener('change', () => psppDirtyForms.add(form));
 	form.addEventListener('pspp:form-saved', () => psppDirtyForms.delete(form));
-});
-document.querySelectorAll('[data-loot-editor]').forEach((editor) => {
+}
+psppInit('[data-pspp-form]', psppTrackForm);
+psppInit('[data-loot-editor]', (editor) => {
 	const list = editor.querySelector('[data-loot-rows]');
 	const template = editor.querySelector('[data-loot-template]');
 	const add = editor.querySelector('[data-add-loot]');
@@ -465,7 +485,7 @@ document.querySelectorAll('[data-loot-editor]').forEach((editor) => {
 	});
 	update();
 });
-document.querySelectorAll('[data-condition-editor]').forEach((editor) => {
+psppInit('[data-condition-editor]', (editor) => {
 	const list = editor.querySelector('[data-condition-rows]');
 	const template = editor.querySelector('[data-condition-template]');
 	const add = editor.querySelector('[data-add-condition]');
@@ -535,7 +555,7 @@ function initializeConditionDefinition(row) {
 		amount.value = '';
 	});
 }
-document.querySelectorAll('[data-condition-definition]').forEach(initializeConditionDefinition);
+psppInit('[data-condition-definition]', initializeConditionDefinition);
 window.addEventListener('beforeunload', (event) => {
 	if (psppDirtyForms.size) {
 		event.preventDefault();
@@ -555,7 +575,7 @@ document.addEventListener('submit', (event) => {
 	}
 });
 
-document.querySelectorAll('[data-character-resource]').forEach((field) => {
+psppInit('[data-character-resource]', (field) => {
 	const current = field.querySelector('[data-character-number="current"]');
 	const maximum = field.querySelector('[data-character-number="maximum"]');
 	const validate = () => {
@@ -565,7 +585,7 @@ document.querySelectorAll('[data-character-resource]').forEach((field) => {
 	validate();
 });
 
-document.querySelectorAll('[data-rules-editor]').forEach((editor) => {
+psppInit('[data-rules-editor]', (editor) => {
 	const form = editor.closest('form');
 	const list = editor.querySelector('[data-fields]');
 	const template = editor.querySelector('[data-field-template]');

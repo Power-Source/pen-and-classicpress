@@ -541,7 +541,7 @@ function ps_pen_paper_save_item_action_policy( $scope, $input, $revision ) {
 	} );
 }
 
-function ps_pen_paper_use_item_with_physics_locks( $scope, $character, $operation, $input, $revision, $context, $raw ) {
+function ps_pen_paper_use_item_with_physics_locks( $scope, $character, $operation, $input, $revision, $context, $raw, $expected_epoch = null, $player_view = false ) {
 	$link = 'pspp_universe' === $scope->post_type ? null : ps_pen_paper_get_universe_link( (int) $scope->ID );
 	if ( is_wp_error( $link ) ) { return $link; }
 	$universe_id = 'pspp_universe' === $scope->post_type ? (int) $scope->ID : ( $link['universe_id'] ?? 0 );
@@ -560,7 +560,7 @@ function ps_pen_paper_use_item_with_physics_locks( $scope, $character, $operatio
 	}
 	if ( $base_id ) { $locks[] = (int) $base_id; }
 	try {
-		return ps_pen_paper_adventure_action_transaction( $scope, $locks, (int) $character->ID, function ( &$cache_ids ) use ( $scope, $character, $operation, $input, $revision, $context, $raw, $universe, $base_id, $aliases ) {
+		return ps_pen_paper_adventure_action_transaction( $scope, $locks, (int) $character->ID, function ( &$cache_ids ) use ( $scope, $character, $operation, $input, $revision, $context, $raw, $universe, $base_id, $aliases, $expected_epoch, $player_view ) {
 			$link = 'pspp_universe' === $scope->post_type ? null : ps_pen_paper_get_universe_link( (int) $scope->ID );
 			if ( ! ps_pen_paper_get_universe( (int) $universe->ID ) || is_wp_error( $link ) || ( null !== $link && $link['universe_id'] !== (int) $universe->ID ) ||
 				ps_pen_paper_character_schema( ps_pen_paper_get_rules( $scope->ID ) ) !== ps_pen_paper_character_schema( ps_pen_paper_get_rules( $universe->ID ) ) ) { return ps_pen_paper_physics_conflict(); }
@@ -570,7 +570,7 @@ function ps_pen_paper_use_item_with_physics_locks( $scope, $character, $operatio
 			$current_aliases = $base_id ? ps_pen_paper_physics_shared_sources( (int) $universe->ID, array( $base_id ) ) : array();
 			if ( is_wp_error( $current_aliases ) ) { return $current_aliases; }
 			if ( $current_aliases !== $aliases ) { return ps_pen_paper_physics_conflict(); }
-			return ps_pen_paper_use_item_locked( $scope, (int) $character->ID, $operation, $input, $revision, $context, array( 'universe' => $universe, 'aliases' => $aliases, 'cache_ids' => &$cache_ids ) );
+			return ps_pen_paper_use_item_locked( $scope, (int) $character->ID, $operation, $input, $revision, $context, array( 'universe' => $universe, 'aliases' => $aliases, 'cache_ids' => &$cache_ids ), $expected_epoch, $player_view );
 		} );
 	} finally {
 		foreach ( $locks as $id ) { clean_post_cache( $id ); }
@@ -578,21 +578,21 @@ function ps_pen_paper_use_item_with_physics_locks( $scope, $character, $operatio
 }
 
 // The item action already holds the required locks and transaction.
-function ps_pen_paper_use_item( $campaign, $character_id, $operation, $input, $revision, $context = 'game' ) {
+function ps_pen_paper_use_item( $campaign, $character_id, $operation, $input, $revision, $context = 'game', $expected_epoch = null, $player_view = false ) {
 	$character = ps_pen_paper_get_character( $campaign, $character_id );
 	$allowed = ps_pen_paper_require_equipment_character_scope( $campaign, $character, $context );
 	if ( is_wp_error( $allowed ) ) { return $allowed; }
 	if ( 'pspp_universe' === $campaign->post_type && 'game' === $context && ps_pen_paper_can_manage_character_scope( $campaign ) &&
 		in_array( $operation, array( 'review_item_use', 'end_item_effect' ), true ) ) { $context = 'profile'; }
 	if ( 'pspp_universe' === $campaign->post_type && 'profile' !== $context ) { return ps_pen_paper_equipment_error( 'invalid_action_context' ); }
-	$write = function () use ( $campaign, $character_id, $operation, $input, $revision, $context ) {
+	$write = function () use ( $campaign, $character_id, $operation, $input, $revision, $context, $expected_epoch, $player_view ) {
 		$raw = ps_pen_paper_raw_character_state( $character_id );
 		$source_id = ! is_wp_error( $raw ) ? ( $raw['context']['source_id'] ?? 0 ) : 0;
 		clean_post_cache( $campaign->ID );
 		if ( ! is_wp_error( $raw ) && isset( $raw['context']['universe_id'] ) ) { clean_post_cache( $raw['context']['universe_id'] ); }
 		try {
-			return ps_pen_paper_atomic_event( $character_id, function () use ( $campaign, $character_id, $operation, $input, $revision, $context ) {
-				return ps_pen_paper_use_item_locked( $campaign, $character_id, $operation, $input, $revision, $context );
+			return ps_pen_paper_atomic_event( $character_id, function () use ( $campaign, $character_id, $operation, $input, $revision, $context, $expected_epoch, $player_view ) {
+				return ps_pen_paper_use_item_locked( $campaign, $character_id, $operation, $input, $revision, $context, null, $expected_epoch, $player_view );
 			} );
 		} finally {
 			clean_post_cache( $character_id );
@@ -612,7 +612,7 @@ function ps_pen_paper_use_item( $campaign, $character_id, $operation, $input, $r
 		if ( is_wp_error( $link ) ) { return $link; }
 		if ( isset( $gear['active']['items'][ $input['instance_id'] ]['item']['use_rule'] ) &&
 			( 'pspp_universe' === $campaign->post_type || ( is_array( $link ) && ! empty( $link['universe_id'] ) ) ) ) {
-			return ps_pen_paper_use_item_with_physics_locks( $campaign, $character, $operation, $input, $revision, $context, $raw );
+			return ps_pen_paper_use_item_with_physics_locks( $campaign, $character, $operation, $input, $revision, $context, $raw, $expected_epoch, $player_view );
 		}
 	}
 	if ( 'pspp_universe' === $campaign->post_type ) { return ps_pen_paper_with_item_character_locks( $campaign, array( $character ), $write ); }
@@ -621,15 +621,19 @@ function ps_pen_paper_use_item( $campaign, $character_id, $operation, $input, $r
 		: ps_pen_paper_with_character_resource_locks( $campaign, $character, null, $write );
 }
 
-function ps_pen_paper_use_item_locked( $campaign, $character_id, $operation, $input, $revision, $context, $physics_context = null ) {
+function ps_pen_paper_use_item_locked( $campaign, $character_id, $operation, $input, $revision, $context, $physics_context = null, $expected_epoch = null, $player_view = false ) {
 	if ( is_wp_error( $gate = ps_pen_paper_require_community() ) ) { return $gate; }
 	$character = ps_pen_paper_get_character( $campaign, $character_id );
 	$allowed = ps_pen_paper_require_equipment_character_scope( $campaign, $character, $context );
 	if ( is_wp_error( $allowed ) ) { return $allowed; }
+	if ( null !== $expected_epoch ) {
+		$guard = ps_pen_paper_equipment_table_guard( $campaign, $character, $expected_epoch, $player_view );
+		if ( is_wp_error( $guard ) ) { return $guard; }
+	}
 	if ( ( 'pspp_universe' === $campaign->post_type && 'profile' !== $context ) ||
 		! in_array( $context, array( 'game', 'profile' ), true ) || ! is_array( $input ) ||
 		! isset( $input['instance_id'] ) || ! is_string( $input['instance_id'] ) || ! wp_is_uuid( $input['instance_id'] ) ) { return ps_pen_paper_equipment_error( 'forbidden' ); }
-	$is_gm = ps_pen_paper_can_manage_character_scope( $campaign );
+	$is_gm = ! $player_view && ps_pen_paper_can_manage_character_scope( $campaign );
 	if ( ! $is_gm && (int) $character->post_author !== get_current_user_id() ) { return ps_pen_paper_equipment_error( 'forbidden' ); }
 	if ( ! $is_gm && 'gm_only' === ps_pen_paper_character_mode( ps_pen_paper_get_rules( $campaign->ID ) ) ) { return ps_pen_paper_equipment_error( 'forbidden' ); }
 	$before = ps_pen_paper_gear_state( $character_id );

@@ -66,7 +66,36 @@ try {
 		'Player edit did not preserve the approved state or return the pending state.' );
 	$again = $call( $api );
 	$check( 200 !== $again->get_status() && 2 === ps_pen_paper_raw_character_state( $character_id )['revision'], 'Stale revision was saved twice.' );
-	$api['revision'] = '2';
+	$review_call = static function ( $campaign, $input ) {
+		$request = new WP_REST_Request( 'POST', '/ps-pen-paper/v1/campaigns/' . $campaign . '/character-review' );
+		$request->set_header( 'Content-Type', 'application/json' );
+		$request->set_body( wp_json_encode( $input ) );
+		return rest_do_request( $request );
+	};
+	$review = array( 'scope_epoch' => $api['scope_epoch'], 'player_view' => false, 'page_id' => $page_id,
+		'character_id' => $character_id, 'revision' => '2', 'decision' => 'reject' );
+	$check( 403 === $review_call( $campaign_id, $review )->get_status(), 'Player reviewed a character request.' );
+	wp_set_current_user( $users['gm'] );
+	$wrong = $review; $wrong['player_view'] = true;
+	$check( 403 === $review_call( $campaign_id, $wrong )->get_status(), 'Player view reviewed a character request.' );
+	$wrong = $review; $wrong['scope_epoch'] = wp_generate_uuid4();
+	$check( 409 === $review_call( $campaign_id, $wrong )->get_status(), 'Stale scope reviewed a request.' );
+	$result = $review_call( $campaign_id, $review );
+	$check( 200 === $result->get_status() && ! $result->get_data()['pending'] &&
+		5 === ps_pen_paper_raw_character_state( $character_id )['active']['values'][ $field ], 'Inline rejection changed the approved value.' );
+	$check( 200 !== $review_call( $campaign_id, $review )->get_status(), 'A stale review was repeated.' );
+	wp_set_current_user( $users['player'] );
+	$api['revision'] = '3';
+	$check( 200 === $call( $api )->get_status(), 'Could not create second review request.' );
+	wp_set_current_user( $users['gm'] );
+	$review['revision'] = '4'; $review['decision'] = 'approve';
+	$result = $review_call( $campaign_id, $review );
+	$check( 200 === $result->get_status() && ! $result->get_data()['pending'] &&
+		8 === ps_pen_paper_raw_character_state( $character_id )['active']['values'][ $field ], 'Inline approval did not activate the pending values.' );
+	wp_set_current_user( $users['player'] );
+	$api['revision'] = '5'; $api['character']['values'][ $field ] = '9';
+	$check( 200 === $call( $api )->get_status(), 'Could not create third review request.' );
+	$api['revision'] = '6';
 	wp_set_current_user( $users['gm'] );
 	$review_html = ps_pen_paper_table_character_response( ps_pen_paper_get_campaign( $campaign_id ), get_post( $character_id ), $page_id, false )->get_data()['html'];
 	$check( false !== strpos( $review_html, 'name="pspp_view" value="lead"' ), 'Refreshed review form lost its management view.' );
@@ -74,10 +103,10 @@ try {
 	$api['player_view'] = false;
 	$result = $call( $api );
 	$check( 200 === $result->get_status() && ! $result->get_data()['pending'] &&
-		8 === ps_pen_paper_raw_character_state( $character_id )['active']['values'][ $field ],
+		9 === ps_pen_paper_raw_character_state( $character_id )['active']['values'][ $field ],
 		'Management save did not use the normal approval rules.' );
 	wp_set_current_user( $users['other'] );
-	$api['player_view'] = true; $api['revision'] = '3';
+	$api['player_view'] = true; $api['revision'] = '7';
 	$check( 403 === $call( $api )->get_status(), 'Another participant edited this character.' );
 	wp_set_current_user( $users['outsider'] );
 	$check( 403 === $call( $api )->get_status(), 'Outsider accessed the character endpoint.' );
@@ -136,6 +165,27 @@ try {
 		6 === $data['context']['resources'][ $resource ]['current'] && $base_before === ps_pen_paper_raw_character_state( $base_id ) &&
 		false !== strpos( $data['html'], '7' ), 'Context save did not update the campaign or changed its base.' );
 	$check( 200 !== $context_call( $context )->get_status(), 'Stale context revision was accepted.' );
+	$request_campaign = wp_insert_post( array( 'post_type' => 'pspp_campaign', 'post_status' => 'private',
+		'post_author' => $users['gm'], 'post_title' => 'Shared request fixture' ), true );
+	$check( ! is_wp_error( $request_campaign ) && $request_campaign, 'Request campaign fixture failed.' );
+	$posts[] = $request_campaign;
+	add_post_meta( $request_campaign, '_pspp_gm', (string) $users['gm'] );
+	add_post_meta( $request_campaign, '_pspp_player', (string) $users['player'] );
+	$document = ps_pen_paper_universe_document( $universe_id );
+	$check( ! is_wp_error( ps_pen_paper_save_universe_link( $request_campaign, $universe_id, '0', (string) $document['revision'], 'confirmed' ) ),
+		'Request campaign link failed.' );
+	$check( ! is_wp_error( ps_pen_paper_adopt_universe_rules( $request_campaign, '1', 'confirmed' ) ), 'Request campaign rules failed.' );
+	wp_set_current_user( $users['player'] );
+	$request_id = ps_pen_paper_request_base_character( $request_campaign, $base_id, '1', '1' );
+	$check( ! is_wp_error( $request_id ), 'Shared base request failed.' );
+	$posts[] = $request_id;
+	wp_set_current_user( $users['gm'] );
+	$shared_review = array( 'scope_epoch' => ps_pen_paper_scope_epoch( $request_campaign ), 'player_view' => false,
+		'page_id' => $page_id, 'character_id' => $request_id, 'revision' => '1', 'decision' => 'approve' );
+	$result = $review_call( $request_campaign, $shared_review );
+	$check( 200 === $result->get_status() && ! $result->get_data()['pending'] &&
+		null !== ps_pen_paper_raw_character_state( $request_id )['active'] &&
+		$base_before === ps_pen_paper_raw_character_state( $base_id ), 'Inline shared-base approval failed or modified the base.' );
 	WP_CLI::success( 'Inline character saves preserve permissions, epochs, revisions and approval semantics.' );
 } finally {
 	wp_set_current_user( $original_user );

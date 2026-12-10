@@ -12,6 +12,7 @@ $original_user = get_current_user_id();
 $users = array();
 $campaign_id = 0;
 $world_id = 0;
+$page_id = 0;
 $check = function ( $condition, $message, $result = null ) {
 	if ( ! $condition ) { throw new RuntimeException( $message . ( is_wp_error( $result ) ? ' ' . $result->get_error_code() . ': ' . $result->get_error_message() : '' ) ); }
 };
@@ -311,8 +312,51 @@ try {
 	$raw = ps_pen_paper_raw_character_state( $character_id ); $raw['active']['values'][ $resource ]['current'] = 1; $raw['revision']++; update_post_meta( $character_id, '_pspp_character', $raw );
 	$gear_before = ps_pen_paper_gear_state( $character_id );
 	$check( is_wp_error( $use( $ending_range, 'end_item_effect' ) ) && $raw === ps_pen_paper_raw_character_state( $character_id ) && $gear_before === ps_pen_paper_gear_state( $character_id ), 'Invalid temporary ending violated bounds or partially rolled back.' );
+	$page_id = wp_insert_post( array( 'post_type' => 'page', 'post_status' => 'publish', 'post_title' => 'Inline inventory fixture', 'post_content' => '[ps_pen_paper]' ), true );
+	$check( is_int( $page_id ), 'Inline inventory page failed.', $page_id );
+	$inline_uuid = $grant( 'immediate', array( $resource => 1 ) );
+	$state = ps_pen_paper_character_state( $campaign, $character, false );
+	$inline = array( 'pspp_operation' => 'use_item', 'pspp_scope_epoch' => ps_pen_paper_scope_epoch( $campaign_id ),
+		'pspp_player_view' => '1', 'pspp_frontend_page' => (string) $page_id, 'character_id' => (string) $character_id,
+		'equipment_revision' => (string) ps_pen_paper_gear_state( $character_id )['revision'], 'equipment_complete' => 'complete',
+		'equipment' => array( 'instance_id' => $inline_uuid, 'character_revision' => ps_pen_paper_item_use_character_revision( $state ),
+			'rules_revision' => (string) ps_pen_paper_get_rules( $campaign_id )['revision'],
+			'round_revision' => (string) ps_pen_paper_game_round( $campaign_id )['revision'],
+			'policy_revision' => (string) ps_pen_paper_item_action_policy( $campaign )['revision'] ) );
+	rest_get_server();
+	ps_pen_paper_register_table_routes();
+	$inline_call = static function ( $data ) use ( $campaign_id ) {
+		$request = new WP_REST_Request( 'POST', '/ps-pen-paper/v1/campaigns/' . $campaign_id . '/inventory' );
+		$request->set_header( 'Content-Type', 'application/x-www-form-urlencoded' );
+		$request->set_body( http_build_query( $data ) );
+		parse_str( $request->get_body(), $params );
+		$request->set_body_params( $params );
+		return rest_do_request( $request );
+	};
+	$inline_before = ps_pen_paper_raw_character_state( $character_id );
+	wp_set_current_user( $users['player'] );
+	$inline_current = $value( $resource )['current'];
+	$invalid = $inline; $invalid['pspp_player_view'] = '0';
+	$response = $inline_call( $invalid );
+	$check( 403 === $response->get_status(), 'Player accessed inventory management: ' . wp_json_encode( $response->get_data() ) );
+	$invalid = $inline; $invalid['pspp_operation'] = 'grant_item';
+	$check( 200 !== $inline_call( $invalid )->get_status(), 'Player granted an item through the table.' );
+	$invalid = $inline; $invalid['pspp_scope_epoch'] = wp_generate_uuid4();
+	$check( 409 === $inline_call( $invalid )->get_status() && $inline_before === ps_pen_paper_raw_character_state( $character_id ), 'Stale inventory request changed a restored scope.' );
+	$invalid = $inline; $invalid['equipment_revision'] = '0';
+	$check( 200 !== $inline_call( $invalid )->get_status() && $inline_before === ps_pen_paper_raw_character_state( $character_id ), 'Stale inventory revision was accepted.' );
+	wp_set_current_user( $users['gm'] );
+	$check( 403 === $inline_call( $inline )->get_status(), 'GM in player view accessed another player inventory.' );
+	wp_set_current_user( $users['player'] );
+	$response = $inline_call( $inline );
+	$check( 200 === $response->get_status(), 'Inline item use failed: ' . wp_json_encode( $response->get_data() ) );
+	$check( $inline_current + 1 === $value( $resource )['current'] && false !== strpos( $response->get_data()['inventory_html'], 'data-character-inventory' ) &&
+		isset( ps_pen_paper_gear_state( $character_id )['uses']['receipts'][ $inline_uuid ] ), 'Inline item use did not apply and render the existing engine result.' );
+	$check( 200 !== $inline_call( $inline )->get_status() && $inline_current + 1 === $value( $resource )['current'], 'Inline item use was replayed.' );
+	wp_set_current_user( $users['gm'] );
 	$world_id = wp_insert_post( array( 'post_type' => 'pspp_universe', 'post_status' => 'private', 'post_author' => $users['gm'], 'post_title' => 'Basis inventory fixture' ), true );
 	$check( is_int( $world_id ), 'Universe fixture failed.', $world_id );
+	add_post_meta( $world_id, '_pspp_universe', array( 'revision' => 1, 'name' => 'Basis inventory fixture', 'description' => '' ) );
 	$world = ps_pen_paper_get_universe( $world_id );
 	update_post_meta( $world_id, '_pspp_rules', $rules );
 	update_post_meta( $world_id, '_pspp_universe_members', array( 'revision' => 1, 'users' => array( $users['player'] ) ) );
@@ -541,12 +585,13 @@ try {
 	$check( true === $scoped_use( $world, $basis, $approval_range, 'review_item_use', 'game', 'approve' ), 'Approved profile outcome did not roll.' );
 	$gear = ps_pen_paper_gear_state( $basis_id ); $attempt_ids = array_keys( $gear['uses']['receipts'] ); $attempt = end( $attempt_ids );
 	$check( $gear['uses']['receipts'][ $attempt ]['roll'] && isset( $gear['active']['items'][ $approval_range ] ), 'Approval bypassed the outcome roll or consumed a reusable item.' );
-	add_post_meta( $world_id, '_pspp_universe', array( 'revision' => 1, 'name' => 'Basis inventory fixture', 'description' => '' ) );
-	$trigger_id = wp_generate_uuid4();
+	wp_set_current_user( $users['gm'] );
 	$trigger = array( 'name' => 'Gegenstand benutzt', 'event' => 'item_use', 'tags' => array(), 'property' => '', 'operator' => 'any', 'value' => 0 );
 	$document = ps_pen_paper_universe_document( $world_id );
-	$check( true === ps_pen_paper_save_physics_trigger( $world_id, $trigger_id, $trigger, (string) $document['revision'] ), 'Could not save V2 item-use trigger.' );
+	$trigger_result = ps_pen_paper_save_physics_trigger( $world_id, '', $trigger, (string) $document['revision'] );
+	$check( true === $trigger_result, 'Could not save V2 item-use trigger.', $trigger_result );
 	$document = ps_pen_paper_universe_document( $world_id );
+	$trigger_id = key( $document['physics_triggers'] );
 	$program = array( 'version' => 2, 'name' => 'Gegenstandswirkung', 'description' => 'Wendet eine Regel beim Benutzen an.', 'steps' => array(
 		array( 'type' => 'global', 'enabled' => true, 'trigger' => $trigger_id, 'priority' => 'before' ),
 		array( 'type' => 'value', 'operand' => array( 'type' => 'literal', 'value' => 1 ) ),
@@ -582,6 +627,7 @@ try {
 		'V2 item receipt exposed GM-only details or hid its visible effect.' );
 	$check( is_wp_error( $scoped_use( $world, $basis, $physics_uuid ) ) && $after_physics === ps_pen_paper_raw_character_state( $basis_id ),
 		'V2 item-use event replayed.' );
+	wp_set_current_user( $users['gm'] );
 	$world_events = ps_pen_paper_get_events( $world );
 	$check( ! is_wp_error( $world_events ), 'Universe item-use journal failed native validation.', $world_events );
 	$campaign_events = ps_pen_paper_get_events( $campaign );
@@ -589,6 +635,7 @@ try {
 	WP_CLI::success( 'Item-use prerequisites, profile policy, replay/conflict, atomic rollback, resource bounds and temporary expiry passed.' );
 } finally {
 	wp_set_current_user( $original_user );
+	if ( $page_id ) { wp_delete_post( $page_id, true ); }
 	if ( $campaign_id ) {
 		foreach ( get_posts( array( 'post_type' => array( 'pspp_character', 'pspp_item', 'pspp_roll', 'pspp_event' ), 'post_status' => 'any', 'post_parent' => $campaign_id, 'posts_per_page' => -1, 'fields' => 'ids' ) ) as $id ) { wp_delete_post( $id, true ); }
 		wp_delete_post( $campaign_id, true );

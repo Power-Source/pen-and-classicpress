@@ -88,13 +88,15 @@ try {
 	$other_base_id = ps_pen_paper_save_character( $universe_id, 0, $users['outsider'], $base_input, '0', '1' );
 	$check( ! is_wp_error( $other_base_id ), 'Nonmember base fixture failed.' );
 	$campaigns = array();
+	$universe_document = ps_pen_paper_universe_document( $universe_id );
+	$check( ! is_wp_error( $universe_document ), 'Universe document fixture failed.' );
 	for ( $i = 0; $i < 4; $i++ ) {
 		$id = wp_insert_post( array( 'post_type' => 'pspp_campaign', 'post_status' => 'private', 'post_author' => $users['gm'], 'post_title' => 'Context fixture ' . $i ), true );
 		$check( ! is_wp_error( $id ) && $id, 'Campaign fixture failed.' );
 		$parents[] = $id;
 		$campaigns[] = ps_pen_paper_get_campaign( $id );
 		$check( (bool) add_post_meta( $id, '_pspp_gm', (string) $users['gm'] ) && (bool) add_post_meta( $id, '_pspp_player', (string) $users['player'] ), 'Fixture membership failed.' );
-		$check( ! is_wp_error( ps_pen_paper_save_universe_link( $id, $universe_id, '0', '1', 'confirmed' ) ), 'Campaign association failed.' );
+		$check( ! is_wp_error( ps_pen_paper_save_universe_link( $id, $universe_id, '0', (string) $universe_document['revision'], 'confirmed' ) ), 'Campaign association failed.' );
 	}
 	add_post_meta( $campaigns[0]->ID, '_pspp_gm', (string) $users['assistant'] );
 	$check( is_wp_error( ps_pen_paper_adopt_universe_rules( $campaigns[0]->ID, '1', '' ) ) && 0 === ps_pen_paper_get_rules( $campaigns[0]->ID )['revision'], 'Unconfirmed rule adoption wrote data.' );

@@ -1,7 +1,9 @@
 /* global document, window, Event */
 'use strict';
 
-document.querySelectorAll('[data-dice-controller]').forEach((controller) => {
+const initializeOnce = window.psppInit || ((selector, initialize) => document.querySelectorAll(selector).forEach(initialize));
+
+initializeOnce('[data-dice-controller]', (controller) => {
 	const form = controller.querySelector('form');
 	const stage = controller.querySelector('[data-dice-stage]');
 	if (stage && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {

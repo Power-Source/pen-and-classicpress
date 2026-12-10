@@ -132,7 +132,8 @@ function ps_pen_paper_item_use_form_start( $campaign, $character, $operation, $g
 	return true;
 }
 
-function ps_pen_paper_render_item_use_actions( $campaign, $character, $uuid, $gear, $page_id, $context = 'game' ) {
+function ps_pen_paper_render_item_use_actions( $campaign, $character, $uuid, $gear, $page_id, $context = 'game', $management = null ) {
+	if ( null === $management ) { $management = ps_pen_paper_management_view( $page_id ); }
 	$item = $gear['active']['items'][ $uuid ]['item'];
 	if ( ! isset( $item['use_rule'] ) ) { return; }
 	$uses = $gear['uses'] ?? ps_pen_paper_empty_item_uses();
@@ -142,7 +143,7 @@ function ps_pen_paper_render_item_use_actions( $campaign, $character, $uuid, $ge
 	ps_pen_paper_render_item_use_summary( $campaign, $item['use_rule'], $action_context, is_wp_error( $permission ) ? 'approval' : $permission );
 	if ( is_wp_error( $permission ) ) {
 		echo '<p>' . esc_html( $permission->get_error_message() ) . '</p>';
-		if ( 'profile' === $context || ! ps_pen_paper_management_view( $page_id ) || ! $request || 'approval' !== $request['condition'] || ! ps_pen_paper_can_manage_character_scope( $campaign ) ) { return; }
+		if ( 'profile' === $context || ! $management || ! $request || 'approval' !== $request['condition'] || ! ps_pen_paper_can_manage_character_scope( $campaign ) ) { return; }
 		if ( ps_pen_paper_item_use_form_start( $campaign, $character, 'review_item_use', $gear, $page_id, $uuid ) ) { echo '<button name="equipment[decision]" value="reject">' . esc_html__( 'Gesperrten Verbrauchsantrag ablehnen', 'ps-pen-paper' ) . '</button></form>'; }
 		return;
 	}
@@ -150,7 +151,7 @@ function ps_pen_paper_render_item_use_actions( $campaign, $character, $uuid, $ge
 	if ( $request ) {
 		echo '<p>' . esc_html__( 'Verbrauch beantragt; bisher keine Wirkung und kein Verbrauch.', 'ps-pen-paper' ) . '</p>';
 		if ( 'approval' === $request['condition'] ) {
-			if ( 'profile' !== $context && ps_pen_paper_management_view( $page_id ) && ps_pen_paper_can_manage_character_scope( $campaign ) && ps_pen_paper_item_use_form_start( $campaign, $character, 'review_item_use', $gear, $page_id, $uuid ) ) {
+			if ( 'profile' !== $context && $management && ps_pen_paper_can_manage_character_scope( $campaign ) && ps_pen_paper_item_use_form_start( $campaign, $character, 'review_item_use', $gear, $page_id, $uuid ) ) {
 				echo '<button name="equipment[decision]" value="approve">' . esc_html__( 'Verbrauch und Wirkung freigeben', 'ps-pen-paper' ) . '</button><button name="equipment[decision]" value="reject">' . esc_html__( 'Ablehnen (Versuch beenden)', 'ps-pen-paper' ) . '</button></form>';
 			}
 			return;
@@ -164,7 +165,8 @@ function ps_pen_paper_render_item_use_actions( $campaign, $character, $uuid, $ge
 	}
 }
 
-function ps_pen_paper_render_item_effects( $campaign, $character, $gear, $page_id, $context = 'game' ) {
+function ps_pen_paper_render_item_effects( $campaign, $character, $gear, $page_id, $context = 'game', $management = null ) {
+	if ( null === $management ) { $management = ps_pen_paper_management_view( $page_id ); }
 	$results = array_filter( $gear['uses']['receipts'] ?? array(), static function ( $receipt ) { return isset( $receipt['result'] ) || isset( $receipt['physics'] ); } );
 	if ( $results ) {
 		echo '<details class="pspp-fold" open><summary>' . esc_html__( 'Ergebnisse von Gegenstandsaktionen', 'ps-pen-paper' ) . '</summary><ul>';
@@ -173,7 +175,7 @@ function ps_pen_paper_render_item_effects( $campaign, $character, $gear, $page_i
 			if ( isset( $receipt['physics'] ) ) {
 				echo '<li><strong>' . esc_html__( 'Universumsphysik', 'ps-pen-paper' ) . '</strong>';
 				$physics = $receipt['physics'];
-				if ( ps_pen_paper_can_manage_character_scope( $campaign ) ) {
+				if ( $management && ps_pen_paper_can_manage_character_scope( $campaign ) ) {
 					ps_pen_paper_render_event_details( array( 'kind' => 'physics_executed', 'physics' => $physics ), $campaign );
 				} else {
 					echo '<p>' . esc_html__( 'Wurf und Rechenweg sind verborgen.', 'ps-pen-paper' ) . '</p><ul>';
@@ -208,7 +210,7 @@ function ps_pen_paper_render_item_effects( $campaign, $character, $gear, $page_i
 	foreach ( $gear['uses']['effects'] ?? array() as $uuid => $effect ) {
 		if ( ! $effect['temporary'] || $effect['ended'] ) { continue; }
 		echo '<p>' . esc_html( __( 'Aktiver temporärer Effekt:', 'ps-pen-paper' ) . ' ' . $effect['name'] . ( $effect['expires'] ? ' · ' . __( 'Endrunde:', 'ps-pen-paper' ) . ' ' . $effect['expires'] : '' ) ) . '</p>';
-		if ( 'profile' !== $context && ps_pen_paper_management_view( $page_id ) && ps_pen_paper_can_manage_character_scope( $campaign ) && ps_pen_paper_item_use_form_start( $campaign, $character, 'end_item_effect', $gear, $page_id, $uuid ) ) { echo '<button>' . esc_html__( 'Effekt ausdrücklich beenden', 'ps-pen-paper' ) . '</button></form>'; }
+		if ( 'profile' !== $context && $management && ps_pen_paper_can_manage_character_scope( $campaign ) && ps_pen_paper_item_use_form_start( $campaign, $character, 'end_item_effect', $gear, $page_id, $uuid ) ) { echo '<button>' . esc_html__( 'Effekt ausdrücklich beenden', 'ps-pen-paper' ) . '</button></form>'; }
 	}
 }
 

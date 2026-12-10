@@ -35,9 +35,9 @@ Object.assign(book.selectors, {
 filterScope.value = 'all'; book.contains = (entry) => entries.includes(entry);
 const source = fs.readFileSync(require.resolve('../assets/program-editor.js'), 'utf8');
 const helpers = source.slice(source.indexOf('\tconst node = '), source.indexOf('\tfunction start(root)'));
-const handlers = source.slice(source.indexOf("\tdocument.querySelectorAll('[data-physics-rulebook]')"), source.lastIndexOf('})();'));
+const handlers = source.slice(source.indexOf("\tinitializeOnce('[data-physics-rulebook]'"), source.lastIndexOf('})();'));
 let requests = 0, discard = false, fail = false, release;
-vm.runInNewContext(`(() => { ${helpers} const start = () => {}; ${handlers} })()`, {
+vm.runInNewContext(`(() => { const initializeOnce = (selector, initialize) => document.querySelectorAll(selector).forEach(initialize); ${helpers} const start = () => {}; ${handlers} })()`, {
 	URL, window: { location: { href: 'https://example.test/table' }, confirm: () => discard },
 	document: {
 		createElement: () => new Element(),

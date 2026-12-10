@@ -690,22 +690,39 @@ function ps_pen_paper_apply_gear( $scope, $character, $state ) {
 	return ps_pen_paper_apply_item_effects( $scope, $character, $state, $gear );
 }
 
-function ps_pen_paper_save_gear( $campaign, $character_id, $operation, $input, $revision, $context = 'game' ) {
+function ps_pen_paper_equipment_table_guard( $campaign, $character, $expected_epoch, $player_view ) {
+	if ( null === $expected_epoch ) { return true; }
+	$epoch = ps_pen_paper_scope_epoch( (int) $campaign->ID );
+	if ( is_wp_error( $epoch ) ) { return $epoch; }
+	if ( ! is_string( $expected_epoch ) || $epoch !== $expected_epoch ) {
+		return new WP_Error( 'scope_changed', __( 'Die Runde wurde wiederhergestellt. Bitte lade den Spieltisch neu.', 'ps-pen-paper' ), array( 'status' => 409 ) );
+	}
+	if ( ! ps_pen_paper_can_access_site() || ! ps_pen_paper_can_view_campaign( $campaign ) ||
+		( $player_view && (int) $character->post_author !== get_current_user_id() ) ||
+		( ! $player_view && ! ps_pen_paper_can_manage_campaign( $campaign ) ) ) {
+		return new WP_Error( 'forbidden', __( 'Diese Aktion ist in der aktuellen Ansicht nicht verfügbar.', 'ps-pen-paper' ), array( 'status' => 403 ) );
+	}
+	return true;
+}
+
+function ps_pen_paper_save_gear( $campaign, $character_id, $operation, $input, $revision, $context = 'game', $expected_epoch = null, $player_view = false ) {
 	$character = ps_pen_paper_get_character( $campaign, $character_id );
 	$allowed = ps_pen_paper_require_equipment_character_scope( $campaign, $character, $context );
 	if ( is_wp_error( $allowed ) ) { return $allowed; }
-	return ps_pen_paper_with_item_character_locks( $campaign, array( $character ), function () use ( $campaign, $character_id, $operation, $input, $revision, $context ) {
-		return ps_pen_paper_save_gear_locked( $campaign, $character_id, $operation, $input, $revision, $context );
+	return ps_pen_paper_with_item_character_locks( $campaign, array( $character ), function () use ( $campaign, $character_id, $operation, $input, $revision, $context, $expected_epoch, $player_view ) {
+		return ps_pen_paper_save_gear_locked( $campaign, $character_id, $operation, $input, $revision, $context, $expected_epoch, $player_view );
 	} );
 }
 
-function ps_pen_paper_save_gear_locked( $campaign, $character_id, $operation, $input, $revision, $context = 'game' ) {
+function ps_pen_paper_save_gear_locked( $campaign, $character_id, $operation, $input, $revision, $context = 'game', $expected_epoch = null, $player_view = false ) {
 	if ( is_wp_error( $gate = ps_pen_paper_require_community() ) ) { return $gate; }
 	clean_post_cache( $campaign->ID );
 	$character = ps_pen_paper_get_character( $campaign, $character_id );
 	$allowed = ps_pen_paper_require_equipment_character_scope( $campaign, $character, $context );
 	if ( is_wp_error( $allowed ) ) { return $allowed; }
-	$is_gm = ps_pen_paper_can_manage_character_scope( $campaign );
+	$guard = ps_pen_paper_equipment_table_guard( $campaign, $character, $expected_epoch, $player_view );
+	if ( is_wp_error( $guard ) ) { return $guard; }
+	$is_gm = ! $player_view && ps_pen_paper_can_manage_character_scope( $campaign );
 	if ( ! $is_gm && 'gm_only' === ps_pen_paper_character_mode( ps_pen_paper_get_rules( $campaign->ID ) ) ) { return ps_pen_paper_equipment_error( 'forbidden' ); }
 	$before = ps_pen_paper_gear_state( $character_id );
 	if ( is_wp_error( $before ) ) { return $before; }

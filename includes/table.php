@@ -327,6 +327,121 @@ function ps_pen_paper_table_character_context_request( $request ) {
 		: ps_pen_paper_with_character_lock( $character->ID, $write );
 }
 
+function ps_pen_paper_table_character_review_request( $request ) {
+	$input = $request->get_json_params();
+	$keys = array( 'scope_epoch', 'player_view', 'page_id', 'character_id', 'revision', 'decision' );
+	if ( ! is_array( $input ) || count( $input ) !== count( $keys ) || array_diff( array_keys( $input ), $keys ) ||
+		! isset( $input['scope_epoch'], $input['player_view'], $input['page_id'], $input['character_id'], $input['revision'], $input['decision'] ) ||
+		! is_string( $input['scope_epoch'] ) || ! is_bool( $input['player_view'] ) || ! is_int( $input['page_id'] ) ||
+		! ps_pen_paper_frontend_page( $input['page_id'] ) || ! is_int( $input['character_id'] ) || $input['character_id'] < 1 ||
+		! is_string( $input['revision'] ) || ! in_array( $input['decision'], array( 'approve', 'reject' ), true ) ) {
+		return new WP_Error( 'invalid_review_request', __( 'Die Freigabe wurde nicht vollständig übertragen. Es wurde nichts gespeichert.', 'ps-pen-paper' ), array( 'status' => 400 ) );
+	}
+	$allowed = ps_pen_paper_table_permission( $request );
+	if ( is_wp_error( $allowed ) ) { return $allowed; }
+	$campaign_id = (int) $request['id'];
+	$campaign = ps_pen_paper_get_campaign( $campaign_id );
+	$character = ps_pen_paper_get_character( $campaign, $input['character_id'] );
+	if ( $input['player_view'] || ! $character || ! ps_pen_paper_can_manage_campaign( $campaign ) ) {
+		return new WP_Error( 'forbidden', __( 'Nur die Spielleitung darf Charakteränderungen freigeben.', 'ps-pen-paper' ), array( 'status' => 403 ) );
+	}
+	$before = ps_pen_paper_raw_character_state( $character->ID );
+	if ( is_wp_error( $before ) ) { return $before; }
+	$is_base_request = null === $before['active'] && null !== $before['pending'] && 'shared' === ( $before['context']['mode'] ?? '' );
+	$source_id = $is_base_request ? $before['context']['source_id'] : 0;
+	$write = function () use ( $request, $input, $campaign_id, $is_base_request, $source_id ) {
+		return ps_pen_paper_scope_write( $campaign_id, function () use ( $request, $input, $campaign_id, $is_base_request, $source_id ) {
+			$allowed = ps_pen_paper_table_permission( $request );
+			if ( is_wp_error( $allowed ) ) { return $allowed; }
+			$campaign = ps_pen_paper_get_campaign( $campaign_id );
+			$character = ps_pen_paper_get_character( $campaign, $input['character_id'] );
+			if ( ! $character || ! ps_pen_paper_can_manage_campaign( $campaign ) ) {
+				return new WP_Error( 'forbidden', __( 'Nur die Spielleitung darf Charakteränderungen freigeben.', 'ps-pen-paper' ), array( 'status' => 403 ) );
+			}
+			$epoch = ps_pen_paper_scope_epoch( $campaign_id );
+			if ( is_wp_error( $epoch ) ) { return $epoch; }
+			if ( $epoch !== $input['scope_epoch'] ) {
+				return new WP_Error( 'scope_changed', __( 'Die Runde wurde wiederhergestellt. Bitte lade den Spieltisch neu.', 'ps-pen-paper' ), array( 'status' => 409 ) );
+			}
+			$current = ps_pen_paper_raw_character_state( $character->ID );
+			if ( is_wp_error( $current ) ) { return $current; }
+			$current_base = null === $current['active'] && null !== $current['pending'] && 'shared' === ( $current['context']['mode'] ?? '' );
+			if ( $current_base !== $is_base_request || ( $current_base && $source_id !== $current['context']['source_id'] ) ) {
+				return new WP_Error( 'conflict', __( 'Der Charakterantrag wurde geändert. Bitte lade den Bogen neu.', 'ps-pen-paper' ), array( 'status' => 409 ) );
+			}
+			$result = ps_pen_paper_review_character_locked( $campaign_id, $character->ID, $input['decision'], $input['revision'] );
+			if ( is_wp_error( $result ) ) { return $result; }
+			return ps_pen_paper_table_character_response( $campaign, $character, $input['page_id'], false );
+		} );
+	};
+	if ( $is_base_request && ! ( 'reject' === $input['decision'] && ! ps_pen_paper_record_post( $source_id ) ) ) {
+		return ps_pen_paper_with_character_context_locks( $campaign_id, $character->ID, $source_id, $write );
+	}
+	return ps_pen_paper_with_character_lock( $character->ID, $write );
+}
+
+function ps_pen_paper_table_inventory_request( $request ) {
+	$input = $request->get_body_params();
+	$operations = array( 'equip_items', 'review_gear', 'grant_item', 'remove_items', 'set_item_outside', 'use_item', 'review_item_use', 'end_item_effect' );
+	if ( ! is_array( $input ) || ! isset( $input['pspp_operation'], $input['pspp_scope_epoch'], $input['pspp_player_view'],
+		$input['pspp_frontend_page'], $input['character_id'], $input['equipment_revision'], $input['equipment_complete'] ) ||
+		! is_string( $input['pspp_operation'] ) || ! in_array( $input['pspp_operation'], $operations, true ) ||
+		! is_string( $input['pspp_scope_epoch'] ) || ! in_array( $input['pspp_player_view'], array( '0', '1' ), true ) ||
+		! is_string( $input['pspp_frontend_page'] ) || ! ctype_digit( $input['pspp_frontend_page'] ) ||
+		! ps_pen_paper_frontend_page( (int) $input['pspp_frontend_page'] ) ||
+		! is_string( $input['character_id'] ) || ! ctype_digit( $input['character_id'] ) || (int) $input['character_id'] < 1 ||
+		! is_string( $input['equipment_revision'] ) || 'complete' !== $input['equipment_complete'] ||
+		( isset( $input['equipment'] ) && ! is_array( $input['equipment'] ) ) ) {
+		return new WP_Error( 'invalid_inventory_request', __( 'Die Inventaraktion wurde nicht vollständig übertragen. Es wurde nichts gespeichert.', 'ps-pen-paper' ), array( 'status' => 400 ) );
+	}
+	$allowed = ps_pen_paper_table_permission( $request );
+	if ( is_wp_error( $allowed ) ) { return $allowed; }
+	$campaign = ps_pen_paper_get_campaign( (int) $request['id'] );
+	$character = ps_pen_paper_get_character( $campaign, (int) $input['character_id'] );
+	$player_view = '1' === $input['pspp_player_view'];
+	if ( ! $character || ( $player_view && (int) $character->post_author !== get_current_user_id() ) ||
+		( ! $player_view && ! ps_pen_paper_can_manage_campaign( $campaign ) ) ) {
+		return new WP_Error( 'forbidden', __( 'Diese Inventaraktion ist nicht verfügbar.', 'ps-pen-paper' ), array( 'status' => 403 ) );
+	}
+	$operation = $input['pspp_operation'];
+	$values = $input['equipment'] ?? array();
+	$result = in_array( $operation, array( 'use_item', 'review_item_use', 'end_item_effect' ), true )
+		? ps_pen_paper_use_item( $campaign, $character->ID, $operation, $values, $input['equipment_revision'], 'game', $input['pspp_scope_epoch'], $player_view )
+		: ps_pen_paper_save_gear( $campaign, $character->ID, $operation, $values, $input['equipment_revision'], 'game', $input['pspp_scope_epoch'], $player_view );
+	if ( is_wp_error( $result ) ) { return $result; }
+	$refresh = ps_pen_paper_with_item_character_locks( $campaign, array( $character ), function () use ( $campaign, $character, $input, $player_view ) {
+		$guard = ps_pen_paper_equipment_table_guard( $campaign, $character, $input['pspp_scope_epoch'], $player_view );
+		if ( is_wp_error( $guard ) ) { return $guard; }
+		$gear = ps_pen_paper_gear_state( $character->ID );
+		$schema = ps_pen_paper_equipment_schema( $campaign );
+		$state = ps_pen_paper_character_state( $campaign, $character );
+		if ( is_wp_error( $gear ) || is_wp_error( $schema ) || is_wp_error( $state ) ) { return ps_pen_paper_equipment_error(); }
+		$view_context = static function () { echo '<input type="hidden" name="pspp_view" value="lead">'; };
+		if ( ! $player_view ) { add_action( 'pspp_form_context', $view_context ); }
+		try {
+			ob_start();
+			ps_pen_paper_render_character_equipment( $campaign, $character, (int) $input['pspp_frontend_page'], false, 'game', ! $player_view, true );
+			$html = ob_get_clean();
+		} finally {
+			if ( ! $player_view ) { remove_action( 'pspp_form_context', $view_context ); }
+		}
+		$response = ps_pen_paper_table_character_response( $campaign, $character, (int) $input['pspp_frontend_page'], $player_view );
+		if ( is_wp_error( $response ) ) { return $response; }
+		$data = $response->get_data();
+		$data['inventory_html'] = $html;
+		ob_start();
+		ps_pen_paper_render_character_loadout( $campaign, $character, $state['active'] ? $state['active']['name'] : __( 'Neu', 'ps-pen-paper' ) );
+		$data['loadout_html'] = ob_get_clean();
+		$data['message'] = __( 'Die Inventaraktion wurde gespeichert.', 'ps-pen-paper' );
+		$response->set_data( $data );
+		return $response;
+	} );
+	if ( is_wp_error( $refresh ) ) {
+		return new WP_Error( 'inventory_saved_unreadable', __( 'Die Inventaraktion wurde gespeichert, der aktuelle Stand konnte aber nicht geladen werden. Prüfe den Bogen, bevor du die Aktion wiederholst.', 'ps-pen-paper' ), array( 'status' => 500 ) );
+	}
+	return $refresh;
+}
+
 function ps_pen_paper_table_request( $request ) {
 	return ps_pen_paper_scope_write( (int) $request['id'], function () use ( $request ) { return ps_pen_paper_table_request_locked( $request ); } );
 }
@@ -421,6 +536,12 @@ function ps_pen_paper_register_table_routes() {
 	) );
 	register_rest_route( 'ps-pen-paper/v1', '/campaigns/(?P<id>[1-9]\d*)/character-context', array(
 		'methods' => 'POST', 'callback' => 'ps_pen_paper_table_character_context_request', 'permission_callback' => 'ps_pen_paper_table_permission',
+	) );
+	register_rest_route( 'ps-pen-paper/v1', '/campaigns/(?P<id>[1-9]\d*)/character-review', array(
+		'methods' => 'POST', 'callback' => 'ps_pen_paper_table_character_review_request', 'permission_callback' => 'ps_pen_paper_table_permission',
+	) );
+	register_rest_route( 'ps-pen-paper/v1', '/campaigns/(?P<id>[1-9]\d*)/inventory', array(
+		'methods' => 'POST', 'callback' => 'ps_pen_paper_table_inventory_request', 'permission_callback' => 'ps_pen_paper_table_permission',
 	) );
 	register_rest_route( 'ps-pen-paper/v1', '/campaigns/(?P<id>[1-9]\d*)/participants/(?P<user>[1-9]\d*)/portrait', array(
 		'methods' => 'GET', 'callback' => 'ps_pen_paper_table_portrait_request', 'permission_callback' => 'ps_pen_paper_table_permission',

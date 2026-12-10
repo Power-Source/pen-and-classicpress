@@ -354,9 +354,9 @@ function ps_pen_paper_render_character_loadout( $campaign, $character, $name ) {
 	echo '</div>';
 }
 
-function ps_pen_paper_render_character_equipment( $campaign, $character, $page_id, $include_adventures = true, $context = 'game' ) {
+function ps_pen_paper_render_character_equipment( $campaign, $character, $page_id, $include_adventures = true, $context = 'game', $management = null, $inventory_only = false ) {
 	if ( ! ps_pen_paper_can_access_site() || ! ps_pen_paper_get_character( $campaign, $character->ID ) ) { echo '<p role="alert">' . esc_html__( 'Dieser Charakter ist für dich nicht verfügbar.', 'ps-pen-paper' ) . '</p>'; return; }
-	ps_pen_paper_render_wallet( $campaign, $character, $page_id, $context );
+	if ( ! $inventory_only ) { ps_pen_paper_render_wallet( $campaign, $character, $page_id, $context ); }
 	$is_campaign = 'pspp_campaign' === $campaign->post_type;
 	if ( ! $is_campaign && 'pspp_universe' !== $campaign->post_type ) { return; }
 	if ( ! ps_pen_paper_community_available() ) {
@@ -371,8 +371,10 @@ function ps_pen_paper_render_character_equipment( $campaign, $character, $page_i
 	$gear = ps_pen_paper_gear_state( $character->ID );
 	$schema = ps_pen_paper_equipment_schema( $campaign );
 	if ( is_wp_error( $gear ) || is_wp_error( $schema ) ) { echo '<p role="alert">' . esc_html__( 'Die Ausrüstung ist nicht verfügbar. Bitte informiere die Spielleitung.', 'ps-pen-paper' ) . '</p>'; return; }
-	$is_gm = 'profile' !== $context && ps_pen_paper_management_view( $page_id ) && ps_pen_paper_can_manage_character_scope( $campaign );
+	if ( null === $management ) { $management = ps_pen_paper_management_view( $page_id ); }
+	$is_gm = 'profile' !== $context && $management && ps_pen_paper_can_manage_character_scope( $campaign );
 	$scope_permission = ps_pen_paper_require_equipment_character_scope( $campaign, $character, $context );
+	echo '<div data-character-inventory>';
 	echo '<h3>' . esc_html__( 'Inventar & Ausrüstung', 'ps-pen-paper' ) . '</h3>';
 	foreach ( $gear['active']['items'] as $instance_id => $instance ) {
 		$source = ps_pen_paper_get_character_scope( $instance['scope_id'] );
@@ -385,9 +387,9 @@ function ps_pen_paper_render_character_equipment( $campaign, $character, $page_i
 			ps_pen_paper_render_outside_choice( 'equipment[outside]', $instance['item']['outside'] ?? 'inherit' );
 			echo '<button>' . esc_html__( 'Profilregel für dieses Exemplar speichern', 'ps-pen-paper' ) . '</button></form>';
 		}
-		if ( ! is_wp_error( $scope_permission ) && ( $is_campaign || 'profile' === $context ) ) { ps_pen_paper_render_item_use_actions( $campaign, $character, $instance_id, $gear, $page_id, $context ); }
+		if ( ! is_wp_error( $scope_permission ) && ( $is_campaign || 'profile' === $context ) ) { ps_pen_paper_render_item_use_actions( $campaign, $character, $instance_id, $gear, $page_id, $context, $management ); }
 	}
-	ps_pen_paper_render_item_effects( $campaign, $character, $gear, $page_id, $context );
+	ps_pen_paper_render_item_effects( $campaign, $character, $gear, $page_id, $context, $management );
 	$can_edit = $is_gm || 'gm_only' !== ps_pen_paper_character_mode( ps_pen_paper_get_rules( $campaign->ID ) );
 	if ( is_wp_error( $scope_permission ) ) { echo '<p>' . esc_html( $scope_permission->get_error_message() ) . '</p>'; $can_edit = false; }
 	if ( 'profile' === $context ) {
@@ -426,10 +428,6 @@ function ps_pen_paper_render_character_equipment( $campaign, $character, $page_i
 		echo '<dt>' . esc_html( $slot['label'] ) . '</dt><dd>' . esc_html( $name ) . '</dd>';
 	}
 	echo '</dl>';
-	if ( $is_campaign ) {
-		if ( $include_adventures ) { ps_pen_paper_render_character_adventures( $campaign, $character, $page_id ); }
-		ps_pen_paper_render_character_trade( $campaign, $character, $page_id, $context );
-	}
 	if ( $is_gm ) {
 		if ( $gear['active']['items'] ) {
 			echo '<details class="pspp-fold"><summary>' . esc_html__( 'Gegenstände entziehen / entfernen', 'ps-pen-paper' ) . '</summary>';
@@ -444,11 +442,16 @@ function ps_pen_paper_render_character_equipment( $campaign, $character, $page_i
 				esc_html__( 'Ausgewählte Exemplare entfernen', 'ps-pen-paper' ) . '</button></form></details>';
 		}
 		$catalogue = ps_pen_paper_item_catalogue( $campaign );
-		if ( is_wp_error( $catalogue ) ) { echo '<p role="alert">' . esc_html( $catalogue->get_error_message() ) . '</p>'; return; }
-		foreach ( $catalogue as $id => $entry ) {
+		if ( is_wp_error( $catalogue ) ) { echo '<p role="alert">' . esc_html( $catalogue->get_error_message() ) . '</p>'; }
+		else foreach ( $catalogue as $id => $entry ) {
 			ps_pen_paper_equipment_form_start( $campaign, 'grant_item', $gear['revision'], $page_id, $character->ID );
 			echo '<input type="hidden" name="equipment[item_id]" value="' . esc_attr( $id ) . '"><input type="hidden" name="equipment[item_revision]" value="' . esc_attr( $entry['revision'] ) . '"><button type="submit">' . esc_html( __( 'Ein Exemplar ausgeben:', 'ps-pen-paper' ) . ' ' . $entry['item']['name'] ) . '</button></form>';
 		}
+	}
+	echo '</div>';
+	if ( ! $inventory_only && $is_campaign ) {
+		if ( $include_adventures ) { ps_pen_paper_render_character_adventures( $campaign, $character, $page_id ); }
+		ps_pen_paper_render_character_trade( $campaign, $character, $page_id, $context );
 	}
 }
 

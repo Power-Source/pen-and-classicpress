@@ -253,6 +253,7 @@ function ps_pen_paper_render_characters( $campaign, $character_id = 0, $page_id 
 			<p><strong><?php esc_html_e( 'Besitzer:', 'ps-pen-paper' ); ?></strong> <?php echo esc_html( $owner ? $owner->display_name : __( 'Gelöschter Benutzer', 'ps-pen-paper' ) ); ?></p>
 			<?php $tab_id = 'pspp-character-' . $character->ID; ?>
 			<div class="pspp-character-tabs" data-character-tabs>
+			<p data-character-review-status role="status" aria-live="polite" data-network-error="<?php esc_attr_e( 'Die Antwort ist ausgeblieben. Die Freigabe könnte bereits gespeichert sein; prüfe den Stand vor einem erneuten Versuch.', 'ps-pen-paper' ); ?>" data-refresh-warning="<?php esc_attr_e( 'Andere offene Bearbeitungsformulare können einen veralteten Stand enthalten. Sichere deine Eingaben und lade den Bogen vor dem Speichern neu.', 'ps-pen-paper' ); ?>"></p>
 			<nav class="pspp-character-tab-nav" aria-label="<?php esc_attr_e( 'Charakterbereiche', 'ps-pen-paper' ); ?>">
 				<?php foreach ( array(
 					'overview' => __( 'Charakter', 'ps-pen-paper' ), 'stats' => __( 'Werte', 'ps-pen-paper' ),
@@ -270,7 +271,7 @@ function ps_pen_paper_render_characters( $campaign, $character_id = 0, $page_id 
 					<p class="pspp-character-level" data-character-live-level<?php echo $state['active'] ? '' : ' hidden'; ?>><strong><?php echo $state['active'] ? esc_html( $fields[ $level_id ]['label'] . ': ' . $state['active']['values'][ $level_id ] ) : ''; ?></strong></p>
 				<?php endif; ?>
 				<p data-character-live-pending<?php echo $state['pending'] ? '' : ' hidden'; ?>><?php esc_html_e( 'Freigabe ausstehend – die gültigen Werte bleiben unverändert.', 'ps-pen-paper' ); ?></p>
-				<?php ps_pen_paper_render_character_loadout( $campaign, $character, $state['active'] ? $state['active']['name'] : __( 'Neu', 'ps-pen-paper' ) ); ?>
+				<div data-character-live-loadout><?php ps_pen_paper_render_character_loadout( $campaign, $character, $state['active'] ? $state['active']['name'] : __( 'Neu', 'ps-pen-paper' ) ); ?></div>
 				<?php ps_pen_paper_render_character_conditions( $campaign, $character, $page_id, false, $management ); ?>
 				<?php ps_pen_paper_render_portrait_presets( $campaign, $character, $page_id, $profile ); ?>
 				<?php ps_pen_paper_render_portrait_presentation( $campaign, $character, $page_id ); ?>
@@ -279,6 +280,7 @@ function ps_pen_paper_render_characters( $campaign, $character_id = 0, $page_id 
 				<?php ps_pen_paper_render_character_stats( $campaign, $character, $state, $rules, $page_id, $management ); ?>
 			</div>
 			<section id="<?php echo esc_attr( $tab_id . '-inventory' ); ?>" data-character-panel="inventory">
+				<p data-inventory-status role="status" aria-live="polite" data-network-error="<?php esc_attr_e( 'Die Antwort ist ausgeblieben. Die Aktion könnte bereits gespeichert sein; prüfe Inventar und Verlauf vor einem erneuten Versuch.', 'ps-pen-paper' ); ?>" data-dirty-error="<?php esc_attr_e( 'Ein anderes Inventarformular enthält ungespeicherte Eingaben. Speichere oder verwirf diese zuerst.', 'ps-pen-paper' ); ?>" data-refresh-warning="<?php esc_attr_e( 'Andere offene Bearbeitungsformulare können einen veralteten Stand enthalten. Sichere deine Eingaben und lade den Bogen vor dem Speichern neu.', 'ps-pen-paper' ); ?>"></p>
 				<?php ps_pen_paper_render_character_equipment( $campaign, $character, $page_id, false, $item_context ); ?>
 			</section>
 			<?php if ( ! $profile && ! $on_table ) : ?><section id="<?php echo esc_attr( $tab_id . '-adventures' ); ?>" data-character-panel="adventures">

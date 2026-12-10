@@ -86,11 +86,12 @@ die Werkzeuge in der unteren Leiste. Die Karte bleibt optional.
 Beim Wechsel der Bereiche bleiben die geöffneten Inhalte auf der Seite.
 Der Physikgenerator nutzt weiterhin die vorhandenen Schnittstellen der
 Universumsphysik. Würfe, Änderungen an bestehenden unabhängig bearbeitbaren
-Kampagnenbögen und Kampagnenauflagen werden ohne Seitenwechsel auf dem Server
-gespeichert. Feldrechte und ausstehende Freigaben gelten weiterhin. Auflagen
-verändern nicht den gemeinsamen Basisbogen. Andere Formulare speichern noch
-nicht alle inline. Bleibt nach dem Speichern eine Antwort aus, prüfe den
-aktuellen Stand, bevor du den Vorgang wiederholst.
+Kampagnenbögen, Kampagnenauflagen, Charakterfreigaben und Inventaraktionen werden
+ohne Seitenwechsel auf dem Server gespeichert. Feldrechte und ausstehende Freigaben
+gelten weiterhin. Auflagen verändern nicht den gemeinsamen Basisbogen. Änderungen
+in anderen Inventarformularen müssen vor einer Inventaraktion gespeichert werden.
+Andere Formulare speichern noch nicht alle inline. Bleibt nach dem Speichern eine
+Antwort aus, prüfe den aktuellen Stand, bevor du den Vorgang wiederholst.
 
 ![Spieleransicht der geleiteten Sturmlicht-Runde mit Juna, zwei Testpersonen und der Hafenszene](../images/46-sturmlicht-spieltisch.png)
 

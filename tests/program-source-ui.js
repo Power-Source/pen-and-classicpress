@@ -35,9 +35,9 @@ const writtenBook = {
 	querySelectorAll: () => writtenEntries
 };
 writtenSearch.closest = () => writtenBook;
-const writtenFilter = source.slice(source.indexOf("\tdocument.querySelectorAll('[data-written-rule-search]')"),
-	source.indexOf("\tdocument.querySelectorAll('[data-game-rule-physics-link]')"));
-vm.runInNewContext(writtenFilter, { document: { querySelectorAll: () => [writtenSearch] } });
+const writtenFilter = source.slice(source.indexOf("\tinitializeOnce('[data-written-rule-search]'"),
+	source.indexOf("\tinitializeOnce('[data-game-rule-physics-link]'"));
+vm.runInNewContext('const initializeOnce = (selector, initialize) => document.querySelectorAll(selector).forEach(initialize);\n' + writtenFilter, { document: { querySelectorAll: () => [writtenSearch] } });
 assert.equal(writtenCategory.disabled, false);
 writtenCategory.value = '1:bewegung'; writtenCategory.dispatch('change');
 assert.deepEqual(writtenEntries.map((entry) => entry.hidden), [false, false, true, true]);

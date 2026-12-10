@@ -2,6 +2,7 @@
 'use strict';
 
 (() => {
+	const initializeOnce = window.psppInit || ((selector, initialize) => document.querySelectorAll(selector).forEach(initialize));
 	let editorCount = 0;
 	const labels = { value: 'Wert oder Quelle', variable: 'Variable speichern', math: 'Rechnen', condition: 'Wenn / sonst', effect: 'Wert verändern', group_effect: 'Gruppenwerte verändern', limit: 'Grenze', roll: 'Würfeln', macro: 'Physikregel aufrufen', message: 'Frontend-Ausgabe', global: 'Globale Regel', event: 'Ereigniswert abfragen' };
 	const operand = () => ({ type: 'literal', value: 0 });
@@ -1080,8 +1081,8 @@
 		edit.append(palette, canvas); app.append(edit);
 		render(); dirty = false; root.dataset.programDirty = '0';
 	}
-	document.querySelectorAll('[data-program-editor]').forEach(start);
-	document.querySelectorAll('[data-entity-wiki]').forEach((select) => {
+	initializeOnce('[data-program-editor]', start);
+	initializeOnce('[data-entity-wiki]', (select) => {
 		select.addEventListener('change', () => {
 			const title = select.selectedOptions[0]?.dataset.wikiTitle;
 			const input = select.closest('form').querySelector('input[name$="[name]"]');
@@ -1090,15 +1091,15 @@
 				input.dispatchEvent(new Event('input', { bubbles: true }));
 			}
 		});
-		document.querySelectorAll('[data-table-workshop]').forEach((host) => {
-			const close = () => { host.open = false; host.querySelector('summary').focus(); };
-			host.querySelector('[data-workshop-close]').addEventListener('click', close);
-			host.addEventListener('keydown', (event) => {
-				if (event.key === 'Escape' && !event.defaultPrevented) { event.preventDefault(); close(); }
-			});
+	});
+	initializeOnce('[data-table-workshop]', (host) => {
+		const close = () => { host.open = false; host.querySelector('summary').focus(); };
+		host.querySelector('[data-workshop-close]').addEventListener('click', close);
+		host.addEventListener('keydown', (event) => {
+			if (event.key === 'Escape' && !event.defaultPrevented) { event.preventDefault(); close(); }
 		});
 	});
-	document.querySelectorAll('[data-written-rule-search]').forEach((search) => {
+	initializeOnce('[data-written-rule-search]', (search) => {
 		const book = search.closest('section');
 		const category = book.querySelector('[data-written-rule-category]');
 		const filter = () => {
@@ -1113,7 +1114,7 @@
 		search.addEventListener('input', filter);
 		category.addEventListener('change', filter);
 	});
-	document.querySelectorAll('[data-game-rule-physics-link]').forEach((link) => {
+	initializeOnce('[data-game-rule-physics-link]', (link) => {
 		link.addEventListener('click', () => {
 			const entry = document.getElementById(link.hash.slice(1));
 			if (!entry) return;
@@ -1126,7 +1127,7 @@
 			entry.open = true;
 		});
 	});
-	document.querySelectorAll('[data-physics-rulebook]').forEach((book) => {
+	initializeOnce('[data-physics-rulebook]', (book) => {
 		const search = book.querySelector('[data-physics-reference-search]');
 		const scope = book.querySelector('[data-physics-reference-scope]');
 		const status = book.querySelector('[data-physics-reference-status]');
@@ -1152,7 +1153,7 @@
 			}
 		});
 	});
-	document.querySelectorAll('[data-table-physics]').forEach((host) => {
+	initializeOnce('[data-table-physics]', (host) => {
 		const scope = host.querySelector('[data-physics-scope]');
 		const loadButton = host.querySelector('[data-physics-load]');
 		const status = host.querySelector('[data-physics-editor-status]');

@@ -45,17 +45,20 @@ ausdrücklichen Szenenaktionen aus [Abschnitt 12](12-szenen-kartentisch.md) verw
 ### Ein Handout auf den Tisch legen
 
 1. Einen Eintrag der Art **Handout** mit Titel und Text speichern.
-2. Optional ein eigenes PNG-, JPEG- oder WebP-Bild hochladen, höchstens 2 MiB
-   und 3000 × 3000 Pixel. PDFs und andere Dateien sind nicht unterstützt.
-3. **Private Vorschau des gespeicherten Handoutentwurfs** öffnen.
-4. Die Bestätigung markieren und **Handout für die Runde freigeben** wählen.
-5. Spieler öffnen **Handouts** beziehungsweise **Handouts neu laden**.
+2. Optional eine PNG-, JPEG-, WebP-, PDF- oder UTF-8-Textdatei hochladen,
+   höchstens 2 MiB; Bilder höchstens 3000 × 3000 Pixel.
+3. Den gespeicherten Eintrag erneut öffnen und unter **Empfängerkreis für die
+   nächste Freigabe** die gesamte Runde oder ausgewählte Mitglieder festlegen.
+   Bei ausgewählten Mitgliedern mindestens eine Person markieren und speichern.
+4. **Private Vorschau des gespeicherten Handoutentwurfs** öffnen.
+5. Die Bestätigung markieren und **Handout für den Empfängerkreis freigeben** wählen.
+6. Berechtigte Spieler öffnen **Handouts** beziehungsweise **Handouts neu laden**.
 
 Die Gruppe erhält ausschließlich den freigegebenen Titel, Text und das Bild.
 Geheime Ergänzungen, Kapitel- und Szenenverknüpfungen bleiben in der
-Spielleitermappe. Handouts bleiben auch nach einem Szenenwechsel zugänglich.
-Die Freigabe gilt für die gesamte aktuelle Kampagnengruppe, nicht für einzelne
-Empfänger. Auch die Spielleitung sieht unter **Handouts** nur freigegebene Stände.
+Spielleitermappe. Handouts bleiben für den gewählten Empfängerkreis auch nach
+einem Szenenwechsel zugänglich. Die Spielleitung sieht unter **Handouts** nur
+freigegebene Stände.
 
 ![Freigegebener Brief mit geschütztem Frachtzeichen aus Maras Spieleransicht](../images/18-handout.png)
 

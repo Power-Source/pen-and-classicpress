@@ -17,6 +17,10 @@ hierarchischen Kategorien zuordnen. Umbenennungen erhalten die Kennungen und
 Kategoriezuordnungen. Regeln sind entweder für die Spielgruppe oder nur für
 die Spielleitung sichtbar.
 
+Im Regelhandbuch lässt sich die Textsuche mit dem Kategorienfilter kombinieren.
+Eine übergeordnete Kategorie zeigt auch Regeln ihrer Unterkategorien. Die
+Auswahl enthält nur Kategorien, zu denen mindestens eine sichtbare Regel gehört.
+
 Im Handbuch kannst du einer schriftlichen Regel **optional Physikbausteine**
 zuordnen. Die Verknüpfung aktiviert und startet nichts. Sie führt zum
 nachschlagbaren Ablauf; ausgeführt wird dieser weiterhin über den Generator
@@ -166,6 +170,13 @@ zieht sie vom Ausdauerfeld der handelnden Figur ab und gibt
 `Der Sprung kostet {Ergebnis} Ausdauer.` aus. Im geprüften Beispiel bleibt
 die Figur während der Vorschau bei **10 / 20**, nach der bestätigten Ausführung
 steht sie bei **8 / 20**.
+
+In der lokalen Sturmlicht-Proberunde ruft die Rundenregel **Sturmsprung am
+Hafen** den universellen Baustein **Sturmsprung** auf. Für Juna zeigt die
+verbindliche Vorschau `Ausdauer: 8 → 6`; erst die anschließende Übernahme
+ändert ihren gemeinsam genutzten Basisbogen.
+
+![Echte Vorschau der Sturmlicht-Physikregel mit Junas Ausdaueränderung von acht auf sechs](../images/45-sturmlicht-physikvorschau.png)
 
 Bei gemeinsam genutzten Charakteren kann die Wirkung auch den zugehörigen
 Universumsbasisbogen verändern. Geänderte Regeln oder Spielstände machen eine

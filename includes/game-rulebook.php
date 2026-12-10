@@ -141,6 +141,12 @@ function ps_pen_paper_rulebook_category_path( $categories, $id ) {
 	return implode( ' / ', $names );
 }
 
+function ps_pen_paper_rulebook_category_ids( $categories, $id ) {
+	$ids = array();
+	while ( '' !== $id ) { array_unshift( $ids, $id ); $id = $categories[ $id ]['parent']; }
+	return $ids;
+}
+
 function ps_pen_paper_render_rulebook_form( $scope, $document, $programs, $page, $kind, $id = '', $entry = null ) {
 	$category = 'categories' === $kind;
 	$entry = $entry ?? ( $category ? array( 'name' => '', 'parent' => '' ) :
@@ -180,12 +186,30 @@ function ps_pen_paper_render_game_rulebook( $scope, $page = 0 ) {
 	$gm = 'pspp_universe' === $scope->post_type || ps_pen_paper_can_manage_campaign( $scope );
 	$visible_programs = $gm ? ps_pen_paper_rulebook_programs( $scope ) : array();
 	if ( is_wp_error( $visible_programs ) ) { echo '<p role="alert">' . esc_html( $visible_programs->get_error_message() ) . '</p>'; }
+	$documents = array(); $categories = array();
+	foreach ( $scopes as $scope_id => $label ) {
+		$document = ps_pen_paper_rulebook_document( $scope_id );
+		$documents[ $scope_id ] = $document;
+		if ( is_wp_error( $document ) ) { continue; }
+		foreach ( $document['entries'] as $entry ) {
+			if ( ! $gm && 'gm' === $entry['visibility'] ) { continue; }
+			foreach ( ps_pen_paper_rulebook_category_ids( $document['categories'], $entry['category'] ) as $id ) {
+				$categories[ $scope_id . ':' . $id ] = $label . ' · ' . ps_pen_paper_rulebook_category_path( $document['categories'], $id );
+			}
+		}
+	}
+	asort( $categories, SORT_NATURAL | SORT_FLAG_CASE );
 	?>
 	<section id="pspp-written-rules"><h2><?php esc_html_e( 'Schriftliche Spielregeln', 'ps-pen-paper' ); ?></h2>
 	<p><?php esc_html_e( 'Spielregeln gelten auch ohne Physik. Physikbausteine können sie optional berechnen oder automatisieren; im geführten Spiel bleibt die Entscheidung bei der Spielleitung.', 'ps-pen-paper' ); ?></p>
 	<label><?php esc_html_e( 'Schriftliche Regel suchen', 'ps-pen-paper' ); ?> <input type="search" data-written-rule-search></label>
+	<label><?php esc_html_e( 'Regelkategorie', 'ps-pen-paper' ); ?>
+		<select data-written-rule-category disabled><option value=""><?php esc_html_e( 'Alle Kategorien', 'ps-pen-paper' ); ?></option>
+		<?php foreach ( $categories as $key => $name ) : ?><option value="<?php echo esc_attr( $key ); ?>"><?php echo esc_html( $name ); ?></option><?php endforeach; ?>
+		</select>
+	</label>
 	<?php foreach ( $scopes as $scope_id => $label ) :
-		$document = ps_pen_paper_rulebook_document( $scope_id ); $source = ps_pen_paper_record_post( $scope_id );
+		$document = $documents[ $scope_id ]; $source = ps_pen_paper_record_post( $scope_id );
 		if ( is_wp_error( $document ) || ! $source ) { echo '<p role="alert">' . esc_html( ps_pen_paper_rulebook_error()->get_error_message() ) . '</p>'; continue; }
 		$manage = $gm && ( 'pspp_universe' === $source->post_type ? ps_pen_paper_can_manage_universe( $source ) : ps_pen_paper_can_manage_campaign( $source ) );
 		$programs = $manage ? ps_pen_paper_rulebook_programs( $source ) : array();
@@ -193,7 +217,7 @@ function ps_pen_paper_render_game_rulebook( $scope, $page = 0 ) {
 		foreach ( $document['entries'] as $id => $entry ) :
 			if ( ! $gm && 'gm' === $entry['visibility'] ) { continue; }
 			?>
-			<details class="pspp-physics-reference-entry" id="pspp-game-rule-<?php echo esc_attr( $id ); ?>" data-written-rule-entry>
+			<details class="pspp-physics-reference-entry" id="pspp-game-rule-<?php echo esc_attr( $id ); ?>" data-written-rule-entry data-written-rule-categories="<?php echo esc_attr( implode( ' ', array_map( static function ( $category_id ) use ( $scope_id ) { return $scope_id . ':' . $category_id; }, ps_pen_paper_rulebook_category_ids( $document['categories'], $entry['category'] ) ) ) ); ?>">
 				<summary><?php echo esc_html( $entry['name'] . ' · ' . $label ); ?></summary>
 				<p><?php echo esc_html( ps_pen_paper_rulebook_category_path( $document['categories'], $entry['category'] ) ); ?></p>
 				<p class="pspp-multiline"><?php echo esc_html( $entry['text'] ); ?></p>

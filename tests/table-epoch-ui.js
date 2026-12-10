@@ -39,6 +39,36 @@ async function check(epoch) {
 	assert.equal(buttons[0].disabled, true);
 }
 
+async function checkQueuedRefresh() {
+	const listeners = {};
+	const feedback = { textContent: '' };
+	const table = {
+		dataset: { tableEndpoint: 'https://example.test/table', tableLabels: '{"error":"Error"}' },
+		classList: { add() {} },
+		querySelector(selector) { return selector === '[data-table-feedback]' ? feedback : null; },
+		querySelectorAll() { return []; },
+		addEventListener(name, callback) { listeners[name] = callback; }
+	};
+	let release;
+	let requests = 0;
+	vm.runInNewContext(fs.readFileSync(require.resolve('../assets/table.js'), 'utf8'), {
+		URL,
+		document: { querySelector() { return table; }, hidden: false },
+		window: { location: { href: 'https://example.test/game' }, setInterval() { return 1; }, clearInterval() {} },
+		fetch() {
+			requests++;
+			if (requests === 1) return new Promise(resolve => { release = resolve; });
+			return Promise.resolve({ ok: false, status: 500, json: async () => ({ message: 'Error' }) });
+		}
+	});
+	listeners['pspp:table-refresh']();
+	listeners['pspp:table-refresh']();
+	assert.equal(requests, 1, 'Refreshes must not overlap an active request.');
+	release({ ok: false, status: 500, json: async () => ({ message: 'Error' }) });
+	await new Promise(resolve => setImmediate(resolve));
+	assert.equal(requests, 2, 'A refresh requested during polling must run afterwards.');
+}
+
 async function checkGroupLink() {
 	const panels = ['play', 'sheet'].map(name => ({ dataset: { tablePanel: name }, hidden: false }));
 	const feedback = { textContent: '' };
@@ -66,7 +96,8 @@ async function checkGroupLink() {
 
 async function checkSheetNavigation() {
 	const feedback = { textContent: '' };
-	const panels = ['play', 'sheet'].map(name => ({
+	const management = { open: false };
+	const panels = ['play', 'sheet', 'rules', 'dice', 'story'].map(name => ({
 		dataset: { tablePanel: name }, hidden: false,
 		closest() { return this; }
 	}));
@@ -75,7 +106,7 @@ async function checkSheetNavigation() {
 	const table = {
 		dataset: { tableEndpoint: 'https://example.test/table', tableLabels: '{}', tableInitialView: 'sheet' },
 		classList: { add() {}, toggle() {} },
-		querySelector(selector) { return selector === '[data-table-feedback]' ? feedback : null; },
+		querySelector(selector) { return selector === '[data-table-feedback]' ? feedback : selector === '[data-table-management]' ? management : null; },
 		querySelectorAll(selector) { return selector === '[data-table-panel]' ? panels : []; },
 		contains(node) { return panels.includes(node); },
 		addEventListener() {}
@@ -87,6 +118,7 @@ async function checkSheetNavigation() {
 		async fetch() { return { ok: false, status: 409, async json() { return { code: 'scope_changed', message: 'Reload' }; } }; }
 	});
 	assert.equal(panels[1].hidden, false, 'A direct character URL must open its sheet.');
+	assert.equal(panels[0].hidden, false, 'Opening a sheet must keep the scene visible.');
 	location.hash = '#pspp-play';
 	followHash();
 	assert.equal(panels[0].hidden, false, 'Closing the sheet must return to the same table.');
@@ -94,6 +126,103 @@ async function checkSheetNavigation() {
 	location.hash = '#pspp-sheet';
 	followHash();
 	assert.equal(panels[1].hidden, false, 'The own sheet must reopen without navigation or character selection.');
+	location.hash = '#pspp-rulebook';
+	followHash();
+	assert.equal(panels[0].hidden, false, 'The handbook must not replace the scene.');
+	assert.equal(panels[2].hidden, false, 'A handbook link must open the handbook.');
+	assert.equal(panels[1].hidden, true, 'Opening another tool must close the previous drawer.');
+	location.hash = '#pspp-dice';
+	followHash();
+	assert.equal(panels[0].hidden, false, 'Dice must not replace the scene.');
+	assert.equal(panels[3].hidden, false, 'A dice link must open the dice drawer.');
+	location.hash = '#pspp-story';
+	followHash();
+	assert.equal(panels[0].hidden, true, 'Preparation must remain a full workspace.');
+	assert.equal(panels[4].hidden, false);
+	assert.equal(management.open, true);
+	location.hash = '#pspp-play';
+	followHash();
+	assert.equal(management.open, false, 'Returning to play should not leave the preparation menu covering the table.');
+}
+
+async function checkSessionNavigation() {
+	const panels = ['play', 'group', 'dice'].map(name => ({ dataset: { tablePanel: name }, hidden: false }));
+	const classes = new Set();
+	const button = {
+		dataset: { tableColumnToggle: 'session' }, attributes: {},
+		addEventListener(name, callback) { this[name] = callback; },
+		setAttribute(name, value) { this.attributes[name] = value; }
+	};
+	const dock = {
+		open: false, draft: 'unfinished message',
+		querySelector(selector) { return selector === '.pspp-chat-body' ? {} : null; },
+		addEventListener() {}
+	};
+	const feedback = { textContent: '' };
+	const table = {
+		dataset: { tableEndpoint: 'https://example.test/table', tableLabels: '{}' },
+		classList: {
+			add(name) { classes.add(name); },
+			remove(name) { classes.delete(name); },
+			contains(name) { return classes.has(name); },
+			toggle(name, force) {
+				const value = force === undefined ? !classes.has(name) : force;
+				if (value) classes.add(name); else classes.delete(name);
+				return value;
+			}
+		},
+		querySelector(selector) {
+			if (selector === '[data-table-chat]') return dock;
+			if (selector === '[data-table-column-toggle="session"]') return button;
+			if (selector === '[data-table-feedback]') return feedback;
+			return null;
+		},
+		querySelectorAll(selector) {
+			if (selector === '[data-table-panel]') return panels;
+			if (selector === '[data-table-column-toggle]') return [button];
+			return [];
+		},
+		addEventListener() {}
+	};
+	let followHash;
+	const location = { href: 'https://example.test/game', hash: '#pspp-chat' };
+	vm.runInNewContext(fs.readFileSync(require.resolve('../assets/table.js'), 'utf8'), {
+		URL,
+		MutationObserver: class { observe() {} },
+		document: { querySelector() { return table; }, getElementById() { return null; }, hidden: true },
+		window: {
+			location, matchMedia() { return { matches: true, addEventListener() {} }; },
+			addEventListener(name, callback) { if (name === 'hashchange') followHash = callback; },
+			setInterval() { return 1; }, clearInterval() {}
+		},
+		async fetch() { return { ok: false, status: 409, async json() { return { code: 'scope_changed', message: 'Reload' }; } }; }
+	});
+	assert.equal(dock.open, true);
+	assert.equal(panels[0].hidden, false, 'Chat must leave the scene visible.');
+	location.hash = '#pspp-dice';
+	followHash();
+	assert.equal(dock.open, false);
+	assert.equal(panels[2].hidden, false);
+	button.click();
+	assert.equal(button.attributes['aria-expanded'], 'false');
+	location.hash = '#pspp-chat';
+	followHash();
+	assert.equal(button.attributes['aria-expanded'], 'true', 'A session link must reopen the collapsed session.');
+	assert.equal(dock.open, true);
+	assert.equal(dock.draft, 'unfinished message', 'Switching tools must preserve the existing chat.');
+	assert.equal(panels[2].hidden, true);
+	classes.add('pspp-chat-floating');
+	location.hash = '#pspp-dice';
+	followHash();
+	assert.equal(dock.open, true, 'A floating chat must stay open while using another tool.');
+	dock.open = false;
+	location.hash = '#pspp-play';
+	followHash();
+	assert.equal(dock.open, false, 'A manually closed floating chat must stay closed.');
+	location.hash = '#pspp-chat';
+	followHash();
+	assert.equal(dock.open, true, 'The chat link must reopen the floating chat.');
+	await new Promise(resolve => setImmediate(resolve));
 }
 
 async function checkPortrait(endpoint) {
@@ -198,8 +327,10 @@ async function checkConditions() {
 (async function () {
 	await check('11111111-1111-4111-8111-111111111111');
 	await check('');
+	await checkQueuedRefresh();
 	await checkGroupLink();
 	await checkSheetNavigation();
+	await checkSessionNavigation();
 	await checkPortrait('https://example.test/?rest_route=/ps-pen-paper/v1/campaigns/5/table');
 	await checkPortrait('https://example.test/ps-pen-paper/v1/campaigns/5/table');
 	await checkConditions();

@@ -1099,12 +1099,19 @@
 		});
 	});
 	document.querySelectorAll('[data-written-rule-search]').forEach((search) => {
-		search.addEventListener('input', () => {
+		const book = search.closest('section');
+		const category = book.querySelector('[data-written-rule-category]');
+		const filter = () => {
 			const query = search.value.trim().toLocaleLowerCase('de');
-			search.closest('section').querySelectorAll('[data-written-rule-entry]').forEach((entry) => {
-				entry.hidden = !entry.textContent.toLocaleLowerCase('de').includes(query);
+			book.querySelectorAll('[data-written-rule-entry]').forEach((entry) => {
+				const categories = entry.dataset.writtenRuleCategories.split(' ');
+				entry.hidden = (category.value !== '' && !categories.includes(category.value)) ||
+					!entry.textContent.toLocaleLowerCase('de').includes(query);
 			});
-		});
+		};
+		category.disabled = false;
+		search.addEventListener('input', filter);
+		category.addEventListener('change', filter);
 	});
 	document.querySelectorAll('[data-game-rule-physics-link]').forEach((link) => {
 		link.addEventListener('click', () => {

@@ -75,4 +75,117 @@
 			});
 		});
 	});
+
+	document.querySelectorAll('.pspp-table [data-character-save-status], .pspp-table [data-character-context-status]').forEach(function (status) {
+		const form = status.closest('form');
+		const table = form.closest('.pspp-table');
+		const sheet = form.closest('[data-character-tabs]');
+		const contextForm = status.hasAttribute('data-character-context-status');
+		const endpoint = contextForm ? table.dataset.characterContextEndpoint : table.dataset.characterEndpoint;
+		if (!sheet || !endpoint || typeof window.fetch !== 'function') return;
+		form.addEventListener('submit', async function (event) {
+			event.preventDefault();
+			if (form.getAttribute('aria-busy') === 'true') return;
+			const fields = new FormData(form);
+			const character = { name: fields.get('character[name]'), values: Object.create(null) };
+			const overrides = Object.create(null);
+			const resources = Object.create(null);
+			for (const [key, value] of fields) {
+				if (typeof value !== 'string') continue;
+				if (contextForm) {
+					const override = /^overrides\[([^\[\]]+)\]$/.exec(key);
+					const resource = /^context_resources\[([^\[\]]+)\]\[(mode|current|maximum)\]$/.exec(key);
+					if (override) overrides[override[1]] = value;
+					if (resource) {
+						if (!resources[resource[1]]) resources[resource[1]] = Object.create(null);
+						resources[resource[1]][resource[2]] = value;
+					}
+					continue;
+				}
+				const match = /^character\[values\]\[([^\[\]]+)\](?:\[(current|maximum)\])?$/.exec(key);
+				if (!match) continue;
+				if (match[2]) {
+					if (!character.values[match[1]]) character.values[match[1]] = Object.create(null);
+					character.values[match[1]][match[2]] = value;
+				} else character.values[match[1]] = value;
+			}
+			const controls = Array.from(form.elements).map(function (control) { return [control, control.disabled]; });
+			controls.forEach(function (entry) { entry[0].disabled = true; });
+			form.setAttribute('aria-busy', 'true');
+			status.setAttribute('role', 'status');
+			status.textContent = '';
+			try {
+				const payload = {
+					scope_epoch: fields.get('pspp_scope_epoch'), player_view: table.dataset.tablePlayerView === '1',
+					page_id: Number(fields.get('pspp_frontend_page')), character_id: Number(fields.get('character_id')),
+					revision: fields.get('character_revision'), rules_revision: fields.get('character_rules_revision')
+				};
+				if (contextForm) {
+					Object.assign(payload, { base_revision: fields.get('base_revision'), complete: fields.get('context_complete'),
+						overrides, note: fields.get('context_note'), resources });
+				} else Object.assign(payload, { complete: fields.get('character_complete'), character });
+				const response = await fetch(endpoint, {
+					method: 'POST', credentials: 'same-origin', cache: 'no-store',
+					headers: { 'X-WP-Nonce': table.dataset.tableNonce, 'Content-Type': 'application/json' },
+					body: JSON.stringify(payload)
+				});
+				const data = await response.json();
+				if (!response.ok) {
+					status.setAttribute('role', 'alert');
+					status.textContent = typeof data.message === 'string' ? data.message : status.dataset.networkError;
+					return;
+				}
+				if (typeof data.revision !== 'string' || !data.snapshot || typeof data.snapshot.name !== 'string' ||
+					!data.snapshot.values || typeof data.html !== 'string' || typeof data.active_name !== 'string' ||
+					typeof data.pending !== 'boolean' || (data.status_html !== null && typeof data.status_html !== 'string') ||
+					(data.level !== null && typeof data.level !== 'string') ||
+					(contextForm && (!data.context || typeof data.context.note !== 'string' || !data.context.overrides || !data.context.resources)) ||
+					typeof data.message !== 'string') throw new Error('Invalid response');
+				const setValue = function (name, value) {
+					const field = form.elements.namedItem(name);
+					if (field && field.type !== 'hidden' && !field.readOnly) {
+						field.value = String(value);
+						field.dispatchEvent(new Event('input', { bubbles: true }));
+					}
+				};
+				if (contextForm) {
+					Object.keys(overrides).forEach(function (id) { setValue('overrides[' + id + ']', data.context.overrides[id] ?? ''); });
+					Object.keys(resources).forEach(function (id) {
+						const resource = data.context.resources[id] || { mode: 'inherit' };
+						['mode', 'current', 'maximum'].forEach(function (key) { setValue('context_resources[' + id + '][' + key + ']', resource[key] ?? ''); });
+					});
+					setValue('context_note', data.context.note);
+					sheet.querySelector('[data-character-context-note]').textContent = data.context.note;
+				} else {
+					setValue('character[name]', data.snapshot.name);
+					Object.entries(data.snapshot.values).forEach(function (entry) {
+						const name = 'character[values][' + entry[0] + ']';
+						if (entry[1] && typeof entry[1] === 'object') {
+							Object.entries(entry[1]).forEach(function (part) { setValue(name + '[' + part[0] + ']', part[1]); });
+						} else setValue(name, entry[1]);
+					});
+				}
+				form.elements.namedItem('character_revision').value = data.revision;
+				sheet.querySelector('[data-character-panel="stats"]').innerHTML = data.html;
+				sheet.querySelector('[data-character-live-name]').textContent = data.active_name;
+				sheet.querySelector('[data-character-live-pending]').hidden = !data.pending;
+				const level = sheet.querySelector('[data-character-live-level]');
+				if (level) {
+					level.hidden = data.level === null;
+					level.querySelector('strong').textContent = data.level || '';
+				}
+				const tableStatus = table.querySelector('.pspp-table-character-status');
+				if (tableStatus && data.status_html !== null) tableStatus.outerHTML = data.status_html;
+				form.dispatchEvent(new Event('pspp:form-saved'));
+				table.dispatchEvent(new Event('pspp:table-refresh'));
+				status.textContent = data.message;
+			} catch (error) {
+				status.setAttribute('role', 'alert');
+				status.textContent = status.dataset.networkError;
+			} finally {
+				controls.forEach(function (entry) { entry[0].disabled = entry[1]; });
+				form.removeAttribute('aria-busy');
+			}
+		});
+	});
 }());

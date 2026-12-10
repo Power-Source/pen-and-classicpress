@@ -76,6 +76,28 @@ Eigene Werte und Ressourcen bleiben kompakt erreichbar; **Würfel**,
 **Runde & Teilnahme** enthält unter anderem Pause, Fortsetzen und Austritt.
 Die vollständigen Verläufe und Durchlaufregeln sind zunächst eingeklappt.
 
+Auf breiten Bildschirmen stehen Gruppe, Spielfläche und Sitzung nebeneinander.
+Die beiden Seitenbereiche lassen sich oben ein- und ausblenden; ihre
+Trennlinien können mit Maus oder Pfeiltasten verschoben werden. Chat, Würfel,
+Handbuch, Handouts und Verlauf sind über die Sitzungsleiste erreichbar. Der
+Charakterbogen öffnet sich über dem Tisch. Auf schmalen Bildschirmen liegen
+die Werkzeuge in der unteren Leiste. Die Karte bleibt optional.
+
+Beim Wechsel der Bereiche bleiben die geöffneten Inhalte auf der Seite.
+Der Physikgenerator nutzt weiterhin die vorhandenen Schnittstellen der
+Universumsphysik. Würfe, Änderungen an bestehenden unabhängig bearbeitbaren
+Kampagnenbögen und Kampagnenauflagen werden ohne Seitenwechsel auf dem Server
+gespeichert. Feldrechte und ausstehende Freigaben gelten weiterhin. Auflagen
+verändern nicht den gemeinsamen Basisbogen. Andere Formulare speichern noch
+nicht alle inline. Bleibt nach dem Speichern eine Antwort aus, prüfe den
+aktuellen Stand, bevor du den Vorgang wiederholst.
+
+![Spieleransicht der geleiteten Sturmlicht-Runde mit Juna, zwei Testpersonen und der Hafenszene](../images/46-sturmlicht-spieltisch.png)
+
+*Frühere Browseraufnahme der lokalen Proberunde: Die Spielleitung hat die Hafenszene
+angezeigt und eine Ausdauerwirkung für Juna bestätigt. Die abgebildeten
+Spielerkonten sind Testkonten.*
+
 **Mein Bogen** öffnet direkt die bereits gewählte Rundenfigur mit ihrem
 Porträtbereich und den eingerichteten Ausrüstungsslots. Eine erneute
 Charakterauswahl ist nicht nötig. **Bogen schließen** führt unmittelbar zum
@@ -114,6 +136,9 @@ ausgeblendet, nicht am Plugin oder an der Website abgeschaltet.
 - Bei geleiteten Spielen öffnest du weiterhin eine bestehende Runde
   oder legst, soweit erlaubt, einen **Wartebereich** an. Dort wählen die
   Teilnehmer ihre Charaktere; **Spiel starten** beginnt die Runde.
+  Prüfe die automatisch angezeigte Szene: Unter **Vorbereiten & verwalten →
+  Szenen, Karten & Abenteuer vorbereiten** kannst du eine andere freigegebene
+  Szene mit **Am Tisch anzeigen** auswählen.
 - **Einladungen** kannst du annehmen oder ablehnen. Vor der Annahme erhältst du
   keine internen Kampagnendaten.
 - **Kampagne verlassen** beendet nach Bestätigung deine Mitgliedschaft und
@@ -146,12 +171,24 @@ Wiederherstellung einer Rundensicherung werden frühere Rundenverknüpfungen
 archiviert: Die importierte Kampagne wird nicht automatisch als laufende Runde
 einer möglicherweise fremden Vorlage aktiviert.
 
-Die kompakte Gruppenleiste steht oberhalb der großen Spielfläche.
-„Mein Bogen“ öffnet den gegliederten Charakterbogen mit Profil, Attributen
-und Ressourcen. Spielleiter sehen unter „Bögen“ auch die Bögen ihrer Spieler
-und offene Anträge. Würfel, Regelwerk und Spielprotokoll öffnen eigene
-Bereiche; „Bogen öffnen / bearbeiten“ führt zum privaten Detailbogen.
+Die Sitzungsleiste am Spieltisch führt zu Bögen, Würfeln, Handbuch,
+Handouts, Verlauf und Mitspielern. Auf kleinen Bildschirmen erscheint sie unten
+und lässt sich seitlich verschieben. Der Spieltisch nutzt das Browserfenster;
+über „Spiele wechseln“ verlässt du ihn wieder. Eine aktive Szenenkarte bildet
+die Arbeitsfläche, Szenentext und Kartenwerkzeuge liegen darüber. Ohne
+aktive Szene bleibt die Fläche neutral oder zeigt das eingerichtete Hintergrundbild.
+„Mein Bogen“ öffnet den gegliederten Charakterbogen mit Profil,
+Attributen und Ressourcen. Spielleiter sehen unter „Bögen“ auch die Bögen
+ihrer Spieler und offene Anträge. Der Bogen öffnet sich über dem Spieltisch;
+Würfel, Handbuch, Handouts und Verlauf erscheinen auf breiten Bildschirmen
+in der Sitzungsleiste und auf schmalen über dem Tisch. Über „Schließen“
+oder Escape kehrst du zum Tisch zurück. „Bogen öffnen / bearbeiten“ führt zum
+privaten Detailbogen.
 Das eigentliche Eingabeformular wird dort erst über „Bogen bearbeiten“ geöffnet.
+
+![Spielleitungsansicht der Sturmlicht-Runde mit eingeblendetem Regelhandbuch](../images/47-sturmlicht-desktop.png)
+
+*Die Aufnahme zeigt die frühere Anordnung der Werkzeugleiste.*
 
 Die Spielleitung bestimmt unter „Wer ist am Zug?“ einen Teilnehmer oder
 „Freies Spiel“. Der Zugmarker wird für die Gruppe aktualisiert und im
@@ -174,7 +211,9 @@ verzögern.
 
 ### Rundenchat
 
-„Rundenchat“ öffnet die Chatbox in der Bildschirmecke. Nachrichten und
+„Rundenchat“ öffnet die Chatbox in der Bildschirmecke. Auf breiten Bildschirmen
+kannst du sie mit „Chat in die Sitzung einfügen“ in die Sitzungsleiste verschieben
+und anschließend wieder auf die Spielfläche legen. Nachrichten und
 Moderation stammen aus PS Chat. Leitungskonten moderieren ihren Raum nur im
 bewusst geöffneten Bereich **Spielleitung**, nicht unter **Spielen**. Das gilt
 auch bei nachgeladenen Nachrichten; der gemeinsame Raum bleibt unverändert.

@@ -22,6 +22,33 @@ class Element {
 }
 
 const source = fs.readFileSync(require.resolve('../assets/program-editor.js'), 'utf8');
+const writtenSearch = new Element('input'), writtenCategory = new Element('select');
+writtenCategory.disabled = true;
+const writtenEntries = [
+	{ textContent: 'Hoher Sprung', dataset: { writtenRuleCategories: '1:bewegung 1:sprung' } },
+	{ textContent: 'Leiser Schritt', dataset: { writtenRuleCategories: '1:bewegung' } },
+	{ textContent: 'Hoher Sprung anderswo', dataset: { writtenRuleCategories: '2:bewegung' } },
+	{ textContent: 'Freie Entscheidung', dataset: { writtenRuleCategories: '' } }
+];
+const writtenBook = {
+	querySelector: () => writtenCategory,
+	querySelectorAll: () => writtenEntries
+};
+writtenSearch.closest = () => writtenBook;
+const writtenFilter = source.slice(source.indexOf("\tdocument.querySelectorAll('[data-written-rule-search]')"),
+	source.indexOf("\tdocument.querySelectorAll('[data-game-rule-physics-link]')"));
+vm.runInNewContext(writtenFilter, { document: { querySelectorAll: () => [writtenSearch] } });
+assert.equal(writtenCategory.disabled, false);
+writtenCategory.value = '1:bewegung'; writtenCategory.dispatch('change');
+assert.deepEqual(writtenEntries.map((entry) => entry.hidden), [false, false, true, true]);
+writtenSearch.value = 'SPRUNG'; writtenSearch.dispatch('input');
+assert.deepEqual(writtenEntries.map((entry) => entry.hidden), [false, true, true, true]);
+writtenCategory.value = '1:sprung'; writtenCategory.dispatch('change');
+assert.deepEqual(writtenEntries.map((entry) => entry.hidden), [false, true, true, true]);
+writtenCategory.value = ''; writtenCategory.dispatch('change');
+assert.deepEqual(writtenEntries.map((entry) => entry.hidden), [false, true, false, true]);
+writtenSearch.value = ''; writtenSearch.dispatch('input');
+assert.deepEqual(writtenEntries.map((entry) => entry.hidden), [false, false, false, false]);
 const helpers = source.slice(source.indexOf('\tconst node = '), source.indexOf('\tfunction start(root)'));
 const selectors = source.slice(source.indexOf('\t\tconst sourceGroups = '), source.indexOf('\t\tconst number = '));
 const config = { program: { steps: [

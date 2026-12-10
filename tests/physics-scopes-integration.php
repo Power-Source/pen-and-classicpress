@@ -193,17 +193,24 @@ try {
 	$book = ps_pen_paper_rulebook_document( $source_id ); $written_id = array_key_first( $book['entries'] );
 	$check( 'Fortbewegung / Sprünge' === ps_pen_paper_rulebook_category_path( $book['categories'], $subcategory ) &&
 		isset( $book['categories'][ $category ] ), 'A category rename changed its identity or hierarchy.' );
-	$text_rule['name'] = 'Geheime SL-Ausnahme'; $text_rule['category'] = ''; $text_rule['visibility'] = 'gm';
-	$ok( ps_pen_paper_save_rulebook_entry( $round, 'entries', '', $text_rule, '0' ), 'Save GM-only rule' );
+	$ok( ps_pen_paper_save_rulebook_entry( $round, 'categories', '', array( 'name' => 'Geheime Kategorie', 'parent' => '' ), '0' ), 'Create private rule category' );
+	$private_category = array_key_first( ps_pen_paper_rulebook_document( $round_id )['categories'] );
+	$text_rule['name'] = 'Geheime SL-Ausnahme'; $text_rule['category'] = $private_category; $text_rule['visibility'] = 'gm';
+	$ok( ps_pen_paper_save_rulebook_entry( $round, 'entries', '', $text_rule, '1' ), 'Save GM-only rule' );
 	$check( is_wp_error( ps_pen_paper_save_rulebook_entry( $round, 'entries', '', $text_rule, '0' ) ), 'Stale handbook edit succeeded.' );
 	ob_start(); ps_pen_paper_render_game_rulebook( $round ); $handbook = ob_get_clean();
-	$check( false !== strpos( $handbook, 'Geheime SL-Ausnahme' ) && false !== strpos( $handbook, 'Kampagnenregel' ),
+	$check( false !== strpos( $handbook, 'Geheime SL-Ausnahme' ) && false !== strpos( $handbook, 'Kampagnenregel' ) &&
+		false !== strpos( $handbook, $round_id . ':' . $private_category ),
 		'GM handbook lost inherited physics names or private rules.' );
 	ob_start(); ps_pen_paper_render_journal( $round ); $journal = ob_get_clean();
 	$check( false !== strpos( $journal, 'Geheime SL-Ausnahme' ), 'Written rule journal did not render.' );
 	wp_set_current_user( $users['player'] );
 	ob_start(); ps_pen_paper_render_game_rulebook( $round ); $handbook = ob_get_clean();
 	$check( false !== strpos( $handbook, 'Freie Entscheidung' ) && false === strpos( $handbook, 'Geheime SL-Ausnahme' ) &&
+		false === strpos( $handbook, 'Geheime Kategorie' ) && false === strpos( $handbook, $round_id . ':' . $private_category ) &&
+		false !== strpos( $handbook, 'data-written-rule-categories="' . $source_id . ':' . $category . ' ' . $source_id . ':' . $subcategory . '"' ) &&
+		false !== strpos( $handbook, 'value="' . $source_id . ':' . $category . '"' ) &&
+		false !== strpos( $handbook, 'value="' . $source_id . ':' . $subcategory . '"' ) &&
 		false === strpos( $handbook, 'rulebook_text' ), 'Player handbook hid shared text or exposed GM data/forms.' );
 	$check( is_wp_error( ps_pen_paper_save_rulebook_entry( $round, 'entries', '', $text_rule, '1' ) ), 'Player changed a written rule.' );
 	wp_set_current_user( $users['gm'] );

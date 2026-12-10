@@ -74,6 +74,41 @@ function ps_pen_paper_render_roll_details( $event ) {
 	<?php
 }
 
+function ps_pen_paper_render_roll_result( $event ) {
+	$labels = ps_pen_paper_roll_visibility_labels();
+	?>
+	<div class="pspp-dice-result pspp-card">
+		<h3 tabindex="-1" data-roll-heading><?php esc_html_e( 'Gespeichertes Ergebnis', 'ps-pen-paper' ); ?></h3>
+		<p><?php echo esc_html( ps_pen_paper_roll_description( $event ) ); ?></p>
+		<p><?php echo esc_html( $labels[ $event['visibility'] ] ); ?></p>
+		<div class="pspp-dice-stage" data-dice-stage aria-hidden="true">
+			<?php
+			$shown = 0;
+			$count = 0;
+			foreach ( $event['groups'] as $group ) :
+				$count += count( $group['rolls'] );
+				foreach ( $group['rolls'] as $value ) :
+					if ( $shown >= 12 ) { break; }
+					?>
+					<span class="pspp-die" style="<?php echo esc_attr( '--pspp-die-index:' . $shown ); ?>">
+						<?php ps_pen_paper_render_die( $group['sides'], $value ); ?>
+						<span><?php echo esc_html( 'W' . $group['sides'] ); ?></span>
+					</span>
+					<?php $shown++; ?>
+				<?php endforeach; ?>
+			<?php endforeach; ?>
+		</div>
+		<?php if ( $count > 12 ) : ?>
+			<p><?php echo esc_html( sprintf( __( '%d weitere Würfel stehen in den Einzelwerten.', 'ps-pen-paper' ), $count - 12 ) ); ?></p>
+		<?php endif; ?>
+		<p class="pspp-roll-total"><?php esc_html_e( 'Gesamt', 'ps-pen-paper' ); ?> <output aria-label="<?php esc_attr_e( 'Gesamtergebnis', 'ps-pen-paper' ); ?>" data-roll-total><?php echo esc_html( $event['total'] ); ?></output></p>
+		<details><summary><?php esc_html_e( 'Einzelwürfe und Modifikatoren', 'ps-pen-paper' ); ?></summary>
+			<?php ps_pen_paper_render_roll_details( $event ); ?>
+		</details>
+	</div>
+	<?php
+}
+
 function ps_pen_paper_render_dice( $campaign, $page_id = 0, $with_journal = true ) {
 	$rules = ps_pen_paper_get_rules( $campaign->ID );
 	$labels = ps_pen_paper_roll_visibility_labels();
@@ -83,9 +118,12 @@ function ps_pen_paper_render_dice( $campaign, $page_id = 0, $with_journal = true
 	$log_page = ps_pen_paper_frontend_id( 'pspp_log_page' );
 	$preferred_visibility = isset( $_GET['pspp_notice'] ) && 'roll_hidden_saved' === $_GET['pspp_notice'] ? 'gm' : ( $allowed ? $allowed[0] : '' );
 	?>
-	<section id="pspp-dice" class="pspp-rules" aria-labelledby="pspp-dice-heading" data-dice-controller>
+	<section id="pspp-dice" class="pspp-rules" aria-labelledby="pspp-dice-heading" data-dice-controller
+		data-dice-url="<?php echo esc_url( rest_url( 'ps-pen-paper/v1/campaigns/' . $campaign->ID . '/rolls' ) ); ?>"
+		data-dice-network-error="<?php esc_attr_e( 'Die Antwort ist ausgeblieben. Der Wurf kann bereits gespeichert sein. Prüfe den Verlauf, bevor du erneut würfelst.', 'ps-pen-paper' ); ?>">
 		<h2 id="pspp-dice-heading"><?php esc_html_e( 'Würfelbühne', 'ps-pen-paper' ); ?></h2>
 		<p><?php esc_html_e( 'Ergebnisse werden auf dem Server gewürfelt und vor der Anzeige gespeichert. Die Animation verändert kein Ergebnis.', 'ps-pen-paper' ); ?></p>
+		<div data-roll-result aria-live="polite">
 		<?php if ( is_wp_error( $selected ) || is_wp_error( $log_page ) ) : ?>
 			<p role="alert"><?php esc_html_e( 'Ungültige Wurfauswahl oder Protokollseite.', 'ps-pen-paper' ); ?></p>
 		<?php elseif ( $selected ) : ?>
@@ -94,36 +132,9 @@ function ps_pen_paper_render_dice( $campaign, $page_id = 0, $with_journal = true
 				<p role="alert"><?php echo esc_html( $event->get_error_message() ); ?></p>
 			<?php else : ?>
 				<?php $preferred_visibility = $event['visibility']; ?>
-				<div class="pspp-dice-result pspp-card">
-					<h3 tabindex="-1" data-roll-heading><?php esc_html_e( 'Gespeichertes Ergebnis', 'ps-pen-paper' ); ?></h3>
-					<p><?php echo esc_html( ps_pen_paper_roll_description( $event ) ); ?></p>
-					<p><?php echo esc_html( $labels[ $event['visibility'] ] ); ?></p>
-					<div class="pspp-dice-stage" data-dice-stage aria-hidden="true">
-						<?php
-						$shown = 0;
-						$count = 0;
-						foreach ( $event['groups'] as $group ) :
-							$count += count( $group['rolls'] );
-							foreach ( $group['rolls'] as $value ) :
-								if ( $shown >= 12 ) { break; }
-								?>
-								<span class="pspp-die" style="<?php echo esc_attr( '--pspp-die-index:' . $shown ); ?>">
-									<?php ps_pen_paper_render_die( $group['sides'], $value ); ?>
-									<span><?php echo esc_html( 'W' . $group['sides'] ); ?></span>
-								</span>
-								<?php $shown++; ?>
-							<?php endforeach; ?>
-						<?php endforeach; ?>
-					</div>
-					<?php if ( $count > 12 ) : ?>
-						<p><?php echo esc_html( sprintf( __( '%d weitere Würfel stehen in den Einzelwerten.', 'ps-pen-paper' ), $count - 12 ) ); ?></p>
-					<?php endif; ?>
-					<p class="pspp-roll-total"><?php esc_html_e( 'Gesamt', 'ps-pen-paper' ); ?> <output aria-label="<?php esc_attr_e( 'Gesamtergebnis', 'ps-pen-paper' ); ?>" data-roll-total><?php echo esc_html( $event['total'] ); ?></output></p>
-					<details><summary><?php esc_html_e( 'Einzelwürfe und Modifikatoren', 'ps-pen-paper' ); ?></summary>
-						<?php ps_pen_paper_render_roll_details( $event ); ?>
-					</details>
-				</div>
+				<?php ps_pen_paper_render_roll_result( $event ); ?>
 			<?php endif; ?>
+			</div>
 		<?php endif; ?>
 		<?php if ( $rules['dice'] && $allowed && $mechanics ) : ?>
 			<div class="pspp-dice-quick" data-dice-quick hidden>

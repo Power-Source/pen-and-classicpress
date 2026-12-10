@@ -79,10 +79,14 @@ try {
 			(string) ps_pen_paper_gear_state( $characters['player'] )['revision'], 'profile' ), 'Trade token grant failed' );
 		$all_items = ps_pen_paper_gear_state( $characters['player'] )['active']['items']; $tokens[] = array_key_last( $all_items );
 	}
-	$success( ps_pen_paper_save_universe_link( $source_id, $universe_id, '0', '1', 'confirmed' ), 'Universe binding failed' );
+	$universe_document = $success( ps_pen_paper_universe_document( $universe_id ), 'Load current universe revision' );
+	$success( ps_pen_paper_save_universe_link( $source_id, $universe_id, '0', (string) $universe_document['revision'], 'confirmed' ), 'Universe binding failed' );
 	$success( ps_pen_paper_adopt_universe_rules( $source_id, '1', 'confirmed' ), 'Rules adoption failed' );
 	$scene_id = $success( ps_pen_paper_save_scene( $source, 0, array( 'title' => 'START', 'text' => 'Visible story', 'secret' => 'SECRET_ROUND_NOTE', 'grid' => '0' ), '0' ), 'Scene fixture failed' );
 	$success( ps_pen_paper_publish_scene( $source, $scene_id, '1', 'confirmed' ), 'Scene publication failed' );
+	$handout_id = $success( ps_pen_paper_save_folio( $source, 0, array( 'type' => 'handout', 'title' => 'Round handout',
+		'text' => 'Shared clue', 'secret' => 'Private note', 'order' => '0', 'chapter_id' => '0', 'scene_id' => (string) $scene_id ), '0' ), 'Handout fixture failed' );
+	$success( ps_pen_paper_publish_folio( $source, $handout_id, '1', 'confirmed' ), 'Handout publication failed' );
 	$adventure_id = $success( ps_pen_paper_save_adventure( $source, 0, 'Round adventure', (string) $scene_id, '0' ), 'Adventure fixture failed' );
 	$editor_url = ps_pen_paper_adventure_editor_url( 0, $source_id, $adventure_id );
 	parse_str( wp_parse_url( $editor_url, PHP_URL_QUERY ), $editor_query );
@@ -127,6 +131,12 @@ try {
 		'An existing round changed its condition definition or retained a revoked permission.' );
 	$b = $success( ps_pen_paper_create_play_round( $source, 'guided', 0, wp_generate_uuid4(), '1' ), 'Second guided round failed' ); $parents[] = $b;
 	$round_a = ps_pen_paper_get_campaign( $a ); $round_b = ps_pen_paper_get_campaign( $b );
+	$round_folios = $success( ps_pen_paper_folio_records( $round_a ), 'Round handout could not be loaded' );
+	$round_handout = reset( $round_folios );
+	$check( 1 === count( $round_folios ) && 'Shared clue' === $round_handout['published']['text'] &&
+		$scene_id !== $round_handout['draft']['scene_id'] &&
+		! is_wp_error( ps_pen_paper_get_scene( $round_a, $round_handout['draft']['scene_id'] ) ),
+		'Published handout or its linked scene was not copied into the round.' );
 	$condition_policy['revision'] = 3;
 	$success( ps_pen_paper_save_condition_policy( $world, $condition_policy, '2' ), 'Condition policy restoration failed' );
 	$second_policy = $success( ps_pen_paper_condition_policy( $round_b ), 'Second round policy failed' );
@@ -158,6 +168,10 @@ try {
 	$check( false !== strpos( $directory, esc_html( ps_pen_paper_adventure_group_user_label( $users['player'] ) ) ) &&
 		false !== strpos( $directory, esc_html( $round_a->post_title ) ), 'Round directory failed to render the participant card.' );
 	foreach ( array( $round_a, $round_b ) as $round ) { $success( ps_pen_paper_change_play_round( $round, 'start', '2' ), 'Starting guided round failed' ); }
+	$lead_guided_table = $render_round( $source, $round_a );
+	$check( false !== strpos( $lead_guided_table, '<h2>Round rules</h2>' ) &&
+		false !== strpos( $lead_guided_table, 'Regelwerk und Charakterfelder bearbeiten' ),
+		'The guided GM table did not display its rulebook and editor.' );
 	set_error_handler( static function ( $severity, $message, $file, $line ) { throw new ErrorException( $message, 0, $severity, $file, $line ); } );
 	ob_start();
 	try {
@@ -274,14 +288,16 @@ try {
 		$_GET['pspp_view'] = 'lead';
 		$sheet = ps_pen_paper_frontend_shortcode();
 		$check( false !== strpos( $sheet, 'value="save_character_context"' ) &&
-			false !== strpos( $sheet, 'context_resources[' . $field . '][mode]' ), 'Selected runtime sheet did not expose resource overrides to its GM.' );
+			false !== strpos( $sheet, 'context_resources[' . $field . '][mode]' ) &&
+			false !== strpos( $sheet, 'Andere Charakterbögen öffnen' ), 'Selected runtime sheet did not expose resource overrides or navigation to other sheets to its GM.' );
 		wp_set_current_user( $users['player'] );
 		$check( false !== strpos( ps_pen_paper_frontend_shortcode(), 'Für diesen Spielleitungsbereich hast du keine Berechtigung.' ),
 			'Player accessed leadership through a crafted URL.' );
 		unset( $_GET['pspp_view'] );
 		$sheet = ps_pen_paper_frontend_shortcode();
 		$check( false !== strpos( $sheet, 'name="character_id" value="' . $alias_id . '"' ) &&
-			false === strpos( $sheet, 'value="save_character_context"' ), 'Selected runtime sheet was lost or exposed GM overrides to its owner.' );
+			false === strpos( $sheet, 'value="save_character_context"' ) && false === strpos( $sheet, 'Andere Charakterbögen öffnen' ),
+			'Selected runtime sheet was lost or exposed GM controls to its owner.' );
 	} finally {
 		$GLOBALS['wp_query'] = $saved_query; $_GET = $saved_get;
 		if ( isset( $smilies_priority ) && false !== $smilies_priority ) { add_filter( 'the_content', 'convert_smilies', $smilies_priority ); }

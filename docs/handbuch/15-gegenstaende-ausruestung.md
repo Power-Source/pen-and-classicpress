@@ -257,6 +257,14 @@ aufgelöst; auch ein Fehlschlag oder eine Ablehnung wird gespeichert und darf ni
 Wiederholen ersetzt werden. Bei erfolgreichem Verbrauch verschwindet das
 Exemplar aus dem Inventar, während der Nachweis erhalten bleibt.
 
+In der lokalen Sturmlicht-Proberunde nutzt Juna den **Sturmtee** im Inventar.
+Seine Wirkung ist ausschließlich über eine Physikregel eingerichtet: Der
+Auslöser erkennt das Eintrags-Tag des Tees und stellt zwei Ausdauerpunkte
+wieder her. Im geprüften Beispiel steigt Junas Ausdauer von **6 / 8** auf
+**8 / 8**, und das verwendete Exemplar verschwindet. Bei weniger als zwei
+fehlenden Punkten würde die Wertgrenze den Vorgang verhindern. Andere
+Gegenstände lösen diese Regel nicht aus.
+
 Für eine Probe kann die Spielleitung stattdessen **Ergebnisbereiche und
 Erzähltexte → Eigene Ergebnisbereiche** wählen. Jeder Bereich enthält
 einschließliche Unter- und Obergrenzen, einen Namen, eigene Werteänderungen,

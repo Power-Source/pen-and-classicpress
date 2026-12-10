@@ -169,8 +169,40 @@ function ps_pen_paper_render_character_form( $campaign, $rules, $character = nul
 		</div>
 		<input type="hidden" name="character_complete" value="complete">
 		<?php submit_button( $requesting && ! $is_gm ? __( 'Zur Freigabe einreichen', 'ps-pen-paper' ) : __( 'Charakter speichern', 'ps-pen-paper' ) ); ?>
+		<?php if ( $character && ! $universe ) : ?><p data-character-save-status role="status" aria-live="polite" data-network-error="<?php esc_attr_e( 'Die Antwort ist ausgeblieben. Der Bogen könnte bereits gespeichert sein; prüfe den Stand vor einem erneuten Speichern.', 'ps-pen-paper' ); ?>"></p><?php endif; ?>
 	</form>
 	<?php
+}
+
+function ps_pen_paper_render_character_stats( $campaign, $character, $state, $rules, $page_id, $management, $table_response = false ) {
+	?>
+	<section class="pspp-snapshot pspp-sheet"<?php $sheet_style_result = 'pspp_campaign' === $campaign->post_type ? ps_pen_paper_sheet_attributes( $campaign ) : true; ?>>
+		<?php if ( is_wp_error( $sheet_style_result ) ) { echo '<p role="alert">' . esc_html( $sheet_style_result->get_error_message() ) . '</p>'; } ?>
+		<h3><?php esc_html_e( 'Gültiger Stand', 'ps-pen-paper' ); ?></h3>
+		<?php ps_pen_paper_render_character_snapshot( $state['active'], $rules, $campaign ); ?>
+		<?php if ( isset( $state['equipment'] ) && $state['equipment']['bonuses'] ) : ?><p><?php esc_html_e( 'Angezeigte Werte enthalten freigegebene Ausrüstungsboni.', 'ps-pen-paper' ); ?></p><?php endif; ?>
+	</section>
+	<?php if ( $state['pending'] ) : ?>
+		<section class="pspp-snapshot">
+			<h3><?php esc_html_e( 'Offener Antrag', 'ps-pen-paper' ); ?></h3>
+			<?php ps_pen_paper_render_character_snapshot( $state['pending'], $rules, $campaign ); ?>
+			<?php if ( $management && ps_pen_paper_can_manage_character_scope( $campaign ) ) : ?>
+				<?php ps_pen_paper_form_start( 'pspp_universe' === $campaign->post_type ? 'review_base_character' : 'review_character', 'pspp_campaign_' . $campaign->ID, $campaign->ID, $page_id ); ?>
+					<?php if ( $table_response && $page_id && 'overview' === ps_pen_paper_frontend_view() ) : ?><input type="hidden" name="pspp_view" value="lead"><?php endif; ?>
+					<input type="hidden" name="character_id" value="<?php echo esc_attr( $character->ID ); ?>">
+					<input type="hidden" name="character_revision" value="<?php echo esc_attr( $state['revision'] ); ?>">
+					<div class="pspp-actions">
+						<?php if ( empty( $state['base_request_stale'] ) ) : ?>
+							<button class="button button-primary" name="decision" value="approve"><?php esc_html_e( 'Freigeben', 'ps-pen-paper' ); ?></button>
+						<?php else : ?>
+							<p role="alert"><?php esc_html_e( 'Der Basisbogen wurde seit der Anfrage geändert. Bitte lehne den Antrag ab; das Mitglied kann die Anfrage erneut stellen.', 'ps-pen-paper' ); ?></p>
+						<?php endif; ?>
+						<button class="button" name="decision" value="reject"><?php esc_html_e( 'Antrag verwerfen', 'ps-pen-paper' ); ?></button>
+					</div>
+				</form>
+			<?php endif; ?>
+		</section>
+	<?php endif;
 }
 
 function ps_pen_paper_render_characters( $campaign, $character_id = 0, $page_id = 0, $overview_url = '', $item_context = 'game', $on_table = false ) {
@@ -231,45 +263,20 @@ function ps_pen_paper_render_characters( $campaign, $character_id = 0, $page_id 
 				<?php endforeach; ?>
 			</nav>
 			<section id="<?php echo esc_attr( $tab_id . '-overview' ); ?>" data-character-panel="overview">
-				<h3><?php echo esc_html( $state['active'] ? $state['active']['name'] : __( 'Noch nicht freigegeben', 'ps-pen-paper' ) ); ?></h3>
-				<?php if ( $state['active'] && ! empty( $rules['progression'] ) ) :
+				<h3 data-character-live-name><?php echo esc_html( $state['active'] ? $state['active']['name'] : __( 'Noch nicht freigegeben', 'ps-pen-paper' ) ); ?></h3>
+				<?php if ( ! empty( $rules['progression'] ) ) :
 					$level_id = $rules['progression']['level_field'];
 					$fields = array_column( $rules['fields'], null, 'id' ); ?>
-					<p class="pspp-character-level"><strong><?php echo esc_html( $fields[ $level_id ]['label'] . ': ' . $state['active']['values'][ $level_id ] ); ?></strong></p>
+					<p class="pspp-character-level" data-character-live-level<?php echo $state['active'] ? '' : ' hidden'; ?>><strong><?php echo $state['active'] ? esc_html( $fields[ $level_id ]['label'] . ': ' . $state['active']['values'][ $level_id ] ) : ''; ?></strong></p>
 				<?php endif; ?>
-				<?php if ( $state['pending'] ) : ?><p><?php esc_html_e( 'Freigabe ausstehend – die gültigen Werte bleiben unverändert.', 'ps-pen-paper' ); ?></p><?php endif; ?>
+				<p data-character-live-pending<?php echo $state['pending'] ? '' : ' hidden'; ?>><?php esc_html_e( 'Freigabe ausstehend – die gültigen Werte bleiben unverändert.', 'ps-pen-paper' ); ?></p>
 				<?php ps_pen_paper_render_character_loadout( $campaign, $character, $state['active'] ? $state['active']['name'] : __( 'Neu', 'ps-pen-paper' ) ); ?>
 				<?php ps_pen_paper_render_character_conditions( $campaign, $character, $page_id, false, $management ); ?>
 				<?php ps_pen_paper_render_portrait_presets( $campaign, $character, $page_id, $profile ); ?>
 				<?php ps_pen_paper_render_portrait_presentation( $campaign, $character, $page_id ); ?>
 			</section>
 			<div id="<?php echo esc_attr( $tab_id . '-stats' ); ?>" class="pspp-grid" data-character-panel="stats">
-				<section class="pspp-snapshot pspp-sheet"<?php $sheet_style_result = 'pspp_campaign' === $campaign->post_type ? ps_pen_paper_sheet_attributes( $campaign ) : true; ?>>
-					<?php if ( is_wp_error( $sheet_style_result ) ) { echo '<p role="alert">' . esc_html( $sheet_style_result->get_error_message() ) . '</p>'; } ?>
-					<h3><?php esc_html_e( 'Gültiger Stand', 'ps-pen-paper' ); ?></h3>
-					<?php ps_pen_paper_render_character_snapshot( $state['active'], $rules, $campaign ); ?>
-					<?php if ( isset( $state['equipment'] ) && $state['equipment']['bonuses'] ) : ?><p><?php esc_html_e( 'Angezeigte Werte enthalten freigegebene Ausrüstungsboni.', 'ps-pen-paper' ); ?></p><?php endif; ?>
-				</section>
-				<?php if ( $state['pending'] ) : ?>
-					<section class="pspp-snapshot">
-						<h3><?php esc_html_e( 'Offener Antrag', 'ps-pen-paper' ); ?></h3>
-						<?php ps_pen_paper_render_character_snapshot( $state['pending'], $rules, $campaign ); ?>
-						<?php if ( $management && ps_pen_paper_can_manage_character_scope( $campaign ) ) : ?>
-							<?php ps_pen_paper_form_start( 'pspp_universe' === $campaign->post_type ? 'review_base_character' : 'review_character', 'pspp_campaign_' . $campaign->ID, $campaign->ID, $page_id ); ?>
-								<input type="hidden" name="character_id" value="<?php echo esc_attr( $character_id ); ?>">
-								<input type="hidden" name="character_revision" value="<?php echo esc_attr( $state['revision'] ); ?>">
-								<div class="pspp-actions">
-									<?php if ( empty( $state['base_request_stale'] ) ) : ?>
-										<button class="button button-primary" name="decision" value="approve"><?php esc_html_e( 'Freigeben', 'ps-pen-paper' ); ?></button>
-									<?php else : ?>
-										<p role="alert"><?php esc_html_e( 'Der Basisbogen wurde seit der Anfrage geändert. Bitte lehne den Antrag ab; das Mitglied kann die Anfrage erneut stellen.', 'ps-pen-paper' ); ?></p>
-									<?php endif; ?>
-									<button class="button" name="decision" value="reject"><?php esc_html_e( 'Antrag verwerfen', 'ps-pen-paper' ); ?></button>
-								</div>
-							</form>
-						<?php endif; ?>
-					</section>
-				<?php endif; ?>
+				<?php ps_pen_paper_render_character_stats( $campaign, $character, $state, $rules, $page_id, $management ); ?>
 			</div>
 			<section id="<?php echo esc_attr( $tab_id . '-inventory' ); ?>" data-character-panel="inventory">
 				<?php ps_pen_paper_render_character_equipment( $campaign, $character, $page_id, false, $item_context ); ?>

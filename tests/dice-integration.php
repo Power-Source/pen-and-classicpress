@@ -87,9 +87,43 @@ try {
 	$pending_id = ps_pen_paper_save_character( $campaign_id, 0, $user_ids['player'], $pending_input, '0', '2' );
 	pspp_dice_assert( ! is_wp_error( $pending_id ), 'Could not create unapproved character fixture: ' . ( is_wp_error( $pending_id ) ? $pending_id->get_error_message() : '' ) );
 	$post_ids[] = $pending_id;
-	$roll_input = array( 'expression' => 'W4+W6+W8+W10+W12+W20+W100+2', 'visibility' => 'group', 'character' => $character_id . ':2', 'attribute' => $attribute, 'label' => 'Probe C:\Welt' );
+	$character = ps_pen_paper_get_character( $campaign, $character_id );
+	$character_token = ps_pen_paper_character_token( $character, ps_pen_paper_character_state( $campaign, $character ) );
+	$roll_query = array( 'post_type' => 'pspp_roll', 'post_status' => array( 'private', 'draft' ), 'post_parent' => $campaign_id, 'posts_per_page' => -1, 'fields' => 'ids' );
+	$before_api_rolls = get_posts( $roll_query );
+	try {
+		$request = new WP_REST_Request( 'POST' );
+		$request['id'] = $campaign_id;
+		$request->set_header( 'Content-Type', 'application/json' );
+		$api = array( 'scope_epoch' => '', 'rules_revision' => '2', 'player_view' => true,
+			'roll' => array( 'expression' => 'W6', 'visibility' => 'gm', 'character' => '', 'attribute' => '', 'label' => '' ) );
+		$call_api = static function ( $data ) use ( $request ) {
+			$request->set_body( wp_json_encode( $data ) );
+			return ps_pen_paper_table_roll_request( $request );
+		};
+		$stale = $api; $stale['scope_epoch'] = wp_generate_uuid4();
+		pspp_dice_assert( is_wp_error( $call_api( $stale ) ) && $before_api_rolls === get_posts( $roll_query ), 'A restored scope accepted an old inline roll.' );
+		$forged = $api; $forged['player_view'] = false;
+		pspp_dice_assert( is_wp_error( $call_api( $forged ) ), 'Player accessed the inline GM view.' );
+		$blind_api = $call_api( $api );
+		pspp_dice_assert( ! is_wp_error( $blind_api ) && '' === $blind_api->get_data()['html'], 'Inline blind roll exposed its result.' );
+		$api['roll']['visibility'] = 'group';
+		$public_api = $call_api( $api );
+		pspp_dice_assert( ! is_wp_error( $public_api ) && false !== strpos( $public_api->get_data()['html'], 'data-roll-total' ), 'Inline public roll did not return the saved result.' );
+		wp_set_current_user( $user_ids['gm'] );
+		$api['roll']['character'] = $character_token;
+		pspp_dice_assert( is_wp_error( $call_api( $api ) ), 'A GM in player view rolled another player’s character.' );
+		wp_set_current_user( $user_ids['outsider'] );
+		pspp_dice_assert( is_wp_error( $call_api( $api ) ), 'An outsider could use the inline roll API.' );
+	} finally {
+		foreach ( array_diff( get_posts( $roll_query ), $before_api_rolls ) as $id ) {
+			if ( ! wp_delete_post( $id, true ) ) { throw new RuntimeException( 'Could not remove inline roll fixture.' ); }
+		}
+		wp_set_current_user( $user_ids['player'] );
+	}
+	$roll_input = array( 'expression' => 'W4+W6+W8+W10+W12+W20+W100+2', 'visibility' => 'group', 'character' => $character_token, 'attribute' => $attribute, 'label' => 'Probe C:\Welt' );
 	$public = ps_pen_paper_roll_dice( $campaign_id, $roll_input, '2' );
-	pspp_dice_assert( ! is_wp_error( $public ), 'Player could not roll.' );
+	pspp_dice_assert( ! is_wp_error( $public ), 'Player could not roll.' . ( is_wp_error( $public ) ? ' ' . $public->get_error_message() : '' ) );
 	$post_ids[] = $public;
 	$event = ps_pen_paper_get_roll( $campaign, $public );
 	pspp_dice_assert( ! is_wp_error( $event ) && 5 === $event['attribute']['value'] && 'Kämpfer C:\Probe' === $event['character']['name'] && 'Probe C:\Welt' === $event['label'], 'Roll used pending values or lost literal backslashes.' );

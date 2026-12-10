@@ -90,7 +90,7 @@ function ps_pen_paper_render_map( $campaign, $state, $preview = false, $page_id 
 				</form>
 			</details>
 		<?php endif; ?>
-		<p class="pspp-map-help"<?php if ( ! $canvas ) { echo ' hidden'; } ?>><?php echo esc_html( $preview ? __( 'Private Inhaltsvorschau ohne Figurensteuerung. Verschieben und Zoomen sind möglich; Startpositionen werden im Entwurf festgelegt.', 'ps-pen-paper' ) : __( 'Karte ziehen zum Verschieben; Mausrad oder zwei Finger zum Zoomen. Eigene Figur wählen und Ziel antippen oder die Positionsfelder nutzen. Raster und Bewegung sind keine Regel- oder Reichweitenprüfung.', 'ps-pen-paper' ) ); ?></p>
+		<details class="pspp-map-help"<?php if ( ! $canvas ) { echo ' hidden'; } ?>><summary><?php esc_html_e( 'Kartenhilfe', 'ps-pen-paper' ); ?></summary><p><?php echo esc_html( $preview ? __( 'Private Inhaltsvorschau ohne Figurensteuerung. Verschieben und Zoomen sind möglich; Startpositionen werden im Entwurf festgelegt.', 'ps-pen-paper' ) : __( 'Karte ziehen zum Verschieben; Mausrad oder zwei Finger zum Zoomen. Eigene Figur wählen und Ziel antippen oder die Positionsfelder nutzen. Raster und Bewegung sind keine Regel- oder Reichweitenprüfung.', 'ps-pen-paper' ) ); ?></p></details>
 		<p role="status" data-map-feedback></p>
 		<noscript><p><?php esc_html_e( 'Interaktive Marker, Kartenwechsel und Pings benötigen JavaScript. Lade die Seite für neue Szenentexte erneut.', 'ps-pen-paper' ); ?></p></noscript>
 	</div>

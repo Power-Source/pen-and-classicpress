@@ -441,6 +441,7 @@ document.querySelectorAll('[data-pspp-form]').forEach((form) => {
 	if (form.hasAttribute('data-pspp-download')) return;
 	form.addEventListener('input', () => psppDirtyForms.add(form));
 	form.addEventListener('change', () => psppDirtyForms.add(form));
+	form.addEventListener('pspp:form-saved', () => psppDirtyForms.delete(form));
 });
 document.querySelectorAll('[data-loot-editor]').forEach((editor) => {
 	const list = editor.querySelector('[data-loot-rows]');

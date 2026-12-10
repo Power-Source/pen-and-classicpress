@@ -110,24 +110,49 @@
 
 .pspp-mobile-turn { display: none; }
 
+.pspp-table-desktop {
+	display: grid;
+	grid-template-columns: 96px minmax(0, 1fr);
+	align-items: start;
+	background: var(--pspp-background);
+}
+
 .pspp-game .pspp-table-tabs {
+	position: sticky;
+	top: 40px;
+	display: flex;
+	flex-direction: column;
+	flex-wrap: nowrap;
+	align-items: stretch;
 	margin: 0;
-	padding: 8px 24px;
-	gap: 8px;
+	padding: 12px 8px;
+	gap: 4px;
+	background: var(--pspp-primary);
+	border-radius: 0 0 12px 12px;
 }
 
 .pspp-game .pspp-table-tabs a {
-	padding: 8px 18px;
-	border-radius: 4px;
+	flex-direction: column;
+	justify-content: center;
+	gap: 4px;
+	padding: 9px 4px;
+	border-radius: 8px;
 	border: 1px solid transparent;
+	color: var(--pspp-primary-text);
 	font-weight: 600;
+	font-size: 11px;
+	line-height: 1.2;
+	text-align: center;
 	text-decoration: none;
 }
 
+.pspp-table-tabs svg { width: 24px; height: 24px; flex: none; }
+.pspp-game .pspp-table-tabs a:hover,
+.pspp-game .pspp-table-tabs a:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
 .pspp-game .pspp-table-tabs [aria-current] {
-	background: var(--pspp-primary);
-	color: var(--pspp-primary-text);
-	border-color: var(--pspp-primary);
+	background: var(--pspp-surface);
+	color: var(--pspp-text);
+	border-color: var(--pspp-surface);
 }
 
 .pspp-table-layout {
@@ -266,9 +291,7 @@
 	justify-content: center;
 	gap: 24px;
 	background-color: var(--pspp-background);
-	background-image: var(--pspp-table-image,
-		repeating-linear-gradient(2deg, transparent 0 3px, #190d071a 4px 5px, transparent 7px 13px),
-		repeating-linear-gradient(90deg, #67432b 0, #835638 140px, #55351f 142px, #71492e 146px, #94633f 285px, #402719 288px));
+	background-image: var(--pspp-table-image, none);
 	background-size: cover;
 	background-position: center;
 }
@@ -370,12 +393,8 @@
 	.pspp-table-story-card { max-height: 50vh; }
 }
 @media (min-width: 1050px) {
-	.pspp-table-layout { grid-template-columns: 240px minmax(0, 1fr); align-items: start; }
-	.pspp-table-stage, .pspp-table-character { grid-column: 2; grid-row: 1; }
-	.pspp-table-group { grid-column: 1; grid-row: 1; }
-	.pspp-game .pspp-table-group { padding: 24px 18px; }
-	.pspp-game .pspp-table-group .pspp-party { flex-direction: column; }
-	.pspp-game .pspp-table-group .pspp-party li { flex: 0 0 auto; padding: 10px; }
+	.pspp-game .pspp-table-group { padding: 12px 20px; }
+	.pspp-game .pspp-table-group .pspp-party li { flex: 0 0 auto; min-width: 160px; padding: 8px 10px; }
 	.pspp-game .pspp-table-group .pspp-portrait { flex-basis: 34px; width: 34px; height: 34px; font-size: 20px; }
 }
 .pspp-game .pspp-scene h2 {
@@ -393,6 +412,27 @@
 
 .pspp-game .pspp-table-character {
 	background: var(--pspp-background);
+}
+
+.pspp-game .pspp-table-ready .pspp-table-drawer:not([hidden]) {
+	position: fixed;
+	z-index: 9991;
+	top: max(48px, env(safe-area-inset-top));
+	right: 16px;
+	bottom: 16px;
+	width: min(500px, calc(100vw - 32px));
+	box-sizing: border-box;
+	overflow: auto;
+	border: 1px solid var(--pspp-border);
+	border-radius: 12px;
+	box-shadow: 0 16px 48px rgba(0, 0, 0, .3);
+}
+.pspp-game .pspp-table-ready .pspp-table-drawer .pspp-table-sheet-tools {
+	position: sticky;
+	top: -1px;
+	z-index: 1;
+	padding: 4px;
+	background: var(--pspp-surface);
 }
 
 .pspp-game .pspp-table-character > .description {
@@ -495,28 +535,265 @@
 @media (max-width: 760px) {
 	.pspp-page { padding: 8px; }
 	.pspp-table { padding-bottom: 170px; }
+	.pspp-table-desktop { display: block; }
 	.pspp-game .pspp-table-layout { display: grid; }
 	.pspp-game .pspp-table-panel { padding: 16px; }
 	.pspp-game .pspp-table-tabs {
 		position: fixed;
+		top: auto;
 		bottom: 0;
 		inset-inline: 0;
-		z-index: 10;
-		display: grid;
-		grid-template-columns: repeat(4, minmax(0, 1fr));
-		background: var(--pspp-background);
+		z-index: 9992;
+		display: flex;
+		flex-direction: row;
+		flex-wrap: nowrap;
+		overflow-x: auto;
+		background: var(--pspp-primary);
 		border-top: 1px solid var(--pspp-border);
+		border-radius: 0;
 		padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
 		gap: 4px;
 	}
-	.pspp-game .pspp-table-tabs a { justify-content: center; padding: 8px 3px; font-size: 13px; }
-	.pspp-mobile-turn { display: block; grid-column: 1 / -1; padding: 4px; font-size: 13px; font-weight: 700; }
+	.pspp-game .pspp-table-tabs a { flex: 0 0 auto; flex-direction: column; justify-content: center; gap: 2px; padding: 6px 10px; font-size: 11px; }
+	.pspp-mobile-turn { display: flex; align-items: center; flex: 0 0 auto; padding: 6px 10px; color: var(--pspp-primary-text); font-size: 12px; font-weight: 700; }
+	.pspp-game .pspp-table-ready .pspp-table-drawer:not([hidden]) { top: max(48px, env(safe-area-inset-top)); right: 8px; bottom: calc(78px + env(safe-area-inset-bottom)); width: calc(100vw - 16px); }
 	.pspp-game .pspp-chat-dock { right: 12px; bottom: calc(104px + env(safe-area-inset-bottom)); width: min(390px, calc(100vw - 24px)); }
 	.pspp-game .pspp-table-header { gap: 12px; padding: 16px; }
 	.pspp-table-tools { padding-inline: 16px; gap: 4px 16px; }
 	.pspp-game .pspp-party li { flex-basis: 185px; }
 	.pspp-game .pspp-scene { min-height: 54svh; padding: 24px 16px; }
 	.pspp-scene-caption { padding: 20px 16px; }
+}
+
+.pspp-game .pspp-table-ready {
+	position: fixed;
+	inset: 0;
+	z-index: 100000;
+	display: flex;
+	flex-direction: column;
+	padding: 0;
+	overflow: hidden;
+	background: var(--pspp-background);
+}
+.admin-bar .pspp-game .pspp-table-ready { top: 32px; }
+.pspp-game .pspp-table-ready .pspp-table-header {
+	z-index: 100;
+	flex: none;
+	padding: 8px 16px;
+	background: var(--pspp-surface);
+}
+.pspp-table-ready .pspp-table-header .pspp-eyebrow,
+.pspp-table-ready .pspp-table-header p { display: none; }
+.pspp-game .pspp-table-ready .pspp-table-header h2 { margin: 0; font: 700 16px/1.3 system-ui, sans-serif; }
+.pspp-table-ready .pspp-workspace-navigation { padding: 0; }
+.pspp-table-ready .pspp-workspace-navigation a { padding: 4px; font-size: 13px; }
+.pspp-game .pspp-table-ready > .pspp-table-tools {
+	flex: none;
+	max-height: 45vh;
+	overflow: auto;
+	padding-inline: 16px;
+}
+.pspp-table-ready .pspp-table-desktop { flex: 1 1 auto; min-height: 0; }
+.pspp-table-ready .pspp-table-layout { height: 100%; min-height: 0; overflow: auto; }
+.pspp-table-ready:not(.pspp-table-playing) .pspp-table-layout { display: block; }
+.pspp-table-ready .pspp-table-stage,
+.pspp-table-ready .pspp-table-character { grid-column: 1 / -1; }
+.pspp-game .pspp-table-ready .pspp-scene { min-height: 100%; }
+.pspp-table-ready .pspp-table-outputs {
+	position: absolute;
+	z-index: 3;
+	bottom: 80px;
+	inset-inline-start: 16px;
+	max-width: min(420px, 70%);
+	pointer-events: none;
+}
+.pspp-table-outputs ul:not(:empty) {
+	margin: 0;
+	padding: 10px 16px;
+	list-style: none;
+	border-radius: 8px;
+	background: var(--pspp-surface);
+	box-shadow: 0 4px 18px #0003;
+}
+.pspp-table-ready .pspp-scene > .pspp-table-prompts { display: none; }
+@media (min-width: 1050px) {
+	.pspp-table-ready.pspp-table-playing .pspp-table-layout {
+		grid-template-columns: minmax(0, 1fr) 230px;
+		grid-template-rows: minmax(0, 1fr);
+	}
+	.pspp-table-ready.pspp-table-playing .pspp-table-group {
+		grid-column: 2;
+		grid-row: 1;
+		height: 100%;
+		overflow: auto;
+	}
+	.pspp-table-ready.pspp-table-playing .pspp-table-stage { grid-column: 1; grid-row: 1; }
+	.pspp-game .pspp-table-ready .pspp-table-group .pspp-party { flex-direction: column; }
+}
+@media (max-width: 1049px) {
+	.pspp-table-ready.pspp-table-playing .pspp-table-layout { grid-template-rows: auto minmax(0, 1fr); }
+	.pspp-table-ready.pspp-table-playing:not(.pspp-table-group-open) .pspp-table-group:not(.pspp-table-has-character) { display: none; }
+}
+@media (max-width: 760px) {
+	.admin-bar .pspp-game .pspp-table-ready { top: 46px; }
+	.pspp-game .pspp-table-ready .pspp-table-header { gap: 4px; padding: 6px 10px; }
+	.pspp-game .pspp-table-ready .pspp-table-header h2 { font-size: 14px; }
+	.pspp-table-ready .pspp-table-header-actions { gap: 4px; }
+	.pspp-game .pspp-table-ready .pspp-turn-banner { display: none; }
+	.pspp-table-ready .pspp-table-desktop { padding-bottom: calc(82px + env(safe-area-inset-bottom)); }
+}
+
+.pspp-game .pspp-column-toggle,
+.pspp-game .pspp-chat-placement,
+.pspp-chat-floating-hint,
+.pspp-table-separator { display: none; }
+
+@media (min-width: 1050px) {
+	.pspp-game .pspp-table-ready .pspp-table-desktop {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 8px var(--pspp-session-width, 360px);
+		align-items: stretch;
+		overflow: hidden;
+	}
+	.pspp-table-ready.pspp-table-playing .pspp-table-layout {
+		grid-template-columns: var(--pspp-group-width, 240px) 8px minmax(0, 1fr);
+		overflow: hidden;
+	}
+	.pspp-table-ready.pspp-table-playing .pspp-table-group {
+		grid-column: 1;
+		padding: 20px 16px;
+		background: var(--pspp-surface);
+		border-right: 1px solid var(--pspp-border);
+	}
+	.pspp-table-ready.pspp-table-playing .pspp-scene { grid-column: 3; grid-row: 1; overflow: auto; }
+	.pspp-table-ready .pspp-group-separator { grid-column: 2; grid-row: 1; }
+	.pspp-table-ready .pspp-table-separator {
+		display: block;
+		position: relative;
+		z-index: 4;
+		background: var(--pspp-border);
+		cursor: col-resize;
+		touch-action: none;
+	}
+	.pspp-table-ready:not(.pspp-table-playing) .pspp-group-separator { display: none; }
+	.pspp-table-ready .pspp-table-separator:hover,
+	.pspp-table-ready .pspp-table-separator:focus-visible { background: var(--pspp-accent); outline: 2px solid var(--pspp-accent); }
+	.pspp-game .pspp-table-ready .pspp-column-toggle { display: inline-flex; }
+	.pspp-game .pspp-table-ready.pspp-table-playing .pspp-table-group {
+		background: var(--pspp-primary);
+		color: var(--pspp-primary-text);
+	}
+	.pspp-game .pspp-table-ready .pspp-table-group a { color: var(--pspp-primary-text); }
+	.pspp-game .pspp-table-ready .pspp-table-group .pspp-party li {
+		background: var(--pspp-surface);
+		color: var(--pspp-text);
+		border-radius: 10px;
+	}
+	.pspp-game .pspp-table-ready .pspp-table-group .pspp-party .pspp-portrait {
+		background: var(--pspp-background);
+		color: var(--pspp-text);
+	}
+	.pspp-table-ready .pspp-session {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+		min-height: 0;
+		overflow: hidden;
+		background: var(--pspp-surface);
+	}
+	.pspp-game .pspp-table-ready .pspp-table-tabs {
+		position: static;
+		display: flex;
+		flex-direction: row;
+		flex-wrap: nowrap;
+		overflow-x: auto;
+		flex: none;
+		padding: 8px;
+		border-radius: 0;
+		background: var(--pspp-primary);
+	}
+	.pspp-game .pspp-table-ready .pspp-table-tabs a {
+		flex: 0 0 auto;
+		min-width: 48px;
+		padding: 6px;
+		font-size: 10px;
+	}
+	.pspp-table-ready .pspp-table-tabs svg { width: 20px; height: 20px; }
+	.pspp-table-ready .pspp-session-content { flex: 1; min-height: 0; overflow: auto; }
+	.pspp-game .pspp-table-ready .pspp-session .pspp-chat-dock {
+		position: static;
+		width: auto;
+		border: 0;
+		border-radius: 0;
+		box-shadow: none;
+	}
+	.pspp-table-ready .pspp-session .pspp-chat-dock:not([open]),
+	.pspp-table-ready .pspp-session .pspp-chat-dock > summary { display: none; }
+	.pspp-table-ready .pspp-session .pspp-chat-body { max-height: none; padding: 18px; overflow: visible; }
+	.pspp-game .pspp-table-ready .pspp-chat-placement {
+		display: block;
+		flex: none;
+		margin: 8px;
+		padding: 6px 10px;
+		font-size: 12px;
+	}
+	.pspp-table-ready.pspp-chat-floating .pspp-chat-floating-hint { display: block; margin: 14px; font-size: 13px; }
+	.pspp-game .pspp-table-ready.pspp-chat-floating .pspp-session .pspp-chat-dock {
+		position: fixed;
+		z-index: 9990;
+		right: calc(var(--pspp-session-width, 360px) + 24px);
+		bottom: 16px;
+		display: block;
+		width: min(390px, calc(100vw - 32px));
+		border: 1px solid var(--pspp-border);
+		border-radius: 10px;
+		box-shadow: 0 8px 40px rgba(0, 0, 0, .35);
+	}
+	.pspp-table-ready.pspp-chat-floating .pspp-session .pspp-chat-dock > summary { display: list-item; }
+	.pspp-table-ready.pspp-chat-floating .pspp-session .pspp-chat-body { max-height: 65vh; overflow: auto; padding: 0 14px 14px; }
+	.pspp-game .pspp-table-ready .pspp-session .pspp-table-drawer:not([hidden]) {
+		position: static;
+		width: auto;
+		min-height: 100%;
+		border: 0;
+		border-radius: 0;
+		box-shadow: none;
+	}
+	.pspp-table-ready.pspp-group-collapsed.pspp-table-playing .pspp-table-layout { grid-template-columns: 0 0 minmax(0, 1fr); }
+	.pspp-table-ready.pspp-group-collapsed .pspp-table-group,
+	.pspp-table-ready.pspp-group-collapsed .pspp-group-separator { display: none; }
+	.pspp-game .pspp-table-ready.pspp-session-collapsed .pspp-table-desktop { grid-template-columns: minmax(0, 1fr) 0 0; }
+	.pspp-table-ready.pspp-session-collapsed .pspp-session,
+	.pspp-table-ready.pspp-session-collapsed .pspp-session-separator { display: none; }
+	.pspp-table-ready.pspp-chat-floating.pspp-session-collapsed .pspp-session,
+	.pspp-table-ready.pspp-chat-floating.pspp-session-collapsed .pspp-session-content { display: contents; }
+	.pspp-game .pspp-table-ready.pspp-chat-floating.pspp-session-collapsed .pspp-session .pspp-chat-dock { right: 24px; }
+	.pspp-table-ready.pspp-chat-floating.pspp-session-collapsed .pspp-table-tabs,
+	.pspp-game .pspp-table-ready.pspp-chat-floating.pspp-session-collapsed .pspp-chat-placement,
+	.pspp-table-ready.pspp-chat-floating.pspp-session-collapsed .pspp-chat-floating-hint,
+	.pspp-table-ready.pspp-chat-floating.pspp-session-collapsed .pspp-session-content > .pspp-table-panel { display: none; }
+}
+
+@media (max-width: 1049px) {
+	.pspp-game .pspp-table-ready .pspp-table-desktop { display: block; padding-bottom: calc(82px + env(safe-area-inset-bottom)); }
+	.pspp-table-ready .pspp-session,
+	.pspp-table-ready .pspp-session-content { display: contents; }
+	.pspp-game .pspp-table-ready .pspp-table-tabs {
+		position: fixed;
+		top: auto;
+		bottom: 0;
+		inset-inline: 0;
+		z-index: 9992;
+		display: flex;
+		flex-direction: row;
+		flex-wrap: nowrap;
+		overflow-x: auto;
+		padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+		border-radius: 0;
+	}
+	.pspp-game .pspp-table-ready .pspp-table-tabs a { flex: 0 0 auto; padding: 6px 10px; }
+	.pspp-game .pspp-table-ready .pspp-chat-dock { right: 12px; bottom: calc(104px + env(safe-area-inset-bottom)); }
+	.pspp-game .pspp-table-ready .pspp-table-drawer:not([hidden]) { bottom: calc(78px + env(safe-area-inset-bottom)); }
 }
 
 .pspp-page > h1 {

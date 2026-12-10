@@ -161,6 +161,172 @@ function ps_pen_paper_table_permission( $request ) {
 		? true : new WP_Error( 'forbidden', __( 'Diese Runde ist für dich nicht verfügbar.', 'ps-pen-paper' ), array( 'status' => 403 ) );
 }
 
+function ps_pen_paper_table_roll_request( $request ) {
+	$allowed = ps_pen_paper_table_permission( $request );
+	if ( is_wp_error( $allowed ) ) { return $allowed; }
+	$input = $request->get_json_params();
+	if ( ! is_array( $input ) || count( $input ) !== 4 ||
+		array_diff( array_keys( $input ), array( 'scope_epoch', 'rules_revision', 'player_view', 'roll' ) ) ||
+		! isset( $input['scope_epoch'], $input['rules_revision'], $input['player_view'], $input['roll'] ) ||
+		! is_string( $input['scope_epoch'] ) || ! is_string( $input['rules_revision'] ) ||
+		! is_bool( $input['player_view'] ) || ! is_array( $input['roll'] ) ) {
+		return new WP_Error( 'invalid_roll_request', __( 'Die Wurfdaten sind unvollständig. Es wurde nicht gewürfelt.', 'ps-pen-paper' ), array( 'status' => 400 ) );
+	}
+	$campaign = ps_pen_paper_get_campaign( (int) $request['id'] );
+	if ( ! $input['player_view'] && ! ps_pen_paper_can_manage_campaign( $campaign ) ) {
+		return new WP_Error( 'forbidden', __( 'Diese Leitungsansicht ist nicht verfügbar.', 'ps-pen-paper' ), array( 'status' => 403 ) );
+	}
+	$id = ps_pen_paper_roll_dice( (int) $campaign->ID, $input['roll'], $input['rules_revision'], $input['scope_epoch'], $input['player_view'] );
+	if ( is_wp_error( $id ) ) { return $id; }
+	$hidden = 'gm' === $input['roll']['visibility'] && ( $input['player_view'] || ! ps_pen_paper_can_manage_campaign( $campaign ) );
+	$html = '';
+	if ( ! $hidden ) {
+		$event = ps_pen_paper_get_roll( $campaign, $id, $input['player_view'] );
+		if ( is_wp_error( $event ) ) {
+			return new WP_Error( 'roll_saved_unreadable', __( 'Der Wurf wurde gespeichert, sein Ergebnis konnte aber nicht geladen werden. Prüfe den Verlauf, bevor du erneut würfelst.', 'ps-pen-paper' ), array( 'status' => 500 ) );
+		}
+		ob_start();
+		ps_pen_paper_render_roll_result( $event );
+		$html = ob_get_clean();
+	}
+	$response = rest_ensure_response( array(
+		'html' => $html,
+		'message' => $hidden ? __( 'Der verdeckte Wurf wurde gespeichert.', 'ps-pen-paper' ) : __( 'Der Wurf wurde gespeichert.', 'ps-pen-paper' ),
+	) );
+	$response->header( 'Cache-Control', 'no-store, private' );
+	return $response;
+}
+
+function ps_pen_paper_table_character_response( $campaign, $character, $page_id, $player_view ) {
+	$raw = ps_pen_paper_raw_character_state( $character->ID );
+	$state = ps_pen_paper_character_state( $campaign, $character );
+	if ( is_wp_error( $raw ) || is_wp_error( $state ) ) {
+		return new WP_Error( 'character_saved_unreadable', __( 'Der Bogen wurde gespeichert, konnte aber nicht aktualisiert werden. Bitte lade ihn neu, bevor du erneut speicherst.', 'ps-pen-paper' ), array( 'status' => 500 ) );
+	}
+	$rules = ps_pen_paper_get_rules( $campaign->ID );
+	$level = null;
+	if ( $state['active'] && ! empty( $rules['progression'] ) ) {
+		$level_id = $rules['progression']['level_field'];
+		$fields = array_column( $rules['fields'], null, 'id' );
+		$level = $fields[ $level_id ]['label'] . ': ' . $state['active']['values'][ $level_id ];
+	}
+	ob_start();
+	ps_pen_paper_render_character_stats( $campaign, $character, $state, $rules, $page_id, ! $player_view, true );
+	$html = ob_get_clean();
+	$status_html = null;
+	$round = ps_pen_paper_play_round( $campaign->ID );
+	if ( is_wp_error( $round ) ) {
+		return new WP_Error( 'character_saved_unreadable', __( 'Der Bogen wurde gespeichert, die Runde konnte aber nicht aktualisiert werden. Bitte lade den Spieltisch neu.', 'ps-pen-paper' ), array( 'status' => 500 ) );
+	}
+	if ( $round ) {
+		$participant = ps_pen_paper_play_participant( $round, get_current_user_id() );
+		if ( $participant && (int) $participant['character_id'] === (int) $character->ID ) {
+			ob_start();
+			ps_pen_paper_render_table_character_status( $campaign, $participant );
+			$status_html = ob_get_clean();
+		}
+	}
+	$response = rest_ensure_response( array(
+		'revision' => (string) $raw['revision'], 'snapshot' => $raw['pending'] ?: $raw['active'],
+		'context' => $raw['context'] ?? null,
+		'active_name' => $state['active'] ? $state['active']['name'] : __( 'Noch nicht freigegeben', 'ps-pen-paper' ),
+		'pending' => null !== $state['pending'], 'level' => $level, 'html' => $html, 'status_html' => $status_html,
+		'message' => __( 'Der Charakterbogen wurde gespeichert.', 'ps-pen-paper' ),
+	) );
+	$response->header( 'Cache-Control', 'no-store, private' );
+	return $response;
+}
+
+function ps_pen_paper_table_character_save_request( $request ) {
+	$input = $request->get_json_params();
+	$keys = array( 'scope_epoch', 'player_view', 'page_id', 'character_id', 'revision', 'rules_revision', 'complete', 'character' );
+	if ( ! is_array( $input ) || count( $input ) !== count( $keys ) || array_diff( array_keys( $input ), $keys ) ||
+		! isset( $input['scope_epoch'], $input['player_view'], $input['page_id'], $input['character_id'], $input['revision'], $input['rules_revision'], $input['complete'], $input['character'] ) ||
+		! is_string( $input['scope_epoch'] ) || ! is_bool( $input['player_view'] ) || ! is_int( $input['page_id'] ) ||
+		! is_int( $input['character_id'] ) || $input['character_id'] < 1 || ! is_string( $input['revision'] ) ||
+		! is_string( $input['rules_revision'] ) || 'complete' !== $input['complete'] || ! is_array( $input['character'] ) ||
+		! ps_pen_paper_frontend_page( $input['page_id'] ) ) {
+		return new WP_Error( 'invalid_character_request', __( 'Der Charakterbogen wurde nicht vollständig übertragen. Es wurde nichts gespeichert.', 'ps-pen-paper' ), array( 'status' => 400 ) );
+	}
+	$campaign_id = (int) $request['id'];
+	return ps_pen_paper_with_character_lock( $input['character_id'], function () use ( $request, $input, $campaign_id ) {
+		return ps_pen_paper_scope_write( $campaign_id, function () use ( $request, $input, $campaign_id ) {
+			$allowed = ps_pen_paper_table_permission( $request );
+			if ( is_wp_error( $allowed ) ) { return $allowed; }
+			$campaign = ps_pen_paper_get_campaign( $campaign_id );
+			$epoch = ps_pen_paper_scope_epoch( $campaign_id );
+			if ( is_wp_error( $epoch ) ) { return $epoch; }
+			if ( $epoch !== $input['scope_epoch'] ) {
+				return new WP_Error( 'scope_changed', __( 'Die Runde wurde wiederhergestellt. Bitte lade den Spieltisch neu.', 'ps-pen-paper' ), array( 'status' => 409 ) );
+			}
+			if ( ! $input['player_view'] && ! ps_pen_paper_can_manage_campaign( $campaign ) ) {
+				return new WP_Error( 'forbidden', __( 'Diese Leitungsansicht ist nicht verfügbar.', 'ps-pen-paper' ), array( 'status' => 403 ) );
+			}
+			$character = ps_pen_paper_get_character( $campaign, $input['character_id'] );
+			if ( ! $character || ( $input['player_view'] && (int) $character->post_author !== get_current_user_id() ) ) {
+				return new WP_Error( 'forbidden', __( 'Du darfst diesen Charakter nicht bearbeiten.', 'ps-pen-paper' ), array( 'status' => 403 ) );
+			}
+			$saved = ps_pen_paper_save_character_locked( $campaign_id, $character->ID, (int) $character->post_author,
+				$input['character'], $input['revision'], $input['rules_revision'], $input['player_view'] );
+			if ( is_wp_error( $saved ) ) { return $saved; }
+			return ps_pen_paper_table_character_response( $campaign, $character, $input['page_id'], $input['player_view'] );
+		} );
+	} );
+}
+
+function ps_pen_paper_table_character_context_request( $request ) {
+	$input = $request->get_json_params();
+	$keys = array( 'scope_epoch', 'player_view', 'page_id', 'character_id', 'revision', 'base_revision', 'rules_revision', 'complete', 'overrides', 'note', 'resources' );
+	if ( ! is_array( $input ) || count( $input ) !== count( $keys ) || array_diff( array_keys( $input ), $keys ) ||
+		! isset( $input['scope_epoch'], $input['player_view'], $input['page_id'], $input['character_id'], $input['revision'], $input['base_revision'], $input['rules_revision'], $input['complete'], $input['overrides'], $input['note'], $input['resources'] ) ||
+		! is_string( $input['scope_epoch'] ) || ! is_bool( $input['player_view'] ) || ! is_int( $input['page_id'] ) || ! ps_pen_paper_frontend_page( $input['page_id'] ) ||
+		! is_int( $input['character_id'] ) || $input['character_id'] < 1 || ! is_string( $input['revision'] ) ||
+		! is_string( $input['base_revision'] ) || ! is_string( $input['rules_revision'] ) || 'complete' !== $input['complete'] ||
+		! is_array( $input['overrides'] ) || ! is_string( $input['note'] ) || ! is_array( $input['resources'] ) ) {
+		return new WP_Error( 'invalid_context_request', __( 'Die Kampagnenauflagen wurden nicht vollständig übertragen. Es wurde nichts gespeichert.', 'ps-pen-paper' ), array( 'status' => 400 ) );
+	}
+	$allowed = ps_pen_paper_table_permission( $request );
+	if ( is_wp_error( $allowed ) ) { return $allowed; }
+	$campaign_id = (int) $request['id'];
+	$campaign = ps_pen_paper_get_campaign( $campaign_id );
+	$character = ps_pen_paper_get_character( $campaign, $input['character_id'] );
+	if ( $input['player_view'] || ! $character || ! ps_pen_paper_can_manage_campaign( $campaign ) ) {
+		return new WP_Error( 'forbidden', __( 'Nur die Spielleitung darf Kampagnenauflagen freigeben.', 'ps-pen-paper' ), array( 'status' => 403 ) );
+	}
+	$before = ps_pen_paper_raw_character_state( $character->ID );
+	if ( is_wp_error( $before ) ) { return $before; }
+	$mode = $before['context']['mode'] ?? '';
+	$source_id = $before['context']['source_id'] ?? 0;
+	$write = function () use ( $request, $input, $campaign_id, $mode, $source_id ) {
+		return ps_pen_paper_scope_write( $campaign_id, function () use ( $request, $input, $campaign_id, $mode, $source_id ) {
+			$allowed = ps_pen_paper_table_permission( $request );
+			if ( is_wp_error( $allowed ) ) { return $allowed; }
+			$campaign = ps_pen_paper_get_campaign( $campaign_id );
+			$character = ps_pen_paper_get_character( $campaign, $input['character_id'] );
+			if ( ! $character || ! ps_pen_paper_can_manage_campaign( $campaign ) ) {
+				return new WP_Error( 'forbidden', __( 'Nur die Spielleitung darf Kampagnenauflagen freigeben.', 'ps-pen-paper' ), array( 'status' => 403 ) );
+			}
+			$epoch = ps_pen_paper_scope_epoch( $campaign_id );
+			if ( is_wp_error( $epoch ) ) { return $epoch; }
+			if ( $epoch !== $input['scope_epoch'] ) {
+				return new WP_Error( 'scope_changed', __( 'Die Runde wurde wiederhergestellt. Bitte lade den Spieltisch neu.', 'ps-pen-paper' ), array( 'status' => 409 ) );
+			}
+			$current = ps_pen_paper_raw_character_state( $character->ID );
+			if ( is_wp_error( $current ) ) { return $current; }
+			if ( $mode !== ( $current['context']['mode'] ?? '' ) || $source_id !== ( $current['context']['source_id'] ?? 0 ) ) {
+				return new WP_Error( 'conflict', __( 'Der Kampagnenkontext wurde geändert. Bitte lade den Bogen neu.', 'ps-pen-paper' ), array( 'status' => 409 ) );
+			}
+			$saved = ps_pen_paper_save_character_context_locked( $campaign_id, $character->ID, $input['revision'], $input['base_revision'],
+				$input['rules_revision'], $input['overrides'], $input['note'], $input['resources'] );
+			if ( is_wp_error( $saved ) ) { return $saved; }
+			return ps_pen_paper_table_character_response( $campaign, $character, $input['page_id'], false );
+		} );
+	};
+	return 'shared' === $mode
+		? ps_pen_paper_with_character_context_locks( $campaign_id, $character->ID, $source_id, $write )
+		: ps_pen_paper_with_character_lock( $character->ID, $write );
+}
+
 function ps_pen_paper_table_request( $request ) {
 	return ps_pen_paper_scope_write( (int) $request['id'], function () use ( $request ) { return ps_pen_paper_table_request_locked( $request ); } );
 }
@@ -247,6 +413,15 @@ function ps_pen_paper_table_request_locked( $request ) {
 }
 
 function ps_pen_paper_register_table_routes() {
+	register_rest_route( 'ps-pen-paper/v1', '/campaigns/(?P<id>[1-9]\d*)/rolls', array(
+		'methods' => 'POST', 'callback' => 'ps_pen_paper_table_roll_request', 'permission_callback' => 'ps_pen_paper_table_permission',
+	) );
+	register_rest_route( 'ps-pen-paper/v1', '/campaigns/(?P<id>[1-9]\d*)/character-save', array(
+		'methods' => 'POST', 'callback' => 'ps_pen_paper_table_character_save_request', 'permission_callback' => 'ps_pen_paper_table_permission',
+	) );
+	register_rest_route( 'ps-pen-paper/v1', '/campaigns/(?P<id>[1-9]\d*)/character-context', array(
+		'methods' => 'POST', 'callback' => 'ps_pen_paper_table_character_context_request', 'permission_callback' => 'ps_pen_paper_table_permission',
+	) );
 	register_rest_route( 'ps-pen-paper/v1', '/campaigns/(?P<id>[1-9]\d*)/participants/(?P<user>[1-9]\d*)/portrait', array(
 		'methods' => 'GET', 'callback' => 'ps_pen_paper_table_portrait_request', 'permission_callback' => 'ps_pen_paper_table_permission',
 	) );

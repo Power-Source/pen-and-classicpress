@@ -14,15 +14,23 @@
 	const endpoint = table.dataset.tableEndpoint;
 	const epoch = table.dataset.tableEpoch || '';
 	const userId = Number(table.dataset.tableUser);
+	const dock = table.querySelector('[data-table-chat]');
+	const desktopLayout = typeof window.matchMedia === 'function' ? window.matchMedia('(min-width: 1050px)') : null;
 	let sharing = false;
 	let busy = false;
+	let refreshPending = false;
 	let turnRevision = 0;
 	let turnDirty = false;
 	let stopped = false;
 	let initialized = false;
 	let timer;
 	let conditionSnapshot;
+	let drawerOpener;
+	let previousPlaying;
+	let currentView;
+	let clearChatUnread = function () {};
 	const portraits = new Map();
+	const drawerViews = ['sheet', 'dice', 'log', 'rules', 'handouts'];
 
 	function renderPortrait(portrait, member) {
 		if (!member.portrait_key) return;
@@ -56,43 +64,149 @@
 	}
 
 	table.classList.add('pspp-table-ready');
-	function showView(view) {
-		if (!panels.some(function (panel) { return panel.dataset.tablePanel === view; })) view = 'play';
-		const stage = view === 'group' ? 'play' : view;
+	for (let node = table; node.parentElement; node = node.parentElement) {
+		Array.from(node.parentElement.children).forEach(function (sibling) {
+			if (sibling !== node && sibling.id !== 'wpadminbar') sibling.setAttribute('inert', '');
+		});
+		if (node.parentElement === document.body) break;
+	}
+	function chatOnScreen() {
+		return dock && dock.open && !(desktopLayout && desktopLayout.matches &&
+			table.classList.contains('pspp-session-collapsed') && !table.classList.contains('pspp-chat-floating'));
+	}
+	function showView(view, reveal) {
+		if (view !== 'chat' && !panels.some(function (panel) { return panel.dataset.tablePanel === view; })) view = 'play';
+		const firstView = currentView === undefined;
+		currentView = view;
+		if (reveal && desktopLayout && desktopLayout.matches) {
+			const column = view === 'group' ? 'group' : ['chat', 'dice', 'log', 'rules', 'handouts'].includes(view) ? 'session' : '';
+			const button = column && table.querySelector('[data-table-column-toggle="' + column + '"]');
+			if (button) {
+				table.classList.remove('pspp-' + column + '-collapsed');
+				button.setAttribute('aria-expanded', 'true');
+			}
+		}
+		const stage = view === 'group' || view === 'chat' ? 'play' : view;
 		table.classList.toggle('pspp-table-group-open', view === 'group');
-		const playing = ['play', 'adventures', 'sheet', 'dice', 'log', 'handouts', 'group'].includes(view);
+		const drawer = drawerViews.includes(view);
+		const playing = ['play', 'adventures', 'group', 'chat'].includes(view) || drawer;
+		table.classList.toggle('pspp-table-playing', playing);
+		table.classList.toggle('pspp-table-drawer-open', drawer);
 		panels.forEach(function (panel) {
 			const name = panel.dataset.tablePanel;
-			panel.hidden = name !== stage && !(name === 'group' && playing);
+			panel.hidden = name !== stage && !(name === 'group' && playing) && !(name === 'play' && drawer);
 		});
 		const groupControls = table.querySelector('[data-group-controls]');
 		if (groupControls) groupControls.open = view === 'group';
 		const management = table.querySelector('[data-table-management]');
 		if (management && !playing) management.open = true;
+		else if (management && previousPlaying === false) management.open = false;
+		previousPlaying = playing;
+		if (dock) {
+			if (desktopLayout && desktopLayout.matches && table.classList.contains('pspp-chat-floating')) {
+				if (view === 'chat' || firstView) dock.open = true;
+			} else {
+				dock.open = view === 'chat' || !!(desktopLayout && desktopLayout.matches && !['dice', 'log', 'rules', 'handouts'].includes(view));
+			}
+			if (chatOnScreen()) clearChatUnread();
+		}
 		tabs.forEach(function (tab) {
 			if (tab.dataset.tableView === view) tab.setAttribute('aria-current', 'page');
 			else tab.removeAttribute('aria-current');
 		});
 	}
 
-	const hashes = { '#pspp-play': 'play', '#pspp-sheet': 'sheet', '#pspp-group': 'group', '#pspp-group-adventures': 'play', '#pspp-dice': 'dice', '#pspp-log': 'log', '#pspp-rulebook': 'rules', '#pspp-settings': 'settings', '#pspp-story': 'story', '#pspp-folio': 'folio', '#pspp-handouts': 'handouts', '#pspp-equipment': 'equipment' };
+	const hashes = { '#pspp-play': 'play', '#pspp-chat': 'chat', '#pspp-sheet': 'sheet', '#pspp-group': 'group', '#pspp-group-adventures': 'play', '#pspp-dice': 'dice', '#pspp-log': 'log', '#pspp-rulebook': 'rules', '#pspp-settings': 'settings', '#pspp-story': 'story', '#pspp-folio': 'folio', '#pspp-handouts': 'handouts', '#pspp-equipment': 'equipment' };
 	function followHash() {
 		const target = document.getElementById(window.location.hash.slice(1));
 		const panel = target && table.contains(target) ? target.closest('[data-table-panel]') : null;
-		showView(hashes[window.location.hash] || (panel ? panel.dataset.tablePanel : table.dataset.tableInitialView || 'play'));
+		showView(hashes[window.location.hash] || (panel ? panel.dataset.tablePanel : table.dataset.tableInitialView || 'play'), true);
 		if (panel && target !== panel) target.scrollIntoView({ block: 'start' });
 	}
 	if (panels.length) {
 		followHash();
 		window.addEventListener('hashchange', followHash);
+		if (desktopLayout && desktopLayout.addEventListener) desktopLayout.addEventListener('change', function () { showView(currentView); });
 		table.addEventListener('click', function (event) {
 			const link = event.target.closest('a[href^="#pspp-"]');
 			if (link && hashes[link.hash]) {
-				showView(hashes[link.hash]);
+				const view = hashes[link.hash];
+				if (drawerViews.includes(view) && !link.closest('.pspp-table-drawer')) drawerOpener = link;
+				showView(view, true);
+				if (drawerViews.includes(view)) {
+					const panel = panels.find(function (item) { return item.dataset.tablePanel === view; });
+					const close = panel && panel.querySelector('[data-table-drawer-close]');
+					if (close) close.focus({preventScroll:true});
+				} else if (link.hasAttribute('data-table-drawer-close') && drawerOpener) {
+					drawerOpener.focus({preventScroll:true});
+				}
 				if (link.hasAttribute('data-group-toggle')) table.querySelector('[data-group-controls]').open = true;
 			}
 		});
+		table.addEventListener('keydown', function (event) {
+			if (event.key !== 'Escape' || !table.classList.contains('pspp-table-drawer-open')) return;
+			event.preventDefault();
+			showView('play');
+			window.location.hash = '#pspp-play';
+			if (drawerOpener) drawerOpener.focus({preventScroll:true});
+		});
 	}
+
+	table.querySelectorAll('[data-table-column-toggle]').forEach(function (button) {
+		button.addEventListener('click', function () {
+			const name = button.dataset.tableColumnToggle;
+			const collapsed = table.classList.toggle('pspp-' + name + '-collapsed');
+			button.setAttribute('aria-expanded', String(!collapsed));
+			if (name === 'session' && !collapsed && dock && dock.open) clearChatUnread();
+		});
+	});
+
+	const chatPlacement = table.querySelector('[data-chat-placement]');
+	if (chatPlacement && dock) {
+		chatPlacement.addEventListener('click', function () {
+			const floating = table.classList.toggle('pspp-chat-floating');
+			chatPlacement.setAttribute('aria-pressed', String(floating));
+			chatPlacement.textContent = floating ? chatPlacement.dataset.inlineLabel : chatPlacement.dataset.floatingLabel;
+			if (floating) dock.open = true;
+			else showView(currentView);
+			if (chatOnScreen()) clearChatUnread();
+		});
+	}
+
+	table.querySelectorAll('[data-table-resize]').forEach(function (separator) {
+		const name = separator.dataset.tableResize;
+		const minimum = name === 'group' ? 180 : 260;
+		const maximum = name === 'group' ? 500 : 600;
+		const fallback = name === 'group' ? 240 : 360;
+		function width(name, defaultWidth) {
+			return parseFloat(window.getComputedStyle(table).getPropertyValue('--pspp-' + name + '-width')) || defaultWidth;
+		}
+		function resize(value) {
+			const workspace = table.querySelector('.pspp-table-desktop');
+			const other = name === 'group' ? width('session', 360) : width('group', 240);
+			const limit = Math.max(minimum, Math.min(maximum, workspace.clientWidth - other - 260));
+			const next = Math.max(minimum, Math.min(limit, Math.round(value)));
+			table.style.setProperty('--pspp-' + name + '-width', next + 'px');
+			separator.setAttribute('aria-valuemax', String(limit));
+			separator.setAttribute('aria-valuenow', String(next));
+		}
+		separator.addEventListener('pointerdown', function (event) {
+			if (event.button !== 0) return;
+			separator.setPointerCapture(event.pointerId);
+			event.preventDefault();
+		});
+		separator.addEventListener('pointermove', function (event) {
+			if (!separator.hasPointerCapture(event.pointerId)) return;
+			const bounds = table.querySelector('.pspp-table-desktop').getBoundingClientRect();
+			resize(name === 'group' ? event.clientX - bounds.left : bounds.right - event.clientX);
+		});
+		separator.addEventListener('keydown', function (event) {
+			if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+			event.preventDefault();
+			const direction = event.key === 'ArrowRight' ? 1 : -1;
+			resize(width(name, fallback) + direction * (name === 'group' ? 20 : -20));
+		});
+	});
 
 	function render(state) {
 		const conditions = table.querySelector('[data-table-conditions]');
@@ -248,6 +362,10 @@
 		} finally {
 			busy = false;
 			if (!stopped) table.querySelectorAll('[data-presence], [data-turn-form] button').forEach(function (button) { button.disabled = false; });
+			if (refreshPending && !stopped) {
+				refreshPending = false;
+				update();
+			}
 		}
 	}
 
@@ -268,11 +386,22 @@
 		});
 	}
 
-	const dock = table.querySelector('[data-table-chat]');
 	if (dock) {
 		const badge = dock.querySelector('[data-chat-unread]');
+		const sessionBadge = table.querySelector('[data-session-unread]');
 		const known = new Set();
 		let unread = 0;
+		function updateBadge() {
+			[badge, sessionBadge].forEach(function (item) {
+				if (!item) return;
+				item.hidden = !unread;
+				item.textContent = labels.new + ': ' + unread;
+			});
+		}
+		clearChatUnread = function () {
+			unread = 0;
+			updateBadge();
+		};
 		new MutationObserver(function () {
 			const ids = Array.from(dock.querySelectorAll('.psource-chat-row[id]')).map(function (row) { return row.id; });
 			if (!ids.length) return;
@@ -280,24 +409,24 @@
 				if (!known.has(id)) unread += 1;
 				known.add(id);
 			});
-			if (dock.open) unread = 0;
-			badge.hidden = !unread;
-			badge.textContent = labels.new + ': ' + unread;
+			if (chatOnScreen()) unread = 0;
+			updateBadge();
 		}).observe(dock.querySelector('.pspp-chat-body'), { childList: true, subtree: true });
 		dock.addEventListener('toggle', function () {
-			if (dock.open) {
-				unread = 0;
-				badge.hidden = true;
-			}
+			if (chatOnScreen()) clearChatUnread();
 		});
 		dock.addEventListener('keydown', function (event) {
-			if (event.key === 'Escape' && dock.open) {
+			if (event.key === 'Escape' && dock.open && !(desktopLayout && desktopLayout.matches && !table.classList.contains('pspp-chat-floating'))) {
 				dock.open = false;
 				dock.querySelector('summary').focus();
 			}
 		});
 	}
 
+	table.addEventListener('pspp:table-refresh', function () {
+		if (busy) refreshPending = true;
+		else update();
+	});
 	timer = window.setInterval(function () {
 		if (!document.hidden) update(sharing ? { operation: 'heartbeat' } : undefined);
 	}, 30000);

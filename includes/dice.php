@@ -110,12 +110,31 @@ function ps_pen_paper_evaluate_dice( $parsed ) {
 	return $result;
 }
 
-function ps_pen_paper_roll_dice( $campaign_id, $input, $rules_revision ) {
+function ps_pen_paper_roll_dice( $campaign_id, $input, $rules_revision, $expected_epoch = null, $player_context = false ) {
 	$campaign = ps_pen_paper_get_campaign( $campaign_id );
 	if ( ! current_user_can( 'read' ) || ! $campaign || ! ps_pen_paper_can_view_campaign( $campaign ) ) {
 		return new WP_Error( 'forbidden', __( 'Du darfst in dieser Kampagne nicht würfeln.', 'ps-pen-paper' ) );
 	}
-	$write = function () use ( $campaign_id, $input, $rules_revision ) {
+	$write = function () use ( $campaign_id, $input, $rules_revision, $expected_epoch, $player_context ) {
+		if ( null !== $expected_epoch ) {
+			$epoch = ps_pen_paper_scope_epoch( $campaign_id );
+			if ( is_wp_error( $epoch ) ) { return $epoch; }
+			if ( $epoch !== $expected_epoch ) {
+				return new WP_Error( 'scope_changed', __( 'Die Runde wurde wiederhergestellt. Bitte lade den Spieltisch neu; es wurde nicht gewürfelt.', 'ps-pen-paper' ), array( 'status' => 409 ) );
+			}
+			$campaign = ps_pen_paper_get_campaign( $campaign_id );
+			if ( ! $campaign || ! ps_pen_paper_can_access_site() || ( ! $player_context && ! ps_pen_paper_can_manage_campaign( $campaign ) ) ) {
+				return new WP_Error( 'forbidden', __( 'Diese Ansicht ist nicht mehr verfügbar. Es wurde nicht gewürfelt.', 'ps-pen-paper' ), array( 'status' => 403 ) );
+			}
+			if ( $player_context && is_array( $input ) && isset( $input['character'] ) && is_string( $input['character'] ) && '' !== $input['character'] ) {
+				$campaign = ps_pen_paper_get_campaign( $campaign_id );
+				$character = $campaign && preg_match( '/^([1-9]\d{0,18}):/', $input['character'], $ids )
+					? ps_pen_paper_get_character( $campaign, (int) $ids[1] ) : null;
+				if ( ! $character || (int) $character->post_author !== get_current_user_id() ) {
+					return new WP_Error( 'invalid_character', __( 'Dieser Charakter steht für deinen Wurf nicht zur Verfügung.', 'ps-pen-paper' ) );
+				}
+			}
+		}
 		return ps_pen_paper_roll_dice_locked( $campaign_id, $input, $rules_revision );
 	};
 	if ( is_array( $input ) && isset( $input['character'] ) && is_string( $input['character'] ) &&

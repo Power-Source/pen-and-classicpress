@@ -1035,14 +1035,17 @@ function ps_pen_paper_prepare_import_remap_value( $key, &$value, $record, $parse
 			}
 			return true;
 		case '_pspp_folio':
-			foreach ( $value['audience']['users'] ?? array() as $index => $id ) {
-				$user = ps_pen_paper_prepare_import_mapped_user( $id, $options );
-				if ( is_wp_error( $user ) ) { return $user; }
-				$value['audience']['users'][ $index ] = $user;
-			}
 			foreach ( array( 'draft', 'published' ) as $slot ) {
 				if ( null === $value[ $slot ] ) { continue; }
 				$snapshot =& $value[ $slot ];
+				foreach ( $snapshot['audience']['users'] ?? array() as $index => $id ) {
+					$user = ps_pen_paper_prepare_import_mapped_user( $id, $options );
+					if ( is_wp_error( $user ) ) { return $user; }
+					$snapshot['audience']['users'][ $index ] = $user;
+				}
+				if ( isset( $snapshot['audience'] ) && ! ps_pen_paper_valid_handout_audience( $snapshot['audience'] ) ) {
+					return ps_pen_paper_prepare_import_error();
+				}
 				$asset = ps_pen_paper_prepare_import_asset_value( $snapshot['asset_id'], $record['parent_id'],
 					$records, $id_map, $options, $archive, $key . '.' . $slot . '.asset_id' );
 				if ( is_wp_error( $asset ) ) { return $asset; }
@@ -1051,17 +1054,20 @@ function ps_pen_paper_prepare_import_remap_value( $key, &$value, $record, $parse
 					if ( is_wp_error( $chapter ) ) { return $chapter; }
 					$snapshot['chapter_id'] = $chapter;
 				}
-				foreach ( array( 'scene_id' ) as $field ) {
-					$scene = ps_pen_paper_prepare_import_scene( $snapshot[ $field ], $record['parent_id'], $records, $id_map );
+				if ( isset( $snapshot['scene_id'] ) ) {
+					$scene = ps_pen_paper_prepare_import_scene( $snapshot['scene_id'], $record['parent_id'], $records, $id_map );
 					if ( is_wp_error( $scene ) ) { return $scene; }
-					$snapshot[ $field ] = $scene;
+					$snapshot['scene_id'] = $scene;
 				}
-				foreach ( $snapshot['scene_ids'] as &$scene_id ) {
-					$scene = ps_pen_paper_prepare_import_scene( $scene_id, $record['parent_id'], $records, $id_map );
-					if ( is_wp_error( $scene ) ) { return $scene; }
-					$scene_id = $scene;
+				if ( isset( $snapshot['scene_ids'] ) ) {
+					foreach ( $snapshot['scene_ids'] as &$scene_id ) {
+						$scene = ps_pen_paper_prepare_import_scene( $scene_id, $record['parent_id'], $records, $id_map );
+						if ( is_wp_error( $scene ) ) { return $scene; }
+						$scene_id = $scene;
+					}
+					unset( $scene_id );
 				}
-				unset( $scene_id, $snapshot );
+				unset( $snapshot );
 			}
 			return true;
 		case '_pspp_character_policy':

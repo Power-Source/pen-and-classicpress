@@ -48,7 +48,9 @@ try {
 	$campaign = $post( 'pspp_campaign', 0, $users['gm'], 'Prepare Source' ); $roots[] = $campaign;
 	add_post_meta( $campaign, '_pspp_gm', (string) $users['gm'] );
 	add_post_meta( $campaign, '_pspp_player', (string) $users['player'] );
-	$check( ! is_wp_error( ps_pen_paper_save_universe_link( $campaign, $universe, '0', '1', 'confirmed', 'local' ) ) &&
+	$universe_document = ps_pen_paper_universe_document( $universe );
+	$check( ! is_wp_error( $universe_document ) &&
+		! is_wp_error( ps_pen_paper_save_universe_link( $campaign, $universe, '0', (string) $universe_document['revision'], 'confirmed', 'local' ) ) &&
 		! is_wp_error( ps_pen_paper_adopt_universe_rules( $campaign, '1', 'confirmed' ) ), 'Campaign context fixture failed.' );
 	$local_currency = array( 'revision' => 1, 'currency_id' => wp_generate_uuid4(), 'name' => 'Local Coin',
 		'symbol' => 'LC', 'wallet_mode' => 'campaign', 'in_use' => true );
@@ -105,6 +107,12 @@ try {
 		'type' => 'chapter', 'title' => 'Chapter', 'text' => '', 'secret' => 'hidden', 'order' => 0,
 		'chapter_id' => 0, 'scene_id' => $scene, 'scene_ids' => array( $scene ), 'asset_id' => $asset,
 	), 'published' => null ) ) );
+	$handout = $post( 'pspp_folio', $campaign, $users['gm'], 'Restricted Handout' );
+	$audience = array( 'mode' => 'users', 'users' => array( $users['player'] ) );
+	add_post_meta( $handout, '_pspp_folio', wp_slash( array( 'revision' => 2, 'draft' => array(
+		'type' => 'handout', 'title' => 'Clue', 'text' => 'Shared clue', 'secret' => '', 'order' => 0,
+		'chapter_id' => 0, 'scene_id' => $scene, 'scene_ids' => array(), 'asset_id' => 0, 'audience' => $audience,
+	), 'published' => array( 'title' => 'Clue', 'text' => 'Shared clue', 'asset_id' => 0, 'audience' => $audience ) ) ) );
 	$wiki_config = ps_pen_paper_wiki_default(); $wiki_config['revision'] = 1; $wiki_config['name'] = 'External Wiki';
 	$wiki_config['root_id'] = 8001;
 	foreach ( ps_pen_paper_wiki_categories() as $key => $label ) { $wiki_config['categories'][ $key ] = array( 'id' => 8100 + count( $wiki_config['categories'] ), 'name' => $label ); }
@@ -283,6 +291,18 @@ try {
 		'Historical link snapshots did not preserve the legacy default and local economy flag.' );
 	$folio_state = null;
 	foreach ( $prepared[ $folio ]['meta'] as $entry ) { if ( '_pspp_folio' === $entry['key'] ) { $folio_state = $entry['value']; } }
+	$handout_meta = array_column( $prepared[ $handout ]['meta'], 'value', 'key' );
+	$handout_state = $handout_meta['_pspp_folio'];
+	$check( array( $users['gm'] ) === $handout_state['draft']['audience']['users'] &&
+		array( $users['gm'] ) === $handout_state['published']['audience']['users'] &&
+		$map[ $scene ] === $handout_state['draft']['scene_id'],
+		'Published handout audiences or scene references were not remapped.' );
+	$colliding_handout = $parsed['meta'][ $handout ]['_pspp_folio'][0];
+	$colliding_handout['draft']['audience']['users'][] = $users['gm'];
+	$archive = array( 'references' => array(), 'warnings' => array() );
+	$check( is_wp_error( ps_pen_paper_prepare_import_remap_value( '_pspp_folio', $colliding_handout,
+		$parsed['records'][ $handout ], $parsed, $options, $map, $archive ) ),
+		'Colliding handout recipients were silently accepted.' );
 	$check( $folio_state['draft']['scene_id'] === $map[ $scene ] && $folio_state['draft']['scene_ids'] === array( $map[ $scene ] ) &&
 		$folio_state['draft']['asset_id'] === $map[ $asset ], 'Folio scene and image references were not remapped.' );
 	$roll_state = null;

@@ -38,6 +38,10 @@ function ps_pen_paper_universe_section_icon( $section ) {
 		'bestiary' => '<circle cx="7" cy="7" r="2"/><circle cx="12" cy="5" r="2"/><circle cx="17" cy="7" r="2"/><path d="M7 16c0-2 2-4 5-4s5 2 5 4c0 3-2 4-5 3-3 1-5 0-5-3z"/>',
 		'physics' => '<circle cx="12" cy="12" r="2"/><ellipse cx="12" cy="12" rx="9" ry="4"/><ellipse cx="12" cy="12" rx="4" ry="9"/>',
 		'rules' => '<path d="M5 3h14v18H5zM8 8l1 1 2-2m2 1h3M8 14l1 1 2-2m2 1h3"/>',
+		'dice' => '<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="8" cy="8" r=".7"/><circle cx="12" cy="12" r=".7"/><circle cx="16" cy="16" r=".7"/>',
+		'group' => '<circle cx="9" cy="8" r="3"/><path d="M3 20v-1a6 6 0 0 1 12 0v1M16 5a3 3 0 0 1 0 6m1 3a5 5 0 0 1 4 5v1"/>',
+		'handouts' => '<path d="M5 3h10l4 4v14H5zM15 3v5h4M8 12h8M8 16h8"/>',
+		'history' => '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
 		'tools' => '<path d="M14 5a5 5 0 0 0-5 7l-6 6 3 3 6-6a5 5 0 0 0 7-5l-3 2-3-3 1-4z"/>',
 		'settings' => '<circle cx="12" cy="12" r="3"/><path d="M12 3v2m0 14v2M3 12h2m14 0h2M5.6 5.6 7 7m10 10 1.4 1.4m0-12.8L17 7M7 17l-1.4 1.4"/><circle cx="12" cy="12" r="7"/>',
 	);
@@ -450,7 +454,7 @@ function ps_pen_paper_render_character_context( $campaign, $character, $state, $
 		<h3><?php esc_html_e( 'Kampagnenkontext', 'ps-pen-paper' ); ?></h3>
 		<p><?php echo esc_html( ps_pen_paper_character_context_modes()[ $context['mode'] ] ); ?></p>
 		<p><?php esc_html_e( 'Leere Auflagen übernehmen den Grundwert. Ressourcen können eigene Kampagnenwerte verwenden oder den gemeinsamen Vorrat mit einem Kampagnenmaximum. Eigene Werte ändern weder Basisbogen noch andere Runden; beim gemeinsamen Vorrat wirken Verbrauch und Heilung am Basisbogen. Ein Maximum darf den vorhandenen aktuellen Wert nicht abschneiden.', 'ps-pen-paper' ); ?></p>
-		<p class="pspp-multiline"><?php echo esc_html( $context['note'] ); ?></p>
+		<p class="pspp-multiline" data-character-context-note><?php echo esc_html( $context['note'] ); ?></p>
 		<?php if ( ps_pen_paper_management_view( $page_id ) && ps_pen_paper_can_manage_campaign( $campaign ) ) : ?>
 			<?php if ( 'shared' === $context['mode'] ) :
 				$preview = ps_pen_paper_preview_character_copy( $campaign->ID, $character->ID );
@@ -549,6 +553,7 @@ function ps_pen_paper_render_character_context( $campaign, $character, $state, $
 						<textarea name="context_note" rows="3"><?php echo esc_textarea( $context['note'] ); ?></textarea></label></p>
 					<input type="hidden" name="context_complete" value="complete">
 					<?php submit_button( __( 'Kampagnenauflagen freigeben', 'ps-pen-paper' ) ); ?>
+					<p data-character-context-status role="status" aria-live="polite" data-network-error="<?php esc_attr_e( 'Die Antwort ist ausgeblieben. Die Auflagen könnten bereits gespeichert sein; prüfe den Stand vor einem erneuten Speichern.', 'ps-pen-paper' ); ?>"></p>
 				</form>
 			</details>
 		<?php endif; ?>

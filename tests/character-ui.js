@@ -50,7 +50,7 @@ vm.runInNewContext(fs.readFileSync(require.resolve('../assets/character.js'), 'u
 		querySelectorAll(selector) {
 			if (selector === '[data-character-allocation]') return [counter];
 			if (selector === '[data-image-view]') return [imageFields];
-			return [sheet];
+			return selector === '[data-character-tabs]' ? [sheet] : [];
 		},
 		getElementById(id) { return panels.find(panel => panel.id === id) || null; }
 	},

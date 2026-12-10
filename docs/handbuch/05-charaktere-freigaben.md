@@ -37,6 +37,11 @@ Gewöhnliche Bögen bleiben kampagnengebunden. Aus einem Universum übernommene
 Bögen folgen dem ausdrücklich gewählten gemeinsamen oder unabhängigen Modus
 und können zusätzliche lokale Zahlenauflagen besitzen; siehe [Abschnitt 3](03-universen-kampagnen.md).
 
+Am geleiteten Spieltisch öffnet die Spielleitung unter **Bögen** einen
+Charakter. Mit **Andere Charakterbögen öffnen** gelangt sie zurück zur
+Auswahl. Bei gemeinsamen Basisbögen bleiben Grundwerte und lokale Auflagen
+entsprechend den bestehenden Universums- und Kampagnenrechten getrennt.
+
 ### Verletzung, Gefangenschaft, Tod und andere Charakterfolgen
 
 Unter **Universen → Universum öffnen → Einstellungen → Charaktere & Zustände →

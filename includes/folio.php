@@ -14,7 +14,7 @@ function ps_pen_paper_folio_types() {
 	return array(
 		'chapter' => __( 'Kapitel', 'ps-pen-paper' ), 'handout' => __( 'Handout', 'ps-pen-paper' ),
 		'person' => __( 'Person', 'ps-pen-paper' ), 'place' => __( 'Ort', 'ps-pen-paper' ),
-		'note' => __( 'Notiz', 'ps-pen-paper' ),
+		'note' => __( 'Notiz', 'ps-pen-paper' ), 'narration' => __( 'Erzählung', 'ps-pen-paper' ),
 	);
 }
 
@@ -60,6 +60,11 @@ function ps_pen_paper_validate_folio_snapshot( $value, $published = false ) {
 		! is_array( $value['scene_ids'] ) || count( $value['scene_ids'] ) > 100 ||
 		count( $value['scene_ids'] ) !== count( array_unique( $value['scene_ids'], SORT_REGULAR ) ) ) { return false; }
 	foreach ( $value['scene_ids'] as $id ) { if ( ! is_int( $id ) || $id < 1 ) { return false; } }
+	if ( array_key_exists( 'narration', $value ) ) {
+		$narration = $value['narration'];
+		return 'narration' === $value['type'] && is_array( $narration ) && array( 'choices', 'reply' ) === array_keys( $narration ) &&
+			is_string( $narration['choices'] ) && strlen( $narration['choices'] ) <= 2000 && is_bool( $narration['reply'] );
+	}
 	return true;
 }
 
@@ -152,6 +157,11 @@ function ps_pen_paper_save_folio_locked( $campaign, $id, $input, $revision, $ima
 		if ( 'handout' !== $draft['type'] || ! ps_pen_paper_valid_handout_audience( $draft['audience'] ) ) { return ps_pen_paper_folio_error(); }
 	} elseif ( isset( $before['draft']['audience'] ) ) {
 		$draft['audience'] = $before['draft']['audience'];
+	}
+	if ( 'narration' === $draft['type'] ) {
+		$choices = isset( $input['narration_choices'] ) && is_string( $input['narration_choices'] ) ? sanitize_textarea_field( $input['narration_choices'] ) : ( $before['draft']['narration']['choices'] ?? '' );
+		$reply = isset( $input['narration_reply'] ) ? '1' === $input['narration_reply'] : ( $before['draft']['narration']['reply'] ?? true );
+		$draft['narration'] = array( 'choices' => $choices, 'reply' => $reply );
 	}
 	if ( $id && $draft['type'] !== $before['draft']['type'] ) { return ps_pen_paper_folio_error(); }
 	if ( $draft['chapter_id'] ) {

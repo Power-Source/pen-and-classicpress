@@ -23,7 +23,10 @@ function ps_pen_paper_campaign_physics_reference( $campaign ) {
 	}
 	$programs = $effective['physics_programs'] ?? array();
 	uasort( $programs, static function ( $a, $b ) { return strnatcasecmp( $a['name'], $b['name'] ); } );
-	return array( 'programs' => $programs, 'scopes' => $scopes, 'symbols' => $document['physics_symbols'] ?? array(),
+	$selection = ps_pen_paper_physics_selection( $round ? $round['source_id'] : (int) $campaign->ID );
+	$source_link = $round ? ps_pen_paper_get_universe_link( $round['source_id'] ) : $link;
+	if ( is_wp_error( $selection ) || is_wp_error( $source_link ) ) { return is_wp_error( $selection ) ? $selection : $source_link; }
+	return array( 'document' => $document, 'link' => $source_link, 'selection' => $selection, 'programs' => $programs, 'scopes' => $scopes, 'symbols' => $document['physics_symbols'] ?? array(),
 		'triggers' => ps_pen_paper_physics_program_triggers( $document ) );
 }
 
@@ -110,7 +113,7 @@ function ps_pen_paper_render_physics_reference_steps( $steps, $reference, $field
 	echo '</ol>';
 }
 
-function ps_pen_paper_render_physics_rulebook( $campaign ) {
+function ps_pen_paper_render_physics_rulebook( $campaign, $page_id = 0 ) {
 	$reference = ps_pen_paper_campaign_physics_reference( $campaign );
 	if ( is_wp_error( $reference ) ) { echo '<p role="alert">' . esc_html( $reference->get_error_message() ) . '</p>'; return; }
 	$fields = array_column( ps_pen_paper_get_rules( $campaign->ID )['fields'], null, 'id' );
@@ -126,10 +129,13 @@ function ps_pen_paper_render_physics_rulebook( $campaign ) {
 			<?php foreach ( $scopes as $key => $caption ) : ?><option value="<?php echo esc_attr( $key ); ?>"><?php echo esc_html( $caption ); ?></option><?php endforeach; ?>
 		</select></label>
 		<p role="status" aria-live="polite" data-physics-reference-status><?php echo esc_html( sprintf( __( '%d Physikregeln', 'ps-pen-paper' ), count( $reference['programs'] ) ) ); ?></p>
+		<?php ps_pen_paper_render_campaign_rule_selection( $campaign, $page_id ); ?>
 		<?php foreach ( $reference['programs'] as $id => $program ) : ?>
 			<details class="pspp-physics-reference-entry" id="pspp-physics-rule-<?php echo esc_attr( $id ); ?>" data-physics-reference-entry data-physics-reference-scope="<?php echo esc_attr( $reference['scopes'][ $id ] ); ?>">
 				<summary><?php echo esc_html( $program['name'] . ' · ' . $scopes[ $reference['scopes'][ $id ] ] ); ?></summary>
 				<p class="pspp-multiline"><?php echo esc_html( $program['description'] ); ?></p>
+				<?php if ( 'universe' === $reference['scopes'][ $id ] ) : ?><p><strong><?php echo esc_html( ps_pen_paper_physics_applicability_label( $id, $reference['document'], $reference['link'], $reference['selection'] ) ); ?></strong></p><?php endif; ?>
+				<?php if ( $page_id ) { ps_pen_paper_render_physics_promotion( $campaign, $page_id, $id, $reference['scopes'][ $id ] ); } ?>
 				<?php ps_pen_paper_render_wiki_target_link( $campaign, 'physics:' . $id, true ); ?>
 				<?php ps_pen_paper_render_physics_reference_steps( $program['steps'], $reference, $fields ); ?>
 				<?php if ( 'none' !== ( $program['instance_propagation'] ?? 'none' ) ) : ?><p role="note"><?php esc_html_e( 'Die konfigurierte Weitergabe an bestehende Exemplare ist noch nicht ausführbar.', 'ps-pen-paper' ); ?></p><?php endif; ?>

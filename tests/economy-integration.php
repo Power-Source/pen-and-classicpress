@@ -46,7 +46,7 @@ try {
 			add_post_meta( $id, '_pspp_gm', (string) $users['world_gm'] );
 			foreach ( array( 'player', 'other' ) as $role ) { add_post_meta( $id, '_pspp_player', (string) $users[ $role ] ); }
 			$campaigns[ $mode ][ $index ] = ps_pen_paper_get_campaign( $id );
-			$check( ! is_wp_error( ps_pen_paper_save_universe_link( $id, $universe->ID, '0', '1', 'confirmed' ) ) && ! is_wp_error( ps_pen_paper_adopt_universe_rules( $id, '1', 'confirmed' ) ), 'Campaign link/rules failed.' );
+			$check( ! is_wp_error( ps_pen_paper_save_universe_link( $id, $universe->ID, '0', (string) ps_pen_paper_universe_document( $universe->ID )['revision'], 'confirmed' ) ) && ! is_wp_error( ps_pen_paper_adopt_universe_rules( $id, '1', 'confirmed' ) ), 'Campaign link/rules failed.' );
 			$characters[ $mode ][ $index ] = ps_pen_paper_attach_base_character( $id, $bases[ $mode ], '1', '1', 'shared', 'confirmed' );
 			$check( is_int( $characters[ $mode ][ $index ] ), 'Shared character fixture failed.' );
 		}

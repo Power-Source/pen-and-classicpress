@@ -31,6 +31,13 @@ function ps_pen_paper_validate_scene_snapshot( $value, $draft = false ) {
 		( ! $draft && array_key_exists( 'secret', $value ) ) ) {
 		return ps_pen_paper_scene_error();
 	}
+	if ( ( array_key_exists( 'mode', $value ) && ! in_array( $value['mode'], array( 'text', 'image', 'interactive' ), true ) ) ||
+		( array_key_exists( 'grid_visible', $value ) && ! is_bool( $value['grid_visible'] ) ) ||
+		( array_key_exists( 'snap', $value ) && ! is_bool( $value['snap'] ) ) ||
+		( array_key_exists( 'ping', $value ) && ! in_array( $value['ping'], array( 'all', 'gm', 'off' ), true ) ) ||
+		( array_key_exists( 'markers', $value ) && ! ps_pen_paper_valid_scene_markers( $value['markers'] ) ) ) {
+		return ps_pen_paper_scene_error();
+	}
 	$ids = array();
 	foreach ( $value['tokens'] as $token ) {
 		if ( ! is_array( $token ) || ! isset( $token['id'], $token['name'], $token['type'], $token['owner_id'], $token['x'], $token['y'], $token['color'] ) ||
@@ -45,6 +52,27 @@ function ps_pen_paper_validate_scene_snapshot( $value, $draft = false ) {
 		$ids[ $token['id'] ] = true;
 	}
 	return true;
+}
+
+function ps_pen_paper_valid_scene_markers( $markers ) {
+	if ( ! is_array( $markers ) || count( $markers ) > 30 ) { return false; }
+	$ids = array();
+	foreach ( $markers as $marker ) {
+		if ( ! is_array( $marker ) || array( 'id', 'label', 'color', 'x', 'y', 'size' ) !== array_keys( $marker ) ||
+			! is_string( $marker['id'] ) || ! wp_is_uuid( $marker['id'] ) || isset( $ids[ $marker['id'] ] ) ||
+			! is_string( $marker['label'] ) || '' === trim( $marker['label'] ) || strlen( $marker['label'] ) > 320 ||
+			! is_string( $marker['color'] ) || ! preg_match( '/^#[a-f0-9]{6}$/iD', $marker['color'] ) ||
+			! is_int( $marker['x'] ) || ! is_int( $marker['y'] ) || $marker['x'] < 0 || $marker['x'] > 10000 || $marker['y'] < 0 || $marker['y'] > 10000 ||
+			! is_int( $marker['size'] ) || $marker['size'] < 1 || $marker['size'] > 50 ) { return false; }
+		$ids[ $marker['id'] ] = true;
+	}
+	return true;
+}
+
+// Ohne gespeicherten Modus bleiben bestehende Szenen so, wie sie bisher angezeigt wurden.
+function ps_pen_paper_scene_mode( $snapshot ) {
+	if ( isset( $snapshot['mode'] ) ) { return $snapshot['mode']; }
+	return $snapshot['asset_id'] || $snapshot['grid'] || $snapshot['tokens'] ? 'interactive' : 'text';
 }
 
 function ps_pen_paper_get_scene( $campaign, $id ) {
@@ -106,6 +134,36 @@ function ps_pen_paper_save_scene_locked( $campaign, $id, $input, $revision, $ima
 	$draft['text'] = sanitize_textarea_field( $input['text'] );
 	$draft['secret'] = sanitize_textarea_field( $input['secret'] );
 	$draft['grid'] = (int) $input['grid'];
+	foreach ( array( 'mode' => 'text|image|interactive', 'ping' => 'all|gm|off' ) as $key => $allowed ) {
+		if ( isset( $input[ $key ] ) ) {
+			if ( ! is_string( $input[ $key ] ) || ! in_array( $input[ $key ], explode( '|', $allowed ), true ) ) { return ps_pen_paper_scene_error(); }
+			$draft[ $key ] = $input[ $key ];
+		}
+	}
+	if ( isset( $input['mode'] ) ) {
+		$draft['grid_visible'] = '1' === ( $input['grid_visible'] ?? '0' );
+		$draft['snap'] = '1' === ( $input['snap'] ?? '0' );
+		$draft['markers'] = $before['draft']['markers'] ?? array();
+		if ( isset( $input['markers'] ) ) {
+			if ( ! is_string( $input['markers'] ) ) { return ps_pen_paper_scene_error(); }
+			$known = array();
+			foreach ( $draft['markers'] as $marker ) { $known[ $marker['label'] ] = $marker; }
+			$draft['markers'] = array();
+			foreach ( preg_split( '/\R/u', $input['markers'] ) as $line ) {
+				if ( '' === trim( $line ) ) { continue; }
+				$parts = array_map( 'trim', explode( '|', $line ) );
+				if ( count( $parts ) < 3 || count( $parts ) > 4 || '' === sanitize_text_field( $parts[0] ) ||
+					! preg_match( '/^(?:\d{1,2}(?:[.,]\d{1,2})?|100)$/D', $parts[1] ) || ! preg_match( '/^(?:\d{1,2}(?:[.,]\d{1,2})?|100)$/D', $parts[2] ) ||
+					( isset( $parts[3] ) && ! preg_match( '/^\d{1,2}$/D', $parts[3] ) ) ) {
+					return new WP_Error( 'invalid_scene', __( 'Markierungen bitte als „Name | X | Y“ oder „Name | X | Y | Größe“ eintragen (Prozent von 0 bis 100).', 'ps-pen-paper' ) );
+				}
+				$label = sanitize_text_field( $parts[0] );
+				$draft['markers'][] = array( 'id' => $known[ $label ]['id'] ?? wp_generate_uuid4(), 'label' => $label, 'color' => $known[ $label ]['color'] ?? '#5aa9e6',
+					'x' => (int) round( (float) str_replace( ',', '.', $parts[1] ) * 100 ), 'y' => (int) round( (float) str_replace( ',', '.', $parts[2] ) * 100 ),
+					'size' => isset( $parts[3] ) ? (int) $parts[3] : ( $known[ $label ]['size'] ?? 8 ) );
+			}
+		}
+	}
 	$draft['tokens'] = array();
 	$members = ps_pen_paper_table_members( $campaign );
 	foreach ( isset( $input['tokens'] ) ? $input['tokens'] : array() as $token ) {
@@ -191,6 +249,15 @@ function ps_pen_paper_map_state( $campaign, $player_view = false ) {
 	if ( is_wp_error( $state ) ) { return $state; }
 	if ( ! $state['published'] ) { return array( 'scene' => null, 'ping' => null ); }
 	$scene = array_intersect_key( $state['published'], array_flip( array( 'title', 'text', 'asset_id', 'width', 'height', 'grid', 'tokens' ) ) );
+	$scene['mode'] = ps_pen_paper_scene_mode( $state['published'] );
+	$scene['grid_visible'] = $state['published']['grid_visible'] ?? true;
+	$scene['snap'] = $state['published']['snap'] ?? true;
+	$scene['ping_rights'] = $state['published']['ping'] ?? 'all';
+	$scene['markers'] = $state['published']['markers'] ?? array();
+	$scene['can_ping'] = 'interactive' === $scene['mode'] && ( 'all' === $scene['ping_rights'] || ( 'gm' === $scene['ping_rights'] && ! $player_view && ps_pen_paper_can_manage_campaign( $campaign ) ) );
+	$scene['can_mark'] = 'interactive' === $scene['mode'] && ! $player_view && ps_pen_paper_can_manage_campaign( $campaign );
+	if ( 'interactive' !== $scene['mode'] ) { $scene['tokens'] = array(); $scene['markers'] = array(); $scene['grid'] = 0; }
+	if ( 'text' === $scene['mode'] ) { $scene['asset_id'] = 0; }
 	$scene['id'] = $selection['scene_id'];
 	$scene['revision'] = $state['revision'];
 	$scene['publication'] = $state['publication'];
@@ -220,9 +287,59 @@ function ps_pen_paper_map_request( $request ) {
 			! is_int( $input['x'] ) || ! is_int( $input['y'] ) || $input['x'] < 0 || $input['x'] > 10000 || $input['y'] < 0 || $input['y'] > 10000 ) {
 			return new WP_Error( 'conflict', __( 'Die Karte wurde geändert oder die Position ist ungültig. Bitte aktualisiere den Kartenstand.', 'ps-pen-paper' ), array( 'status' => 409 ) );
 		}
+		if ( 'interactive' !== $scene['mode'] ) { return new WP_Error( 'conflict', __( 'Diese Szene hat keine interaktive Karte.', 'ps-pen-paper' ), array( 'status' => 409 ) ); }
 		if ( 'ping' === $input['operation'] ) {
+			if ( ! $scene['can_ping'] ) { return new WP_Error( 'forbidden', __( 'In dieser Szene darfst du keine Kartenhinweise setzen.', 'ps-pen-paper' ), array( 'status' => 403 ) ); }
 			$ping = array( 'id' => wp_generate_uuid4(), 'scene_id' => $scene['id'], 'publication' => $scene['publication'], 'x' => $input['x'], 'y' => $input['y'], 'name' => wp_get_current_user()->display_name, 'created' => time() );
-			if ( ! set_transient( 'pspp_ping_' . $campaign->ID, $ping, 15 ) ) { return new WP_Error( 'save_failed', __( 'Der Kartenhinweis konnte nicht geteilt werden.', 'ps-pen-paper' ) ); }
+			$shared = ps_pen_paper_scope_write( (int) $campaign->ID, function () use ( $campaign, $ping ) {
+				return ps_pen_paper_apply_table_event( $campaign, 'map_ping', array(), static function () use ( $campaign, $ping ) {
+					return set_transient( 'pspp_ping_' . $campaign->ID, $ping, 15 ) ? 0 : new WP_Error( 'save_failed', __( 'Der Kartenhinweis konnte nicht geteilt werden.', 'ps-pen-paper' ) );
+				} );
+			} );
+			if ( is_wp_error( $shared ) ) { return $shared; }
+			do_action( 'ps_pen_paper_map_ping', $campaign, $ping );
+		} elseif ( in_array( $input['operation'], array( 'marker_add', 'marker_move', 'marker_remove' ), true ) ) {
+			if ( ! $scene['can_mark'] ) { return new WP_Error( 'forbidden', __( 'Nur die Spielleitung darf Markierungen ändern.', 'ps-pen-paper' ), array( 'status' => 403 ) ); }
+			$before = ps_pen_paper_get_scene( $campaign, $scene['id'] );
+			if ( is_wp_error( $before ) ) { return $before; }
+			$after = $before;
+			$markers = $after['published']['markers'] ?? array();
+			if ( 'marker_add' === $input['operation'] ) {
+				$label = isset( $input['label'] ) && is_string( $input['label'] ) ? sanitize_text_field( $input['label'] ) : '';
+				$color = isset( $input['color'] ) && is_string( $input['color'] ) ? $input['color'] : '#5aa9e6';
+				$size = isset( $input['size'] ) && is_int( $input['size'] ) ? $input['size'] : 8;
+				$markers[] = array( 'id' => wp_generate_uuid4(), 'label' => $label, 'color' => $color, 'x' => $input['x'], 'y' => $input['y'], 'size' => $size );
+			} else {
+				$found = false;
+				foreach ( $markers as $index => &$marker ) {
+					if ( ! isset( $input['marker_id'] ) || $marker['id'] !== $input['marker_id'] ) { continue; }
+					$found = true;
+					if ( 'marker_move' === $input['operation'] ) { $marker['x'] = $input['x']; $marker['y'] = $input['y']; }
+					else { unset( $markers[ $index ] ); }
+					break;
+				}
+				unset( $marker );
+				if ( ! $found ) { return ps_pen_paper_scene_error(); }
+			}
+			$after['published']['markers'] = array_values( $markers );
+			if ( ! ps_pen_paper_valid_scene_markers( $after['published']['markers'] ) ) { return ps_pen_paper_scene_error(); }
+			$after['revision']++;
+			$marker_tags = array();
+			if ( 'marker_add' === $input['operation'] ) {
+				$label = end( $after['published']['markers'] )['label'];
+				if ( '' !== $label && ps_pen_paper_valid_gallery_tags( array( $label ) ) ) { $marker_tags[] = $label; }
+			}
+			$result = 'marker_add' === $input['operation'] ?
+				ps_pen_paper_scope_write( (int) $campaign->ID, function () use ( $campaign, $scene, $before, $after, $marker_tags ) {
+					// Die innere Schreibfunktion läuft in der Transaktion der Physik-Engine.
+					return ps_pen_paper_apply_table_event( $campaign, 'map_marker', $marker_tags, static function () use ( $campaign, $scene, $before, $after ) {
+						return ps_pen_paper_write_document_event( $campaign->ID, $scene['id'], '_pspp_scene', $before, $after, array(
+							'kind' => 'map_moved', 'visibility' => 'gm', 'recipient_id' => 0, 'fields' => array(), 'rules_revision' => ps_pen_paper_get_rules( $campaign->ID )['revision'],
+						), false );
+					}, (int) $scene['id'] );
+				} ) :
+				ps_pen_paper_scene_event( $campaign, $scene['id'], $before, $after, 'map_moved' );
+			if ( is_wp_error( $result ) ) { return $result; }
 		} elseif ( 'move' === $input['operation'] ) {
 			$before = ps_pen_paper_get_scene( $campaign, $scene['id'] );
 			if ( is_wp_error( $before ) ) { return $before; }
@@ -235,7 +352,7 @@ function ps_pen_paper_map_request( $request ) {
 					return new WP_Error( 'forbidden', __( 'Du darfst nur deine zugewiesenen Figuren bewegen.', 'ps-pen-paper' ), array( 'status' => 403 ) );
 				}
 				foreach ( array( 'x' => 'width', 'y' => 'height' ) as $axis => $dimension ) {
-					$token[ $axis ] = $scene['grid'] ? (int) max( 0, min( 10000, round( $input[ $axis ] * $scene[ $dimension ] / 10000 / $scene['grid'] ) * $scene['grid'] / $scene[ $dimension ] * 10000 ) ) : $input[ $axis ];
+					$token[ $axis ] = $scene['grid'] && $scene['snap'] ? (int) max( 0, min( 10000, round( $input[ $axis ] * $scene[ $dimension ] / 10000 / $scene['grid'] ) * $scene['grid'] / $scene[ $dimension ] * 10000 ) ) : $input[ $axis ];
 				}
 				$found = true;
 			}

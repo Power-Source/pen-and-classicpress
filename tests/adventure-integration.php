@@ -408,7 +408,7 @@ try {
 		add_post_meta( $context_campaign_id, '_pspp_player', (string) $users['player'] );
 		$context_campaign = ps_pen_paper_get_campaign( $context_campaign_id );
 		$context_campaigns[ $context_mode ] = $context_campaign;
-		$check( ! is_wp_error( ps_pen_paper_save_universe_link( $context_campaign_id, $cost_universe_id, '0', '1', 'confirmed' ) ) &&
+		$check( ! is_wp_error( ps_pen_paper_save_universe_link( $context_campaign_id, $cost_universe_id, '0', (string) ps_pen_paper_preview_universe_link( $context_campaign_id, $cost_universe_id )['universe']['revision'], 'confirmed' ) ) &&
 			! is_wp_error( ps_pen_paper_adopt_universe_rules( $context_campaign_id, '1', 'confirmed' ) ), 'Cost context universe association failed.' );
 		$context_character_id = ps_pen_paper_attach_base_character( $context_campaign_id, $cost_base_id, '1', '1', $context_mode, 'confirmed' );
 		$check( is_int( $context_character_id ), 'Cost context attachment failed.' );
@@ -467,10 +467,12 @@ try {
 		'categories_complete' => 'complete', 'categories' => array( 'Bosse' ) ), '0' );
 	$npc_entry_tag = ps_pen_paper_get_npc( $physics_campaign, $physics_npc )['npc']['entry_tag'];
 	$physics_document = ps_pen_paper_universe_document( $cost_universe_id );
-	$npc_trigger_id = wp_generate_uuid4();
 	$npc_trigger = array( 'name' => 'Erfolgreiche NPC-Aktion', 'event' => 'npc_success', 'tags' => array(),
 		'property' => '', 'operator' => 'any', 'value' => 0, 'kind' => 'npc', 'categories' => array( 'Bosse' ), 'entry_tag' => $npc_entry_tag );
-	$check( true === ps_pen_paper_save_physics_trigger( $cost_universe_id, $npc_trigger_id, $npc_trigger, (string) $physics_document['revision'] ), 'Could not save NPC trigger.' );
+	$check( true === ps_pen_paper_save_physics_trigger( $cost_universe_id, '', $npc_trigger, (string) $physics_document['revision'] ), 'Could not save NPC trigger.' );
+	$npc_trigger_ids = array_diff( array_keys( ps_pen_paper_physics_triggers( ps_pen_paper_universe_document( $cost_universe_id ) ) ), array_keys( ps_pen_paper_physics_triggers( $physics_document ) ) );
+	$npc_trigger_id = reset( $npc_trigger_ids );
+	$check( is_string( $npc_trigger_id ), 'NPC trigger id was not assigned.' );
 	$physics_document = ps_pen_paper_universe_document( $cost_universe_id );
 	$program = array( 'version' => 2, 'name' => 'Wächterreaktion', 'description' => 'Reagiert auf den erfolgreichen NPC-Wurf.', 'steps' => array(
 		array( 'type' => 'global', 'enabled' => true, 'trigger' => $npc_trigger_id, 'priority' => 'before' ),
@@ -484,7 +486,7 @@ try {
 		'success_scene' => '0', 'failure_scene' => '0', 'cost_resource' => $base_resource, 'cost_amount' => '1', 'cost_timing' => 'attempt',
 		'reaction' => array( 'npc' => $physics_npc . ':1:0', 'expression' => '', 'threshold' => '2', 'when' => 'decision',
 			'success_text' => 'The keeper reacts.', 'failure_text' => '', 'confirmation' => 'confirmed', 'effects' => array() ) );
-	$invalid_edge = $physics_edge; $invalid_edge['reaction']['npc'] = $physics_npc . ':1:none';
+	$invalid_edge = $physics_edge; $invalid_edge['reaction']['npc'] = $physics_npc . ':1:9';
 	$check( is_wp_error( ps_pen_paper_save_adventure_edge( $physics_campaign, $physics_adventure, $invalid_edge, '1' ) ), 'Unreleased NPC value accepted.' );
 	wp_update_post( array( 'ID' => $cost_universe_id, 'post_author' => $users['other'] ) );
 	try { $saved_physics_edge = ps_pen_paper_save_adventure_edge( $physics_campaign, $physics_adventure, $physics_edge, '1' ); }
@@ -722,6 +724,9 @@ try {
 	$check( is_int( $reward_universe_id ), 'Adventure catalogue universe failed.' );
 	$parents[] = $reward_universe_id;
 	$reward_universe = ps_pen_paper_get_universe( $reward_universe_id );
+	$reward_rules = ps_pen_paper_get_rules( $campaign_id );
+	$reward_rules['revision'] = 1;
+	$check( update_post_meta( $reward_universe_id, '_pspp_rules', $reward_rules ), 'Adventure catalogue rule fixture failed.' );
 	$linked = ps_pen_paper_save_universe_link( $campaign_id, $reward_universe_id, '0', '1', 'confirmed', 'local' );
 	$check( ! is_wp_error( $linked ), 'Adventure catalogue link failed.' . ( is_wp_error( $linked ) ? ' ' . $linked->get_error_message() : '' ) );
 	$check( true === ps_pen_paper_save_currency( $campaign, array( 'name' => 'Reward marks', 'symbol' => 'RM', 'wallet_mode' => 'campaign' ), '0' ) &&

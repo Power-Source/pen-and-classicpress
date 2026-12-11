@@ -392,7 +392,7 @@ function ps_pen_paper_physics_program_event_valid( $event, $event_tags ) {
 		( null !== $event['kind'] && ( ! is_string( $event['kind'] ) || '' === $event['kind'] || strlen( $event['kind'] ) > 40 ) ) ||
 		( null !== $event['categories'] && ! ps_pen_paper_valid_gallery_tags( $event['categories'] ) ) ||
 		( null !== $event['entry_tag'] && ( ! is_string( $event['entry_tag'] ) || ! wp_is_uuid( $event['entry_tag'] ) ) ) ||
-		! ( ( in_array( $event['event'], array( 'item_use', 'program_execution', 'value_changed', 'time_reached' ), true ) && null === $event['reaction_total'] && null === $event['success'] ) ||
+		! ( ( in_array( $event['event'], array( 'item_use', 'narration_choice', 'map_ping', 'map_marker', 'program_execution', 'value_changed', 'time_reached' ), true ) && null === $event['reaction_total'] && null === $event['success'] ) ||
 			( 'npc_decision' === $event['event'] && is_int( $event['reaction_total'] ) && abs( $event['reaction_total'] ) <= 1000000 && is_bool( $event['success'] ) ) ) ) { return false; }
 	if ( 'value_changed' === $event['event'] &&
 		( array( 'target', 'before', 'after' ) !== array_keys( $event['properties'] ) ||

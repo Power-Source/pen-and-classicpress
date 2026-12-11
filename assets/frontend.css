@@ -1188,3 +1188,13 @@
 		width: 100%;
 	}
 }
+
+.pspp-narration { display: grid; gap: .6rem; max-width: 42rem; margin: .5rem auto; }
+.pspp-narration[hidden] { display: none; }
+.pspp-narration-card { padding: 1rem 1.2rem; border-radius: 12px; background: rgba(20, 16, 12, .86); color: #f4ead8; border: 1px solid rgba(255, 220, 160, .35); box-shadow: 0 8px 24px rgba(0, 0, 0, .35); }
+.pspp-narration-card.is-closed { opacity: .7; }
+.pspp-narration-choices { display: flex; flex-wrap: wrap; gap: .5rem; margin: .5rem 0; }
+.pspp-narration-choices button[aria-pressed="true"] { outline: 2px solid #f0c060; }
+.pspp-narration-reply, .pspp-narration-form { display: grid; gap: .4rem; }
+.pspp-narration textarea { width: 100%; }
+.pspp-narration details { background: rgba(255, 255, 255, .85); padding: .5rem .8rem; border-radius: 10px; }

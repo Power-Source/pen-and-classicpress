@@ -43,7 +43,7 @@ function ps_pen_paper_render_map( $campaign, $state, $preview = false, $page_id 
 		$state = array( 'scene' => null, 'ping' => null );
 	}
 	$scene = $state['scene'];
-	$canvas = $scene && ( $scene['asset_id'] || $scene['grid'] || $scene['tokens'] );
+	$canvas = $scene && ( $scene['asset_id'] || $scene['grid'] || $scene['tokens'] || $scene['markers'] );
 	$image = $scene && $scene['asset_id'] ? ps_pen_paper_private_image( $campaign, $scene['asset_id'] ) : '';
 	if ( is_wp_error( $image ) ) { echo '<p role="alert">' . esc_html( $image->get_error_message() ) . '</p>'; $image = ''; }
 	$labels = array(
@@ -54,6 +54,8 @@ function ps_pen_paper_render_map( $campaign, $state, $preview = false, $page_id 
 		'choose' => __( 'Figur auswählen', 'ps-pen-paper' ),
 		'wait' => __( 'Die Karte wird gerade aktualisiert. Bitte versuche die Bewegung anschließend erneut.', 'ps-pen-paper' ),
 		'ping_from' => __( 'Kartenhinweis von', 'ps-pen-paper' ),
+		'marker_set' => __( 'Markierung setzen', 'ps-pen-paper' ), 'marker_prompt' => __( 'Name der Gruppenmarkierung', 'ps-pen-paper' ),
+		'marker_saved' => __( 'Markierung gespeichert.', 'ps-pen-paper' ), 'marker_selected' => __( 'Gewählte Markierung:', 'ps-pen-paper' ),
 	);
 	?>
 	<div class="pspp-map" data-map data-map-endpoint="<?php echo esc_url( rest_url( 'ps-pen-paper/v1/campaigns/' . $campaign->ID . '/map' ) ); ?>"
@@ -69,13 +71,17 @@ function ps_pen_paper_render_map( $campaign, $state, $preview = false, $page_id 
 			<button type="button" data-map-zoom="in" aria-label="<?php esc_attr_e( 'Karte vergrößern', 'ps-pen-paper' ); ?>">+</button>
 			<button type="button" data-map-zoom="out" aria-label="<?php esc_attr_e( 'Karte verkleinern', 'ps-pen-paper' ); ?>">−</button>
 			<button type="button" data-map-zoom="fit"><?php esc_html_e( 'Einpassen', 'ps-pen-paper' ); ?></button>
-			<?php if ( ! $preview ) : ?><button type="button" data-map-ping aria-pressed="false"><?php esc_html_e( 'Ping setzen', 'ps-pen-paper' ); ?></button><?php endif; ?>
+			<?php if ( ! $preview ) : ?><button type="button" data-map-ping aria-pressed="false" hidden><?php esc_html_e( 'Ping setzen', 'ps-pen-paper' ); ?></button>
+			<button type="button" data-map-marker aria-pressed="false" hidden><?php esc_html_e( 'Gruppenmarkierung setzen', 'ps-pen-paper' ); ?></button>
+			<input type="text" data-map-marker-label maxlength="60" placeholder="<?php esc_attr_e( 'Name der Gruppenmarkierung', 'ps-pen-paper' ); ?>" aria-label="<?php esc_attr_e( 'Name der Gruppenmarkierung', 'ps-pen-paper' ); ?>" hidden>
+			<button type="button" data-map-marker-remove hidden><?php esc_html_e( 'Markierung entfernen', 'ps-pen-paper' ); ?></button><?php endif; ?>
 			<span data-map-selection></span>
 		</div>
 		<div class="pspp-map-viewport"<?php if ( ! $canvas ) { echo ' hidden'; } ?>>
 			<svg data-map-svg role="group" aria-label="<?php esc_attr_e( 'Szenenkarte mit Figurenmarkern', 'ps-pen-paper' ); ?>" viewBox="0 0 <?php echo esc_attr( $scene ? $scene['width'] . ' ' . $scene['height'] : '1000 700' ); ?>" tabindex="0">
 				<image data-map-image width="<?php echo esc_attr( $scene ? $scene['width'] : 1000 ); ?>" height="<?php echo esc_attr( $scene ? $scene['height'] : 700 ); ?>" href="<?php echo esc_attr( $image ); ?>"></image>
 				<g data-map-grid aria-hidden="true"></g>
+				<g data-map-markers></g>
 				<g data-map-tokens></g>
 				<g data-map-pings aria-hidden="true"></g>
 			</svg>
@@ -269,7 +275,17 @@ function ps_pen_paper_render_story( $campaign, $page_id ) {
 		<p><?php esc_html_e( 'Für eine reine Erzählszene brauchst du keine Karte: Bild weglassen, Raster auf 0 und keine Marker anlegen.', 'ps-pen-paper' ); ?></p>
 		<label><?php esc_html_e( 'Kartenbild hochladen oder ersetzen', 'ps-pen-paper' ); ?><input name="scene_image" type="file" accept="image/png,image/jpeg,image/webp"></label>
 		<p><?php esc_html_e( 'Optional. PNG, JPEG oder WebP bis 2 MiB und 3000 × 3000 Pixel. Ohne Bild ist eine neutrale Rasterfläche möglich. Bestehende Bilder bleiben ohne neuen Upload erhalten.', 'ps-pen-paper' ); ?></p>
+		<label><?php esc_html_e( 'Darstellung am Tisch', 'ps-pen-paper' ); ?><select name="scene[mode]">
+			<?php $mode = ps_pen_paper_scene_mode( $draft ); foreach ( array( 'text' => __( 'Neutrale Fläche (nur Text)', 'ps-pen-paper' ), 'image' => __( 'Kampagnenbild (ohne Figuren)', 'ps-pen-paper' ), 'interactive' => __( 'Interaktive Karte', 'ps-pen-paper' ) ) as $key => $label ) : ?>
+				<option value="<?php echo esc_attr( $key ); ?>" <?php selected( $mode, $key ); ?>><?php echo esc_html( $label ); ?></option><?php endforeach; ?></select></label>
+		<label class="pspp-check"><input type="checkbox" name="scene[grid_visible]" value="1" <?php checked( $draft['grid_visible'] ?? true ); ?>><?php esc_html_e( 'Raster anzeigen', 'ps-pen-paper' ); ?></label>
+		<label class="pspp-check"><input type="checkbox" name="scene[snap]" value="1" <?php checked( $draft['snap'] ?? true ); ?>><?php esc_html_e( 'Figuren am Raster einrasten', 'ps-pen-paper' ); ?></label>
+		<label><?php esc_html_e( 'Kartenhinweise (Pings)', 'ps-pen-paper' ); ?><select name="scene[ping]">
+			<?php foreach ( array( 'all' => __( 'Alle Mitspielenden', 'ps-pen-paper' ), 'gm' => __( 'Nur Spielleitung', 'ps-pen-paper' ), 'off' => __( 'Aus', 'ps-pen-paper' ) ) as $key => $label ) : ?>
+				<option value="<?php echo esc_attr( $key ); ?>" <?php selected( $draft['ping'] ?? 'all', $key ); ?>><?php echo esc_html( $label ); ?></option><?php endforeach; ?></select></label>
 		<label><?php esc_html_e( 'Quadratraster in Bildpixeln (0 = aus)', 'ps-pen-paper' ); ?><input name="scene[grid]" type="number" min="0" max="500" step="1" value="<?php echo esc_attr( $draft['grid'] ); ?>" required></label>
+		<?php $marker_lines = array_map( static function ( $marker ) { return implode( ' | ', array( $marker['label'], $marker['x'] / 100, $marker['y'] / 100, $marker['size'] ) ); }, $draft['markers'] ?? array() ); ?>
+		<label><?php esc_html_e( 'Gruppenmarkierungen (eine pro Zeile: Name | X | Y | Größe, Prozent 0–100)', 'ps-pen-paper' ); ?><textarea name="scene[markers]" rows="3" maxlength="3000"><?php echo esc_textarea( implode( "\n", $marker_lines ) ); ?></textarea></label>
 		<p><?php esc_html_e( 'Rasterweite: 10–500 Pixel oder 0. Positionen: 0–100 Prozent; 50 ist die Kartenmitte. Höchstens 30 Marker. Freigeben übernimmt die vorbereiteten Positionen, nicht die zwischenzeitlichen Bewegungen am Tisch.', 'ps-pen-paper' ); ?></p>
 		<div data-map-token-editor data-limit-message="<?php esc_attr_e( 'Es sind höchstens 30 Marker möglich.', 'ps-pen-paper' ); ?>">
 			<div data-map-token-rows><?php foreach ( $draft['tokens'] as $index => $token ) { ps_pen_paper_render_scene_token( $token, $index, ps_pen_paper_table_members( $campaign ) ); } ?></div>

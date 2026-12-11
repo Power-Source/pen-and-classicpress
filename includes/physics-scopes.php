@@ -52,8 +52,10 @@ function ps_pen_paper_physics_editor_program_allowed( $program, $index, $local )
 }
 
 function ps_pen_paper_valid_scoped_physics( $value ) {
-	if ( ! is_array( $value ) || ! in_array( array_keys( $value ), array( array( 'revision', 'programs' ), array( 'revision', 'programs', 'symbols' ) ), true ) ||
+	if ( ! is_array( $value ) || ! isset( $value['revision'], $value['programs'] ) || array_diff( array_keys( $value ), array( 'revision', 'programs', 'symbols', 'selection' ) ) ||
 		! is_int( $value['revision'] ) || $value['revision'] < 0 || ! is_array( $value['programs'] ) ) { return false; }
+	if ( isset( $value['selection'] ) && ( ! is_array( $value['selection'] ) || ! $value['selection'] || array_values( $value['selection'] ) !== $value['selection'] ||
+		$value['selection'] !== array_values( array_unique( $value['selection'] ) ) || array_filter( $value['selection'], static function ( $id ) { return ! is_string( $id ) || ! wp_is_uuid( $id ); } ) ) ) { return false; }
 	if ( isset( $value['symbols'] ) && ! ps_pen_paper_valid_physics_symbols( $value['symbols'] ) ) { return false; }
 	foreach ( $value['programs'] as $id => $program ) {
 		if ( ! is_string( $id ) || ! wp_is_uuid( $id ) || ! ps_pen_paper_physics_program_valid( $program ) ) { return false; }
@@ -170,6 +172,11 @@ function ps_pen_paper_physics_campaign_document( $campaign, $document ) {
 		! ps_pen_paper_physics_program_triggers_valid( $document['physics_programs'] ?? array(), $document ) ) {
 		return ps_pen_paper_physics_program_error( __( 'Eine lokale Physikregel verweist auf eine fehlende oder zyklische Regel oder einen ungültigen Auslöser.', 'ps-pen-paper' ) );
 	}
+	$source_id = $round ? $round['source_id'] : (int) $campaign->ID;
+	$document = ps_pen_paper_physics_apply_applicability( $document, $source_id );
+	$link = ps_pen_paper_get_universe_link( $source_id );
+	if ( is_wp_error( $document ) || is_wp_error( $link ) ) { return is_wp_error( $document ) ? $document : $link; }
+	$versions[] = array( 'link', $link['revision'] ?? 0, $link['chapter'] ?? '' );
 	$document['revision'] = hash( 'sha256', wp_json_encode( $versions ) );
 	return $document;
 }

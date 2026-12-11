@@ -36,7 +36,7 @@ try {
 	add_post_meta( $campaign_id, '_pspp_gm', (string) $users['gm'] );
 	add_post_meta( $campaign_id, '_pspp_gm', (string) $users['world'] );
 	foreach ( array( 'player', 'other' ) as $role ) { add_post_meta( $campaign_id, '_pspp_player', (string) $users[ $role ] ); }
-	$check( ps_pen_paper_save_universe_link( $campaign_id, $universe_id, '0', '1', 'confirmed' ), 'Link fixture' );
+	$check( ps_pen_paper_save_universe_link( $campaign_id, $universe_id, '0', (string) ps_pen_paper_preview_universe_link( $campaign_id, $universe_id )['universe']['revision'], 'confirmed' ), 'Link fixture' );
 	$check( ps_pen_paper_adopt_universe_rules( $campaign_id, '1', 'confirmed' ), 'Rule adoption' );
 	$character_id = ps_pen_paper_attach_base_character( $campaign_id, $base_id, '1', '1', 'shared', 'confirmed' );
 	$check( $character_id, 'Shared fixture' );

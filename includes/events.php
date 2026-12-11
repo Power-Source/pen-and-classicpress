@@ -29,6 +29,9 @@ function ps_pen_paper_event_labels() {
 		'character_saved'     => __( 'Charakter gespeichert', 'ps-pen-paper' ),
 		'physics_executed'    => __( 'Universumsphysik ausgeführt', 'ps-pen-paper' ),
 		'physics_output'      => __( 'Physiknachricht', 'ps-pen-paper' ),
+		'narration'           => __( 'Erzählung veröffentlicht', 'ps-pen-paper' ),
+		'narration_response'   => __( 'Antwort auf Erzählung', 'ps-pen-paper' ),
+		'narration_closed'    => __( 'Erzählung beendet', 'ps-pen-paper' ),
 		'physics_rules_saved' => __( 'Lokale Physikregeln gespeichert', 'ps-pen-paper' ),
 		'rulebook_saved' => __( 'Schriftliche Spielregeln geändert', 'ps-pen-paper' ),
 		'character_resource_spent' => __( 'Abenteuer-Ressource verbraucht', 'ps-pen-paper' ),
@@ -319,6 +322,9 @@ function ps_pen_paper_get_event( $campaign, $id, $player_view = false ) {
 	}
 	if ( 'physics_output' === $event['kind'] && ( $event['object_id'] !== (int) $campaign->ID || ! ps_pen_paper_valid_physics_output_event( $event ) ) ) {
 		return new WP_Error( 'invalid_event', __( 'Die Physiknachricht im Protokoll ist beschädigt.', 'ps-pen-paper' ) );
+	}
+	if ( isset( ps_pen_paper_narration_kinds()[ $event['kind'] ] ) && ( $event['object_id'] !== (int) $campaign->ID || ! ps_pen_paper_valid_narration_event( $event ) ) ) {
+		return new WP_Error( 'invalid_event', __( 'Der Erzählbeleg im Protokoll ist beschädigt.', 'ps-pen-paper' ) );
 	}
 	if ( isset( $event['physics_execution_id'] ) && ( ! in_array( $event['kind'], array( 'character_saved', 'item_saved', 'npc_saved', 'gear_saved' ), true ) || ! is_string( $event['physics_execution_id'] ) || ! wp_is_uuid( $event['physics_execution_id'] ) ) ) {
 		return new WP_Error( 'invalid_event', __( 'Die Physikzuordnung im Protokoll ist beschädigt.', 'ps-pen-paper' ) );

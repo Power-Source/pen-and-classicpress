@@ -49,7 +49,7 @@ try {
 	try { ps_pen_paper_render_universe_characters( ps_pen_paper_get_universe( $world_a ), 0 ); $workspace = ob_get_contents(); }
 	finally { ob_end_clean(); }
 	$workspace_dom = $xpath( $workspace );
-	$check( 7 === $workspace_dom->query( '//nav[@aria-label="Universumsbereiche"]/a[@title and svg[@aria-hidden="true"] and span[@class="pspp-universe-nav-label"]]' )->length,
+	$check( 8 === $workspace_dom->query( '//nav[@aria-label="Universumsbereiche"]/a[@title and svg[@aria-hidden="true"] and span[@class="pspp-universe-nav-label"]]' )->length,
 		'Universe navigation icons or accessible labels are missing.' );
 	$toolbar = '//*[@class="pspp-universe-toolbar"]';
 	$check( 1 === $workspace_dom->query( $toolbar . '//button[@data-universe-menu-toggle]' )->length &&
@@ -62,6 +62,7 @@ try {
 		1 === $workspace_dom->query( '//*[@data-universe-tab="settings"]' )->length &&
 		1 === $workspace_dom->query( '//*[@data-universe-tab="items"]' )->length &&
 		1 === $workspace_dom->query( '//*[@data-universe-tab="bestiary"]' )->length &&
+		1 === $workspace_dom->query( '//*[@data-universe-tab="physics"]' )->length &&
 		1 === $workspace_dom->query( '//*[@data-universe-tab="chapters"]' )->length &&
 		1 === $workspace_dom->query( '//*[@data-universe-tab="rules"]' )->length &&
 		1 === $workspace_dom->query( '//*[@data-universe-tab="tools"]' )->length &&
@@ -70,7 +71,7 @@ try {
 		1 === $workspace_dom->query( '//*[@data-universe-panel="settings"]//form[input[@name="pspp_settings_return" and @value="workspace"]]//input[@name="universe[name]"]' )->length,
 		'Universe overview, tabs or settings were not rendered.' );
 	$policy_form = '//*[@data-universe-settings]//form[.//input[@name="policy[max_characters]"]]';
-	$check( 5 === $workspace_dom->query( '//*[@data-settings-nav]/button[@data-settings-tab]' )->length &&
+	$check( 6 === $workspace_dom->query( '//*[@data-settings-nav]/button[@data-settings-tab]' )->length &&
 		1 === $workspace_dom->query( $policy_form . '//*[@data-settings-panel="characters"]//input[@name="policy[max_characters]"]' )->length &&
 		1 === $workspace_dom->query( $policy_form . '//*[@data-settings-panel="access"]//select[@name="policy[item_creation]"]' )->length &&
 		1 === $workspace_dom->query( $policy_form . '//*[@data-settings-panel="gallery"]//input[@name="policy[gallery][tags]"]' )->length &&

@@ -315,6 +315,7 @@ try {
 	$html = ps_pen_paper_frontend_shortcode();
 	pspp_test_assert( false !== strpos( $html, 'Testcharakter' ) && false === strpos( $html, 'name="character[name]"' ), 'GM-only frontend did not preserve owner read-only access.' );
 	wp_set_current_user( $user_ids['gm'] );
+	$_GET['pspp_view'] = 'lead';
 	$html = ps_pen_paper_frontend_shortcode();
 	pspp_test_assert( false !== strpos( $html, 'name="pspp_frontend_page" value="' . $page_id . '"' ) && false !== strpos( $html, 'name="character[name]"' ), 'Frontend character form lost return context or GM edit rights.' );
 	pspp_test_assert( false !== strpos( $html, '<form method="post" action="' . esc_url( get_permalink( $page_id ) ) . '"' ) && false === strpos( $html, 'admin-post.php' ), 'Frontend forms still depend on backend access.' );
@@ -324,6 +325,7 @@ try {
 	$approval_input['character_mode'] = 'approval';
 	pspp_test_assert( ! is_wp_error( ps_pen_paper_save_rules( $campaign_id, $approval_input, '5' ) ), 'Could not configure frontend approval test.' );
 	wp_set_current_user( $user_ids['player'] );
+	unset( $_GET['pspp_view'] );
 	$approval_html = ps_pen_paper_frontend_shortcode();
 	pspp_test_assert( false !== strpos( $approval_html, ps_pen_paper_character_modes()['approval'] ) &&
 		false !== strpos( $approval_html, 'name="character[name]"' ), 'Frontend does not honor campaign approval policy.' );
@@ -343,19 +345,20 @@ try {
 	pspp_test_assert( false !== strpos( ps_pen_paper_frontend_shortcode(), 'Dieser Verwaltungsbereich ist nicht verfügbar.' ), 'Removed package view still renders.' );
 	$_GET = array( 'pspp_view' => 'characters' );
 	$html = ps_pen_paper_frontend_shortcode();
-	pspp_test_assert( false !== strpos( $html, 'Testcharakter' ) && false !== strpos( $html, esc_url( $return_url ) ), 'Character library lost the owner’s character or frontend detail link.' );
+	pspp_test_assert( false !== strpos( $html, 'keine Berechtigung' ) && false === strpos( $html, 'Testcharakter' ), 'Player accessed the leadership character library.' );
 	wp_set_current_user( $user_ids['outsider'] );
 	$html = ps_pen_paper_frontend_shortcode();
 	pspp_test_assert( false === strpos( $html, 'Testcharakter' ) && false === strpos( $html, $campaign->post_title ), 'Character library exposed another campaign’s private character.' );
 	wp_set_current_user( $user_ids['gm'] );
 	$html = ps_pen_paper_frontend_shortcode();
-	pspp_test_assert( false !== strpos( $html, 'Testcharakter' ), 'Character library hides GM-managed characters.' );
-	$_GET = array( 'pspp_campaign' => (string) $campaign_id );
+	$return_url = ps_pen_paper_character_url( $campaign_id, $character_id, $page_id );
+	pspp_test_assert( false !== strpos( $html, 'Testcharakter' ) && false !== strpos( $html, esc_url( $return_url ) ), 'Character library hides GM-managed characters or their detail link.' );
+	$_GET = array( 'pspp_campaign' => (string) $campaign_id, 'pspp_view' => 'lead' );
 	$html = ps_pen_paper_frontend_shortcode();
 	foreach ( array( 'save_rules', 'update', 'add_member', 'remove_member' ) as $operation ) {
 		pspp_test_assert( false !== strpos( $html, 'name="pspp_operation" value="' . $operation . '"' ), 'Frontend GM preparation is missing operation ' . $operation );
 	}
-	pspp_test_assert( false === strpos( $html, 'admin-post.php' ) && false === strpos( $html, 'Weitere Vorbereitung: Regeln und Mitgliederverwaltung' ), 'Frontend campaign preparation still requires backend access.' );
+	pspp_test_assert( ! preg_match( '~<form\b[^>]*action="[^"]*admin-post\.php~i', $html ) && false === strpos( $html, 'Weitere Vorbereitung: Regeln und Mitgliederverwaltung' ), 'Frontend campaign preparation still requires backend access.' );
 	pspp_test_assert( false !== strpos( $html, 'name="rules_revision"' ) && false !== strpos( $html, 'name="membership_revision"' ) && false !== strpos( $html, 'name="pspp_scope_epoch"' ), 'Frontend preparation lost stale-input protection.' );
 	wp_set_current_user( $user_ids['owner'] );
 	$_GET = array( 'pspp_view' => 'campaigns' );

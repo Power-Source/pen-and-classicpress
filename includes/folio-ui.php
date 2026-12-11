@@ -124,6 +124,10 @@ function ps_pen_paper_render_folio( $campaign, $page_id ) {
 		<label><?php esc_html_e( 'Szenenverknüpfung', 'ps-pen-paper' ); ?><select name="folio[scene_id]"><option value="0"><?php esc_html_e( 'Keine', 'ps-pen-paper' ); ?></option>
 		<?php foreach ( $scenes as $scene_id => $scene ) : ?><option value="<?php echo esc_attr( $scene_id ); ?>" <?php selected( $draft['scene_id'], $scene_id ); ?>><?php echo esc_html( $scene['draft']['title'] ); ?></option><?php endforeach; ?>
 		</select></label>
+		<?php if ( 'narration' === $draft['type'] ) : ?>
+			<label><?php esc_html_e( 'Auswahlmöglichkeiten (eine pro Zeile, optional mit Tags: Text | Tag, Tag)', 'ps-pen-paper' ); ?><textarea name="folio[narration_choices]" rows="4" maxlength="2000"><?php echo esc_textarea( $draft['narration']['choices'] ?? '' ); ?></textarea></label>
+			<label class="pspp-check"><input type="hidden" name="folio[narration_reply]" value="0"><input type="checkbox" name="folio[narration_reply]" value="1" <?php checked( $draft['narration']['reply'] ?? true ); ?>><?php esc_html_e( 'Kurze Freitextantworten erlauben', 'ps-pen-paper' ); ?></label>
+		<?php endif; ?>
 		<?php if ( $id && 'chapter' === $draft['type'] ) : ?>
 			<fieldset class="pspp-field"><legend><?php esc_html_e( 'Szenen im Kapitel', 'ps-pen-paper' ); ?></legend>
 				<p><?php esc_html_e( 'Eine Nummer nimmt die Szene auf und bestimmt ihre Reihenfolge. Leer bedeutet: nicht in diesem Kapitel. Freigabe und aktive Szene bleiben unverändert.', 'ps-pen-paper' ); ?></p>

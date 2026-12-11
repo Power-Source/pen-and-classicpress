@@ -25,6 +25,7 @@ require_once __DIR__ . '/includes/events-ui.php';
 require_once __DIR__ . '/includes/dice.php';
 require_once __DIR__ . '/includes/universe-physics-triggers.php';
 require_once __DIR__ . '/includes/universe-physics-execution.php';
+require_once __DIR__ . '/includes/narration.php';
 require_once __DIR__ . '/includes/universe-physics-program.php';
 require_once __DIR__ . '/includes/dice-ui.php';
 require_once __DIR__ . '/includes/styles.php';

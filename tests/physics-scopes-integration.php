@@ -153,6 +153,67 @@ try {
 		} ), 'Dispatch automatic player event' );
 	$check( 6 === ps_pen_paper_raw_character_state( $base_id )['active']['values'][ $field ]['current'] && is_array( $receipt ),
 		'The normal player event did not execute its local rule exactly once.' );
+	$narration_call = static function ( $user, $body ) use ( $round_id ) {
+		wp_set_current_user( $user );
+		$request = new WP_REST_Request( 'POST', '/ps-pen-paper/v1/campaigns/' . $round_id . '/narration' );
+		$request->set_param( 'id', $round_id ); $request->set_header( 'content-type', 'application/json' ); $request->set_body( wp_json_encode( $body ) );
+		$response = ps_pen_paper_narration_request( $request );
+		return is_wp_error( $response ) ? $response : $response->get_data();
+	};
+	$narration_trigger = null;
+	foreach ( ps_pen_paper_physics_program_triggers( ps_pen_paper_universe_document( $world_id ) ) as $key => $trigger ) { if ( 'narration_choice' === $trigger['event'] ) { $narration_trigger = $key; break; } }
+	$check( null !== $narration_trigger, 'The narration trigger is missing.' );
+	wp_set_current_user( $users['gm'] );
+	$config = $ok( $call( $round_id, 'round' ), 'Reload revision for narration rule' );
+	$by_story = $program; $by_story['name'] = 'Erzählwirkung';
+	array_unshift( $by_story['steps'], array( 'type' => 'global', 'enabled' => true, 'trigger' => $narration_trigger, 'priority' => 'before' ) );
+	$ok( $call( $round_id, 'round', array_merge( $input, array( 'operation' => 'save', 'program_id' => '', 'program' => $by_story, 'revision' => $config['revision'] ) ) ), 'Save narration rule' );
+	$before_value = ps_pen_paper_raw_character_state( $base_id )['active']['values'][ $field ]['current'];
+	$story = $ok( $narration_call( $users['gm'], array( 'operation' => 'publish', 'text' => 'Ein Graben.', 'choices' => array( 'Springen | Mut' ), 'reply' => false ) ), 'Publish narration' );
+	$pick = $story['narration']['choices'][0]['id'];
+	$ok( $narration_call( $users['player'], array( 'operation' => 'respond', 'narration_id' => $story['narration']['id'], 'choice_id' => $pick ) ), 'Choose narration option' );
+	$after_value = ps_pen_paper_raw_character_state( $base_id )['active']['values'][ $field ]['current'];
+	$check( $after_value !== $before_value, 'A narration choice did not trigger its physics rule.' );
+	$check( is_wp_error( $narration_call( $users['player'], array( 'operation' => 'respond', 'narration_id' => $story['narration']['id'], 'choice_id' => wp_generate_uuid4() ) ) ), 'A different choice was accepted after the first.' );
+	$ok( $narration_call( $users['player'], array( 'operation' => 'respond', 'narration_id' => $story['narration']['id'], 'choice_id' => $pick ) ), 'Repeated choice failed.' );
+	$check( ps_pen_paper_raw_character_state( $base_id )['active']['values'][ $field ]['current'] === $after_value, 'A repeated choice triggered physics twice.' );
+	$world_document = ps_pen_paper_universe_document( $world_id );
+	foreach ( array( 'map_ping', 'map_marker' ) as $table_event ) {
+		$table_trigger = null;
+		foreach ( ps_pen_paper_physics_program_triggers( $world_document ) as $key => $trigger ) { if ( $table_event === $trigger['event'] ) { $table_trigger = $trigger; break; } }
+		$check( null !== $table_trigger, 'The ' . $table_event . ' trigger is missing.' );
+		$table_context = array( 'event' => $table_event, 'tags' => array(), 'properties' => array(), 'reaction_total' => null,
+			'success' => null, 'kind' => null, 'categories' => array(), 'entry_tag' => null );
+		$check( true === ps_pen_paper_physics_trigger_matches_event( $table_trigger, ps_pen_paper_physics_event_tags( $world_document ), $table_context ),
+			$table_event . ' trigger did not match its game event.' );
+		wp_set_current_user( $users['gm'] );
+		$written = 0;
+		$ok( ps_pen_paper_apply_table_event( $round, $table_event, array(), static function () use ( &$written ) { $written++; return 0; } ), 'Dispatch ' . $table_event );
+		$check( 1 === $written, $table_event . ' was not recorded exactly once.' );
+	}
+	$round_rules = get_post_meta( $round_id, '_pspp_rules', true );
+	$incompatible_rules = $round_rules;
+	$incompatible_rules['fields'] = array();
+	update_post_meta( $round_id, '_pspp_rules', $incompatible_rules );
+	try {
+		$written = 0;
+		$conflict = ps_pen_paper_apply_table_event( $round, 'map_ping', array(), static function () use ( &$written ) { $written++; return 0; } );
+		$check( is_wp_error( $conflict ) && 'physics_conflict' === $conflict->get_error_code() && 0 === $written,
+			'An incompatible physics context silently recorded the map event.' );
+	} finally {
+		update_post_meta( $round_id, '_pspp_rules', $round_rules );
+	}
+	foreach ( array( '_pspp_universe_link', '_pspp_play_round' ) as $meta_key ) {
+		$before_meta = get_post_meta( $round_id, $meta_key, true );
+		update_post_meta( $round_id, $meta_key, array( 'revision' => -1 ) );
+		try {
+			$written = 0;
+			$result = ps_pen_paper_apply_table_event( $round, 'map_ping', array(), static function () use ( &$written ) { $written++; return 0; } );
+			$check( is_wp_error( $result ) && 0 === $written, 'A damaged ' . $meta_key . ' silently recorded the map event.' );
+		} finally {
+			update_post_meta( $round_id, $meta_key, $before_meta );
+		}
+	}
 	wp_set_current_user( $users['world'] );
 	$universe_config = $ok( $call( $round_id, 'universe' ), 'Open universe scope as universe owner' );
 	$ok( $call( $round_id, 'universe', array_merge( $campaign_input, array( 'program_id' => '', 'revision' => $universe_config['revision'] ) ) ), 'Save universe rule from the table' );

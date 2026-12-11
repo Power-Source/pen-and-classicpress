@@ -99,3 +99,4 @@
 .pspp-adventure-plan .pspp-fold summary { overflow-wrap: anywhere; }
 @keyframes pspp-map-ping { 50% { opacity: 0.3; } }
 @media (prefers-reduced-motion: reduce) { .pspp-map-ping { animation: none; } }
+[data-marker-id] { cursor: pointer; } [data-marker-id].is-selected circle { stroke-width: 5; } [data-map-marker-label] { max-width: 14rem; }

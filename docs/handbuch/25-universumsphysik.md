@@ -402,5 +402,25 @@ Makros können andere gespeicherte Makros aufrufen. So lassen sich kleine
 Berechnungen und Abläufe wiederverwenden und schrittweise zu größeren
 Physikregeln zusammensetzen.
 
+## Geltung von Universumsregeln
+
+Wo eine Regel gespeichert ist und wo sie gilt, sind getrennt. Unter
+**Kapitel & Kampagnen** legt die Universumsleitung je Universumsregel fest, ob
+sie
+
+- im ganzen Universum gilt (Standard),
+- nur in Kampagnen ausgewählter Universumskapitel automatisch auslöst oder
+- nur zur Auswahl durch Kampagnenleitungen freigegeben ist.
+
+Eine freigegebene Regel wirkt in einer Kampagne erst, wenn die Kampagnenleitung
+sie im Spielregel-Handbuch unter **Regeln dieser Kampagne auswählen** anhakt.
+Die Geltung betrifft nur die automatische Auslösung. Die Regel bleibt
+gespeichert, im Handbuch sichtbar und kann von der Spielleitung weiterhin
+ausdrücklich ausgeführt oder von anderen Regeln aufgerufen werden.
+
 Technische Details und Prüfhinweise stehen im
 [Merkblatt zur Universumsphysik](../physik-editor-technik.md).
+
+## Regeln übernehmen
+
+Eine am Tisch oder in einer Runde erfundene Regel lässt sich im Regelbuch mit „In die Kampagne übernehmen“ oder „Ins Universum übernehmen“ in einen größeren Bereich verschieben. Die Regel behält ihre Kennung und liegt danach nur noch im Zielbereich. Voraussetzung sind die passenden Rechte (Kampagnen- bzw. Universumsleitung) und dass alle Quellen und aufgerufenen Regeln im Zielbereich verfügbar sind. Beide Änderungen werden gemeinsam gespeichert oder gar nicht.

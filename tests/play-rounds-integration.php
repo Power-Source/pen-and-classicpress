@@ -183,7 +183,7 @@ try {
 	}
 	wp_set_current_user( $users['player'] );
 	$guided_table = $render_round( $source, $round_a );
-	$check( 1 === substr_count( $guided_table, 'class="pspp-table"' ) &&
+	$check( 1 === substr_count( $guided_table, 'class="pspp-table pspp-chat-floating"' ) &&
 		false !== strpos( $guided_table, 'data-table-panel="play"' ) &&
 		false !== strpos( $guided_table, '<details class="pspp-table-round-controls">' ) &&
 		false !== strpos( $guided_table, 'class="pspp-table-character-status"' ) &&
@@ -476,7 +476,7 @@ try {
 		$check( 'active' === $state['status'] && $state['run_id'] && $state['adventure_id'] !== $adventure_id, 'Automatic round did not start a separate snapshot.' );
 		$table = $render_round( $source, $round );
 		$run_anchor = 'id="pspp-adventure-' . ( 'solo' === $mode ? 'run-' : 'group-' ) . $state['run_id'] . '"';
-		$check( 1 === substr_count( $table, 'class="pspp-table"' ) && 1 === substr_count( $table, $run_anchor ) &&
+		$check( 1 === substr_count( $table, 'class="pspp-table pspp-chat-floating"' ) && 1 === substr_count( $table, $run_anchor ) &&
 			preg_match( '~data-table-panel="play"[^>]*>.*?' . preg_quote( $run_anchor, '~' ) . '.*?id="pspp-sheet"~s', $table ) &&
 			false === strpos( $table, 'data-table-panel="adventures"' ) &&
 			false !== strpos( $table, 'Visible story' ) && false === strpos( $table, 'SECRET_ROUND_NOTE' ) &&
@@ -500,7 +500,7 @@ try {
 		}
 		$success( ps_pen_paper_change_play_round( $round, 'pause', (string) ps_pen_paper_play_round( $id )['revision'] ), 'Automatic table pause failed' );
 		$paused_table = $render_round( $source, $round );
-		$check( false !== strpos( $paused_table, 'class="pspp-table"' ) &&
+		$check( false !== strpos( $paused_table, 'class="pspp-table pspp-chat-floating"' ) &&
 			false !== strpos( $paused_table, 'class="pspp-table-character-status"' ) &&
 			false !== strpos( $paused_table, 'name="play_action" value="start"' ) &&
 			false === strpos( $paused_table, 'value="advance_adventure"' ) &&
@@ -609,7 +609,7 @@ try {
 			$check( null === ps_pen_paper_own_play_result( $round, $closed ), 'GM player projection received a foreign personal statement.' );
 			wp_set_current_user( $users['player'] );
 		}
-		$check( false !== strpos( $completed_table, 'class="pspp-table"' ) &&
+		$check( false !== strpos( $completed_table, 'class="pspp-table pspp-chat-floating"' ) &&
 			false !== strpos( $completed_table, '<details class="pspp-table-history">' ) &&
 			preg_match( '~class="pspp-table-result".*?Watcher waits.*?</aside>~s', $completed_table ) &&
 			false === strpos( $completed_table, 'value="advance_adventure"' ) &&

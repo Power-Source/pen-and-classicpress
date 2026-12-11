@@ -17,6 +17,8 @@ try {
 	$check( is_int( $u ), 'Universe failed.' ); $parents[] = $u; $universe = ps_pen_paper_get_universe( $u );
 	$config_input = array( 'name' => 'Public test world ' . wp_generate_uuid4(), 'categories' => ps_pen_paper_wiki_categories(), 'enabled' => '1' );
 	$check( ! ps_pen_paper_wiki_available() && is_wp_error( ps_pen_paper_configure_wiki( $universe, $config_input, '0', 'confirmed' ) ), 'Missing integration gate failed.' );
+	if ( ! defined( 'CPC_CORE_PLUGINS' ) ) { define( 'CPC_CORE_PLUGINS', 'core-profile,core-activity' ); }
+	require_once dirname( __DIR__, 2 ) . '/ps-community/activity/cpc_profile_tabs.php';
 	require_once dirname( __DIR__, 2 ) . '/ps-wiki/wiki.php';
 	Wiki::get_instance()->settings = get_option( 'wiki_settings' );
 	Wiki_Features::get_instance()->register_taxonomies(); Wiki::get_instance()->register_post_types();
@@ -252,7 +254,8 @@ try {
 	$document = ps_pen_paper_universe_document( $u );
 	$category_symbols = ps_pen_paper_physics_symbol_registry_lookup( $document['physics_symbols'] );
 	$item_category_symbol = $category_symbols[ ps_pen_paper_physics_symbol_key( 'category', 'item', 'Tools' ) ];
-	$check( ! is_wp_error( ps_pen_paper_rename_physics_symbol( $u, $item_category_symbol, 'Implements', (string) $document['revision'], ps_pen_paper_scope_epoch( $u ) ) ), 'Category symbol rename failed.' );
+	$rename = ps_pen_paper_rename_physics_symbol( $u, $item_category_symbol, 'Implements', (string) $document['revision'], ps_pen_paper_scope_epoch( $u ) );
+	$check( ! is_wp_error( $rename ), 'Category symbol rename failed: ' . ( is_wp_error( $rename ) ? $rename->get_error_message() : '' ) );
 	ps_pen_paper_wiki_sync_tick( $u );
 	$check( array( $item_term ) === get_post_meta( $item_article, '_pspp_wiki_managed', true )['terms'] &&
 		'Implements' === get_term( $item_term, 'psource_wiki_category' )->name, 'Index adoption/category rename churned the Wiki category ID.' );

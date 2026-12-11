@@ -29,6 +29,7 @@ try {
 	}
 	$universe = ps_pen_paper_get_universe( $parents[0] );
 	$campaign = ps_pen_paper_get_campaign( $parents[1] );
+	update_post_meta( $universe->ID, '_pspp_universe', array( 'revision' => 1, 'name' => 'NPC fixture', 'description' => '' ) );
 	$id = wp_insert_post( array( 'post_type' => 'pspp_campaign', 'post_status' => 'private', 'post_author' => $users['other'], 'post_title' => 'Other NPC fixture' ), true );
 	$check( is_int( $id ) && $id > 0, 'Other scope fixture failed.' );
 	$parents[] = $id;
@@ -75,7 +76,7 @@ try {
 	}
 	$check( is_wp_error( ps_pen_paper_transfer_npc( $campaign, $npc, '1', '', true ) ), 'Unconfirmed sharing accepted.' );
 	$template = ps_pen_paper_transfer_npc( $campaign, $npc, '1', 'confirmed', true );
-	$check( is_int( $template ), 'Proposal failed.' );
+	$check( is_int( $template ), 'Proposal failed: ' . ( is_wp_error( $template ) ? $template->get_error_message() : 'unexpected result' ) );
 	$check( is_wp_error( ps_pen_paper_get_npc( $universe, $template, $campaign ) ) && array() === ps_pen_paper_npc_records( $universe, $campaign ), 'Pending proposal leaked to campaign catalogue.' );
 	$check( 'npc_already_offered' === ps_pen_paper_transfer_npc( $campaign, $npc, '1', 'confirmed', true )->get_error_code(), 'Repeated offer duplicated the template.' );
 	$check( is_wp_error( ps_pen_paper_review_npc( $universe, $template, '1', 'confirmed' ) ), 'Campaign GM approved universe proposal.' );
@@ -87,7 +88,6 @@ try {
 	$second = $input; unset( $second['level_growth'], $second['level_steps'] ); $second['scene_id'] = '0'; $second['name'] = 'SECOND_BESTIARY_ENTRY'; $second['tags'] = 'avatar';
 	$second_id = ps_pen_paper_save_npc( $universe, 0, $second, '0' );
 	$check( is_int( $second_id ), 'Second universe NPC fixture failed.' );
-	update_post_meta( $universe->ID, '_pspp_universe', array( 'revision' => 1, 'name' => 'NPC fixture', 'description' => '' ) );
 	$found_npc = ps_pen_paper_universe_search( $universe, 0, 'SECOND_BESTIARY_ENTRY', 'bestiary' );
 	$check( ! is_wp_error( $found_npc ) && 1 === count( $found_npc['results'] ) &&
 		false !== strpos( $found_npc['results'][0]['url'], 'pspp_npc=' . $second_id ),

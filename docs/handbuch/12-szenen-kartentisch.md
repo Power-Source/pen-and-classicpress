@@ -145,3 +145,38 @@ nicht nachträglich aus fremden Browsern oder Kopien entfernt werden.
 Die Bilder zeigen echte angemeldete Rollenansichten und gespeicherte Demodaten.
 Browsernavigation und fremde Debug-Einblendungen sind für die Abbildungen
 ausgespart beziehungsweise nur während der Aufnahme ausgeblendet.
+
+## Darstellung, Raster, Markierungen und Kartenhinweise
+
+**Darstellung am Tisch:** Im Szenenentwurf wählst du pro Szene zwischen
+*Neutrale Fläche* (nur Text), *Kampagnenbild* (Bild ohne Figuren, Raster und
+Hinweise) und *Interaktive Karte*. Bestehende Szenen behalten ihre bisherige
+Darstellung; gespeicherte Figuren und Raster gehen beim Umschalten nicht verloren.
+
+**Raster:** Rasterweite, Sichtbarkeit und Einrasten sind getrennt einstellbar.
+Ohne Einrasten bleiben Figuren genau dort, wo sie abgelegt werden.
+
+**Gruppenmarkierungen:** Die Spielleitung trägt einen Namen ein, wählt
+„Gruppenmarkierung setzen“ und tippt auf die Karte. Markierungen lassen sich
+ziehen und entfernen, bleiben gespeichert und sind für alle sichtbar. Beim
+erneuten Freigeben der Szene gilt wieder der vorbereitete Stand.
+
+**Kartenhinweise (Pings):** Pro Szene einstellbar: alle Mitspielenden, nur
+Spielleitung oder aus. Ein Hinweis erscheint 15 Sekunden lang. Erweiterungen
+können sich über die Aktion `ps_pen_paper_map_ping` einklinken.
+
+**Markierungen im Entwurf:** Im Szenenentwurf trägst du vorbereitete
+Markierungen als Zeilen ein: `Name | X | Y | Größe` (X und Y in Prozent von 0
+bis 100, Komma als Dezimaltrenner erlaubt). Ungültige Zeilen werden abgelehnt.
+
+**Physik-Trigger:** Hinweise und Markierungen lösen die Ereignisse „Karte:
+Hinweis gesetzt“ und „Karte: Gruppenmarkierung gesetzt“ aus. Universumsphysik-
+Regeln können darauf über dieselbe Engine reagieren. Bei Markierungen gilt der
+Name als Tag, sofern er ein gültiges Tag ist.
+Stimmen die Charakterfelder der Kampagne nicht mit denen des verknüpften
+Universums überein, wird das Ereignis mit einem Physikkonflikt abgelehnt,
+statt die Regeln unbemerkt zu überspringen.
+
+**Tischgestaltung:** Im Universum wählst du eine Vorlage (neutral, Pergament,
+Nacht, Wald, Glut) und optional eine Akzentfarbe. Sie gilt für alle Tische des
+Universums.

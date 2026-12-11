@@ -4,6 +4,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 require_once __DIR__ . '/physics-scopes.php';
 require_once __DIR__ . '/physics-rulebook.php';
+require_once __DIR__ . '/physics-applicability.php';
 require_once __DIR__ . '/game-rulebook.php';
 require_once __DIR__ . '/physics-context.php';
 

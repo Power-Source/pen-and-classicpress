@@ -22,7 +22,7 @@ try {
 	), '0' ), 'Multiple loot recipients could not be configured.' );
 	$id = wp_insert_post( array( 'post_type' => 'pspp_campaign', 'post_status' => 'private', 'post_author' => $users['gm'], 'post_title' => 'Loot fixture' ), true );
 	$check( is_int( $id ), 'Campaign failed.' ); $parents[] = $id; $campaign = ps_pen_paper_get_campaign( $id );
-	$check( ! is_wp_error( ps_pen_paper_save_universe_link( $id, $local_universe, '0', '1', 'confirmed', 'local' ) ), 'Local loot universe association failed.' );
+	$check( ! is_wp_error( ps_pen_paper_save_universe_link( $id, $local_universe, '0', (string) ps_pen_paper_preview_universe_link( $id, $local_universe )['universe']['revision'], 'confirmed', 'local' ) ), 'Local loot universe association failed.' );
 	add_post_meta( $id, '_pspp_player', (string) $users['player'] );
 	wp_set_current_user( $users['gm'] );
 	$check( is_wp_error( ps_pen_paper_save_loot_table( $campaign, 0, array(), '0' ) ), 'Community gate bypassed.' );
@@ -271,7 +271,7 @@ try {
 	$c = wp_insert_post( array( 'post_type' => 'pspp_campaign', 'post_status' => 'private', 'post_author' => $users['gm'], 'post_title' => 'Shared loot fixture' ), true ); $check( is_int( $c ), 'Shared campaign failed.' ); $parents[] = $c;
 	add_post_meta( $c, '_pspp_gm', (string) $users['world'] ); add_post_meta( $c, '_pspp_player', (string) $users['player'] );
 	$shared = ps_pen_paper_get_campaign( $c );
-	$check( ! is_wp_error( ps_pen_paper_save_universe_link( $c, $u, '0', '1', 'confirmed' ) ) && ! is_wp_error( ps_pen_paper_adopt_universe_rules( $c, '1', 'confirmed' ) ), 'Shared link failed.' );
+	$check( ! is_wp_error( ps_pen_paper_save_universe_link( $c, $u, '0', (string) ps_pen_paper_preview_universe_link( $c, $u )['universe']['revision'], 'confirmed' ) ) && ! is_wp_error( ps_pen_paper_adopt_universe_rules( $c, '1', 'confirmed' ) ), 'Shared link failed.' );
 	$alias = ps_pen_paper_attach_base_character( $c, $base, '1', '1', 'shared', 'confirmed' ); $check( is_int( $alias ), 'Alias failed.' );
 	$money_input = $changed; $money_input['rows'][0]['money'] = '2';
 	$st = ps_pen_paper_save_loot_table( $shared, 0, $money_input, '0' ); $check( is_int( $st ), 'Shared table failed.' );
@@ -332,9 +332,14 @@ try {
 	$check( false !== strpos( $history_html, 'Eine Beutetabelle war zugeordnet.' ) && false === strpos( $history_html, 'pspp_loot_table=' ),
 		'Historical figure exposed a live loot-table link.' );
 	$npc_offer = ps_pen_paper_transfer_npc( $shared, $npc_copy, '1', 'confirmed', true );
+	$check( is_wp_error( $npc_offer ), 'An existing universe figure was offered as a duplicate.' );
+	$offer_input = $npc_input; $offer_input['name'] = 'Independent loot creature';
+	$offer_npc = ps_pen_paper_save_npc( $shared, 0, $offer_input, '0' );
+	$check( is_int( $offer_npc ), 'Independent NPC fixture failed.' );
+	$npc_offer = ps_pen_paper_transfer_npc( $shared, $offer_npc, '1', 'confirmed', true );
 	$check( is_int( $npc_offer ) && $universe_table === get_post_meta( $npc_offer, '_pspp_npc', true )['npc']['loot_table_id'],
 		'Proposal lost its universe loot table.' );
-	$local_npc_input = $npc_input; $local_npc_input['loot_table_id'] = (string) $st;
+	$local_npc_input = $npc_input; $local_npc_input['name'] = 'Local loot creature'; $local_npc_input['loot_table_id'] = (string) $st;
 	$local_npc = ps_pen_paper_save_npc( $shared, 0, $local_npc_input, '0' );
 	$local_offer = is_int( $local_npc ) ? ps_pen_paper_transfer_npc( $shared, $local_npc, '1', 'confirmed', true ) : $local_npc;
 	$check( is_int( $local_offer ) && 0 === get_post_meta( $local_offer, '_pspp_npc', true )['npc']['loot_table_id'],

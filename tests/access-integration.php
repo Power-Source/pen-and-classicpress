@@ -199,7 +199,14 @@ try {
 		$check( is_super_admin() && ! ps_pen_paper_site_user( $users['rejected'] ), 'Nonmember network administrator fixture failed.' );
 		$check( false !== strpos( ps_pen_paper_frontend_shortcode(), 'INTERNAL_STORY_SECRET' ), 'Network superadmin is gated by subsite membership.' );
 		$check( true === ps_pen_paper_table_permission( array( 'id' => $campaign_id ) ), 'Network superadmin cannot access table API.' );
-		$check( psource_chat_session_access( $room ) && psource_chat_is_moderator( $room ), 'Network superadmin lacks protected chat access/moderation.' );
+		$check( psource_chat_session_access( $room ) && ! psource_chat_is_moderator( $room ), 'Network superadmin lost access or gained moderation in player view.' );
+		$previous_view = $_SERVER['HTTP_X_PSPP_VIEW'] ?? null;
+		$_SERVER['HTTP_X_PSPP_VIEW'] = 'lead';
+		try {
+			$check( psource_chat_is_moderator( $room ), 'Network superadmin lacks protected chat moderation in lead view.' );
+		} finally {
+			if ( null === $previous_view ) { unset( $_SERVER['HTTP_X_PSPP_VIEW'] ); } else { $_SERVER['HTTP_X_PSPP_VIEW'] = $previous_view; }
+		}
 		$check( ! is_wp_error( ps_pen_paper_get_event( $campaign, $event_id ) ), 'Network superadmin cannot read private administrative history.' );
 	}
 } finally {

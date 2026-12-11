@@ -76,6 +76,34 @@ function ps_pen_paper_valid_physics_symbols( $symbols ) {
 	return true;
 }
 
+// Universumsspezifische Tischgestaltung: Vorlage und optionale Akzentfarbe färben den Spieltisch dieses Universums.
+function ps_pen_paper_table_themes() {
+	return array(
+		'neutral' => array( 'label' => __( 'Neutral (Standard)', 'ps-pen-paper' ), 'vars' => array() ),
+		'pergament' => array( 'label' => __( 'Pergament', 'ps-pen-paper' ), 'vars' => array( 'background' => '#efe4c8', 'surface' => '#fbf5e4', 'text' => '#33261a', 'primary' => '#6b4a2b', 'primary-text' => '#ffffff', 'accent' => '#9a5b1c', 'border' => '#8a7351' ) ),
+		'nacht' => array( 'label' => __( 'Nacht', 'ps-pen-paper' ), 'vars' => array( 'background' => '#0f172a', 'surface' => '#1e293b', 'text' => '#e2e8f0', 'primary' => '#334155', 'primary-text' => '#ffffff', 'accent' => '#7dd3fc', 'border' => '#64748b' ) ),
+		'wald' => array( 'label' => __( 'Wald', 'ps-pen-paper' ), 'vars' => array( 'background' => '#e3ecdc', 'surface' => '#f5faf0', 'text' => '#1c2b1c', 'primary' => '#2f5233', 'primary-text' => '#ffffff', 'accent' => '#3f8f4a', 'border' => '#6b8a6b' ) ),
+		'glut' => array( 'label' => __( 'Glut', 'ps-pen-paper' ), 'vars' => array( 'background' => '#2a1512', 'surface' => '#3b1f1a', 'text' => '#fde8de', 'primary' => '#7c2d12', 'primary-text' => '#ffffff', 'accent' => '#fb923c', 'border' => '#a8553b' ) ),
+	);
+}
+
+function ps_pen_paper_valid_table_design( $design ) {
+	return is_array( $design ) && array( 'theme', 'accent' ) === array_keys( $design ) && is_string( $design['theme'] ) && isset( ps_pen_paper_table_themes()[ $design['theme'] ] ) &&
+		is_string( $design['accent'] ) && ( '' === $design['accent'] || preg_match( '/^#[0-9a-f]{6}$/iD', $design['accent'] ) );
+}
+
+function ps_pen_paper_table_design_style( $campaign_id ) {
+	$link = ps_pen_paper_get_universe_link( (int) $campaign_id );
+	$document = is_array( $link ) && ! empty( $link['universe_id'] ) ? ps_pen_paper_universe_document( (int) $link['universe_id'] ) : null;
+	$design = is_array( $document ) ? ( $document['table_design'] ?? null ) : null;
+	if ( ! ps_pen_paper_valid_table_design( $design ) ) { return ''; }
+	$vars = ps_pen_paper_table_themes()[ $design['theme'] ]['vars'];
+	if ( '' !== $design['accent'] ) { $vars['accent'] = $design['accent']; }
+	$style = '';
+	foreach ( $vars as $name => $value ) { $style .= '--pspp-' . $name . ':' . $value . ';'; }
+	return $style . ( $vars ? 'background:var(--pspp-background);color:var(--pspp-text);' : '' );
+}
+
 function ps_pen_paper_universe_document( $id ) {
 	$document = get_post_meta( $id, '_pspp_universe', true );
 	if ( ! is_array( $document ) || ! isset( $document['revision'], $document['name'], $document['description'] ) ||
@@ -84,9 +112,12 @@ function ps_pen_paper_universe_document( $id ) {
 		( array_key_exists( 'introduction', $document ) && ( ! is_string( $document['introduction'] ) || strlen( $document['introduction'] ) > 20000 ) ) ||
 		( array_key_exists( 'chapters', $document ) && ! ps_pen_paper_valid_universe_chapters( $document['chapters'] ) ) ||
 		( array_key_exists( 'physics_programs', $document ) && ! ps_pen_paper_physics_programs_valid( $document['physics_programs'] ) ) ||
+		( array_key_exists( 'physics_applicability', $document ) && ! ps_pen_paper_valid_physics_applicability( $document['physics_applicability'], $document ) ) ||
 		( array_key_exists( 'physics_triggers', $document ) && ! ps_pen_paper_valid_physics_triggers( $document['physics_triggers'] ) ) ||
 		( isset( $document['physics_programs'] ) && ! ps_pen_paper_physics_program_triggers_valid( $document['physics_programs'], $document ) ) ||
 		( array_key_exists( 'physics_event_tags', $document ) && ! ps_pen_paper_valid_physics_event_tags( $document['physics_event_tags'] ) ) ||
+		( array_key_exists( 'table_design', $document ) && ! ps_pen_paper_valid_table_design( $document['table_design'] ) ) ||
+		( array_key_exists( 'narration_catalog', $document ) && ! ps_pen_paper_valid_narration_catalog( $document['narration_catalog'] ) ) ||
 		( array_key_exists( 'physics_symbols', $document ) && ! ps_pen_paper_valid_physics_symbols( $document['physics_symbols'] ) ) ||
 		( array_key_exists( 'physics_schedules', $document ) && ( ! isset( $document['time'] ) ||
 			! ps_pen_paper_valid_physics_schedules( $document['physics_schedules'], $document['physics_programs'] ?? array() ) ) ) ||
@@ -110,7 +141,7 @@ function ps_pen_paper_save_universe( $id, $input, $revision ) {
 	if ( ! is_string( $revision ) || (string) $before['revision'] !== $revision ) {
 		return new WP_Error( 'conflict', __( 'Das Universum wurde inzwischen geändert. Bitte lade die Seite neu.', 'ps-pen-paper' ) );
 	}
-	if ( ! is_array( $input ) || array_diff( array_keys( $input ), array( 'name', 'description', 'introduction' ) ) || ! isset( $input['name'], $input['description'] ) ||
+	if ( ! is_array( $input ) || array_diff( array_keys( $input ), array( 'name', 'description', 'introduction', 'table_theme', 'table_accent' ) ) || ! isset( $input['name'], $input['description'] ) ||
 		! is_string( $input['name'] ) || ! is_string( $input['description'] ) ||
 		'' === sanitize_text_field( $input['name'] ) || strlen( $input['name'] ) > 200 || strlen( $input['description'] ) > 20000 ||
 		( array_key_exists( 'introduction', $input ) && ( ! is_string( $input['introduction'] ) || strlen( $input['introduction'] ) > 20000 ) ) ) {
@@ -122,9 +153,17 @@ function ps_pen_paper_save_universe( $id, $input, $revision ) {
 	}
 	if ( isset( $before['chapters'] ) ) { $after['chapters'] = $before['chapters']; }
 	if ( isset( $before['physics_programs'] ) ) { $after['physics_programs'] = $before['physics_programs']; }
+	if ( isset( $before['physics_applicability'] ) ) { $after['physics_applicability'] = $before['physics_applicability']; }
 	if ( isset( $before['physics_triggers'] ) ) { $after['physics_triggers'] = $before['physics_triggers']; }
 	if ( isset( $before['physics_event_tags'] ) ) { $after['physics_event_tags'] = $before['physics_event_tags']; }
 	if ( isset( $before['physics_symbols'] ) ) { $after['physics_symbols'] = $before['physics_symbols']; }
+	if ( isset( $before['table_design'] ) ) { $after['table_design'] = $before['table_design']; }
+	if ( array_key_exists( 'table_theme', $input ) ) {
+		$design = array( 'theme' => is_string( $input['table_theme'] ) ? $input['table_theme'] : '', 'accent' => is_string( $input['table_accent'] ?? '' ) ? (string) ( $input['table_accent'] ?? '' ) : 'x' );
+		if ( ! ps_pen_paper_valid_table_design( $design ) ) { return new WP_Error( 'invalid_universe', __( 'Bitte wähle eine vorhandene Tischvorlage und eine Akzentfarbe im Format #rrggbb.', 'ps-pen-paper' ) ); }
+		if ( 'neutral' === $design['theme'] && '' === $design['accent'] ) { unset( $after['table_design'] ); } else { $after['table_design'] = $design; }
+	}
+	if ( isset( $before['narration_catalog'] ) ) { $after['narration_catalog'] = $before['narration_catalog']; }
 	if ( isset( $before['physics_schedules'] ) ) { $after['physics_schedules'] = $before['physics_schedules']; }
 	if ( isset( $before['time'] ) ) { $after['time'] = $before['time']; }
 	$creating = ! $id;

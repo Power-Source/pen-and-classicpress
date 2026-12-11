@@ -279,13 +279,13 @@ try {
 	$legacy_before = get_post_meta( $legacy_id );
 	$campaign_before = get_post_meta( $campaign_id );
 	$check( is_wp_error( ps_pen_paper_link_new_campaign( $campaign_id, $universe_id, '1' ) ), 'Creation link silently migrated legacy character campaign.' );
-	$check( ! is_wp_error( ps_pen_paper_save_universe_link( $campaign_id, $universe_id, '0', '1', 'confirmed', 'local' ) ) &&
+	$check( ! is_wp_error( ps_pen_paper_save_universe_link( $campaign_id, $universe_id, '0', (string) ps_pen_paper_universe_document( $universe_id )['revision'], 'confirmed', 'local' ) ) &&
 		$legacy_before === get_post_meta( $legacy_id ) && ! isset( get_post_meta( $legacy_id, '_pspp_character', true )['context'] ) &&
 		$campaign_before['_pspp_rules'] === get_post_meta( $campaign_id )['_pspp_rules'], 'Explicit legacy repair overwrote independent sheet or rules.' );
 	$copy_campaign_id = wp_insert_post( array( 'post_type' => 'pspp_campaign', 'post_status' => 'private', 'post_author' => $users['gm'], 'post_title' => 'Explicit universe copy campaign' ), true );
 	$scopes[] = $copy_campaign_id;
 	add_post_meta( $copy_campaign_id, '_pspp_player', (string) $users['player'] );
-	$check( ! is_wp_error( ps_pen_paper_link_new_campaign( $copy_campaign_id, $universe_id, '1' ) ), 'New campaign association failed.' );
+	$check( ! is_wp_error( ps_pen_paper_link_new_campaign( $copy_campaign_id, $universe_id, (string) ps_pen_paper_universe_document( $universe_id )['revision'] ) ), 'New campaign association failed.' );
 	$inherited = ps_pen_paper_get_rules( $universe_id ); $inherited['revision'] = 1;
 	$check( $inherited === ps_pen_paper_get_rules( $copy_campaign_id ), 'New campaign did not inherit the universe rulebook.' );
 	$rules_only_id = wp_insert_post( array( 'post_type' => 'pspp_campaign', 'post_status' => 'private', 'post_author' => $users['gm'], 'post_title' => 'Existing rules without characters' ), true );
@@ -378,7 +378,7 @@ try {
 	$foreign_state['active']['gallery_key'] = $gallery_key;
 	$foreign_state['active']['family_key'] = hash( 'sha256', 'other character' );
 	update_post_meta( $foreign_character, '_pspp_portrait', $foreign_state );
-	$link_result = ps_pen_paper_save_universe_link( $foreign_campaign_id, $universe_id, '0', '1', 'confirmed', 'local' );
+	$link_result = ps_pen_paper_save_universe_link( $foreign_campaign_id, $universe_id, '0', (string) ps_pen_paper_universe_document( $universe_id )['revision'], 'confirmed', 'local' );
 	$check( is_wp_error( $link_result ) && 'portrait_already_used' === $link_result->get_error_code() &&
 		0 === ps_pen_paper_get_universe_link( $foreign_campaign_id )['revision'],
 		'Connecting a campaign admitted an already reserved avatar or left a partial association.' );

@@ -21,6 +21,7 @@ function wp_check_invalid_utf8( $text ) { return $text; }
 function wp_convert_hr_to_bytes( $value ) { return 0; }
 function wp_is_uuid( $value ) { return is_string( $value ) && (bool) preg_match( '/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i', $value ); }
 function ps_pen_paper_valid_gallery_tags( $tags ) { return is_array( $tags ); }
+function ps_pen_paper_management_view( $page_id ) { return false; }
 function ps_pen_paper_valid_rules_document( $rules ) { return is_array( $rules ) && isset( $rules['revision'], $rules['fields'], $rules['dice'] ); }
 function ps_pen_paper_npc_kinds() { return array( 'npc' => 'NPC' ); }
 function ps_pen_paper_adventure_effects_result( $reaction, $snapshot, $history, $outcome ) { return array(); }

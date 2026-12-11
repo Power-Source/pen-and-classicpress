@@ -8,6 +8,9 @@ function ps_pen_paper_physics_trigger_events() {
 		'npc_decision' => __( 'NPC-Reaktion', 'ps-pen-paper' ),
 		'npc_success' => __( 'NPC-Reaktion erfolgreich', 'ps-pen-paper' ),
 		'npc_failure' => __( 'NPC-Reaktion fehlgeschlagen', 'ps-pen-paper' ),
+		'narration_choice' => __( 'Erzählung: Auswahl getroffen', 'ps-pen-paper' ),
+		'map_ping' => __( 'Karte: Hinweis gesetzt', 'ps-pen-paper' ),
+		'map_marker' => __( 'Karte: Gruppenmarkierung gesetzt', 'ps-pen-paper' ),
 	);
 }
 
@@ -17,11 +20,17 @@ function ps_pen_paper_physics_event_tag_defaults() {
 		'npc_decision' => array( 'Aktion', 'NPC' ),
 		'npc_success' => array( 'Aktion', 'NPC', 'Erfolg' ),
 		'npc_failure' => array( 'Aktion', 'NPC', 'Misserfolg' ),
+		'narration_choice' => array( 'Aktion', 'Erzählung', 'Auswahl' ),
+		'map_ping' => array( 'Aktion', 'Karte', 'Hinweis' ),
+		'map_marker' => array( 'Aktion', 'Karte', 'Markierung' ),
 	);
 }
 
 function ps_pen_paper_valid_physics_event_tags( $tags ) {
-	if ( ! is_array( $tags ) || array_keys( ps_pen_paper_physics_event_tag_defaults() ) !== array_keys( $tags ) ) { return false; }
+	// Ältere Dokumente und Belege kennen den Erzählauslöser noch nicht.
+	$expected = array_keys( ps_pen_paper_physics_event_tag_defaults() );
+	$required = array( 'item_use', 'npc_decision', 'npc_success', 'npc_failure' );
+	if ( ! is_array( $tags ) || array_diff( $required, array_keys( $tags ) ) || array_diff( array_keys( $tags ), $expected ) ) { return false; }
 	foreach ( $tags as $list ) {
 		if ( ! ps_pen_paper_valid_gallery_tags( $list ) ) { return false; }
 	}
@@ -29,7 +38,7 @@ function ps_pen_paper_valid_physics_event_tags( $tags ) {
 }
 
 function ps_pen_paper_physics_event_tags( $document ) {
-	return $document['physics_event_tags'] ?? ps_pen_paper_physics_event_tag_defaults();
+	return array_replace( ps_pen_paper_physics_event_tag_defaults(), $document['physics_event_tags'] ?? array() );
 }
 
 function ps_pen_paper_save_physics_event_tags( $universe_id, $tags, $revision ) {
@@ -56,7 +65,9 @@ function ps_pen_paper_save_physics_event_tags( $universe_id, $tags, $revision ) 
 function ps_pen_paper_physics_trigger_defaults() {
 	$defaults = array();
 	$ids = array( 'item_use' => 'a10a0001-0000-4000-8000-000000000001', 'npc_decision' => 'a10a0001-0000-4000-8000-000000000002',
-		'npc_success' => 'a10a0001-0000-4000-8000-000000000003', 'npc_failure' => 'a10a0001-0000-4000-8000-000000000004' );
+		'npc_success' => 'a10a0001-0000-4000-8000-000000000003', 'npc_failure' => 'a10a0001-0000-4000-8000-000000000004',
+		'narration_choice' => 'a10a0001-0000-4000-8000-000000000005', 'map_ping' => 'a10a0001-0000-4000-8000-000000000006',
+		'map_marker' => 'a10a0001-0000-4000-8000-000000000007' );
 	foreach ( ps_pen_paper_physics_trigger_events() as $event => $name ) {
 		$defaults[ $ids[ $event ] ] = array( 'name' => $name, 'event' => $event, 'tags' => array(), 'property' => '', 'operator' => 'any', 'value' => 0 );
 	}
@@ -169,6 +180,7 @@ function ps_pen_paper_physics_trigger_matches_event( $trigger, $event_tags, $eve
 		return new WP_Error( 'invalid_physics_event', __( 'Der Ereignisauslöser oder Ereigniskontext ist ungültig.', 'ps-pen-paper' ) );
 	}
 	if ( 'item_use' === $event['event'] ) { $allowed = array( 'item_use' ); }
+	elseif ( in_array( $event['event'], array( 'narration_choice', 'map_ping', 'map_marker' ), true ) ) { $allowed = array( $event['event'] ); }
 	elseif ( 'npc_decision' === $event['event'] && is_int( $event['reaction_total'] ?? null ) && is_bool( $event['success'] ?? null ) ) {
 		$allowed = array( 'npc_decision', $event['success'] ? 'npc_success' : 'npc_failure' );
 	} else { return new WP_Error( 'invalid_physics_event', __( 'Der Spielereignistyp ist ungültig.', 'ps-pen-paper' ) ); }

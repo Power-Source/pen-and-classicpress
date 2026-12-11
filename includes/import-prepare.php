@@ -520,6 +520,10 @@ function ps_pen_paper_prepare_import_validate_event( $event, $record, $parsed ) 
 		return $scope && in_array( $scope['type'], array( 'pspp_universe', 'pspp_campaign' ), true ) &&
 			$event['object_id'] === $record['parent_id'] && ps_pen_paper_valid_physics_output_event( $event );
 	}
+	if ( isset( ps_pen_paper_narration_kinds()[ $kind ] ) ) {
+		$scope = $parsed['records'][ $record['parent_id'] ] ?? null;
+		return $scope && 'pspp_campaign' === $scope['type'] && $event['object_id'] === $record['parent_id'] && ps_pen_paper_valid_narration_event( $event );
+	}
 	if ( 'physics_executed' === $kind ) {
 		$scope = $parsed['records'][ $record['parent_id'] ] ?? null;
 		return $scope && in_array( $scope['type'], array( 'pspp_universe', 'pspp_campaign' ), true ) && $event['object_id'] === $record['parent_id'] &&
@@ -649,9 +653,12 @@ function ps_pen_paper_prepare_import_validate_known( $key, $value, $record, $par
 				( ! array_key_exists( 'introduction', $value ) || ( is_string( $value['introduction'] ) && strlen( $value['introduction'] ) <= 20000 ) ) &&
 				( ! array_key_exists( 'chapters', $value ) || ps_pen_paper_valid_universe_chapters( $value['chapters'] ) ) &&
 				( ! array_key_exists( 'physics_programs', $value ) || ps_pen_paper_physics_programs_valid( $value['physics_programs'] ) ) &&
+				( ! array_key_exists( 'physics_applicability', $value ) || ps_pen_paper_valid_physics_applicability( $value['physics_applicability'], $value ) ) &&
 				( ! array_key_exists( 'physics_triggers', $value ) || ps_pen_paper_valid_physics_triggers( $value['physics_triggers'] ) ) &&
 				( ! isset( $value['physics_programs'] ) || ps_pen_paper_physics_program_triggers_valid( $value['physics_programs'], $value ) ) &&
 				( ! array_key_exists( 'physics_event_tags', $value ) || ps_pen_paper_valid_physics_event_tags( $value['physics_event_tags'] ) ) &&
+				( ! array_key_exists( 'table_design', $value ) || ps_pen_paper_valid_table_design( $value['table_design'] ) ) &&
+				( ! array_key_exists( 'narration_catalog', $value ) || ps_pen_paper_valid_narration_catalog( $value['narration_catalog'] ) ) &&
 				( ! array_key_exists( 'physics_symbols', $value ) || ps_pen_paper_valid_physics_symbols( $value['physics_symbols'] ) ) &&
 				( ! array_key_exists( 'physics_schedules', $value ) || ( isset( $value['time'] ) &&
 					ps_pen_paper_valid_physics_schedules( $value['physics_schedules'], $value['physics_programs'] ?? array() ) ) ) &&

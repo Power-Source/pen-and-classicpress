@@ -1,9 +1,9 @@
 /* global document, Event */
 'use strict';
 
-const initializeOnce = window.psppInit || ((selector, initialize) => document.querySelectorAll(selector).forEach(initialize));
+const initializeStyleOnce = window.psppInit || ((selector, initialize) => document.querySelectorAll(selector).forEach(initialize));
 
-initializeOnce('[data-style-editor]', (editor) => {
+initializeStyleOnce('[data-style-editor]', (editor) => {
 	const preview = editor.querySelector('[data-style-preview]');
 	const rows = Array.from(editor.querySelectorAll('[data-style-color]'));
 	const status = editor.querySelector('[data-contrast-status]');

@@ -48,7 +48,7 @@ try {
 	$check( is_int( $base ), 'Base fixture failed.' );
 	$campaign = $post( 'pspp_campaign', 0, $users['gm'], 'Import preview source' ); $parents[] = $campaign;
 	add_post_meta( $campaign, '_pspp_player', (string) $users['player'] );
-	$check( ! is_wp_error( ps_pen_paper_save_universe_link( $campaign, $world, '0', '1', 'confirmed' ) ) &&
+	$check( ! is_wp_error( ps_pen_paper_save_universe_link( $campaign, $world, '0', (string) ps_pen_paper_preview_universe_link( $campaign, $world )['universe']['revision'], 'confirmed' ) ) &&
 		! is_wp_error( ps_pen_paper_adopt_universe_rules( $campaign, '1', 'confirmed' ) ), 'Link fixture failed.' );
 	$alias = ps_pen_paper_attach_base_character( $campaign, $base, '1', '1', 'shared', 'confirmed' );
 	$check( is_int( $alias ), 'Alias fixture failed.' );

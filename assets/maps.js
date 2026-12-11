@@ -33,6 +33,10 @@
 		const image = root.querySelector('[data-map-image]');
 		const tokenLayer = root.querySelector('[data-map-tokens]');
 		const pingLayer = root.querySelector('[data-map-pings]');
+		const markerLayer = root.querySelector('[data-map-markers]');
+		const markerButton = root.querySelector('[data-map-marker]');
+		const markerLabel = root.querySelector('[data-map-marker-label]');
+		const markerRemove = root.querySelector('[data-map-marker-remove]');
 		const feedback = root.querySelector('[data-map-feedback]');
 		const form = root.querySelector('[data-map-move]');
 		const pingButton = root.querySelector('[data-map-ping]');
@@ -50,6 +54,8 @@
 		let refreshPromise = Promise.resolve();
 		let stopped = false;
 		let pingMode = false;
+		let markerMode = false;
+		let selectedMarker = '';
 		let pingId = '';
 		let pingTimer;
 		let timer;
@@ -142,12 +148,13 @@
 			if (!scene) {
 				image.removeAttribute('href');
 				tokenLayer.replaceChildren();
+				markerLayer.replaceChildren();
 				pingLayer.replaceChildren();
 				imageKey = '';
 				return;
 			}
 			const changed = !previous || previous.id !== scene.id || previous.publication !== scene.publication;
-			const canvas = !!(scene.asset_id || scene.grid || scene.tokens.length);
+			const canvas = !!(scene.asset_id || scene.grid || scene.tokens.length || scene.markers.length || scene.can_mark);
 			root.querySelector('[data-map-tools]').hidden = !canvas;
 			root.querySelector('.pspp-map-viewport').hidden = !canvas;
 			root.querySelector('.pspp-map-help').hidden = !canvas;
@@ -169,7 +176,9 @@
 			}
 			const grid = root.querySelector('[data-map-grid]');
 			grid.replaceChildren();
-			if (scene.grid) {
+			if (pingButton) pingButton.hidden = !scene.can_ping;
+			if (markerButton) {markerButton.hidden = !scene.can_mark;markerRemove.hidden = !scene.can_mark || !selectedMarker;markerLabel.hidden = !scene.can_mark;}
+			if (scene.grid && scene.grid_visible) {
 				const id = 'pspp-map-grid-' + mapIndex;
 				const pattern = element('pattern', {id:id,width:scene.grid,height:scene.grid,patternUnits:'userSpaceOnUse'});
 				pattern.append(element('path', {d:'M ' + scene.grid + ' 0 L 0 0 0 ' + scene.grid,fill:'none',stroke:'#ffffff','stroke-opacity':0.35,'stroke-width':1,'vector-effect':'non-scaling-stroke'}));
@@ -178,6 +187,15 @@
 				grid.append(defs, element('rect', {width:scene.width,height:scene.height,fill:'url(#' + id + ')'}));
 			}
 			const radius = Math.max(12, Math.min(scene.width, scene.height) / 30);
+			markerLayer.replaceChildren();
+			if (!scene.markers.some(function (item) {return item.id === selectedMarker;})) selectedMarker = '';
+			scene.markers.forEach(function (marker) {
+				const group = element('g', {'data-marker-id':marker.id,transform:'translate(' + marker.x / 10000 * scene.width + ',' + marker.y / 10000 * scene.height + ')','data-movable':scene.can_mark ? 'true' : 'false',class:marker.id === selectedMarker ? 'is-selected' : ''});
+				group.append(element('title', {}, marker.label));
+				group.append(element('circle', {r:marker.size / 100 * scene.width,fill:marker.color,'fill-opacity':0.22,stroke:marker.color,'stroke-width':3,'stroke-dasharray':'10 6','vector-effect':'non-scaling-stroke'}));
+				group.append(element('text', {'text-anchor':'middle','font-size':radius * 0.8,class:'pspp-map-token-name','aria-hidden':'true'}, marker.label));
+				markerLayer.append(group);
+			});
 			tokenLayer.replaceChildren();
 			scene.tokens.forEach(function (token) {
 				const group = element('g', {'data-token-id':token.id,transform:'translate(' + token.x / 10000 * scene.width + ',' + token.y / 10000 * scene.height + ')',tabindex:token.can_move ? 0 : -1,role:'button','aria-label':token.name,'data-movable':token.can_move ? 'true' : 'false'});
@@ -226,7 +244,7 @@
 			}());
 			await refreshPromise;
 		}
-		async function action(operation, position, tokenId) {
+		async function action(operation, position, tokenId, extra) {
 			if (preview || stopped || !state.scene) return;
 			if (busy) {feedback.textContent = labels.wait;await render(state);return;}
 			const expectedScene = state.scene.id;
@@ -236,8 +254,8 @@
 			try {
 				await refreshPromise;
 				if (stopped || !state.scene || state.scene.id !== expectedScene || state.scene.publication !== expectedPublication) throw new Error(labels.wait);
-				await render(await request(root.dataset.mapEndpoint, {operation:operation,scene_id:state.scene.id,revision:state.scene.revision,publication:state.scene.publication,token_id:tokenId,x:Math.max(0,Math.min(10000,Math.round(position.x))),y:Math.max(0,Math.min(10000,Math.round(position.y)))}));
-				feedback.textContent = operation === 'move' ? labels.moved : labels.ping;
+				await render(await request(root.dataset.mapEndpoint, {operation:operation,scene_id:state.scene.id,revision:state.scene.revision,publication:state.scene.publication,...(extra || {}),token_id:tokenId,x:Math.max(0,Math.min(10000,Math.round(position.x))),y:Math.max(0,Math.min(10000,Math.round(position.y)))}));
+				feedback.textContent = operation === 'move' ? labels.moved : (operation.indexOf('marker') === 0 ? labels.marker_saved : labels.ping);
 			} catch (error) {
 				feedback.textContent = error.message || labels.error;
 				if (!stopped) {
@@ -251,6 +269,10 @@
 		}
 		root.querySelectorAll('[data-map-zoom]').forEach(function (button) {button.addEventListener('click', function () {if (button.dataset.mapZoom === 'fit') fit();else zoom(button.dataset.mapZoom === 'in' ? 1.4 : 1 / 1.4);});});
 		if (pingButton) pingButton.addEventListener('click', function () {pingMode = !pingMode;pingButton.setAttribute('aria-pressed', String(pingMode));});
+		if (markerButton) {
+			markerButton.addEventListener('click', function () {markerMode = !markerMode;markerButton.setAttribute('aria-pressed', String(markerMode));});
+			markerRemove.addEventListener('click', function () {if (selectedMarker) {const id = selectedMarker;selectedMarker = '';action('marker_remove',{x:0,y:0},undefined,{marker_id:id});}});
+		}
 		if (form) {
 			form.elements.token.addEventListener('change', function () {select(form.elements.token.value);});
 			form.addEventListener('submit', function (event) {event.preventDefault();action('move',{x:Number(form.elements.x.value) * 100,y:Number(form.elements.y.value) * 100},form.elements.token.value);});
@@ -269,8 +291,15 @@
 			if (pointers.size > 1) {drag = null;pinchDistance = 0;return;}
 			const node = event.target.closest('[data-token-id]');
 			const movable = node && node.dataset.movable === 'true' && !preview;
+			const markerNode = !node && !preview ? event.target.closest('[data-marker-id]') : null;
+			const markerMovable = markerNode && markerNode.dataset.movable === 'true';
 			if (movable) select(node.dataset.tokenId);
-			drag = {id:event.pointerId,x:event.clientX,y:event.clientY,view:{...view},scale:svg.getScreenCTM().a,token:movable ? node.dataset.tokenId : '',moved:false};
+			if (markerMovable) {
+				selectedMarker = markerNode.dataset.markerId;
+				markerLayer.querySelectorAll('[data-marker-id]').forEach(function (item) {item.classList.toggle('is-selected', item === markerNode);});
+				markerRemove.hidden = false;
+			}
+			drag = {id:event.pointerId,x:event.clientX,y:event.clientY,view:{...view},scale:svg.getScreenCTM().a,token:movable ? node.dataset.tokenId : '',marker:markerMovable ? markerNode.dataset.markerId : '',moved:false};
 		});
 		svg.addEventListener('pointermove', function (event) {
 			if (!pointers.has(event.pointerId) || !state.scene) return;
@@ -284,7 +313,11 @@
 			if (!drag) return;
 			if (Math.hypot(event.clientX - drag.x,event.clientY - drag.y) > 4) drag.moved = true;
 			if (!drag.moved) return;
-			if (drag.token) {
+			if (drag.marker) {
+				const p = point(event);
+				const node = markerLayer.querySelector('[data-marker-id="' + drag.marker + '"]');
+				if (node) node.setAttribute('transform','translate(' + p.x + ',' + p.y + ')');
+			} else if (drag.token) {
 				const p = point(event);
 				const token = tokenLayer.querySelector('[data-token-id="' + drag.token + '"]');
 				if (token) token.setAttribute('transform','translate(' + p.x + ',' + p.y + ')');
@@ -304,6 +337,15 @@
 			const p = point(event);
 			if (p.x < 0 || p.y < 0 || p.x > state.scene.width || p.y > state.scene.height) {render(state).catch(function (error) {feedback.textContent = error.message || labels.error;});return;}
 			const position = {x:p.x / state.scene.width * 10000,y:p.y / state.scene.height * 10000};
+			if (ended.marker && ended.moved) {action('marker_move',position,undefined,{marker_id:ended.marker});return;}
+			if (markerMode && !ended.moved && !ended.marker && !ended.token) {
+				markerMode = false;markerButton.setAttribute('aria-pressed','false');
+				const label = markerLabel.value.trim();
+				if (!label) {feedback.textContent = labels.marker_prompt;markerLabel.focus();return;}
+				markerLabel.value = '';
+				action('marker_add',position,undefined,{label:label});return;
+			}
+			if (ended.marker) return;
 			if (pingMode && !ended.moved) {pingMode = false;pingButton.setAttribute('aria-pressed','false');action('ping',position);}
 			else if (ended.token && ended.moved) action('move',position,ended.token);
 			else if (!ended.token && !ended.moved && selected && !preview) action('move',position,selected);

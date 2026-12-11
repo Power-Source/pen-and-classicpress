@@ -128,6 +128,7 @@ function ps_pen_paper_render_universe_chapters( $universe, $document, $campaigns
 	<details class="pspp-fold"><summary><?php esc_html_e( 'Neues Universumskapitel', 'ps-pen-paper' ); ?></summary>
 		<?php ps_pen_paper_render_universe_chapter_form( $universe, $document, $page_id, '', array( 'name' => '', 'tags' => array() ) ); ?>
 	</details>
+	<?php ps_pen_paper_render_physics_applicability( $universe, $document, $page_id ); ?>
 	<h4><?php esc_html_e( 'Kampagnen einem Kapitel zuordnen', 'ps-pen-paper' ); ?></h4>
 	<p><?php esc_html_e( 'Eine Zuordnung ändert weder Kampagneninhalte noch Mitgliedschaften. Nur Kampagnen, die du auch verwalten darfst, können hier umsortiert werden.', 'ps-pen-paper' ); ?></p>
 	<?php foreach ( $campaigns as $campaign ) :
@@ -212,6 +213,10 @@ function ps_pen_paper_render_universe_form( $id, $document, $page_id ) {
 		<p><label><?php esc_html_e( 'Welteinleitung für die Game-Lounge (optional)', 'ps-pen-paper' ); ?><br>
 			<textarea name="universe[introduction]" rows="4" maxlength="20000" class="large-text"><?php echo esc_textarea( $document['introduction'] ?? '' ); ?></textarea></label></p>
 		<p><?php esc_html_e( 'Diese Einleitung sehen alle angemeldeten Personen, denen dieses Universum angeboten wird. Keine Geheimnisse eintragen. Die interne Weltbeschreibung bleibt ausschließlich bei der Leitung.', 'ps-pen-paper' ); ?></p>
+		<?php $design = $document['table_design'] ?? array( 'theme' => 'neutral', 'accent' => '' ); ?>
+		<p><label><?php esc_html_e( 'Tischgestaltung', 'ps-pen-paper' ); ?><br>
+			<select name="universe[table_theme]"><?php foreach ( ps_pen_paper_table_themes() as $slug => $theme ) : ?><option value="<?php echo esc_attr( $slug ); ?>" <?php selected( $design['theme'], $slug ); ?>><?php echo esc_html( $theme['label'] ); ?></option><?php endforeach; ?></select></label>
+			<label><?php esc_html_e( 'Akzentfarbe (optional, #rrggbb)', 'ps-pen-paper' ); ?> <input name="universe[table_accent]" type="text" pattern="#[0-9a-fA-F]{6}" maxlength="7" value="<?php echo esc_attr( $design['accent'] ); ?>" placeholder="#9a5b1c"></label></p>
 		<input type="hidden" name="universe_complete" value="complete">
 		<?php submit_button( $id ? __( 'Universum speichern', 'ps-pen-paper' ) : __( 'Universum erstellen', 'ps-pen-paper' ) ); ?>
 	</form>

@@ -270,6 +270,16 @@ function ps_pen_paper_render_journal( $campaign, $page_id = 0 ) {
 					<?php elseif ( 'physics_output' === $event['kind'] ) : ?>
 						<p><strong><?php echo esc_html( $labels['physics_output'] ); ?></strong></p>
 						<p><?php echo nl2br( esc_html( $event['physics_output']['text'] ) ); ?></p>
+					<?php elseif ( 'narration' === $event['kind'] ) : ?>
+						<p><strong><?php echo esc_html( $labels['narration'] ); ?></strong></p>
+						<p><?php echo nl2br( esc_html( $event['narration']['text'] ) ); ?></p>
+						<?php if ( $event['narration']['choices'] ) : ?><ul><?php foreach ( $event['narration']['choices'] as $choice ) : ?><li><?php echo esc_html( $choice['label'] ); ?></li><?php endforeach; ?></ul><?php endif; ?>
+					<?php elseif ( 'narration_response' === $event['kind'] ) : ?>
+						<p><strong><?php echo esc_html( $labels['narration_response'] ); ?></strong></p>
+						<p><?php echo nl2br( esc_html( $event['narration_response']['reply'] ) ); ?></p>
+						<?php if ( $event['narration_response']['choice_id'] ) : ?><p><?php esc_html_e( 'Eine Auswahl wurde getroffen.', 'ps-pen-paper' ); ?></p><?php endif; ?>
+					<?php elseif ( 'narration_closed' === $event['kind'] ) : ?>
+						<p><strong><?php echo esc_html( $labels['narration_closed'] ); ?></strong></p>
 					<?php else : ?>
 						<p><strong><?php echo esc_html( $labels[ $event['kind'] ] ); ?></strong></p>
 						<?php

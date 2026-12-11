@@ -24,6 +24,7 @@ const context = vm.createContext({
 		addEventListener: (type, callback) => { documentListeners[type] = callback; },
 	},
 	window: {
+		location: { hash: '' },
 		addEventListener: (type, callback) => { windowListeners[type] = callback; },
 		confirm: () => { confirmations++; return accept; },
 	},

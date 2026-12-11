@@ -192,7 +192,7 @@ try {
 		array( 'name' => 'Rich base', 'values' => array( $world_rules['fields'][0]['id'] => '2' ) ), '0', '1' ), 'Rich base failed' );
 	$rich_id = $post( 'pspp_campaign', 0, $users['gm'], 'Rich restoration source' );
 	add_post_meta( $rich_id, '_pspp_gm', (string) $users['gm'] ); add_post_meta( $rich_id, '_pspp_player', (string) $users['player'] );
-	$assert_result( ps_pen_paper_save_universe_link( $rich_id, $world, '0', '1', 'confirmed' ), 'Rich link failed' );
+	$assert_result( ps_pen_paper_save_universe_link( $rich_id, $world, '0', (string) ps_pen_paper_preview_universe_link( $rich_id, $world )['universe']['revision'], 'confirmed' ), 'Rich link failed' );
 	$assert_result( ps_pen_paper_adopt_universe_rules( $rich_id, '1', 'confirmed' ), 'Rich rule adoption failed' );
 	$alias = $assert_result( ps_pen_paper_attach_base_character( $rich_id, $base, '1', '1', 'shared', 'confirmed' ), 'Rich alias failed' );
 	$rich = ps_pen_paper_get_campaign( $rich_id );
@@ -309,10 +309,10 @@ try {
 		$gear['uses']['pending'][ $consumables['approval'] ]['actor_id'] === $users['player'] &&
 		$gear['uses']['receipts'][ $consumables['immediate'] ]['actor_id'] === $users['new_gm'] &&
 		'profile' === $gear['uses']['receipts'][ $consumables['immediate'] ]['context'] &&
-		4 === ps_pen_paper_character_state( $new_campaign, get_post( $new_alias ) )['active']['values'][ $world_rules['fields'][0]['id'] ],
+		3 === ps_pen_paper_character_state( $new_campaign, get_post( $new_alias ) )['active']['values'][ $world_rules['fields'][0]['id'] ],
 		'Restore lost pending context, actors, consumption receipt or temporary effect.' );
 	$original_alias_state = ps_pen_paper_raw_character_state( $alias );
-	$check( 4 === ps_pen_paper_character_state( $new_campaign, get_post( $new_alias ) )['active']['values'][ $world_rules['fields'][0]['id'] ] &&
+	$check( 3 === ps_pen_paper_character_state( $new_campaign, get_post( $new_alias ) )['active']['values'][ $world_rules['fields'][0]['id'] ] &&
 		$original_alias_state === ps_pen_paper_raw_character_state( $alias ), 'Restored physics changed the original campaign or did not apply.' );
 	$new_policy = $assert_result( ps_pen_paper_character_policy( $new_world ), 'Copied character policy unreadable' );
 	$check( array( 'avatar', 'item' ) === $new_policy['gallery']['tags'] && 'item' === $new_policy['gallery']['item_tag'] &&

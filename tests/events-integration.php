@@ -87,7 +87,7 @@ try {
 	pspp_event_assert( ! is_wp_error( ps_pen_paper_save_rules( $campaign_id, $input, '1' ) ), 'Rule rename could not be logged.' );
 	pspp_event_assert( 'Kraft' === ps_pen_paper_get_event( $campaign, $created['id'] )['fields'][0]['label'] && 2 === ps_pen_paper_get_event( $campaign, $created['id'] )['after']['active']['values'][ $attribute ], 'New rules or values rewrote historical character snapshots.' );
 
-	$roll_input = array( 'expression' => 'W6', 'visibility' => 'private', 'character' => $character_id . ':5', 'attribute' => '', 'label' => '' );
+	$roll_input = array( 'expression' => 'W6', 'visibility' => 'private', 'character' => ps_pen_paper_character_token( get_post( $character_id ), ps_pen_paper_character_state( $campaign, get_post( $character_id ) ) ), 'attribute' => '', 'label' => '' );
 	wp_set_current_user( $users['assistant'] );
 	$private_roll = ps_pen_paper_roll_dice( $campaign_id, $roll_input, '2' );
 	$roll_input['visibility'] = 'gm';

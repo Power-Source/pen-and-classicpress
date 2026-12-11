@@ -319,7 +319,7 @@ $check( ! is_wp_error( $event_result ) && 7 === $event_result['result']['state']
 $event_program_id = wp_generate_uuid4();
 $dispatched = ps_pen_paper_dispatch_physics_game_event( array( $event_program_id => $event_program ), $triggers, $event_tags,
 	$event_program_id, $item_event, array(), array( 'actor:life' => 4 ), array( '6' ), INF, array( 'sum' ) );
-$check( ! is_wp_error( $dispatched ) && 7 === $dispatched['result']['result']['state']['actor:life'],
+$check( ! is_wp_error( $dispatched ) && 7 === $dispatched['result']['state']['actor:life'],
 	'The game-event dispatcher did not execute its registered V2 program.' );
 $check( $event_result === ps_pen_paper_physics_program_event_replay( $event_program, array(), $triggers, $event_tags, $item_event,
 	array(), array( 'actor:life' => 4 ), array( '6' ), null, $event_result, INF ), 'Item event values were not replayed.' );

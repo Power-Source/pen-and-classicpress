@@ -167,24 +167,15 @@ try {
 		INF,
 		true
 	);
-	$check( ! is_wp_error( $details ) && 12 === $details['state'][ 'actor:' . $field_id ], 'V2 preview did not resolve UUID operands and effect targets.' );
+	$check( ! is_wp_error( $details ) && 12 === $details['result']['state'][ 'actor:' . $field_id ], 'V2 preview did not resolve UUID operands and effect targets.' );
 
-	$token = wp_generate_uuid4();
-	$preview = array(
-		'user_id' => $user_id,
-		'universe_id' => $universe_id,
-		'expires' => time() + 300,
-		'program_id' => $program_id,
-		'revision' => $revision,
-		'epoch' => $epoch,
-		'participants' => $participants,
-		'details' => $details,
-	);
-	$check( set_transient( 'pspp_program_preview_' . $token, $preview, 300 ), 'V2 preview could not be stored.' );
+	$prepared = ps_pen_paper_prepare_program_character_execution( $universe_id, $revision, $program_id, $program, $participants, $epoch, INF );
+	$check( ! is_wp_error( $prepared ) && wp_is_uuid( $prepared['token'] ), 'V2 preview could not be stored.' );
+	$token = $prepared['token'];
 	$check( true === ps_pen_paper_execute_program_character_preview( $universe_id, $token, $program, $participants, INF ),
 		'V2 preview execution failed.' );
 	$state = ps_pen_paper_raw_character_state( $character_id );
-	$check( 7 === $state['active']['values'][ $field_id ], 'V2 effect was not applied.' );
+	$check( 12 === $state['active']['values'][ $field_id ], 'V2 effect was not applied.' );
 
 	$events = ps_pen_paper_get_events( ps_pen_paper_get_universe( $universe_id ) );
 	$check( ! is_wp_error( $events ), 'V2 execution history could not be read.' );

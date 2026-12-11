@@ -32,7 +32,7 @@ try {
 	$campaign_id = wp_insert_post( array( 'post_type' => 'pspp_campaign', 'post_status' => 'private', 'post_author' => $users['gm'], 'post_title' => 'Inheritance fixture campaign' ), true );
 	$check( is_int( $campaign_id ), 'Fixture campaign creation failed.' ); $scopes[] = $campaign_id;
 	add_post_meta( $campaign_id, '_pspp_player', (string) $users['player'] );
-	$check( ! is_wp_error( ps_pen_paper_link_new_campaign( $campaign_id, $universe, '1' ) ), 'Initial inheritance failed.' );
+	$check( ! is_wp_error( ps_pen_paper_link_new_campaign( $campaign_id, $universe, (string) ps_pen_paper_universe_document( $universe )['revision'] ) ), 'Initial inheritance failed.' );
 	$campaign = ps_pen_paper_get_campaign( $campaign_id );
 	$local = ps_pen_paper_get_rules( $campaign_id );
 	$edit = ps_pen_paper_inheritance_rules_input( $local );
@@ -135,7 +135,7 @@ try {
 	$legacy_id = wp_insert_post( array( 'post_type' => 'pspp_campaign', 'post_status' => 'private', 'post_author' => $users['gm'], 'post_title' => 'Legacy inheritance fixture' ), true );
 	$check( is_int( $legacy_id ), 'Legacy campaign creation failed.' ); $scopes[] = $legacy_id;
 	add_post_meta( $legacy_id, '_pspp_player', (string) $users['player'] );
-	$check( ! is_wp_error( ps_pen_paper_save_universe_link( $legacy_id, $universe, '0', '1', 'confirmed' ) ) &&
+	$check( ! is_wp_error( ps_pen_paper_save_universe_link( $legacy_id, $universe, '0', (string) ps_pen_paper_preview_universe_link( $legacy_id, $universe )['universe']['revision'], 'confirmed' ) ) &&
 		! is_wp_error( ps_pen_paper_adopt_universe_rules( $legacy_id, (string) $world['revision'], 'confirmed' ) ), 'Legacy fixture setup failed.' );
 	$legacy = ps_pen_paper_get_rules( $legacy_id );
 	$legacy_character = ps_pen_paper_save_character( $legacy_id, 0, $users['gm'], array( 'name' => 'Legacy hero', 'values' => array( $field => '6' ) ), '0', (string) $legacy['revision'] );
@@ -184,7 +184,7 @@ try {
 		true === ps_pen_paper_require_inherited_rules( $legacy_id ), 'Legacy connection changed character data or failed to activate.' );
 	$content_id = wp_insert_post( array( 'post_type' => 'pspp_campaign', 'post_status' => 'private', 'post_author' => $users['gm'], 'post_title' => 'Content fixture' ), true );
 	$check( is_int( $content_id ), 'Content campaign creation failed.' ); $scopes[] = $content_id;
-	$check( ! is_wp_error( ps_pen_paper_link_new_campaign( $content_id, $universe, '1' ) ), 'Content campaign linking failed.' );
+	$check( ! is_wp_error( ps_pen_paper_link_new_campaign( $content_id, $universe, (string) ps_pen_paper_universe_document( $universe )['revision'] ) ), 'Content campaign linking failed.' );
 	$npc = wp_insert_post( array( 'post_type' => 'pspp_npc', 'post_status' => 'private', 'post_parent' => $content_id, 'post_title' => 'Content fixture NPC' ), true );
 	$check( is_int( $npc ), 'NPC fixture creation failed.' );
 	$before_content = ps_pen_paper_get_rules( $content_id );

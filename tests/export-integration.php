@@ -52,7 +52,7 @@ try {
 	add_post_meta( $campaign, '_pspp_gm', (string) $users['world_gm'] );
 	add_post_meta( $campaign, '_pspp_player', (string) $users['player'] );
 	add_post_meta( $campaign, '_pspp_player', (string) $users['other'] );
-	$check( ! is_wp_error( ps_pen_paper_save_universe_link( $campaign, $universe, '0', '1', 'confirmed' ) ) &&
+	$check( ! is_wp_error( ps_pen_paper_save_universe_link( $campaign, $universe, '0', (string) ps_pen_paper_preview_universe_link( $campaign, $universe )['universe']['revision'], 'confirmed' ) ) &&
 		! is_wp_error( ps_pen_paper_adopt_universe_rules( $campaign, '1', 'confirmed' ) ), 'Link/rules fixtures failed.' );
 	$shared = ps_pen_paper_attach_base_character( $campaign, $base, '1', '1', 'shared', 'confirmed' );
 	$copy = ps_pen_paper_attach_base_character( $campaign, $unused_base, '1', '1', 'copy', 'confirmed' );

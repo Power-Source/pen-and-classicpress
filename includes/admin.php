@@ -43,7 +43,7 @@ function ps_pen_paper_enqueue_admin_assets( $hook ) {
 	wp_enqueue_style( 'ps-pen-paper-game', $url . 'assets/frontend.css', array(), '0.30.3' );
 	wp_enqueue_script( 'ps-pen-paper-admin', $url . 'assets/admin.js', array(), '1.0.44', true );
 	wp_enqueue_script( 'ps-pen-paper-program-editor', $url . 'assets/program-editor.js', array(), '0.1.35', true );
-	wp_enqueue_script( 'ps-pen-paper-style', $url . 'assets/styles.js', array(), '0.7.1', true );
+	wp_enqueue_script( 'ps-pen-paper-style', $url . 'assets/styles.js', array(), '0.7.2', true );
 	wp_enqueue_script( 'ps-pen-paper-dice', $url . 'assets/dice.js', array( 'ps-pen-paper-admin' ), '0.7.2', true );
 	wp_enqueue_style( 'ps-pen-paper-maps', $url . 'assets/maps.css', array( 'ps-pen-paper-game' ), '0.15.2' );
 	wp_enqueue_script( 'ps-pen-paper-maps', $url . 'assets/maps.js', array(), '0.29.2', true );
@@ -201,6 +201,9 @@ function ps_pen_paper_handle_admin_action() {
 	}
 	if ( in_array( $operation, array( 'save_universe_chapter', 'set_campaign_chapter' ), true ) ) {
 		ps_pen_paper_handle_universe_chapter_action( $operation );
+	}
+	if ( in_array( $operation, array( 'save_physics_applicability', 'save_campaign_rule_selection', 'promote_physics_rule' ), true ) ) {
+		ps_pen_paper_handle_physics_applicability_action( $operation );
 	}
 	if ( in_array( $operation, array( 'request_membership', 'review_membership', 'save_access', 'save_backdrop', 'invite_user', 'revoke_invitation', 'accept_invitation', 'decline_invitation' ), true ) ) {
 		ps_pen_paper_handle_access_action( $operation );
@@ -494,6 +497,8 @@ function ps_pen_paper_render_notice() {
 		'character_policy_saved' => __( 'Charaktervorgaben oder Porträt gespeichert.', 'ps-pen-paper' ),
 		'universe_saved' => __( 'Universum gespeichert.', 'ps-pen-paper' ),
 		'universe_linked' => __( 'Universumszuordnung gespeichert. Kampagnendaten und Rechte bleiben unverändert.', 'ps-pen-paper' ),
+		'physics_rule_promoted' => __( 'Regel in den größeren Geltungsbereich übernommen.', 'ps-pen-paper' ),
+		'physics_applicability_saved' => __( 'Regelgeltung beziehungsweise Regelauswahl gespeichert.', 'ps-pen-paper' ),
 		'universe_chapter_saved' => __( 'Universumskapitel beziehungsweise Kapitelzuordnung gespeichert.', 'ps-pen-paper' ),
 		'economy_linked' => __( 'Wirtschaftszuordnung gespeichert. Guthaben wurden weder übertragen noch umgerechnet.', 'ps-pen-paper' ),
 		'context_saved' => __( 'Universumsvorlage, Basisbogen oder Kampagnenkontext gespeichert.', 'ps-pen-paper' ),

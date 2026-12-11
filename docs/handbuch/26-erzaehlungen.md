@@ -1,5 +1,7 @@
 # Erzählungen am Spieltisch
 
+[← Handbuchübersicht](../handbuch.md) · [Szenen und Kartentisch](12-szenen-kartentisch.md)
+
 Die Spielleitung veröffentlicht Erzähltexte direkt auf dem Spieltisch, auch wenn
 der Chat nicht aktiv ist. Jeder neue Text beendet den vorherigen; alles landet im
 Spielprotokoll.

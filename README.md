@@ -2,19 +2,25 @@
 
 **Deutsch** | [English](README.en.md)
 
-[![Version](https://img.shields.io/badge/Version-1.0.1-2271b1?style=flat-square)](readme.txt)
+[![Version](https://img.shields.io/badge/Version-1.0.2-2271b1?style=flat-square)](readme.txt)
 ![PHP](https://img.shields.io/badge/PHP-8.0%2B-777bb4?style=flat-square&logo=php&logoColor=white)
 ![WordPress](https://img.shields.io/badge/WordPress-bis%207.1.4-21759b?style=flat-square&logo=wordpress&logoColor=white)
-![ClassicPress](https://img.shields.io/badge/ClassicPress-2.7.4-03768e?style=flat-square)
+![ClassicPress](https://img.shields.io/badge/ClassicPress-2.8.0-03768e?style=flat-square)
 [![Lizenz](https://img.shields.io/badge/Lizenz-GPL--2.0--or--later-2ea44f?style=flat-square)](https://www.gnu.org/licenses/gpl-2.0.html)
 
 PS Pen & Desktop entsteht als systemunabhängiger Baukasten für Pen-and-Paper-
 Kampagnen auf WordPress und ClassicPress.
 
+> **Beta 1.0.2:** Für Tests und Rückmeldungen gedacht. Bitte wichtige
+> Spielstände vor dem Testen sichern; ein vollständiger Mehrspieler-Livetest
+> steht noch aus.
+
 ## Handbuch und Demorunde
 
 - [Pluginhandbuch mit Screenshots](docs/handbuch.md): thematisch gegliederte
   Anleitungen zu Einrichtung, Universen, Spielbetrieb und Verwaltung.
+- [Universumsphysik](docs/handbuch/25-universumsphysik.md) und
+  [Erzählungen am Spieltisch](docs/handbuch/26-erzaehlungen.md).
 - [Erweiterung: PS Events](docs/erweiterung-ps-events.md): Spieltermine
   verknüpfen, in der Lounge finden und zu- oder absagen, mit Screenshots.
 - [Durchgespielte Demokampagne](docs/demokampagne.md): echte Würfelergebnisse,
@@ -820,6 +826,19 @@ grafischen Slotdesigner. Die erste Slotoberfläche verwendet zugängliche Auswah
 ## Digitaler Spieltisch
 
 Solo, automatische Gruppen und geleitete Runden verwenden denselben Spieltisch.
+Die Spielleitung kann Charakterfreigaben, Inventaraktionen, Regelhandbuch und
+Physikgenerator inline nutzen. Die Universumsphysik verbindet konfigurierbare
+Ereignisse und wiederverwendbare Regeln über die vorhandene Engine. Regeln
+lassen sich im Universum, in einer Kampagne oder einer Runde verwalten; die
+automatische Geltung von Universumsregeln ist zusätzlich konfigurierbar.
+Die Spielleitung behält im geführten Spiel die Entscheidung über den Ablauf.
+
+Erzähltexte können direkt am Tisch mit Auswahlmöglichkeiten und optionalen
+Antworten veröffentlicht werden, auch ohne aktiven Chat. Entwürfe lassen
+sich in der Spielleitermappe oder im Universumskatalog für später sichern.
+Ausgewählte Antworten können Physikregeln auslösen; freie Antworten allein
+lösen keine Regel aus. Texte und Antworten werden protokolliert.
+
 Ohne Grafik dient eine Holzoberfläche als Hintergrund. Automatische Abenteuer
 zeigen ihre gespeicherte Szene, die letzte öffentliche NPC-Antwort und die
 erlaubten Aktionen direkt auf dem Tisch statt in einer getrennten Textansicht.
@@ -906,9 +925,18 @@ Der Kartentisch bietet ohne zusätzliche Bibliothek:
   die Spielleitung alle. Marker sind keine öffentlich gemachten Charakterbögen.
 - Bewegung durch Ziehen, Auswahl und Zielklick oder Prozentfelder. Die
   Positionsfelder sind auch über die Tastatur erreichbar. Ein optionales
-  Quadratraster mit 10–500 Bildpixeln lässt Bewegungen einrasten; 0 schaltet es aus.
+  Quadratraster mit 10–500 Bildpixeln kann Bewegungen einrasten lassen;
+  0 schaltet es aus.
 - Geteilte Karten-Pings mit serverseitig bestimmtem Absender, spätestens nach
-  15 Sekunden abgelaufen. Pings werden nicht dauerhaft protokolliert.
+  15 Sekunden abgelaufen. Der Ping selbst ist flüchtig; ausgelöste
+  Physikregeln können einen Ausführungsbeleg erzeugen.
+
+Pro Szene stehen eine neutrale Fläche, ein Bildmodus und eine interaktive Karte
+zur Verfügung. Rastersichtbarkeit und Einrasten sind getrennt einstellbar.
+Die Spielleitung kann Gruppenmarkierungen live setzen oder im Entwurf als
+`Name | X | Y | Größe` vorbereiten und Ping-Rechte festlegen. Pings und neue
+Gruppenmarkierungen können Physikregeln auslösen. Universumsweite Tischvorlagen
+und eine optionale Akzentfarbe ergänzen die Szenendarstellung.
 
 Positionen bleiben gespeichert. Sichtbare Browserseiten fragen den Kartenstand
 alle fünf Sekunden ab; das ist eine angenäherte Aktualisierung, kein

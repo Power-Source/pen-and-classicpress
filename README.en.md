@@ -2,22 +2,25 @@
 
 [Deutsch](README.md) | **English**
 
-[![Version](https://img.shields.io/badge/Version-1.0.1-2271b1?style=flat-square)](readme.txt)
+[![Version](https://img.shields.io/badge/Version-1.0.2-2271b1?style=flat-square)](readme.txt)
 ![PHP](https://img.shields.io/badge/PHP-8.0%2B-777bb4?style=flat-square&logo=php&logoColor=white)
 ![WordPress](https://img.shields.io/badge/WordPress-up%20to%207.1.4-21759b?style=flat-square&logo=wordpress&logoColor=white)
-![ClassicPress](https://img.shields.io/badge/ClassicPress-2.7.4-03768e?style=flat-square)
+![ClassicPress](https://img.shields.io/badge/ClassicPress-2.8.0-03768e?style=flat-square)
 [![License](https://img.shields.io/badge/License-GPL--2.0--or--later-2ea44f?style=flat-square)](https://www.gnu.org/licenses/gpl-2.0.html)
 
 PS Pen & Desktop is a system-independent toolkit for creating and running
 pen-and-paper campaigns on WordPress and ClassicPress. It provides the tools;
 game masters create their own worlds, rules, characters, and adventures.
 
-> **Beta 1.0.1:** This release is intended for testing and feedback. Back up
-> important game data before testing. Features and workflows may change.
+> **Beta 1.0.2:** This release is intended for testing and feedback. Back up
+> important game data before testing. A full live multiplayer test is still
+> outstanding; features and workflows may change.
 
 ## Documentation and demo
 
 - [German plugin handbook with screenshots](docs/handbuch.md)
+- [German universe physics guide](docs/handbuch/25-universumsphysik.md) and
+  [table narration guide](docs/handbuch/26-erzaehlungen.md)
 - [German PS Events integration guide](docs/erweiterung-ps-events.md)
 - [German walkthrough of the demo campaign](docs/demokampagne.md)
 - [Development roadmap](ROADMAP.md)
@@ -41,6 +44,11 @@ installed and does not define a required game system.
 - Inherit status definitions and economy/trade rules under the same fixed or
   delegated policy. Stored character consequences and balances are not silently
   changed when policies change.
+- Create reusable universe physics rules using indexed symbols, conditions,
+  calculations, effects, and event triggers. Automatic universe-rule
+  applicability can be configured by universe, chapter, or campaign selection.
+- Use the same engine for supported item, NPC, narration-choice, and map
+  events. The game master retains control of a guided game's decisions.
 
 ### Characters and game sessions
 
@@ -58,11 +66,18 @@ installed and does not define a required game system.
 - Roll common dice (d4, d6, d8, d10, d12, d20, and d100), with configurable
   expressions, visibility, and a protected game log.
 - Run guided sessions, solo adventures, and prepared group adventures.
+- Use the table's inline character, approval, inventory, rulebook, and physics
+  controls. The optional PS Chat remains accessible on the table.
 - Review a character's campaign results when a session ends.
 
 ### Story and adventure tools
 
 - Prepare chapters, scenes, maps, NPCs, encounters, handouts, and secrets.
+- Choose a neutral surface, image, or interactive map per scene; configure grid,
+  group markers, and ping permissions. Universe table themes and an accent color
+  are optional.
+- Publish narration with choices and optional replies without requiring chat;
+  save reusable drafts in the campaign folio or universe catalogue.
 - Keep drafts and private notes separate from content explicitly released to
   players.
 - Build adventures with choices, optional checks, costs, rewards, and
@@ -128,9 +143,9 @@ not create a page automatically.
 
 ## Requirements and compatibility
 
-- WordPress 4.9 or later; the plugin readme metadata lists WordPress 7.1.4.
+- WordPress 6.0 or later; the plugin readme metadata lists WordPress 7.1.4.
 - ClassicPress 2.7 or later; the plugin readme metadata lists ClassicPress
-  2.7.4.
+  2.8.0.
 - PHP 8.0 or later.
 - Some profile, friendship, inventory, economy, and trade features require
   PS Community. Other integrations are optional.
@@ -175,6 +190,21 @@ interface is not included.
 - See the [roadmap](ROADMAP.md) for known open work and platform validation.
 
 ## Changelog
+
+### 1.0.2
+
+- Expanded universe navigation, settings, chapter organization, catalogue
+  access, and the handbook.
+- Added reusable physics rules, a persistent symbol index, event triggers,
+  configurable rule applicability, universe time, and inline table editing.
+- Connected supported item use, NPC reactions, narration choices, map pings,
+  and group markers to the existing physics engine.
+- Expanded the game table with inline character and inventory actions,
+  configurable scene modes, grids, markers, pings, and universe themes.
+- Added table narration with player choices and optional replies, plus campaign
+  and universe catalogues for reusable drafts.
+- Improved error handling and integration tests. A full live multiplayer test
+  remains outstanding.
 
 ### 1.0.1
 

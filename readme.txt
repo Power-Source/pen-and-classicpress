@@ -1,11 +1,11 @@
 === PS Pen & Desktop ===
 Contributors: PSOURCE
 Tags: pen-and-paper, roleplaying, classicpress, wordpress, psource
-Requires at least: 4.9
+Requires at least: 6.0
 Requires CP: 2.7
 WordPress: 7.1.4
-ClassicPress: 2.7.4
-Stable tag: 1.0.1
+ClassicPress: 2.8.0
+Stable tag: 1.0.2
 Requires PHP: 8.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -14,7 +14,7 @@ Ein universeller Pen-and-Paper-Baukasten für WordPress und ClassicPress. Spiell
 
 == Description ==
 
-**Beta-Version 1.0.1:** PS Pen & Desktop befindet sich in der Beta. Das Plugin ist für Tests und Rückmeldungen gedacht. Vor dem Einsatz mit wichtigen Spielständen bitte eine Sicherung anlegen.
+**Beta-Version 1.0.2:** PS Pen & Desktop befindet sich in der Beta. Das Plugin ist für Tests und Rückmeldungen gedacht. Vor dem Einsatz mit wichtigen Spielständen bitte eine Sicherung anlegen.
 
 PS Pen & Desktop gibt Spielleitungen Werkzeuge an die Hand, um eigene Pen-and-Paper-Welten und Kampagnen auf WordPress oder ClassicPress zu verwalten. Es schreibt weder ein bestimmtes Regelwerk noch eine Geschichte vor.
 
@@ -24,6 +24,8 @@ Funktionen umfassen:
 * Konfigurierbare Charakterbögen, Attribute, Ressourcen, Ausrüstung und Zustände.
 * Integrierte Würfelwürfe mit geschütztem Spielprotokoll.
 * Szenen, Kapitel, Handouts, NPCs, Begegnungen und vorbereitete Abenteuer.
+* Programmierbare Universumsphysik mit wiederverwendbaren Physikregeln, Ereignisauslösern und einem gemeinsamen Symbolindex.
+* Spieltisch mit optionaler Karte, Gruppenmarkierungen und interaktiven Erzählungen.
 * Freigaben und getrennte Verwaltungsansichten für Spielleitung und Spieler.
 * Spielrunden, Solo- und Gruppenabenteuer sowie optionale Wirtschaft und Handel.
 * Frontend-Spielbereich, der unabhängig vom verwendeten Theme nutzbar ist.
@@ -57,7 +59,7 @@ Nein. Grundlegende Kampagnen-, Regel-, Würfel- und Abenteuerfunktionen arbeiten
 
 = Ist das Plugin bereits für produktive Spielstände vorgesehen? =
 
-Die Version 1.0.1 ist eine Beta. Vor dem Testen und vor Änderungen an wichtigen Spielständen wird eine aktuelle Sicherung empfohlen.
+Die Version 1.0.2 ist eine Beta. Vor dem Testen und vor Änderungen an wichtigen Spielständen wird eine aktuelle Sicherung empfohlen.
 
 == Changelog ==
 
@@ -71,7 +73,7 @@ Die Version 1.0.1 ist eine Beta. Vor dem Testen und vor Änderungen an wichtigen
 * Responsive Universumsnavigation mit Symbolen und zugänglichen Beschriftungen ergänzt; auf schmalen Bildschirmen öffnet ein Menü die kompakten Symbole.
 * Universumskapitel mit Schlagwörtern angelegt und Kampagnen organisatorisch zugeordnet, ohne deren Inhalte oder Mitgliedschaften zu verändern.
 * Bestiariumsvorlagen können in der Kampagne vorgeschlagen oder direkt veröffentlicht werden; die Freigabe ist unabhängig von der Itemfreigabe einstellbar.
-* Universumsphysik mit bearbeitbaren Ereignis-Tags und Auslöservorlagen, Tag- und Wertvergleichen sowie einer Makroübersicht ergänzt. Zahlenfelder und erlaubte Würfel lassen sich als Rechenschritte auswählen; die allgemeine Tag-Engine ist noch nicht vollständig.
+* Universumsphysik mit bearbeitbaren Ereignis-Tags und Auslöservorlagen, Tag- und Wertvergleichen sowie einer Regelübersicht ergänzt. Zahlenfelder und erlaubte Würfel lassen sich als Rechenschritte auswählen.
 * Physikübersicht um Suche, Statusfilter, Vorlagenbeschreibungen und Pflichtbeschreibung für bearbeitete Regeln erweitert; ältere Regeln bleiben lesbar. Fehlgeschlagene Speichervorgänge werden im Editor angezeigt.
 * Physikregeln können zusätzlich als strukturierter Text bearbeitet werden; Auswahlvorschläge, Prüfungen und Kommentare ergänzen die bestehenden Bausteine. Die Verarbeitung bleibt auf die bereits angeschlossenen Regeltypen beschränkt.
 * Bearbeitbare Startentwürfe für Heilung und Angriff ergänzen einfache Figurenwirkungen; das betroffene Feld wird ausdrücklich gewählt.
@@ -79,6 +81,14 @@ Die Version 1.0.1 ist eine Beta. Vor dem Testen und vor Änderungen an wichtigen
 * Auslöser können alle erforderlichen, mindestens eines von alternativen und ausgeschlossene Tags gleichzeitig prüfen; bestehende Auslöserfassungen bleiben gültig.
 * Eintragsfilter für Gegenstände und Bestiariumsreaktionen verwenden stabile Vorlagen-Tags. Ältere Gegenstandsexemplare können ihre Identität bei eindeutiger Herkunft zur Laufzeit auflösen; mehrdeutige Zuordnungen werden abgelehnt.
 * Neue Belege für ausgelassene Gegenstandsphysik enthalten die geprüfte Regelfassung und den Filterkontext. Ältere Belege bleiben lesbar.
+* Gemeinsame Engine um einen Symbolindex mit stabilen Kennungen für Tags, Kategorien, Quellen und Physikregeln sowie um verschachtelte, wiederverwendbare Regelabläufe erweitert.
+* Physikregeln für Gegenstandsnutzung, NPC-Reaktionen, Erzählungsauswahl und Kartenereignisse angebunden; Vorschauen, Wirkungen und Belege verwenden die bestehende Engine.
+* Geltung automatischer Universumsregeln für das gesamte Universum, ausgewählte Kapitel oder die Auswahl in Kampagnen konfigurierbar gemacht. Runden- und Kampagnenregeln lassen sich am Spieltisch inline bearbeiten.
+* Universumsspezifische Zeitrechnung und zeitabhängige Physikabläufe ergänzt.
+* Spieltisch mit Inline-Charakterbearbeitung und Freigaben, Inventaraktionen, Regelhandbuch und Physikgenerator ausgebaut. Optionaler PS-Chat bleibt auf der Spielfläche erreichbar.
+* Szenen um neutrale Fläche, Bild- und interaktiven Kartenmodus, getrennte Rasteroptionen, vorbereitbare Gruppenmarkierungen und einstellbare Kartenhinweise erweitert. Tischvorlagen und Akzentfarbe sind pro Universum wählbar.
+* Erzähltexte am Tisch mit Auswahlmöglichkeiten und optionalen Antworten ergänzt; Texte lassen sich in der Spielleitermappe oder im Universumskatalog zur Wiederverwendung sichern.
+* Fehlerbehandlung und Integrationstests für Physik, Spieltisch, Freigaben, Kataloge und Sicherungen erweitert. Ein vollständiger Mehrspieler-Livetest steht noch aus.
 
 = 1.0.1 =
 * Plugin in PS Pen & Desktop umbenannt; bestehende technische Kennungen und Shortcodes bleiben erhalten.

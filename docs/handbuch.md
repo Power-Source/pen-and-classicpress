@@ -1,6 +1,6 @@
 # PS Pen & Desktop – Pluginhandbuch
 
-Stand: Version 1.0.1 (Beta) · 2. Dezember 2026.
+Stand: Version 1.0.2 (Beta).
 
 Das Handbuch beschreibt den vorhandenen Funktionsumfang. Die Abbildungen stammen aus der [Demokampagne](demokampagne.md) und gesonderten Prüfwelten; ihre Namen und Regeln sind Beispiele. Für geplante Funktionen siehe die [Roadmap](../ROADMAP.md).
 
@@ -15,7 +15,8 @@ Wähle ein Thema. Jede Seite enthält einen Rückweg zur Übersicht und Links zu
 ## Regeln und Spielen
 
 - <a id="4-regeln-und-charakterfelder"></a>[Regeln und Charakterfelder](handbuch/04-regeln-charakterfelder.md)
-- [Universumsphysik: Formeln und manuelle Regeln](handbuch/25-universumsphysik.md)
+- [Universumsphysik und Physikregeln](handbuch/25-universumsphysik.md)
+- [Erzählungen am Spieltisch](handbuch/26-erzaehlungen.md)
 - <a id="5-charaktere-und-freigaben"></a>[Charaktere und Freigaben](handbuch/05-charaktere-freigaben.md)
 - <a id="6-würfeln"></a>[Würfeln](handbuch/06-wuerfeln.md)
 - <a id="7-ressourcen-verwalten"></a>[Ressourcen verwalten](handbuch/07-ressourcen.md)

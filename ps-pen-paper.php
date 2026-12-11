@@ -3,7 +3,7 @@
  * Plugin Name: PS Pen & Desktop
  * Plugin URI: https://psource.eimen.net/psource/ps-pen-desktop/
  * Description: Ein universeller Baukasten für Pen-and-Paper-Kampagnen.
- * Version: 1.0.1
+ * Version: 1.0.2
  * Author: PSOURCE
  * Text Domain: ps-pen-paper
  * Domain Path: /languages

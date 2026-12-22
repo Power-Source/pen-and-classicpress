@@ -37,6 +37,8 @@ try {
 	$menu_slugs = array_column( $GLOBALS['submenu']['ps-pen-paper'], 2 );
 	$check( in_array( 'ps-pen-paper-universe-' . $world_a, $menu_slugs, true ) &&
 		in_array( 'ps-pen-paper-universe-' . $world_b, $menu_slugs, true ), 'Managed universes did not get WordPress submenu entries.' );
+	$check( ! in_array( 'ps-pen-paper-campaigns', $menu_slugs, true ) &&
+		! in_array( 'ps-pen-paper-characters', $menu_slugs, true ), 'Cross-universe directories appeared in the main menu.' );
 	$world_hook = get_plugin_page_hookname( 'ps-pen-paper-universe-' . $world_a, 'ps-pen-paper' );
 	ps_pen_paper_enqueue_admin_assets( $world_hook );
 	$check( wp_style_is( 'ps-pen-paper-equipment', 'enqueued' ) && wp_script_is( 'ps-pen-paper-admin', 'enqueued' ),
@@ -45,11 +47,22 @@ try {
 	$check( is_int( $campaign_a ), 'Campaign A failed.' ); $scopes[] = $campaign_a;
 	add_post_meta( $campaign_a, '_pspp_gm', (string) $users['gm'] );
 	$check( ! is_wp_error( ps_pen_paper_link_new_campaign( $campaign_a, $world_a, '1' ) ), 'Campaign A association failed.' );
+	foreach ( array( $world_a => 'Hero A', $world_b => 'Hero B' ) as $world_id => $name ) {
+		$rules = ps_pen_paper_save_rules( $world_id, array( 'name' => 'Rules', 'description' => '', 'dice' => array( '6' ), 'fields' => array() ), '0' );
+		$check( ! is_wp_error( $rules ), 'Character rules fixture failed.' );
+		$character = ps_pen_paper_save_character( $world_id, 0, $users['gm'], array( 'name' => $name, 'values' => array() ), '0', '1' );
+		$check( is_int( $character ), 'Character fixture failed.' );
+	}
+	ob_start();
+	try { ps_pen_paper_render_dashboard(); $dashboard = ob_get_contents(); }
+	finally { ob_end_clean(); }
+	$check( false !== strpos( $dashboard, 'Settings world A' ) && false !== strpos( $dashboard, 'Settings world B' ),
+		'Dashboard did not show managed universes.' );
 	ob_start();
 	try { ps_pen_paper_render_universe_characters( ps_pen_paper_get_universe( $world_a ), 0 ); $workspace = ob_get_contents(); }
 	finally { ob_end_clean(); }
 	$workspace_dom = $xpath( $workspace );
-	$check( 8 === $workspace_dom->query( '//nav[@aria-label="Universumsbereiche"]/a[@title and svg[@aria-hidden="true"] and span[@class="pspp-universe-nav-label"]]' )->length,
+	$check( 9 === $workspace_dom->query( '//nav[@aria-label="Universumsbereiche"]/a[@title and svg[@aria-hidden="true"] and span[@class="pspp-universe-nav-label"]]' )->length,
 		'Universe navigation icons or accessible labels are missing.' );
 	$toolbar = '//*[@class="pspp-universe-toolbar"]';
 	$check( 1 === $workspace_dom->query( $toolbar . '//button[@data-universe-menu-toggle]' )->length &&
@@ -64,12 +77,18 @@ try {
 		1 === $workspace_dom->query( '//*[@data-universe-tab="bestiary"]' )->length &&
 		1 === $workspace_dom->query( '//*[@data-universe-tab="physics"]' )->length &&
 		1 === $workspace_dom->query( '//*[@data-universe-tab="chapters"]' )->length &&
+		1 === $workspace_dom->query( '//*[@data-universe-tab="characters"]' )->length &&
 		1 === $workspace_dom->query( '//*[@data-universe-tab="rules"]' )->length &&
 		1 === $workspace_dom->query( '//*[@data-universe-tab="tools"]' )->length &&
-		1 === $workspace_dom->query( '//*[@data-universe-panel="overview"]//a[text()="Campaign A"]' )->length &&
+		1 === $workspace_dom->query( '//*[@data-universe-panel="overview"]//a[contains(@href, "#pspp-universe-chapters")]' )->length &&
 		1 === $workspace_dom->query( '//*[@data-universe-panel="chapters"]//a[text()="Campaign A"]' )->length &&
 		1 === $workspace_dom->query( '//*[@data-universe-panel="settings"]//form[input[@name="pspp_settings_return" and @value="workspace"]]//input[@name="universe[name]"]' )->length,
 		'Universe overview, tabs or settings were not rendered.' );
+	$check( 1 === $workspace_dom->query( '//*[@data-universe-panel="characters"]//a[text()="Hero A"]' )->length &&
+		0 === $workspace_dom->query( '//*[@data-universe-panel="characters"]//a[text()="Hero B"]' )->length &&
+		1 === $workspace_dom->query( '//*[@data-universe-panel="chapters"]//form[.//input[@name="pspp_operation" and @value="create"]]//select[@name="universe_id"]/option[@value="' . $world_a . '"]' )->length &&
+		0 === $workspace_dom->query( '//*[@data-universe-panel="chapters"]//form[.//input[@name="pspp_operation" and @value="create"]]//select[@name="universe_id"]/option[@value="' . $world_b . '"]' )->length,
+		'Universe character list or campaign creation was not scoped to the current world.' );
 	$policy_form = '//*[@data-universe-settings]//form[.//input[@name="policy[max_characters]"]]';
 	$check( 6 === $workspace_dom->query( '//*[@data-settings-nav]/button[@data-settings-tab]' )->length &&
 		1 === $workspace_dom->query( $policy_form . '//*[@data-settings-panel="characters"]//input[@name="policy[max_characters]"]' )->length &&
@@ -188,6 +207,12 @@ try {
 	add_post_meta( $player_campaign, '_pspp_gm', (string) $users['other'] ); add_post_meta( $player_campaign, '_pspp_player', (string) $users['gm'] );
 	$check( ! is_wp_error( ps_pen_paper_link_new_campaign( $player_campaign, $world_c, '1' ) ), 'Player campaign association failed.' );
 	wp_set_current_user( $users['gm'] );
+	ob_start();
+	try { ps_pen_paper_render_dashboard(); $dashboard = ob_get_contents(); }
+	finally { ob_end_clean(); }
+	$check( false !== strpos( $dashboard, 'Legacy fixture' ) && false !== strpos( $dashboard, 'Shared campaign' ) &&
+		false === strpos( $dashboard, 'WORLD_SECRET' ) && false === strpos( $dashboard, 'Private runtime round' ),
+		'Dashboard lost accessible legacy or external campaigns, or exposed private world data.' );
 	foreach ( array( $page, 0 ) as $page_id ) {
 		$html = $capture( $page_id ); $dom = $xpath( $html );
 		$group_a = '//details[@data-settings-universe="' . $world_a . '"]';

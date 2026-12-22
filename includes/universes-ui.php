@@ -128,6 +128,12 @@ function ps_pen_paper_render_universe_chapters( $universe, $document, $campaigns
 	<details class="pspp-fold"><summary><?php esc_html_e( 'Neues Universumskapitel', 'ps-pen-paper' ); ?></summary>
 		<?php ps_pen_paper_render_universe_chapter_form( $universe, $document, $page_id, '', array( 'name' => '', 'tags' => array() ) ); ?>
 	</details>
+	<?php if ( ps_pen_paper_can_create_campaign() ) : ?>
+		<details class="pspp-fold"><summary><?php esc_html_e( 'Neue Kampagne in diesem Universum', 'ps-pen-paper' ); ?></summary>
+			<p><?php esc_html_e( 'Nach dem Erstellen kannst du die Kampagne hier einem Kapitel zuordnen.', 'ps-pen-paper' ); ?></p>
+			<?php ps_pen_paper_render_campaign_create_form( $page_id, $universe->ID ); ?>
+		</details>
+	<?php endif; ?>
 	<?php ps_pen_paper_render_physics_applicability( $universe, $document, $page_id ); ?>
 	<h4><?php esc_html_e( 'Kampagnen einem Kapitel zuordnen', 'ps-pen-paper' ); ?></h4>
 	<p><?php esc_html_e( 'Eine Zuordnung ändert weder Kampagneninhalte noch Mitgliedschaften. Nur Kampagnen, die du auch verwalten darfst, können hier umsortiert werden.', 'ps-pen-paper' ); ?></p>

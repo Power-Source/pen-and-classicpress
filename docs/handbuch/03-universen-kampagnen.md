@@ -15,7 +15,7 @@
 - [Als Spieler anmelden und einen Bogen erstellen](#als-spieler-anmelden-und-einen-bogen-erstellen)
 - [Gäste, Vorschau und Beitrittsanfragen](#gäste-vorschau-und-beitrittsanfragen)
 
-Unter **Pen & Desktop → Kampagnen** im Backend oder unter **Kampagnen**
+Unter **Pen & Desktop → Universum → Kapitel & Kampagnen** im Backend oder unter **Kampagnen**
 im Frontend-Spielbereich:
 
 1. Als Website-Administrator eine Kampagne erstellen oder einem Benutzer die
@@ -49,12 +49,12 @@ Frühere Mitgliedschaftsänderungen werden nicht nachträglich eingetragen.
 
 ### Übersichtliche Verwaltungsbereiche
 
-Im Backend unter **Pen & Desktop** und im Frontend nach dem Wechsel zu **Spielleitung**:
+Im Backend unter **Pen & Desktop**:
 
-- **Übersicht:** Orientierung und Erklärung des Einstiegs.
+- **Übersicht:** verwaltbare Universen und Einstieg in die Game-Lounge.
 - **Universen:** Welten, Regelvorlagen und Basisbögen verwalten; Kampagnen zuordnen.
-- **Kampagnen:** Runde wählen oder mit Erstellberechtigung im Backend und Frontend anlegen.
-- **Charakterverwaltung:** eigene und als Spielleitung verwaltbare Bögen finden.
+- **Kapitel & Kampagnen:** im jeweiligen Universum Kapitel verwalten und Kampagnen anlegen oder zuordnen. Neue Kampagnen stehen zunächst unter **Ohne Kapitel**.
+- **Charakterverwaltung:** im jeweiligen Universum sichtbare Basis- und Kampagnenbögen finden.
 - **Einstellungen:** Universum aufklappen und dessen Welt, Farben,
   Charaktervorgaben sowie Währung und Handel verwalten. Unter
   **Kampagneneinstellungen** eine zugehörige Kampagne auswählen und öffnen;
@@ -63,13 +63,18 @@ Im Backend unter **Pen & Desktop** und im Frontend nach dem Wechsel zu **Spielle
   gesondert zur ausdrücklichen Zuordnung. Globale Erstellberechtigungen bleiben
   im Backend.
 
+Ältere Kampagnen ohne Universum sowie zugängliche Kampagnen in nicht selbst
+verwalteten Universen bleiben auf der Übersicht gesondert erreichbar. Im
+Frontend stehen unter **Spielleitung** zusätzlich die bisherigen
+universenübergreifenden Kampagnen- und Charakteransichten zur Verfügung.
+
 Jedes verwaltbare Universum erhält im Backend einen eigenen Untermenüpunkt
 unter **Pen & Desktop**. Alternativ unter **Universen** beim gewünschten
 Universum **Universum öffnen** wählen. Im Backend führen die Bereichslinks
 zu eigenen Verwaltungsseiten; im Frontend wechseln sie zwischen den
-Bereichen **Übersicht**, **Kapitel & Kampagnen**, **Itemkatalog**,
+Bereichen **Übersicht**, **Kapitel & Kampagnen**, **Charakterverwaltung**, **Itemkatalog**,
 **Bestiarium**, **Regelwerk & Basisbögen**, **Weltwerkzeuge** und
-**Einstellungen**. Die Übersicht zeigt sichtbare Kampagnen und
+**Einstellungen**. Die Übersicht zählt sichtbare Kampagnen und
 Spielrunden; offene Spielrunden umfassen wartende, aktive und pausierte Runden.
 Die Kataloge zeigen Karten mit Such- und Filtermöglichkeiten, keine
 tabellarische Ansicht.
@@ -111,9 +116,11 @@ Mitgliedschaften noch die Kapitel innerhalb einer Kampagne.
 ### Universum anlegen und Kampagnen zuordnen
 
 Neue Kampagnen benötigen immer ein vorhandenes Universum: zuerst unter
-**Universen** die Welt erstellen, danach im Kampagnenformular diese Welt wählen.
-Ist genau ein verwaltbares Universum vorhanden, wird es automatisch zugeordnet;
-bei mehreren ist eine ausdrückliche Auswahl erforderlich.
+**Universen** die Welt erstellen, danach im Universum unter **Kapitel &
+Kampagnen** eine Kampagne anlegen und bei Bedarf einem Kapitel zuordnen.
+Im Universum ist dieses bereits ausgewählt; im allgemeinen Kampagnenformular
+wird bei genau einem verwaltbaren Universum automatisch zugeordnet, bei
+mehreren ist eine ausdrückliche Auswahl erforderlich.
 Ohne verwaltbares Universum führt der Einstieg direkt zur Welterstellung.
 Ältere, unzugeordnete Kampagnen werden nicht automatisch verändert; ihre
 Zuordnung erfolgt bewusst über die folgende Vorschau.

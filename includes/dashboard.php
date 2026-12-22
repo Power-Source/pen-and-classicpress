@@ -21,9 +21,11 @@ function ps_pen_paper_dashboard_url( $section, $page_id = 0 ) {
 }
 
 function ps_pen_paper_render_dashboard_navigation( $page_id = 0 ) {
+	$sections = array( 'overview' => __( 'Übersicht', 'ps-pen-paper' ), 'universes' => __( 'Universen', 'ps-pen-paper' ), 'campaigns' => __( 'Kampagnen', 'ps-pen-paper' ), 'characters' => __( 'Charakterverwaltung', 'ps-pen-paper' ), 'settings' => __( 'Einstellungen', 'ps-pen-paper' ) );
+	if ( ! $page_id ) { unset( $sections['campaigns'], $sections['characters'] ); }
 	?>
 	<nav class="pspp-navigation" aria-label="<?php esc_attr_e( 'Verwaltungsbereiche', 'ps-pen-paper' ); ?>">
-		<?php foreach ( array( 'overview' => __( 'Übersicht', 'ps-pen-paper' ), 'universes' => __( 'Universen', 'ps-pen-paper' ), 'campaigns' => __( 'Kampagnen', 'ps-pen-paper' ), 'characters' => __( 'Charakterverwaltung', 'ps-pen-paper' ), 'settings' => __( 'Einstellungen', 'ps-pen-paper' ) ) as $section => $label ) : ?>
+		<?php foreach ( $sections as $section => $label ) : ?>
 			<a href="<?php echo esc_url( ps_pen_paper_dashboard_url( $section, $page_id ) ); ?>"><?php echo esc_html( $label ); ?></a>
 		<?php endforeach; ?>
 	</nav>
@@ -33,19 +35,65 @@ function ps_pen_paper_render_dashboard_navigation( $page_id = 0 ) {
 function ps_pen_paper_render_dashboard( $page_id = 0 ) {
 	?>
 	<h2><?php esc_html_e( 'Vorbereiten & verwalten', 'ps-pen-paper' ); ?></h2>
+	<p><?php esc_html_e( 'Öffne ein Universum, um seine Kapitel, Kampagnen und Charaktere zu verwalten.', 'ps-pen-paper' ); ?></p>
+	<div class="pspp-grid">
+	<?php foreach ( ps_pen_paper_get_universes() as $universe ) :
+		if ( ! ps_pen_paper_can_manage_universe( $universe ) ) { continue; }
+		$document = ps_pen_paper_universe_document( $universe->ID );
+		if ( is_wp_error( $document ) ) { echo '<p role="alert">' . esc_html( $document->get_error_message() ) . '</p>'; continue; }
+		?>
+		<article class="pspp-card">
+			<h3><?php echo esc_html( $document['name'] ); ?></h3>
+			<p><?php echo esc_html( sprintf( __( 'Kapitel: %d', 'ps-pen-paper' ), count( $document['chapters'] ?? array() ) ) ); ?></p>
+			<p><a class="button button-primary" href="<?php echo esc_url( ps_pen_paper_universe_url( $universe->ID, $page_id ) ); ?>"><?php esc_html_e( 'Universum öffnen', 'ps-pen-paper' ); ?></a></p>
+		</article>
+	<?php endforeach; ?>
+	</div>
+	<p><a href="<?php echo esc_url( ps_pen_paper_dashboard_url( 'universes', $page_id ) ); ?>"><?php esc_html_e( 'Universen verwalten oder ein Universum erstellen', 'ps-pen-paper' ); ?></a></p>
+	<?php if ( ! $page_id ) : ?>
+		<?php $other_campaigns = array(); ?>
+		<?php foreach ( ps_pen_paper_get_campaigns() as $campaign ) :
+			if ( ! ps_pen_paper_can_view_campaign( $campaign ) ) { continue; }
+			$link = ps_pen_paper_get_universe_link( $campaign->ID );
+			if ( is_wp_error( $link ) ) {
+				echo '<p role="alert">' . esc_html( $link->get_error_message() ) . '</p>';
+				$other_campaigns[] = $campaign;
+				continue;
+			}
+			$universe = $link['universe_id'] ? ps_pen_paper_get_universe( $link['universe_id'] ) : null;
+			if ( ! $universe || ! ps_pen_paper_can_manage_universe( $universe ) ) { $other_campaigns[] = $campaign; }
+		endforeach; ?>
+		<?php if ( $other_campaigns ) : ?>
+			<h3><?php esc_html_e( 'Weitere zugängliche Kampagnen', 'ps-pen-paper' ); ?></h3>
+			<p><?php esc_html_e( 'Hier findest du ältere Kampagnen ohne Universum sowie Kampagnen in Universen, die du nicht selbst verwaltest.', 'ps-pen-paper' ); ?></p>
+			<ul><?php foreach ( $other_campaigns as $campaign ) : ?><li><a href="<?php echo esc_url( ps_pen_paper_admin_url( $campaign->ID ) ); ?>"><?php echo esc_html( $campaign->post_title ); ?></a></li><?php endforeach; ?></ul>
+			<p><a href="<?php echo esc_url( ps_pen_paper_dashboard_url( 'universes' ) ); ?>"><?php esc_html_e( 'Universumszuordnung prüfen', 'ps-pen-paper' ); ?></a></p>
+		<?php endif; ?>
+	<?php endif; ?>
 	<?php $game_page = ps_pen_paper_find_frontend_page( $page_id ); ?>
 	<?php if ( $game_page ) : ?><p><a href="<?php echo esc_url( remove_query_arg( 'pspp_view', ps_pen_paper_game_url( $game_page->ID ) ) ); ?>"><?php esc_html_e( 'Zur Game-Lounge', 'ps-pen-paper' ); ?></a></p><?php endif; ?>
 	<?php ps_pen_paper_render_booking_agenda( $game_page ? $game_page->ID : 0 ); ?>
 	<?php
 }
 
-function ps_pen_paper_render_character_library( $page_id = 0 ) {
+function ps_pen_paper_render_character_library( $page_id = 0, $universe_id = 0 ) {
 	?>
 	<h2><?php esc_html_e( 'Charakterverwaltung', 'ps-pen-paper' ); ?></h2>
-	<p><?php esc_html_e( 'Hier erscheinen deine eigenen Kampagnenbögen sowie die Bögen der Kampagnen und Universen, die du leitest. Administratoren sehen alle Bögen dieser Website. Basisbögen werden durch die Universumsleitung verwaltet.', 'ps-pen-paper' ); ?></p>
+	<p><?php echo esc_html( $universe_id
+		? __( 'Hier erscheinen die für dich sichtbaren Basis- und Kampagnenbögen dieses Universums. Basisbögen werden durch die Universumsleitung verwaltet.', 'ps-pen-paper' )
+		: __( 'Hier erscheinen deine eigenen Kampagnenbögen sowie die Bögen der Kampagnen und Universen, die du leitest. Administratoren sehen alle Bögen dieser Website. Basisbögen werden durch die Universumsleitung verwaltet.', 'ps-pen-paper' ) ); ?></p>
 	<div class="pspp-grid">
 		<?php $found = false; ?>
 		<?php foreach ( array_merge( ps_pen_paper_get_campaigns(), ps_pen_paper_get_universes() ) as $campaign ) : ?>
+			<?php if ( $universe_id ) {
+				if ( 'pspp_universe' === $campaign->post_type ) {
+					if ( (int) $campaign->ID !== (int) $universe_id ) { continue; }
+				} else {
+					$link = ps_pen_paper_get_universe_link( $campaign->ID );
+					if ( is_wp_error( $link ) ) { echo '<p role="alert">' . esc_html( $link->get_error_message() ) . '</p>'; continue; }
+					if ( (int) $link['universe_id'] !== (int) $universe_id ) { continue; }
+				}
+			} ?>
 			<?php foreach ( ps_pen_paper_get_characters( $campaign ) as $character ) :
 				$state = ps_pen_paper_character_state( $campaign, $character );
 				if ( is_wp_error( $state ) ) {

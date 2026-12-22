@@ -21,6 +21,7 @@ function ps_pen_paper_universe_sections() {
 	return array(
 		'overview' => array( 'anchor' => 'pspp-universe-overview', 'label' => __( 'Übersicht', 'ps-pen-paper' ) ),
 		'chapters' => array( 'anchor' => 'pspp-universe-chapters', 'label' => __( 'Kapitel & Kampagnen', 'ps-pen-paper' ) ),
+		'characters' => array( 'anchor' => 'pspp-universe-characters', 'label' => __( 'Charakterverwaltung', 'ps-pen-paper' ) ),
 		'items' => array( 'anchor' => 'pspp-equipment', 'label' => __( 'Itemkatalog', 'ps-pen-paper' ) ),
 		'bestiary' => array( 'anchor' => 'pspp-npcs', 'label' => __( 'Bestiarium', 'ps-pen-paper' ) ),
 		'physics' => array( 'anchor' => 'pspp-universe-physics', 'label' => __( 'Universumsphysik', 'ps-pen-paper' ) ),
@@ -34,6 +35,7 @@ function ps_pen_paper_universe_section_icon( $section ) {
 	$icons = array(
 		'overview' => '<path d="M3 11 12 3l9 8v9h-6v-6H9v6H3z"/>',
 		'chapters' => '<path d="M12 6c-3-2-6-2-9-1v14c3-1 6-1 9 1m0-14c3-2 6-2 9-1v14c-3-1-6-1-9 1m0-14v14"/>',
+		'characters' => '<circle cx="12" cy="8" r="4"/><path d="M4 21v-1a8 8 0 0 1 16 0v1"/>',
 		'items' => '<path d="M5 8h14l2 12H3L5 8zm4 0V6a3 3 0 0 1 6 0v2"/>',
 		'bestiary' => '<circle cx="7" cy="7" r="2"/><circle cx="12" cy="5" r="2"/><circle cx="17" cy="7" r="2"/><path d="M7 16c0-2 2-4 5-4s5 2 5 4c0 3-2 4-5 3-3 1-5 0-5-3z"/>',
 		'physics' => '<circle cx="12" cy="12" r="2"/><ellipse cx="12" cy="12" rx="9" ry="4"/><ellipse cx="12" cy="12" rx="4" ry="9"/>',
@@ -293,18 +295,18 @@ function ps_pen_paper_render_universe_characters( $universe, $page_id ) {
 				<li><?php echo esc_html( sprintf( __( 'Offene Spielrunden: %d', 'ps-pen-paper' ), $round_counts['active'] ) ); ?></li>
 				<li><?php echo esc_html( sprintf( __( 'Abgeschlossene Spielrunden: %d', 'ps-pen-paper' ), $round_counts['completed'] ) ); ?></li>
 			</ul><?php endif; ?>
-			<h3><?php esc_html_e( 'Kampagnen & Abenteuer', 'ps-pen-paper' ); ?></h3>
-			<?php if ( ! $campaigns ) : ?><p><?php esc_html_e( 'Keine sichtbaren Kampagnen zugeordnet.', 'ps-pen-paper' ); ?></p><?php endif; ?>
-			<ul>
-				<?php foreach ( $campaigns as $campaign ) : ?>
-					<li><a href="<?php echo esc_url( ps_pen_paper_universe_campaign_url( $campaign, $page_id ) ); ?>"><?php echo esc_html( $campaign->post_title ); ?></a></li>
-				<?php endforeach; ?>
-			</ul>
+			<p><a class="button" href="<?php echo esc_url( ps_pen_paper_universe_url( $universe->ID, $page_id, 0, 'chapters' ) . '#pspp-universe-chapters' ); ?>"><?php esc_html_e( 'Kapitel & Kampagnen öffnen', 'ps-pen-paper' ); ?></a>
+			<a class="button" href="<?php echo esc_url( ps_pen_paper_universe_url( $universe->ID, $page_id, 0, 'characters' ) . '#pspp-universe-characters' ); ?>"><?php esc_html_e( 'Charakterverwaltung öffnen', 'ps-pen-paper' ); ?></a></p>
 		</div>
 		<?php endif; ?>
 		<?php if ( ! $admin_workspace || 'chapters' === $section ) : ?>
 		<div id="pspp-universe-chapters" data-universe-panel="chapters">
 			<?php ps_pen_paper_render_universe_chapters( $universe, $document, $campaigns, $page_id ); ?>
+		</div>
+		<?php endif; ?>
+		<?php if ( ! $admin_workspace || 'characters' === $section ) : ?>
+		<div id="pspp-universe-characters" data-universe-panel="characters">
+			<?php ps_pen_paper_render_character_library( $page_id, $universe->ID ); ?>
 		</div>
 		<?php endif; ?>
 		<?php if ( ! $admin_workspace || 'settings' === $section ) : ?>

@@ -14,7 +14,8 @@ function ps_pen_paper_register_admin_menu() {
 		'dashicons-book-alt'
 	);
 	foreach ( ps_pen_paper_admin_sections() as $slug => $label ) {
-		add_submenu_page( 'ps-pen-paper', $label, $label, 'read', $slug, 'ps_pen_paper_render_admin_page' );
+		$parent = in_array( $slug, array( 'ps-pen-paper-campaigns', 'ps-pen-paper-characters' ), true ) ? '' : 'ps-pen-paper';
+		add_submenu_page( $parent, $label, $label, 'read', $slug, 'ps_pen_paper_render_admin_page' );
 	}
 	$GLOBALS['pspp_universe_admin_hooks'] = array();
 	foreach ( ps_pen_paper_get_universes() as $universe ) {
@@ -32,7 +33,8 @@ function ps_pen_paper_register_admin_menu() {
 function ps_pen_paper_enqueue_admin_assets( $hook ) {
 	$hooks = array( 'toplevel_page_ps-pen-paper' );
 	foreach ( array_keys( ps_pen_paper_admin_sections() ) as $slug ) {
-		$hooks[] = get_plugin_page_hookname( $slug, 'ps-pen-paper' );
+		$parent = in_array( $slug, array( 'ps-pen-paper-campaigns', 'ps-pen-paper-characters' ), true ) ? '' : 'ps-pen-paper';
+		$hooks[] = get_plugin_page_hookname( $slug, $parent );
 	}
 	$hooks = array_merge( $hooks, $GLOBALS['pspp_universe_admin_hooks'] ?? array() );
 	if ( ! in_array( $hook, $hooks, true ) ) {
@@ -532,7 +534,12 @@ function ps_pen_paper_render_admin_page() {
 		<?php ps_pen_paper_render_notice(); ?>
 		<?php ps_pen_paper_render_dashboard_navigation(); ?>
 		<?php if ( $campaign ) : ?>
-			<p class="pspp-navigation"><a href="<?php echo esc_url( ps_pen_paper_admin_url() ); ?>"><?php esc_html_e( '← Alle Kampagnen', 'ps-pen-paper' ); ?></a></p>
+			<?php $universe_link = ps_pen_paper_get_universe_link( $campaign->ID ); ?>
+			<?php if ( is_wp_error( $universe_link ) ) : ?>
+				<p role="alert"><?php echo esc_html( $universe_link->get_error_message() ); ?></p>
+			<?php endif; ?>
+			<?php $universe = ! is_wp_error( $universe_link ) && $universe_link['universe_id'] ? ps_pen_paper_get_universe( $universe_link['universe_id'] ) : null; ?>
+			<p class="pspp-navigation"><a href="<?php echo esc_url( $universe && ps_pen_paper_can_manage_universe( $universe ) ? ps_pen_paper_universe_url( $universe->ID, 0, 0, 'chapters' ) : ps_pen_paper_admin_url() ); ?>"><?php esc_html_e( '← Zurück zur Übersicht', 'ps-pen-paper' ); ?></a></p>
 			<?php ps_pen_paper_render_campaign( $campaign ); ?>
 		<?php elseif ( isset( $_GET['page'] ) && 'ps-pen-paper-universes' === $_GET['page'] ) : ?>
 			<div class="pspp-game"><?php ps_pen_paper_render_universes(); ?></div>
@@ -573,10 +580,11 @@ function ps_pen_paper_render_campaign_list() {
 	<?php
 }
 
-function ps_pen_paper_render_campaign_create_form( $page_id = 0 ) {
+function ps_pen_paper_render_campaign_create_form( $page_id = 0, $universe_id = 0 ) {
 	if ( ! ps_pen_paper_can_create_campaign() ) { return; }
 	$universes = array();
 	foreach ( ps_pen_paper_get_universes() as $universe ) {
+		if ( $universe_id && (int) $universe->ID !== (int) $universe_id ) { continue; }
 		$document = ps_pen_paper_universe_document( $universe->ID );
 		if ( is_wp_error( $document ) ) { echo '<p role="alert">' . esc_html( $document->get_error_message() ) . '</p>'; }
 		else { $universes[ $universe->ID ] = $document['name']; }

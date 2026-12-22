@@ -26,6 +26,19 @@ function ps_pen_paper_get_campaign( $campaign_id ) {
 		return null;
 	}
 	if ( ! ps_pen_paper_scope_observe( $campaign->ID ) ) { return null; }
+	$round = ps_pen_paper_play_round( (int) $campaign->ID );
+	if ( is_wp_error( $round ) ) { error_log( 'PS Pen & Paper: invalid play round lifecycle.' ); return null; }
+	if ( $round ) {
+		$source = ps_pen_paper_record_post( $round['source_id'] );
+		if ( ! $source || 'pspp_campaign' !== $source->post_type || 'private' !== $source->post_status ||
+			'' !== get_post_meta( $source->ID, '_pspp_play_round', true ) ||
+			! ps_pen_paper_campaign_lifecycle_visible( $source, get_current_user_id() ) ) { return null; }
+	}
+	if ( ! ps_pen_paper_campaign_lifecycle_visible( $campaign, get_current_user_id(), $round ? $source : null ) ) { return null; }
+	if ( ! ps_pen_paper_campaign_universe_visible( $campaign, get_current_user_id(), $round ? $source : null ) ||
+		( $round && ! ps_pen_paper_campaign_universe_visible( $source, get_current_user_id() ) ) ) { return null; }
+	if ( ! ps_pen_paper_campaign_chapter_visible( $campaign, get_current_user_id(), $round ? $source : null ) ||
+		( $round && ! ps_pen_paper_campaign_chapter_visible( $source, get_current_user_id() ) ) ) { return null; }
 	return $campaign;
 }
 
@@ -95,7 +108,9 @@ function ps_pen_paper_get_campaigns() {
 	}
 	$args['meta_query'] = array( 'relation' => 'AND', array( 'key' => '_pspp_play_round', 'compare' => 'NOT EXISTS' ),
 		$args['meta_query'] ?? array() );
-	return get_posts( $args );
+	return array_values( array_filter( get_posts( $args ), static function ( $campaign ) {
+		return (bool) ps_pen_paper_get_campaign( (int) $campaign->ID );
+	} ) );
 }
 
 function ps_pen_paper_membership_revision( $campaign_id ) {

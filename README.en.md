@@ -34,6 +34,9 @@ installed and does not define a required game system.
 
 - Organize campaigns under universes. Every new campaign requires a universe;
   if you manage exactly one universe, it is assigned automatically.
+- In the admin dashboard, open a universe to manage its chapters, campaigns,
+  and visible characters. Unassigned and otherwise accessible campaigns remain
+  reachable from the overview.
 - Keep campaign membership, permissions, and chat access separate from
   universe membership and management.
 - Build system-independent rules with custom character fields, attributes,

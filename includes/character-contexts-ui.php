@@ -255,6 +255,7 @@ function ps_pen_paper_render_universe_characters( $universe, $page_id ) {
 	?>
 	<h2><?php echo esc_html( $document['name'] ); ?></h2>
 	<p><a href="<?php echo esc_url( ps_pen_paper_dashboard_url( 'universes', $page_id ) ); ?>"><?php esc_html_e( 'Zur Universumsübersicht', 'ps-pen-paper' ); ?></a></p>
+	<?php ps_pen_paper_render_universe_lifecycle( $universe, $document, $page_id ); ?>
 	<?php if ( $character_id ) : ?>
 		<?php ps_pen_paper_render_characters( $universe, $character_id, $page_id ); ?>
 	<?php else : ?>

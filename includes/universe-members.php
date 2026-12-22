@@ -121,6 +121,11 @@ function ps_pen_paper_profile_invitations() {
 	$result = array( 'received' => array(), 'approvals' => array(), 'sent' => array(), 'errors' => array() );
 	if ( ! ps_pen_paper_can_access_site() ) { return $result; }
 	foreach ( get_posts( array( 'post_type' => array( 'pspp_universe', 'pspp_campaign' ), 'post_status' => 'private', 'posts_per_page' => -1 ) ) as $scope ) {
+		if ( 'pspp_campaign' === $scope->post_type && ! ps_pen_paper_get_campaign( (int) $scope->ID ) ) { continue; }
+		if ( 'pspp_universe' === $scope->post_type && ! ps_pen_paper_can_manage_universe( $scope ) ) {
+			$lifecycle = ps_pen_paper_universe_lifecycle( (int) $scope->ID );
+			if ( is_wp_error( $lifecycle ) || 'active' !== $lifecycle['status'] ) { continue; }
+		}
 		$state = ps_pen_paper_member_invitations( $scope->ID );
 		$is_gm = ps_pen_paper_can_manage_character_scope( $scope );
 		if ( is_wp_error( $state ) ) { if ( $is_gm ) { $result['errors'][] = $state->get_error_message(); } continue; }

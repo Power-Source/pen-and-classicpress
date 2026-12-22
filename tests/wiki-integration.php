@@ -371,8 +371,18 @@ try {
 	$npc_wiki_input['wiki_article'] = 'detach'; $npc_wiki_input['name'] = 'Entkoppeltes Wesen';
 	$check( $linked_npc === ps_pen_paper_save_npc( $universe, $linked_npc, $npc_wiki_input, '1' ) &&
 		array() === ps_pen_paper_entity_tags( ps_pen_paper_get_npc( $universe, $linked_npc )['npc'] ), 'Detached bestiary entry retained Wiki-derived tags.' );
+	$original_item = get_post_meta( $linked_item, '_pspp_item', true );
+	$broken_item = $original_item;
+	$broken_item['item']['wiki']['url'] = home_url( '/?psource_wiki=missing-' . wp_generate_uuid4() );
+	update_post_meta( $linked_item, '_pspp_item', $broken_item );
+	$articles_before = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $wpdb->posts WHERE post_type = %s", 'psource_wiki' ) );
 	$policy = ps_pen_paper_wiki_sync_default(); $policy['items'] = 'publish';
 	$check( true === ps_pen_paper_configure_wiki_sync( $universe, $policy, '7', 'confirmed' ), 'Enable explicit publication for Wiki-first source.' );
+	ps_pen_paper_wiki_sync_tick( $u );
+	$check( get_post_meta( $u, '_pspp_wiki_sync_error', true ) && get_post_meta( $u, '_pspp_wiki_sync_dirty', true ) &&
+		$articles_before === (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $wpdb->posts WHERE post_type = %s", 'psource_wiki' ) ),
+		'An unresolved Wiki source was silently duplicated or its retry job was lost.' );
+	update_post_meta( $linked_item, '_pspp_item', $original_item );
 	ps_pen_paper_wiki_sync_tick( $u );
 	$managed_source = get_post_meta( $native, '_pspp_wiki_managed', true );
 	$check( ps_pen_paper_valid_wiki_managed_state( $managed_source ) && 'item:' . $linked_item === $managed_source['owner'][2] &&

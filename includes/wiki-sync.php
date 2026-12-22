@@ -39,7 +39,9 @@ function ps_pen_paper_configure_wiki_sync( $universe, $policy, $revision, $confi
 
 function ps_pen_paper_wiki_sync_queue( $scope_id, $key, $before, $after ) {
 	if ( ! in_array( $key, array( '_pspp_wiki', '_pspp_rulebook', '_pspp_item', '_pspp_npc', '_pspp_character', '_pspp_universe_link', '_pspp_rules', '_pspp_universe' ), true ) ) { return true; }
-	if ( '_pspp_universe' === $key && ( $before['physics_symbols'] ?? array() ) === ( $after['physics_symbols'] ?? array() ) ) { return true; }
+	if ( '_pspp_universe' === $key && ( $before['physics_symbols'] ?? array() ) === ( $after['physics_symbols'] ?? array() ) &&
+		( $before['chapters'] ?? array() ) === ( $after['chapters'] ?? array() ) &&
+		( $before['lifecycle'] ?? array() ) === ( $after['lifecycle'] ?? array() ) ) { return true; }
 	$scope = ps_pen_paper_record_post( $scope_id );
 	if ( ! $scope ) { return ps_pen_paper_wiki_sync_error(); }
 	$link = 'pspp_universe' === $scope->post_type ? array( 'universe_id' => (int) $scope_id ) : ps_pen_paper_get_universe_link( $scope_id );
@@ -104,6 +106,8 @@ function ps_pen_paper_wiki_sync_sources( $universe, $scopes, $policy ) {
 	$sources = array();
 	$document = ps_pen_paper_universe_document( (int) $universe->ID );
 	if ( is_wp_error( $document ) ) { return $document; }
+	$lifecycle = $document['lifecycle'] ?? array( 'status' => 'active', 'children' => '' );
+	if ( 'draft' === $lifecycle['status'] || ( 'trash' === $lifecycle['status'] && 'trash' === $lifecycle['children'] ) ) { return array(); }
 	$symbols = ps_pen_paper_physics_symbol_registry_lookup( $document['physics_symbols'] ?? array() );
 	$add = static function ( $scope_id, $key, $domain, $name, $text, $properties, $category, $paths ) use ( &$sources ) {
 		$identity = $scope_id . ':' . $key;
@@ -114,6 +118,26 @@ function ps_pen_paper_wiki_sync_sources( $universe, $scopes, $policy ) {
 	};
 	if ( 'off' !== $policy['rules'] ) {
 		foreach ( $scopes as $scope_id ) {
+			if ( (int) $scope_id !== (int) $universe->ID ) {
+				$lifecycle = ps_pen_paper_campaign_lifecycle( (int) $scope_id );
+				if ( is_wp_error( $lifecycle ) ) { return $lifecycle; }
+				if ( 'active' !== $lifecycle['status'] ) { continue; }
+				$campaign = ps_pen_paper_record_post( (int) $scope_id );
+				if ( ! $campaign || 'pspp_campaign' !== $campaign->post_type ) { return ps_pen_paper_wiki_sync_error(); }
+				$chapter_status = ps_pen_paper_campaign_chapter_status( $campaign );
+				if ( is_wp_error( $chapter_status ) ) { return $chapter_status; }
+				if ( 'active' !== $chapter_status ) { continue; }
+				$round = ps_pen_paper_play_round( (int) $scope_id );
+				if ( is_wp_error( $round ) ) { return $round; }
+				if ( $round ) {
+					$source = ps_pen_paper_record_post( $round['source_id'] );
+					if ( ! $source || 'pspp_campaign' !== $source->post_type || 'private' !== $source->post_status ) { return ps_pen_paper_wiki_sync_error(); }
+					$source_state = ps_pen_paper_campaign_lifecycle( (int) $source->ID );
+					$source_chapter = ps_pen_paper_campaign_chapter_status( $source );
+					if ( is_wp_error( $source_state ) || is_wp_error( $source_chapter ) ) { return is_wp_error( $source_state ) ? $source_state : $source_chapter; }
+					if ( 'active' !== $source_state['status'] || 'active' !== $source_chapter ) { continue; }
+				}
+			}
 			$book = ps_pen_paper_rulebook_document( $scope_id );
 			if ( is_wp_error( $book ) ) { return $book; }
 			foreach ( $book['entries'] as $id => $entry ) {
@@ -316,7 +340,16 @@ function ps_pen_paper_wiki_adopt_sources( $universe, $config, $sources, &$articl
 			if ( ! isset( $record[ $kind ]['wiki'] ) ) { continue; }
 			$url = $record[ $kind ]['wiki']['url'];
 			$id = url_to_postid( $url );
-			if ( ! $id ) { continue; }
+			if ( ! $id ) {
+				$query = wp_parse_url( $url, PHP_URL_QUERY );
+				$args = array();
+				if ( is_string( $query ) ) { parse_str( $query, $args ); }
+				if ( isset( $args['psource_wiki'] ) && is_string( $args['psource_wiki'] ) ) {
+					$candidate = get_page_by_path( $args['psource_wiki'], OBJECT, 'psource_wiki' );
+					if ( $candidate && get_permalink( $candidate ) === $url ) { $id = (int) $candidate->ID; }
+				}
+			}
+			if ( ! $id ) { return ps_pen_paper_wiki_sync_error(); }
 			if ( (int) $wpdb->get_var( $wpdb->prepare( "SELECT ID FROM $wpdb->posts WHERE ID=%d FOR UPDATE", $id ) ) !== $id ) { return ps_pen_paper_wiki_sync_error(); }
 			clean_post_cache( $id );
 			$binding = array( 'universe_id' => (int) $universe->ID, 'config' => $config );

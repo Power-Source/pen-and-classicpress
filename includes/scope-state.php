@@ -32,10 +32,15 @@ function ps_pen_paper_scope_observe( $id, $reset = false ) {
 	return $epochs[ $id ] === $epoch;
 }
 
+function ps_pen_paper_scope_lock_name( $id ) {
+	global $wpdb;
+	return 'pspp_scope_' . md5( DB_NAME . ':' . $wpdb->posts . ':' . (int) $id );
+}
+
 function ps_pen_paper_scope_lock( $id, $callback ) {
 	global $wpdb;
 	static $active = array();
-	$name = 'pspp_scope_' . md5( DB_NAME . ':' . $wpdb->posts . ':' . (int) $id );
+	$name = ps_pen_paper_scope_lock_name( $id );
 	if ( isset( $active[ $name ] ) ) { return $callback(); }
 	$locked = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s,0)', $name ) );
 	if ( '1' !== $locked ) {

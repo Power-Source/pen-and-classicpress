@@ -18,6 +18,7 @@ function ps_pen_paper_lounge_data() {
 	}
 	foreach ( get_posts( array( 'post_type' => 'pspp_campaign', 'post_status' => 'private', 'posts_per_page' => -1, 'orderby' => 'title', 'order' => 'ASC',
 		'meta_query' => array( array( 'key' => '_pspp_play_round', 'compare' => 'NOT EXISTS' ) ) ) ) as $campaign ) {
+		if ( ! ps_pen_paper_get_campaign( (int) $campaign->ID ) ) { continue; }
 		$accessible = ps_pen_paper_can_view_campaign( $campaign );
 		if ( ! $accessible && ! isset( $invited[ $campaign->ID ] ) ) { continue; }
 		$link = ps_pen_paper_get_universe_link( $campaign->ID );

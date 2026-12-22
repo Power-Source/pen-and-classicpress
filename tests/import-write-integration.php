@@ -156,6 +156,15 @@ try {
 	wp_update_post( array( 'ID' => $target, 'post_title' => 'Changed after confirmation' ) );
 	$check( is_wp_error( ps_pen_paper_restore_campaign( $changed[0], $changed[1], false, 'private' ) ), 'Changed target accepted an obsolete confirmation.' );
 	$check( $archive['payload_sha256'] === ps_pen_paper_export_campaign( $source, 'local' )['payload_sha256'], 'Restoration changed source campaign.' );
+	$assert_result( ps_pen_paper_change_campaign_lifecycle( $source, 'draft', '0' ), 'Draft fixture failed' );
+	$draft_archive = $assert_result( ps_pen_paper_export_campaign( $source, 'local' ), 'Draft export failed' );
+	$draft_copy = $preview( $encode( $draft_archive ), 'copy' );
+	$draft_restored = $assert_result( ps_pen_paper_restore_campaign( $draft_copy[0], $draft_copy[1], false, 'private' ), 'Draft restore failed' );
+	$check( 'draft' === ps_pen_paper_campaign_lifecycle( $draft_restored['campaign_id'] )['status'], 'Restore lost the draft status.' );
+	wp_set_current_user( $users['player'] );
+	$check( ! ps_pen_paper_get_campaign( $draft_restored['campaign_id'] ), 'Restored draft became visible to a player.' );
+	wp_set_current_user( $users['gm'] );
+	$assert_result( ps_pen_paper_change_campaign_lifecycle( $source, 'publish', '1' ), 'Draft fixture could not be released' );
 
 	$unknown = $archive;
 	foreach ( $unknown['payload']['records'] as &$record ) {

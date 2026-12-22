@@ -14,6 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 require_once __DIR__ . '/includes/scope-state.php';
+require_once __DIR__ . '/includes/campaign-lifecycle.php';
 require_once __DIR__ . '/includes/campaigns.php';
 require_once __DIR__ . '/includes/rules.php';
 require_once __DIR__ . '/includes/rules-inheritance.php';
@@ -86,6 +87,7 @@ require_once __DIR__ . '/includes/universe-help.php';
 require_once __DIR__ . '/includes/universe-toolbar.php';
 require_once __DIR__ . '/includes/dashboard.php';
 require_once __DIR__ . '/includes/export.php';
+require_once __DIR__ . '/includes/permanent-delete.php';
 require_once __DIR__ . '/includes/import.php';
 require_once __DIR__ . '/includes/import-documents.php';
 require_once __DIR__ . '/includes/import-prepare.php';

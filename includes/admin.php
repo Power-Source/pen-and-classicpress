@@ -155,6 +155,28 @@ function ps_pen_paper_handle_admin_action() {
 		if ( is_wp_error( $epoch ) || $epoch !== ps_pen_paper_posted_text( 'pspp_scope_epoch' ) ) {
 			ps_pen_paper_fail( __( 'Die Runde wurde inzwischen wiederhergestellt. Alte Eingaben wurden nicht übernommen. Bitte lade die Seite neu.', 'ps-pen-paper' ) );
 		}
+		if ( 'change_campaign_lifecycle' === $operation ) {
+			if ( isset( $_POST['pspp_frontend_page'] ) && ! ps_pen_paper_frontend_page( $page_id ) ) {
+				ps_pen_paper_fail( __( 'Die Spielbereich-Seite ist nicht mehr verfügbar.', 'ps-pen-paper' ) );
+			}
+			check_admin_referer( 'pspp_campaign_' . $scope_id );
+			$action = ps_pen_paper_posted_text( 'lifecycle_action' );
+			if ( 'delete' === $action ) {
+				$result = ps_pen_paper_permanently_delete( $scope_id, 'pspp_campaign', ps_pen_paper_posted_text( 'lifecycle_revision' ),
+					ps_pen_paper_posted_text( 'lifecycle_confirmation' ), false, 'confirmed' === ps_pen_paper_posted_text( 'delete_backups' ),
+					'confirmed' === ps_pen_paper_posted_text( 'detach_wiki' ), 'confirmed' === ps_pen_paper_posted_text( 'preserve_chat' ) );
+				if ( is_wp_error( $result ) ) { ps_pen_paper_fail( $result->get_error_message() ); }
+				wp_safe_redirect( $page_id ? ps_pen_paper_dashboard_url( 'universes', $page_id ) : admin_url( 'admin.php?page=ps-pen-paper-universes' ) );
+				exit;
+			}
+			if ( 'trash' === $action && 'confirmed' !== ps_pen_paper_posted_text( 'lifecycle_confirmation' ) ) {
+				ps_pen_paper_fail( __( 'Bitte bestätige das Verschieben in den Papierkorb.', 'ps-pen-paper' ) );
+			}
+			$result = ps_pen_paper_change_campaign_lifecycle( $scope_id, $action, ps_pen_paper_posted_text( 'lifecycle_revision' ) );
+			if ( is_wp_error( $result ) ) { ps_pen_paper_fail( $result->get_error_message() ); }
+			wp_safe_redirect( $page_id ? ps_pen_paper_game_url( $page_id, $scope_id ) . '#pspp-settings' : ps_pen_paper_admin_url( $scope_id ) );
+			exit;
+		}
 	}
 	if ( in_array( $operation, array( 'save_play_options', 'create_play_round', 'begin_solo_play', 'begin_group_play', 'change_play_round' ), true ) ) { ps_pen_paper_handle_play_action( $operation, $page_id, $scope_id ); }
 	if ( 'change_booking_link' === $operation ) { ps_pen_paper_handle_booking_action( $page_id, $scope_id ); }
@@ -201,7 +223,8 @@ function ps_pen_paper_handle_admin_action() {
 	if ( in_array( $operation, array( 'save_universe', 'link_universe' ), true ) ) {
 		ps_pen_paper_handle_universe_action( $operation );
 	}
-	if ( in_array( $operation, array( 'save_universe_chapter', 'set_campaign_chapter' ), true ) ) {
+	if ( 'change_universe_lifecycle' === $operation ) { ps_pen_paper_handle_universe_lifecycle_action(); }
+	if ( in_array( $operation, array( 'save_universe_chapter', 'set_campaign_chapter', 'change_universe_chapter_lifecycle' ), true ) ) {
 		ps_pen_paper_handle_universe_chapter_action( $operation );
 	}
 	if ( in_array( $operation, array( 'save_physics_applicability', 'save_campaign_rule_selection', 'promote_physics_rule' ), true ) ) {
@@ -688,6 +711,10 @@ function ps_pen_paper_render_campaign( $campaign ) {
 
 function ps_pen_paper_render_campaign_settings( $campaign, $page_id = 0 ) {
 	if ( ! ps_pen_paper_can_manage_campaign( $campaign ) ) { return; }
+	$lifecycle = ps_pen_paper_campaign_lifecycle( (int) $campaign->ID );
+	if ( is_wp_error( $lifecycle ) ) { ps_pen_paper_fail( $lifecycle->get_error_message() ); }
+	$round = ps_pen_paper_play_round( (int) $campaign->ID );
+	if ( is_wp_error( $round ) ) { ps_pen_paper_fail( $round->get_error_message() ); }
 	?>
 		<?php ps_pen_paper_form_start( 'update', 'pspp_campaign_' . $campaign->ID, $campaign->ID, $page_id ); ?>
 			<p><label for="pspp-title"><?php esc_html_e( 'Name', 'ps-pen-paper' ); ?></label><br>
@@ -697,6 +724,35 @@ function ps_pen_paper_render_campaign_settings( $campaign, $page_id = 0 ) {
 			<p><label class="pspp-check"><input type="checkbox" name="archived" value="1" <?php checked( '1', get_post_meta( $campaign->ID, '_pspp_archived', true ) ); ?>> <?php esc_html_e( 'Kampagne archivieren', 'ps-pen-paper' ); ?></label></p>
 			<?php submit_button( __( 'Kampagne speichern', 'ps-pen-paper' ) ); ?>
 		</form>
+		<h3><?php esc_html_e( 'Kampagnenstatus', 'ps-pen-paper' ); ?></h3>
+		<p><?php
+			$labels = array( 'active' => __( 'Aktiv', 'ps-pen-paper' ), 'draft' => __( 'Entwurf', 'ps-pen-paper' ), 'trash' => __( 'Papierkorb', 'ps-pen-paper' ) );
+			echo esc_html( $labels[ $lifecycle['status'] ] );
+		?></p>
+		<p><?php esc_html_e( 'Entwürfe und Kampagnen im Papierkorb sind nur für die Kampagnenleitung und die Administration sichtbar. Zugehörige Spielrunden sind für Spieler ebenfalls nicht verfügbar.', 'ps-pen-paper' ); ?></p>
+		<?php
+		$actions = 'trash' === $lifecycle['status'] ? array( 'restore' => __( 'Wiederherstellen', 'ps-pen-paper' ), 'delete' => __( 'Endgültig löschen', 'ps-pen-paper' ) ) :
+			array( 'active' === $lifecycle['status'] ? 'draft' : 'publish' => 'active' === $lifecycle['status'] ? __( 'Als Entwurf zurückziehen', 'ps-pen-paper' ) : __( 'Freigeben', 'ps-pen-paper' ),
+				'trash' => __( 'In den Papierkorb verschieben', 'ps-pen-paper' ) );
+		if ( $round && 'trash' !== $lifecycle['status'] ) { $actions = array(); }
+		foreach ( $actions as $action => $label ) :
+			ps_pen_paper_form_start( 'change_campaign_lifecycle', 'pspp_campaign_' . $campaign->ID, $campaign->ID, $page_id );
+			?>
+			<input type="hidden" name="lifecycle_revision" value="<?php echo esc_attr( $lifecycle['revision'] ); ?>">
+			<input type="hidden" name="lifecycle_action" value="<?php echo esc_attr( $action ); ?>">
+			<?php if ( 'trash' === $action ) : ?>
+				<label><input type="checkbox" name="lifecycle_confirmation" value="confirmed" required> <?php esc_html_e( 'Ich möchte diese Kampagne in den Papierkorb verschieben.', 'ps-pen-paper' ); ?></label>
+			<?php elseif ( 'delete' === $action ) : ?>
+				<p role="alert"><?php esc_html_e( 'Die endgültige Löschung ist noch nicht für produktive Daten freigegeben: Die Abstimmung mit PS Chat und anderen Erweiterungen ist nicht abgeschlossen.', 'ps-pen-paper' ); ?></p>
+				<p><?php esc_html_e( 'Alle zugehörigen Spielrunden und ihre internen Spielstände werden ebenfalls unwiderruflich gelöscht. PS-Wiki-Artikel, PS-Events-Termine und Benutzerkonten bleiben erhalten.', 'ps-pen-paper' ); ?></p>
+				<p><label><input type="checkbox" name="delete_backups" value="confirmed"> <?php esc_html_e( 'Auch geschützte Wiederherstellungssicherungen dieser Inhalte endgültig löschen.', 'ps-pen-paper' ); ?></label></p>
+				<p><label><input type="checkbox" name="detach_wiki" value="confirmed"> <?php esc_html_e( 'Verknüpfungen zu PS-Wiki-Artikeln lösen; die Artikel und ihre Inhalte bleiben im Wiki erhalten und werden nicht weiter synchronisiert.', 'ps-pen-paper' ); ?></label></p>
+				<p><label><input type="checkbox" name="preserve_chat" value="confirmed"> <?php esc_html_e( 'Zugehörige Chatverläufe und Dateien in PS Chat behalten. Sie werden nicht gelöscht und sind danach nicht mehr über diesen Spieltisch erreichbar.', 'ps-pen-paper' ); ?></label></p>
+				<label><input type="checkbox" name="lifecycle_confirmation" value="confirmed" required> <?php esc_html_e( 'Ich bestätige das endgültige Löschen einschließlich aller zugehörigen Spielrunden und Spielstände.', 'ps-pen-paper' ); ?></label>
+			<?php endif; ?>
+			<button type="submit"><?php echo esc_html( $label ); ?></button>
+			</form>
+		<?php endforeach; ?>
 	<?php
 }
 

@@ -39,10 +39,13 @@ zugeordnet sind; Administratoren können alle Kampagnen verwalten.
 Netzwerk-Superadmins haben diesen Zugriff auch ohne Mitgliedschaft auf der
 jeweiligen Unterwebsite, einschließlich privater Bögen, Protokolle und Chat.
 
-Die Verwaltung ist in **Übersicht**, **Universen**, **Kampagnen**, **Charakterverwaltung**
-und **Einstellungen** getrennt. Dieselben Bereiche sind im Frontend erreichbar;
-der Spieltisch ist davon getrennt. Die Charakterverwaltung zeigt nur eigene
-beziehungsweise als Spielleitung verwaltbare Bögen.
+Im Backend führt die Übersicht zu den Universen. Dort liegen **Kapitel &
+Kampagnen** und die **Charakterverwaltung** des jeweiligen Universums.
+Ältere Kampagnen ohne Universum sowie zugängliche Kampagnen in nicht selbst
+verwalteten Universen bleiben auf der Übersicht erreichbar. Im Frontend sind
+zusätzlich universenübergreifende Sammelansichten verfügbar; der Spieltisch
+ist davon getrennt. Die Charakterverwaltung zeigt nur eigene beziehungsweise
+als Spielleitung verwaltbare Bögen.
 
 Mitglieder müssen bereits Benutzer dieser Website sein. Spielleitungen und
 berechtigte Spieler können sie einladen; Annahme und gegebenenfalls Freigabe

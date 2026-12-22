@@ -26,6 +26,19 @@ function ps_pen_paper_physics_rule_active( $id, $applicability, $chapter, $selec
 	return 'chapters' === $entry['mode'] ? '' !== $chapter && in_array( $chapter, $entry['chapters'], true ) : in_array( $id, $selection, true );
 }
 
+function ps_pen_paper_chapter_rule_changes( $document, $from, $to ) {
+	$changes = array();
+	foreach ( $document['physics_applicability'] ?? array() as $id => $entry ) {
+		if ( 'chapters' !== $entry['mode'] ) { continue; }
+		$before = ps_pen_paper_physics_rule_active( $id, $document['physics_applicability'], $from, array() );
+		$after = ps_pen_paper_physics_rule_active( $id, $document['physics_applicability'], $to, array() );
+		if ( $before !== $after ) {
+			$changes[] = array( 'name' => $document['physics_programs'][ $id ]['name'], 'active' => $after );
+		}
+	}
+	return $changes;
+}
+
 function ps_pen_paper_physics_selection( $campaign_id ) {
 	$local = ps_pen_paper_scoped_physics( $campaign_id );
 	return is_wp_error( $local ) ? $local : ( $local['selection'] ?? array() );

@@ -255,6 +255,17 @@ function ps_pen_paper_is_universe_member( $universe, $user_id = null ) {
 	$user = ps_pen_paper_site_user( $user_id );
 	if ( ! $universe || ! $user || ! user_can( $user, 'read' ) ) { return false; }
 	if ( (int) $universe->post_author === $user_id || ( $user_id === get_current_user_id() && ps_pen_paper_can_manage_universe( $universe ) ) ) { return true; }
+	$lifecycle = ps_pen_paper_universe_lifecycle( (int) $universe->ID );
+	if ( is_wp_error( $lifecycle ) ) { return false; }
+	if ( 'active' !== $lifecycle['status'] ) {
+		foreach ( get_posts( array( 'post_type' => 'pspp_campaign', 'post_status' => 'private', 'posts_per_page' => -1 ) ) as $campaign ) {
+			$link = ps_pen_paper_get_universe_link( (int) $campaign->ID );
+			if ( is_wp_error( $link ) || $link['universe_id'] !== (int) $universe->ID ) { continue; }
+			$role = ps_pen_paper_campaign_role( $campaign, $user_id );
+			if ( 'gm' === $role || ( 'trash' === $lifecycle['status'] && 'keep' === $lifecycle['children'] && $role ) ) { return true; }
+		}
+		return false;
+	}
 	$members = ps_pen_paper_universe_members( $universe->ID );
 	if ( ! is_wp_error( $members ) && in_array( $user_id, $members['users'], true ) ) { return true; }
 	foreach ( get_posts( array( 'post_type' => 'pspp_campaign', 'post_status' => 'private', 'posts_per_page' => -1 ) ) as $campaign ) {
@@ -267,6 +278,8 @@ function ps_pen_paper_is_universe_member( $universe, $user_id = null ) {
 function ps_pen_paper_can_use_universe_characters( $universe ) {
 	if ( ! ps_pen_paper_can_access_site() || ! $universe ) { return false; }
 	if ( ps_pen_paper_can_manage_universe( $universe ) || ps_pen_paper_is_universe_member( $universe ) ) { return true; }
+	$lifecycle = ps_pen_paper_universe_lifecycle( (int) $universe->ID );
+	if ( is_wp_error( $lifecycle ) || 'active' !== $lifecycle['status'] ) { return false; }
 	// An owner may still read their preserved sheets after membership changes.
 	if ( get_posts( array( 'post_type' => 'pspp_character', 'post_status' => 'private', 'post_parent' => $universe->ID,
 		'author' => get_current_user_id(), 'posts_per_page' => 1, 'fields' => 'ids' ) ) ) { return true; }
@@ -324,7 +337,7 @@ function ps_pen_paper_create_own_universe_character( $universe_id, $input, $rule
 	$result = ps_pen_paper_atomic_event( $universe_id, function () use ( $universe_id, $input, $rules_revision, &$created_id ) {
 		$universe = ps_pen_paper_get_universe( $universe_id );
 		$policy = $universe ? ps_pen_paper_character_policy( $universe_id ) : null;
-		if ( ! ps_pen_paper_can_access_site() || ! $universe || is_wp_error( $policy ) ||
+		if ( ! ps_pen_paper_can_access_site() || ! $universe || ! ps_pen_paper_can_use_universe_characters( $universe ) || is_wp_error( $policy ) ||
 			( ! ps_pen_paper_is_universe_member( $universe ) && 'site' !== $policy['creation_access'] ) ) {
 			return new WP_Error( 'forbidden', __( 'Du darfst in diesem Universum keinen neuen Charakter erstellen.', 'ps-pen-paper' ) );
 		}

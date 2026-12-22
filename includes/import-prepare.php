@@ -12,7 +12,7 @@ function ps_pen_paper_prepare_import_known_meta() {
 	return array(
 		'_pspp_condition_policy', '_pspp_physics', '_pspp_rulebook',
 		'_pspp_play_result',
-		'_pspp_gm', '_pspp_player', '_pspp_access', '_pspp_membership', '_pspp_archived', '_pspp_rules',
+		'_pspp_gm', '_pspp_player', '_pspp_access', '_pspp_membership', '_pspp_archived', '_pspp_rules', '_pspp_campaign_lifecycle',
 		'_pspp_universe_link', '_pspp_universe', '_pspp_turn', '_pspp_scene_selection', '_pspp_backdrop',
 		'_pspp_style', '_pspp_sheet_style', '_pspp_equipment_schema', '_pspp_currency', '_pspp_wallet',
 		'_pspp_trade_policy', '_pspp_character', '_pspp_gear', '_pspp_portrait', '_pspp_event', '_pspp_roll',
@@ -29,7 +29,7 @@ function ps_pen_paper_prepare_import_known_meta() {
 }
 
 function ps_pen_paper_prepare_import_type_meta() {
-	$campaign = array( '_pspp_condition_policy', '_pspp_physics', '_pspp_rulebook', '_pspp_gm', '_pspp_player', '_pspp_access', '_pspp_membership', '_pspp_archived',
+	$campaign = array( '_pspp_condition_policy', '_pspp_physics', '_pspp_rulebook', '_pspp_gm', '_pspp_player', '_pspp_access', '_pspp_membership', '_pspp_archived', '_pspp_campaign_lifecycle',
 		'_pspp_rules', '_pspp_invitations', '_pspp_wiki_links', '_pspp_universe_link', '_pspp_turn', '_pspp_scene_selection', '_pspp_backdrop',
 		'_pspp_style', '_pspp_sheet_style', '_pspp_equipment_schema', '_pspp_currency', '_pspp_trade_policy',
 		'_pspp_import_epoch', '_pspp_import_receipt', '_pspp_import_backup', '_pspp_import_archive', '_pspp_member_invitations', '_pspp_game_round', '_pspp_item_action_policy',
@@ -365,6 +365,7 @@ function ps_pen_paper_prepare_import_event_snapshot_valid( $kind, $snapshot, $ev
 	if ( ! is_array( $snapshot ) ) { return false; }
 	$document_key = array(
 		'rules_saved' => '_pspp_rules', 'access_saved' => '_pspp_access', 'universe_saved' => '_pspp_universe',
+		'campaign_lifecycle_saved' => '_pspp_campaign_lifecycle',
 		'universe_linked' => '_pspp_universe_link', 'turn_changed' => '_pspp_turn',
 		'character_created' => '_pspp_character', 'character_saved' => '_pspp_character',
 		'character_requested' => '_pspp_character', 'character_approved' => '_pspp_character',
@@ -393,6 +394,9 @@ function ps_pen_paper_prepare_import_event_snapshot_valid( $kind, $snapshot, $ev
 	);
 	if ( ! isset( $document_key[ $kind ] ) ) { return false; }
 	$key = $document_key[ $kind ];
+	if ( '_pspp_campaign_lifecycle' === $key && 0 === ( $snapshot['revision'] ?? -1 ) ) {
+		return $snapshot === ps_pen_paper_campaign_lifecycle_default();
+	}
 	if ( '_pspp_character_policy' === $key && 0 === ( $snapshot['revision'] ?? -1 ) ) {
 		$defaults = ps_pen_paper_character_policy_defaults();
 		$legacy_defaults = $defaults; $legacy_defaults['creation_access'] = 'members';
@@ -562,7 +566,7 @@ function ps_pen_paper_prepare_import_validate_event( $event, $record, $parsed ) 
 		'folio_saved' => 'gm', 'folio_published' => 'gm', 'folio_withdrawn' => 'gm',
 		'portrait_saved' => 'owner', 'sheet_style_saved' => 'gm', 'equipment_schema' => 'gm',
 		'item_saved' => 'gm', 'gear_saved' => 'owner',
-		'invitation_saved' => 'gm', 'wiki_links_saved' => 'gm',
+		'invitation_saved' => 'gm', 'wiki_links_saved' => 'gm', 'campaign_lifecycle_saved' => 'gm',
 		'character_policy_saved' => 'gm', 'member_invitation_saved' => 'gm', 'universe_members_saved' => 'gm',
 		'game_round' => 'group', 'item_action_policy' => 'gm',
 		'play_options' => 'gm', 'play_round' => 'group',
@@ -641,6 +645,7 @@ function ps_pen_paper_prepare_import_validate_event( $event, $record, $parsed ) 
 function ps_pen_paper_prepare_import_validate_known( $key, $value, $record, $parsed ) {
 	$parent_id = $record['parent_id'];
 	switch ( $key ) {
+		case '_pspp_campaign_lifecycle': return ps_pen_paper_valid_campaign_lifecycle( $value ) && $value['revision'] > 0;
 		case '_pspp_physics': return ps_pen_paper_valid_scoped_physics( $value );
 		case '_pspp_rulebook': return ps_pen_paper_valid_rulebook( $value );
 		case '_pspp_condition_policy': return ps_pen_paper_valid_condition_policy( $value );
@@ -651,6 +656,7 @@ function ps_pen_paper_prepare_import_validate_known( $key, $value, $record, $par
 				is_int( $value['revision'] ) && $value['revision'] > 0 && is_string( $value['name'] ) &&
 				'' !== $value['name'] && is_string( $value['description'] ) &&
 				( ! array_key_exists( 'introduction', $value ) || ( is_string( $value['introduction'] ) && strlen( $value['introduction'] ) <= 20000 ) ) &&
+				( ! array_key_exists( 'lifecycle', $value ) || ps_pen_paper_valid_universe_lifecycle( $value['lifecycle'] ) ) &&
 				( ! array_key_exists( 'chapters', $value ) || ps_pen_paper_valid_universe_chapters( $value['chapters'] ) ) &&
 				( ! array_key_exists( 'physics_programs', $value ) || ps_pen_paper_physics_programs_valid( $value['physics_programs'] ) ) &&
 				( ! array_key_exists( 'physics_applicability', $value ) || ps_pen_paper_valid_physics_applicability( $value['physics_applicability'], $value ) ) &&
@@ -911,6 +917,9 @@ function ps_pen_paper_prepare_import_remap_value( $key, &$value, $record, $parse
 		return array( 'key' => '_pspp_join_' . $user, 'value' => $value );
 	}
 	switch ( $key ) {
+		case '_pspp_campaign_lifecycle':
+			if ( 'bind' === $options['universe_mode'] ) { unset( $value['trash_chapter'], $value['trash_universe'] ); }
+			return true;
 		case '_pspp_universe':
 			$import_time = null;
 			if ( 'pspp_universe' === $record['type'] && ! empty( $value['physics_schedules'] ) ) {

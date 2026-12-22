@@ -53,6 +53,9 @@ function ps_pen_paper_handle_access_action( $operation ) {
 }
 
 function ps_pen_paper_render_campaign_preview( $campaign, $page_id ) {
+	if ( ! ps_pen_paper_get_campaign( (int) $campaign->ID ) ) {
+		return ps_pen_paper_frontend_message( __( 'Diese Kampagne ist nicht verfügbar.', 'ps-pen-paper' ) );
+	}
 	$access = ps_pen_paper_get_access( $campaign->ID );
 	$invitations = ps_pen_paper_can_access_site() ? ps_pen_paper_invitations( $campaign->ID ) : null;
 	if ( is_wp_error( $invitations ) ) { return ps_pen_paper_frontend_message( $invitations->get_error_message() ); }

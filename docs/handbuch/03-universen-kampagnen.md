@@ -33,6 +33,47 @@ ist für die Spielleitung bearbeitbar, für Spieler weiterhin nur lesbar.
 Speichern führt zurück in den jeweiligen Frontend-Bereich; ein Backend-Zugang
 ist für diese Vorbereitung nicht erforderlich.
 
+Kampagnenleitungen können eine Kampagne in den Kampagneneinstellungen als Entwurf zurückziehen oder in den Papierkorb verschieben und wiederherstellen. Entwürfe und Papierkorbeinträge sind einschließlich ihrer Spielrunden für Spieler nicht zugänglich. Beim Wiederherstellen bleibt ein vorheriger Entwurfsstatus erhalten. Veröffentlichte Wiki-Artikel aus der Kampagne müssen zuvor zurückgezogen werden.
+
+Eine Kampagne im Papierkorb kann nach gesonderter Bestätigung endgültig gelöscht
+werden. Dabei werden auch ihre Spielrunden und deren interne Spielstände,
+Charaktere, Bilder und Protokolle unwiderruflich entfernt. Ein Universum im
+Papierkorb kann ebenfalls nach gesonderter Bestätigung endgültig gelöscht werden.
+Sind noch Kampagnen oder Spielrunden zugeordnet, müssen sie im Papierkorb liegen
+und ihr Mitlöschen ausdrücklich bestätigt werden. Erhaltene Kampagnen benötigen
+ihr Universum weiterhin; solange sie nicht im Papierkorb liegen, wird dessen
+endgültiges Löschen abgelehnt.
+
+Verknüpfungen zu PS-Wiki-Artikeln können mit einer zusätzlichen Bestätigung
+gelöst werden, wenn du alle betroffenen Artikel bearbeiten darfst. Die Artikel
+und ihre Inhalte bleiben im Wiki erhalten, werden aber nicht mehr synchronisiert.
+Veröffentlichte Wiki-Artikel müssen vor dem Verschieben in den Papierkorb wie
+bisher zurückgezogen werden. Vorhandene Verläufe und Dateien in PS Chat
+blockieren das endgültige Löschen, sofern nicht ausdrücklich bestätigt wird,
+dass sie in PS Chat erhalten bleiben. Der Zugriff über die gelöschten
+Spieltische endet; die Daten selbst werden dabei nicht entfernt.
+Geschützte Wiederherstellungssicherungen können ebenfalls mit einer zusätzlichen
+Bestätigung mitgelöscht werden; dafür ist Zugriff auf jede betroffene Sicherung
+erforderlich. Externe Kommentare und fremde Zuordnungen können das Löschen
+ebenfalls blockieren. PS-Events-Termine und Benutzerkonten werden nicht gelöscht.
+Die Löschung wird bei einem Fehler zurückgerollt, soweit die erforderliche
+Datenbanktransaktion verfügbar ist.
+
+**Wichtige Einschränkung:** Das automatische endgültige Löschen von
+PS-Chat-Verläufen und -Dateien ist noch nicht implementiert. Löschhooks anderer
+Erweiterungen werden aufgerufen; deren Änderungen außerhalb der Datenbank können
+bei einem Fehler nicht zurückgerollt werden.
+
+Auch Universen können als Entwurf zurückgezogen oder nach Bestätigung in den
+Papierkorb verschoben und wiederhergestellt werden. Beim Verschieben kann die
+Universumsleitung wählen, ob zugeordnete Kampagnen und Spielrunden erhalten
+bleiben oder mit in den Papierkorb kommen. Erhaltene Kampagnen können weiterhin
+ihre benötigten Universumsdaten verwenden. Für das Mitverschieben und gemeinsame
+Wiederherstellen sind Verwaltungsrechte für alle betroffenen Kampagnen und
+Spielrunden erforderlich. Ein Entwurf und seine zugeordneten Kampagnen sind nur
+für berechtigte Leitungen und Administratoren sichtbar. Zuvor veröffentlichte
+Wiki-Artikel müssen für einen solchen Rückzug zurückgezogen werden.
+
 Die Kampagnenrolle ist nicht dieselbe wie die WordPress-Benutzerrolle.
 Ein Benutzer kann in einer Kampagne Spielleiter und in einer anderen Spieler
 sein. Der Ersteller bleibt Spielleiter und kann nicht entfernt werden.
@@ -112,6 +153,24 @@ Unter **Kapitel & Kampagnen** lassen sich Universumskapitel mit Namen und
 Schlagwörtern anlegen und sichtbare, selbst verwaltete Kampagnen zuordnen.
 Diese Kapitel dienen der Organisation im Universum und ändern weder
 Mitgliedschaften noch die Kapitel innerhalb einer Kampagne.
+Vor dem Speichern einer geänderten Kapitelzuordnung zeigt eine Vorschau,
+welche kapitelabhängigen Physikregeln dadurch für die automatische Auslösung
+hinzukommen oder wegfallen. Die Änderung muss danach bestätigt werden.
+Auch Spielrunden können einzeln neu zugeordnet werden. Kapitel lassen sich als
+Entwurf zurückziehen, in den Papierkorb verschieben und wiederherstellen.
+Zugeordnete Kampagnen und Spielrunden sind bei einem Entwurf oder Papierkorbeintrag
+nur für ihre Leitungen und Administratoren sichtbar. Bei der Auswahl **Mit in
+den Papierkorb** erhalten sie auch selbst den Papierkorbstatus; beim
+Wiederherstellen des Kapitels wird ihr vorheriger Status wiederhergestellt.
+Bereits einzeln wiederhergestellte oder zuvor unabhängig gelöschte Kampagnen
+bleiben unverändert. Für das Mitlöschen und die gemeinsame Wiederherstellung
+benötigst du Verwaltungsrechte für alle betroffenen Kampagnen und Spielrunden.
+Veröffentlichte Wiki-Artikel der zugeordneten Kampagnen müssen
+vorher zurückgezogen werden. Wer Kampagnen beim Verschieben sichtbar behalten
+möchte, muss zunächst jede Kampagne und Spielrunde ausdrücklich neu zuordnen und
+die jeweilige Vorschau bestätigen. Ein Kapitel im Papierkorb lässt sich nach
+separater Bestätigung endgültig löschen, sobald keine Kampagne oder Spielrunde
+mehr zugeordnet ist und keine Physikregel das Kapitel in ihrer Geltung nennt.
 
 ### Universum anlegen und Kampagnen zuordnen
 

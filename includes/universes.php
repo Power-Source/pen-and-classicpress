@@ -42,12 +42,48 @@ function ps_pen_paper_valid_universe_chapters( $chapters ) {
 	if ( ! is_array( $chapters ) || count( $chapters ) > 100 ) { return false; }
 	foreach ( $chapters as $id => $chapter ) {
 		if ( ! is_string( $id ) || ! wp_is_uuid( $id ) || ! is_array( $chapter ) ||
-			array( 'name', 'tags' ) !== array_keys( $chapter ) || ! is_string( $chapter['name'] ) ||
+			! in_array( array_keys( $chapter ), array( array( 'name', 'tags' ), array( 'name', 'tags', 'lifecycle' ) ), true ) || ! is_string( $chapter['name'] ) ||
 			'' === trim( $chapter['name'] ) || strlen( $chapter['name'] ) > 200 ||
 			sanitize_text_field( $chapter['name'] ) !== $chapter['name'] ||
-			! ps_pen_paper_valid_gallery_tags( $chapter['tags'] ) ) { return false; }
+			! ps_pen_paper_valid_gallery_tags( $chapter['tags'] ) ||
+			( array_key_exists( 'lifecycle', $chapter ) && ! ps_pen_paper_valid_chapter_lifecycle( $chapter['lifecycle'] ) ) ) { return false; }
 	}
 	return true;
+}
+
+function ps_pen_paper_valid_chapter_lifecycle( $state ) {
+	return is_array( $state ) && array( 'status', 'previous' ) === array_keys( $state ) &&
+		in_array( $state['status'], array( 'draft', 'trash' ), true ) &&
+		( 'trash' === $state['status'] ? in_array( $state['previous'], array( 'active', 'draft' ), true ) : '' === $state['previous'] );
+}
+
+function ps_pen_paper_chapter_status( $chapter ) {
+	return $chapter['lifecycle']['status'] ?? 'active';
+}
+
+function ps_pen_paper_valid_universe_lifecycle( $state ) {
+	return is_array( $state ) && array( 'status', 'previous', 'children' ) === array_keys( $state ) &&
+		in_array( $state['status'], array( 'draft', 'trash' ), true ) &&
+		( 'draft' === $state['status'] ? '' === $state['previous'] && 'hide' === $state['children'] :
+			in_array( $state['previous'], array( 'active', 'draft' ), true ) && in_array( $state['children'], array( 'keep', 'trash' ), true ) );
+}
+
+function ps_pen_paper_universe_lifecycle( $universe_id ) {
+	$document = ps_pen_paper_universe_document( $universe_id );
+	return is_wp_error( $document ) ? $document : ( $document['lifecycle'] ?? array( 'status' => 'active', 'previous' => '', 'children' => '' ) );
+}
+
+function ps_pen_paper_campaign_universe_visible( $campaign, $user_id, $authority = null ) {
+	$link = ps_pen_paper_get_universe_link( (int) $campaign->ID );
+	if ( is_wp_error( $link ) ) { error_log( 'PS Pen & Paper: invalid universe link #' . (int) $campaign->ID ); return false; }
+	if ( ! $link['universe_id'] ) { return true; }
+	$universe = ps_pen_paper_get_universe( $link['universe_id'] );
+	$state = $universe ? ps_pen_paper_universe_lifecycle( $link['universe_id'] ) : null;
+	if ( ! $state || is_wp_error( $state ) ) { error_log( 'PS Pen & Paper: unavailable campaign universe #' . (int) $campaign->ID ); return false; }
+	if ( 'active' === $state['status'] || ( 'trash' === $state['status'] && 'keep' === $state['children'] ) ) { return true; }
+	$authority = $authority ?: $campaign;
+	return $user_id > 0 && ( user_can( $user_id, 'manage_options' ) || (int) $authority->post_author === $user_id ||
+		in_array( (string) $user_id, get_post_meta( $authority->ID, '_pspp_gm', false ), true ) );
 }
 
 function ps_pen_paper_valid_physics_symbols( $symbols ) {
@@ -110,6 +146,7 @@ function ps_pen_paper_universe_document( $id ) {
 		! is_int( $document['revision'] ) || $document['revision'] < 1 ||
 		! is_string( $document['name'] ) || '' === $document['name'] || ! is_string( $document['description'] ) ||
 		( array_key_exists( 'introduction', $document ) && ( ! is_string( $document['introduction'] ) || strlen( $document['introduction'] ) > 20000 ) ) ||
+		( array_key_exists( 'lifecycle', $document ) && ! ps_pen_paper_valid_universe_lifecycle( $document['lifecycle'] ) ) ||
 		( array_key_exists( 'chapters', $document ) && ! ps_pen_paper_valid_universe_chapters( $document['chapters'] ) ) ||
 		( array_key_exists( 'physics_programs', $document ) && ! ps_pen_paper_physics_programs_valid( $document['physics_programs'] ) ) ||
 		( array_key_exists( 'physics_applicability', $document ) && ! ps_pen_paper_valid_physics_applicability( $document['physics_applicability'], $document ) ) ||
@@ -152,6 +189,7 @@ function ps_pen_paper_save_universe( $id, $input, $revision ) {
 		$after['introduction'] = sanitize_textarea_field( $input['introduction'] ?? $before['introduction'] );
 	}
 	if ( isset( $before['chapters'] ) ) { $after['chapters'] = $before['chapters']; }
+	if ( isset( $before['lifecycle'] ) ) { $after['lifecycle'] = $before['lifecycle']; }
 	if ( isset( $before['physics_programs'] ) ) { $after['physics_programs'] = $before['physics_programs']; }
 	if ( isset( $before['physics_applicability'] ) ) { $after['physics_applicability'] = $before['physics_applicability']; }
 	if ( isset( $before['physics_triggers'] ) ) { $after['physics_triggers'] = $before['physics_triggers']; }
@@ -199,6 +237,7 @@ function ps_pen_paper_save_universe_chapter( $universe_id, $chapter_id, $name, $
 		$chapters = $before['chapters'] ?? array();
 		if ( '' !== $chapter_id && ! isset( $chapters[ $chapter_id ] ) ) { return new WP_Error( 'invalid_chapter', __( 'Dieses Kapitel ist nicht mehr verfügbar.', 'ps-pen-paper' ) ); }
 		$id = '' === $chapter_id ? wp_generate_uuid4() : $chapter_id;
+		if ( isset( $chapters[ $id ]['lifecycle'] ) ) { $entry['lifecycle'] = $chapters[ $id ]['lifecycle']; }
 		$chapters[ $id ] = $entry;
 		if ( ! ps_pen_paper_valid_universe_chapters( $chapters ) ) { return new WP_Error( 'invalid_chapter', __( 'Bitte prüfe Kapitelname und Schlagwörter.', 'ps-pen-paper' ) ); }
 		$after = $before; $after['revision']++; $after['chapters'] = $chapters;
@@ -228,6 +267,334 @@ function ps_pen_paper_get_universe_link( $campaign_id ) {
 	return $link;
 }
 
+function ps_pen_paper_campaign_chapter_status( $campaign ) {
+	$link = ps_pen_paper_get_universe_link( (int) $campaign->ID );
+	if ( is_wp_error( $link ) ) { return $link; }
+	if ( ! isset( $link['chapter'] ) ) { return 'active'; }
+	$universe = ps_pen_paper_get_universe( $link['universe_id'] );
+	$document = $universe ? ps_pen_paper_universe_document( $link['universe_id'] ) : null;
+	if ( is_wp_error( $document ) ) { return $document; }
+	if ( ! isset( $document['chapters'][ $link['chapter'] ] ) ) {
+		return new WP_Error( 'invalid_chapter', __( 'Das zugeordnete Kapitel ist nicht verfügbar. Bitte prüfe die Zuordnung.', 'ps-pen-paper' ) );
+	}
+	return ps_pen_paper_chapter_status( $document['chapters'][ $link['chapter'] ] );
+}
+
+function ps_pen_paper_campaign_chapter_visible( $campaign, $user_id, $authority = null ) {
+	$status = ps_pen_paper_campaign_chapter_status( $campaign );
+	if ( 'active' === $status ) { return true; }
+	if ( is_wp_error( $status ) ) { error_log( 'PS Pen & Paper: unavailable campaign chapter #' . (int) $campaign->ID ); }
+	$authority = $authority ?: $campaign;
+	return $user_id > 0 && ( user_can( $user_id, 'manage_options' ) ||
+		(int) $authority->post_author === $user_id ||
+		in_array( (string) $user_id, get_post_meta( $authority->ID, '_pspp_gm', false ), true ) );
+}
+
+function ps_pen_paper_universe_is_backup( $campaign_id ) {
+	$backups = get_post_meta( $campaign_id, '_pspp_import_backup', false );
+	if ( ! $backups ) { return false; }
+	if ( 1 !== count( $backups ) || ! is_array( $backups[0] ) || ! isset( $backups[0]['campaign_id'] ) ||
+		! is_int( $backups[0]['campaign_id'] ) || $backups[0]['campaign_id'] < 1 ) {
+		return new WP_Error( 'invalid_import_backup', __( 'Eine Wiederherstellungssicherung ist beschädigt. Bitte informiere die Administration.', 'ps-pen-paper' ) );
+	}
+	return true;
+}
+
+function ps_pen_paper_universe_chapter_campaigns( $universe_id, $chapter_id ) {
+	global $wpdb;
+	$campaigns = get_posts( array( 'post_type' => 'pspp_campaign', 'post_status' => array( 'private', 'draft', 'trash' ),
+		'meta_key' => '_pspp_universe_link', 'posts_per_page' => -1, 'cache_results' => false ) );
+	if ( $wpdb->last_error ) {
+		return new WP_Error( 'chapter_lookup_failed', __( 'Die Kapitelzuordnungen konnten nicht sicher geprüft werden.', 'ps-pen-paper' ) );
+	}
+	$result = array();
+	foreach ( $campaigns as $campaign ) {
+		$backup = ps_pen_paper_universe_is_backup( (int) $campaign->ID );
+		if ( is_wp_error( $backup ) ) { return $backup; }
+		if ( $backup ) { continue; }
+		$link = ps_pen_paper_get_universe_link( (int) $campaign->ID );
+		if ( is_wp_error( $link ) ) { return $link; }
+		if ( $link['universe_id'] === $universe_id && ( $link['chapter'] ?? '' ) === $chapter_id ) {
+			$result[] = (int) $campaign->ID;
+		}
+	}
+	return $result;
+}
+
+function ps_pen_paper_universe_lifecycle_campaigns( $universe_id, $restore ) {
+	global $wpdb;
+	$campaigns = get_posts( array( 'post_type' => 'pspp_campaign', 'post_status' => array( 'private', 'draft', 'trash' ),
+		'meta_key' => '_pspp_universe_link', 'posts_per_page' => -1, 'cache_results' => false ) );
+	if ( $wpdb->last_error ) {
+		return new WP_Error( 'universe_lookup_failed', __( 'Die zugeordneten Kampagnen konnten nicht sicher geprüft werden.', 'ps-pen-paper' ) );
+	}
+	$result = array();
+	foreach ( $campaigns as $campaign ) {
+		$backup = ps_pen_paper_universe_is_backup( (int) $campaign->ID );
+		if ( is_wp_error( $backup ) ) { return $backup; }
+		if ( $backup ) { continue; }
+		$link = ps_pen_paper_get_universe_link( (int) $campaign->ID );
+		if ( is_wp_error( $link ) ) { return $link; }
+		if ( $link['universe_id'] !== $universe_id ) { continue; }
+		if ( $restore ) {
+			$state = ps_pen_paper_campaign_lifecycle( (int) $campaign->ID );
+			if ( is_wp_error( $state ) ) { return $state; }
+			if ( empty( $state['trash_universe'] ) ) { continue; }
+		}
+		$result[] = (int) $campaign->ID;
+	}
+	sort( $result, SORT_NUMERIC );
+	return $result;
+}
+
+function ps_pen_paper_universe_wiki_withdrawn( $universe_id ) {
+	global $wpdb;
+	$articles = $wpdb->get_col( $wpdb->prepare(
+		"SELECT DISTINCT p.ID FROM $wpdb->posts p INNER JOIN $wpdb->postmeta m ON m.post_id=p.ID
+		WHERE p.post_type=%s AND p.post_status IN ('publish','private','future') AND m.meta_key IN (%s,%s)",
+		'psource_wiki', '_pspp_wiki_managed', '_pspp_wiki_owner'
+	) );
+	if ( $wpdb->last_error || ! is_array( $articles ) ) { return ps_pen_paper_wiki_sync_error(); }
+	foreach ( $articles as $id ) {
+		$managed = get_post_meta( (int) $id, '_pspp_wiki_managed', false );
+		$owners = get_post_meta( (int) $id, '_pspp_wiki_owner', false );
+		if ( count( $managed ) > 1 || count( $owners ) > 1 ||
+			( $managed && ! ps_pen_paper_valid_wiki_managed_state( $managed[0] ) ) ||
+			( $owners && ( ! is_array( $owners[0] ) || count( $owners[0] ) !== 2 || ! is_int( $owners[0][0] ) || ! is_int( $owners[0][1] ) ) ) ) {
+			return ps_pen_paper_wiki_sync_error();
+		}
+		if ( ( $managed && $managed[0]['owner'][0] === $universe_id ) || ( $owners && $owners[0][0] === $universe_id ) ) {
+			return new WP_Error( 'wiki_published', __( 'Veröffentlichte oder vorgemerkte Wiki-Artikel dieses Universums müssen zuerst zurückgezogen werden.', 'ps-pen-paper' ) );
+		}
+	}
+	return true;
+}
+
+function ps_pen_paper_change_universe_lifecycle( $universe_id, $operation, $revision, $children = '', $confirmation = '' ) {
+	if ( ! is_int( $universe_id ) || $universe_id < 1 || ! is_string( $revision ) ||
+		! in_array( $operation, array( 'publish', 'draft', 'trash', 'restore' ), true ) ||
+		( 'trash' === $operation && ( ! in_array( $children, array( 'keep', 'trash' ), true ) || 'confirmed' !== $confirmation ) ) ||
+		! ps_pen_paper_can_manage_universe( ps_pen_paper_get_universe( $universe_id ) ) ) {
+		return new WP_Error( 'invalid_universe_lifecycle', __( 'Die Universumsänderung ist ungültig oder nicht erlaubt.', 'ps-pen-paper' ) );
+	}
+	$restore = 'restore' === $operation;
+	$affected = ps_pen_paper_universe_lifecycle_campaigns( $universe_id, $restore );
+	if ( is_wp_error( $affected ) ) { return $affected; }
+	$locks = array_merge( array( $universe_id ), $affected );
+	foreach ( $affected as $campaign_id ) {
+		$round = ps_pen_paper_play_round( $campaign_id );
+		if ( is_wp_error( $round ) ) { return $round; }
+		if ( $round ) { $locks[] = $round['source_id']; }
+	}
+	try {
+		return ps_pen_paper_physics_editor_locks( $locks, function () use ( $universe_id, $operation, $revision, $children, $restore, $affected ) {
+			return ps_pen_paper_atomic_event( $universe_id, function () use ( $universe_id, $operation, $revision, $children, $restore, $affected ) {
+				if ( ! ps_pen_paper_can_manage_universe( ps_pen_paper_get_universe( $universe_id ) ) ) {
+					return new WP_Error( 'forbidden', __( 'Nur die Universumsleitung darf diesen Status ändern.', 'ps-pen-paper' ) );
+				}
+				$current = ps_pen_paper_universe_lifecycle_campaigns( $universe_id, $restore );
+				if ( is_wp_error( $current ) ) { return $current; }
+				if ( $affected !== $current ) { return new WP_Error( 'conflict', __( 'Die Universumszuordnungen wurden geändert. Bitte lade die Seite neu.', 'ps-pen-paper' ) ); }
+				$before = ps_pen_paper_universe_document( $universe_id );
+				if ( is_wp_error( $before ) ) { return $before; }
+				if ( (string) $before['revision'] !== $revision ) { return new WP_Error( 'conflict', __( 'Das Universum wurde geändert. Bitte lade die Seite neu.', 'ps-pen-paper' ) ); }
+				$state = $before['lifecycle'] ?? array( 'status' => 'active', 'previous' => '', 'children' => '' );
+				$from = $state['status'];
+				if ( ( 'publish' === $operation && 'draft' !== $from ) || ( 'draft' === $operation && 'active' !== $from ) ||
+					( 'trash' === $operation && 'trash' === $from ) || ( $restore && 'trash' !== $from ) ) {
+					return new WP_Error( 'conflict', __( 'Diese Statusänderung ist nicht mehr möglich. Bitte lade die Seite neu.', 'ps-pen-paper' ) );
+				}
+				$to = 'publish' === $operation ? 'active' : ( $restore ? $state['previous'] : $operation );
+				if ( 'draft' === $to || ( 'trash' === $to && 'trash' === $children ) ) {
+					$wiki = ps_pen_paper_universe_wiki_withdrawn( $universe_id );
+					if ( is_wp_error( $wiki ) ) { return $wiki; }
+					$wiki_campaigns = $affected;
+					foreach ( $affected as $campaign_id ) {
+						$round = ps_pen_paper_play_round( $campaign_id );
+						if ( is_wp_error( $round ) ) { return $round; }
+						if ( $round ) { continue; }
+						$source = ps_pen_paper_record_post( $campaign_id );
+						if ( ! $source ) { return new WP_Error( 'universe_lookup_failed', __( 'Eine zugeordnete Kampagne ist nicht mehr verfügbar.', 'ps-pen-paper' ) ); }
+						$rounds = ps_pen_paper_play_rounds( $source );
+						if ( is_wp_error( $rounds ) ) { return $rounds; }
+						foreach ( $rounds as $row ) { $wiki_campaigns[] = (int) $row['post']->ID; }
+					}
+					$wiki = ps_pen_paper_campaigns_wiki_withdrawn( array_unique( $wiki_campaigns ) );
+					if ( is_wp_error( $wiki ) ) { return $wiki; }
+				}
+				if ( ( 'trash' === $operation && 'trash' === $children ) || $restore ) {
+					foreach ( $affected as $campaign_id ) {
+						$campaign = ps_pen_paper_get_campaign( $campaign_id );
+						if ( ! $campaign || ! ps_pen_paper_can_manage_campaign( $campaign ) ) {
+							return new WP_Error( 'forbidden', __( 'Für das Mitlöschen oder Wiederherstellen benötigst du Verwaltungsrechte für alle betroffenen Kampagnen und Spielrunden.', 'ps-pen-paper' ) );
+						}
+						$old = ps_pen_paper_campaign_lifecycle( $campaign_id );
+						if ( is_wp_error( $old ) ) { return $old; }
+						if ( 'trash' === $operation ) {
+							if ( 'trash' === $old['status'] ) { continue; }
+							$next = array( 'revision' => $old['revision'] + 1, 'status' => 'trash', 'previous' => $old['status'], 'trash_universe' => true );
+						} else {
+							$next = array( 'revision' => $old['revision'] + 1, 'status' => $old['previous'], 'previous' => '' );
+						}
+						$saved = ps_pen_paper_write_document_event( $campaign_id, $campaign_id, '_pspp_campaign_lifecycle', $old, $next,
+							array( 'kind' => 'campaign_lifecycle_saved', 'visibility' => 'gm', 'recipient_id' => 0, 'fields' => array(), 'rules_revision' => 0 ), false );
+						if ( is_wp_error( $saved ) ) { return $saved; }
+						$queued = ps_pen_paper_wiki_sync_queue( $campaign_id, '_pspp_rulebook', array(), array() );
+						if ( is_wp_error( $queued ) ) { return $queued; }
+					}
+				}
+				$after = $before; $after['revision']++;
+				if ( 'active' === $to ) { unset( $after['lifecycle'] ); }
+				elseif ( 'draft' === $to ) { $after['lifecycle'] = array( 'status' => 'draft', 'previous' => '', 'children' => 'hide' ); }
+				else { $after['lifecycle'] = array( 'status' => 'trash', 'previous' => $from, 'children' => $children ); }
+				return ps_pen_paper_write_document_event( $universe_id, $universe_id, '_pspp_universe', $before, $after,
+					array( 'kind' => 'universe_saved', 'visibility' => 'gm', 'recipient_id' => 0, 'fields' => array(), 'rules_revision' => 0 ), false );
+			} );
+		} );
+	} finally {
+		foreach ( $affected as $campaign_id ) { clean_post_cache( $campaign_id ); }
+	}
+}
+
+function ps_pen_paper_chapter_restore_campaigns( $universe_id, $chapter_id ) {
+	global $wpdb;
+	$campaigns = get_posts( array( 'post_type' => 'pspp_campaign', 'post_status' => array( 'private', 'draft', 'trash' ),
+		'meta_key' => '_pspp_campaign_lifecycle', 'posts_per_page' => -1, 'cache_results' => false ) );
+	if ( $wpdb->last_error ) {
+		return new WP_Error( 'chapter_lookup_failed', __( 'Die Kampagnen im Papierkorb konnten nicht sicher geprüft werden.', 'ps-pen-paper' ) );
+	}
+	$result = array();
+	foreach ( $campaigns as $campaign ) {
+		$state = ps_pen_paper_campaign_lifecycle( (int) $campaign->ID );
+		if ( is_wp_error( $state ) ) { return $state; }
+		if ( ( $state['trash_chapter'] ?? '' ) !== $chapter_id ) { continue; }
+		$link = ps_pen_paper_get_universe_link( (int) $campaign->ID );
+		if ( is_wp_error( $link ) ) { return $link; }
+		if ( $link['universe_id'] === $universe_id ) { $result[] = (int) $campaign->ID; }
+	}
+	sort( $result, SORT_NUMERIC );
+	return $result;
+}
+
+function ps_pen_paper_change_universe_chapter_lifecycle( $universe_id, $chapter_id, $operation, $revision, $children, $confirmation = '' ) {
+	if ( ! is_int( $universe_id ) || $universe_id < 1 || ! is_string( $chapter_id ) || ! wp_is_uuid( $chapter_id ) ||
+		! is_string( $revision ) || ! in_array( $operation, array( 'publish', 'draft', 'trash', 'restore', 'delete' ), true ) ||
+		( 'trash' === $operation && ! in_array( $children, array( 'keep', 'trash' ), true ) ) ||
+		( 'delete' === $operation && 'confirmed' !== $confirmation ) ) {
+		return new WP_Error( 'invalid_chapter', __( 'Die Kapiteländerung ist ungültig.', 'ps-pen-paper' ) );
+	}
+	if ( ! ps_pen_paper_can_manage_universe( ps_pen_paper_get_universe( $universe_id ) ) ) {
+		return new WP_Error( 'forbidden', __( 'Nur die Universumsleitung darf das Kapitel ändern.', 'ps-pen-paper' ) );
+	}
+	$affected = 'restore' === $operation ? ps_pen_paper_chapter_restore_campaigns( $universe_id, $chapter_id ) :
+		ps_pen_paper_universe_chapter_campaigns( $universe_id, $chapter_id );
+	if ( is_wp_error( $affected ) ) { return $affected; }
+	sort( $affected, SORT_NUMERIC );
+	$locks = array_merge( array( $universe_id ), $affected );
+	foreach ( $affected as $campaign_id ) {
+		$round = ps_pen_paper_play_round( $campaign_id );
+		if ( is_wp_error( $round ) ) { return $round; }
+		if ( $round ) { $locks[] = $round['source_id']; }
+	}
+	try {
+		return ps_pen_paper_physics_editor_locks( $locks, function () use ( $universe_id, $chapter_id, $operation, $revision, $children, $affected ) {
+			return ps_pen_paper_atomic_event( $universe_id, function () use ( $universe_id, $chapter_id, $operation, $revision, $children, $affected ) {
+		$current = 'restore' === $operation ? ps_pen_paper_chapter_restore_campaigns( $universe_id, $chapter_id ) :
+			ps_pen_paper_universe_chapter_campaigns( $universe_id, $chapter_id );
+		if ( is_wp_error( $current ) ) { return $current; }
+		sort( $current, SORT_NUMERIC );
+		if ( $affected !== $current ) { return new WP_Error( 'conflict', __( 'Die zugeordneten Kampagnen wurden geändert. Bitte lade die Seite neu.', 'ps-pen-paper' ) ); }
+		if ( ! ps_pen_paper_can_manage_universe( ps_pen_paper_get_universe( $universe_id ) ) ) {
+			return new WP_Error( 'forbidden', __( 'Nur die Universumsleitung darf das Kapitel ändern.', 'ps-pen-paper' ) );
+		}
+		$before = ps_pen_paper_universe_document( $universe_id );
+		if ( is_wp_error( $before ) ) { return $before; }
+		if ( (string) $before['revision'] !== $revision || ! isset( $before['chapters'][ $chapter_id ] ) ) {
+			return new WP_Error( 'conflict', __( 'Das Universum oder Kapitel wurde geändert. Bitte lade die Seite neu.', 'ps-pen-paper' ) );
+		}
+		$chapter = $before['chapters'][ $chapter_id ];
+		$from = ps_pen_paper_chapter_status( $chapter );
+		if ( ( 'publish' === $operation && 'draft' !== $from ) || ( 'draft' === $operation && 'active' !== $from ) ||
+			( 'trash' === $operation && 'trash' === $from ) || ( in_array( $operation, array( 'restore', 'delete' ), true ) && 'trash' !== $from ) ) {
+			return new WP_Error( 'conflict', __( 'Diese Statusänderung ist nicht mehr möglich. Bitte lade die Seite neu.', 'ps-pen-paper' ) );
+		}
+		$campaigns = ps_pen_paper_universe_chapter_campaigns( $universe_id, $chapter_id );
+		if ( is_wp_error( $campaigns ) ) { return $campaigns; }
+		if ( 'delete' === $operation ) {
+			if ( $campaigns ) {
+				return new WP_Error( 'chapter_campaigns_attached', __( 'Dieses Kapitel kann nicht endgültig gelöscht werden, solange ihm Kampagnen oder Spielrunden zugeordnet sind. Ordne sie zuerst neu zu.', 'ps-pen-paper' ) );
+			}
+			$pending = ps_pen_paper_chapter_restore_campaigns( $universe_id, $chapter_id );
+			if ( is_wp_error( $pending ) ) { return $pending; }
+			if ( $pending ) {
+				return new WP_Error( 'chapter_campaigns_attached', __( 'Mit diesem Kapitel verschobene Kampagnen oder Spielrunden warten noch auf Wiederherstellung. Stelle zuerst das Kapitel wieder her.', 'ps-pen-paper' ) );
+			}
+			foreach ( $before['physics_applicability'] ?? array() as $entry ) {
+				if ( in_array( $chapter_id, $entry['chapters'], true ) ) {
+					return new WP_Error( 'chapter_rules_attached', __( 'Dieses Kapitel wird noch in der Geltung von Physikregeln verwendet. Ändere zuerst deren Geltung.', 'ps-pen-paper' ) );
+				}
+			}
+			$after = $before; $after['revision']++;
+			unset( $after['chapters'][ $chapter_id ] );
+			return ps_pen_paper_write_document_event( $universe_id, $universe_id, '_pspp_universe', $before, $after,
+				array( 'kind' => 'universe_saved', 'visibility' => 'gm', 'recipient_id' => 0, 'fields' => array(), 'rules_revision' => 0 ), false );
+		}
+		if ( 'trash' === $operation && 'keep' === $children && $campaigns ) {
+			return new WP_Error( 'chapter_campaigns_attached', __( 'Ordne zuerst alle Kampagnen und Spielrunden ausdrücklich einem anderen Kapitel oder „Ohne Kapitel“ zu. Prüfe dabei die angezeigten Physikregeländerungen.', 'ps-pen-paper' ) );
+		}
+		$to = 'publish' === $operation ? 'active' : ( 'restore' === $operation ? $chapter['lifecycle']['previous'] : $operation );
+		if ( 'active' !== $to ) {
+			$wiki_campaigns = $campaigns;
+			foreach ( $campaigns as $campaign_id ) {
+				$round = ps_pen_paper_play_round( $campaign_id );
+				if ( is_wp_error( $round ) ) { return $round; }
+				if ( $round ) { continue; }
+				$source = ps_pen_paper_record_post( $campaign_id );
+				if ( ! $source ) { return new WP_Error( 'chapter_lookup_failed', __( 'Eine zugeordnete Kampagne ist nicht mehr verfügbar.', 'ps-pen-paper' ) ); }
+				$rounds = ps_pen_paper_play_rounds( $source );
+				if ( is_wp_error( $rounds ) ) { return $rounds; }
+				foreach ( $rounds as $row ) { $wiki_campaigns[] = (int) $row['post']->ID; }
+			}
+			$wiki = ps_pen_paper_campaigns_wiki_withdrawn( array_unique( $wiki_campaigns ) );
+			if ( is_wp_error( $wiki ) ) { return $wiki; }
+		}
+		if ( ( 'trash' === $operation && 'trash' === $children ) || 'restore' === $operation ) {
+			foreach ( $affected as $campaign_id ) {
+				$campaign = ps_pen_paper_get_campaign( $campaign_id );
+				if ( ! $campaign || ! ps_pen_paper_can_manage_campaign( $campaign ) ) {
+					return new WP_Error( 'forbidden', __( 'Für das Mitlöschen oder Wiederherstellen benötigst du Verwaltungsrechte für alle betroffenen Kampagnen und Spielrunden.', 'ps-pen-paper' ) );
+				}
+				$state = ps_pen_paper_campaign_lifecycle( $campaign_id );
+				if ( is_wp_error( $state ) ) { return $state; }
+				if ( 'trash' === $operation ) {
+					if ( 'trash' === $state['status'] ) { continue; }
+					$next = array( 'revision' => $state['revision'] + 1, 'status' => 'trash', 'previous' => $state['status'], 'trash_chapter' => $chapter_id );
+				} else {
+					$next = array( 'revision' => $state['revision'] + 1, 'status' => $state['previous'], 'previous' => '' );
+				}
+				$saved = ps_pen_paper_write_document_event( $campaign_id, $campaign_id, '_pspp_campaign_lifecycle', $state, $next,
+					array( 'kind' => 'campaign_lifecycle_saved', 'visibility' => 'gm', 'recipient_id' => 0, 'fields' => array(), 'rules_revision' => 0 ), false );
+				if ( is_wp_error( $saved ) ) { return $saved; }
+				$queued = ps_pen_paper_wiki_sync_queue( $campaign_id, '_pspp_rulebook', array(), array() );
+				if ( is_wp_error( $queued ) ) { return $queued; }
+			}
+		}
+		$after = $before;
+		$after['revision']++;
+		if ( 'active' === $to ) {
+			unset( $after['chapters'][ $chapter_id ]['lifecycle'] );
+		} else {
+			$after['chapters'][ $chapter_id ]['lifecycle'] = array( 'status' => $to, 'previous' => 'trash' === $to ? $from : '' );
+		}
+		return ps_pen_paper_write_document_event( $universe_id, $universe_id, '_pspp_universe', $before, $after,
+			array( 'kind' => 'universe_saved', 'visibility' => 'gm', 'recipient_id' => 0, 'fields' => array(), 'rules_revision' => 0 ), false );
+			} );
+		} );
+	} finally {
+		foreach ( $affected as $campaign_id ) { clean_post_cache( $campaign_id ); }
+	}
+}
+
 function ps_pen_paper_set_campaign_chapter( $universe_id, $campaign_id, $chapter, $universe_revision, $link_revision, $universe_epoch ) {
 	if ( ! is_int( $universe_id ) || ! is_int( $campaign_id ) || $universe_id < 1 || $campaign_id < 1 ||
 		! is_string( $chapter ) || ( '' !== $chapter && ! wp_is_uuid( $chapter ) ) ||
@@ -240,8 +607,7 @@ function ps_pen_paper_set_campaign_chapter( $universe_id, $campaign_id, $chapter
 			return ps_pen_paper_atomic_event( $campaign_id, function () use ( $universe_id, $campaign_id, $chapter, $universe_revision, $link_revision, $universe_epoch ) {
 				$universe = ps_pen_paper_get_universe( $universe_id );
 				$campaign = ps_pen_paper_get_campaign( $campaign_id );
-				if ( ! ps_pen_paper_can_manage_universe( $universe ) || ! ps_pen_paper_can_manage_campaign( $campaign ) ||
-					'' !== get_post_meta( $campaign_id, '_pspp_play_round', true ) ) {
+				if ( ! ps_pen_paper_can_manage_universe( $universe ) || ! ps_pen_paper_can_manage_campaign( $campaign ) ) {
 					return new WP_Error( 'forbidden', __( 'Du musst das Universum und die Kampagne verwalten dürfen.', 'ps-pen-paper' ) );
 				}
 				$epoch = ps_pen_paper_scope_epoch( $universe_id );
@@ -252,7 +618,8 @@ function ps_pen_paper_set_campaign_chapter( $universe_id, $campaign_id, $chapter
 				if ( is_wp_error( $before ) ) { return $before; }
 				if ( $epoch !== $universe_epoch || (string) $document['revision'] !== $universe_revision ||
 					(string) $before['revision'] !== $link_revision || $before['universe_id'] !== $universe_id ||
-					( '' !== $chapter && ! isset( $document['chapters'][ $chapter ] ) ) ||
+					( '' !== $chapter && ( ! isset( $document['chapters'][ $chapter ] ) ||
+						'active' !== ps_pen_paper_chapter_status( $document['chapters'][ $chapter ] ) ) ) ||
 					( $before['chapter'] ?? '' ) === $chapter ) {
 					return new WP_Error( 'conflict', __( 'Kapitel oder Zuordnung wurden geändert oder nicht geändert. Bitte lade die Seite neu.', 'ps-pen-paper' ) );
 				}

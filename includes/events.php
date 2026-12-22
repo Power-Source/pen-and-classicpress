@@ -20,6 +20,7 @@ function ps_pen_paper_event_labels() {
 		'item_action_policy' => __( 'Profilrechte für Gegenstände geändert', 'ps-pen-paper' ),
 		'wiki_links_saved'    => __( 'Wiki-Verknüpfungen geändert', 'ps-pen-paper' ),
 		'campaign_restored'   => __( 'Kampagne wiederhergestellt', 'ps-pen-paper' ),
+		'campaign_lifecycle_saved' => __( 'Kampagnenstatus geändert', 'ps-pen-paper' ),
 		'turn_changed'        => __( 'Zug gewechselt', 'ps-pen-paper' ),
 		'access_saved'        => __( 'Zugangseinstellungen geändert', 'ps-pen-paper' ),
 		'membership_saved'    => __( 'Mitgliedschaft oder Beitrittsanfrage geändert', 'ps-pen-paper' ),

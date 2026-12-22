@@ -25,10 +25,36 @@ function ps_pen_paper_chat_campaign( $session ) {
 	return is_string( $id ) && $id === $session['id'] ? $campaign : null;
 }
 
+function ps_pen_paper_chat_release_scopes() {
+	global $wpdb;
+	foreach ( $GLOBALS['pspp_chat_scope_locks'] ?? array() as $name => $id ) {
+		if ( '1' !== $wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $name ) ) ) {
+			error_log( 'PS Pen & Paper: chat scope lock release failed #' . (int) $id );
+		}
+	}
+	unset( $GLOBALS['pspp_chat_scope_locks'] );
+}
+
+function ps_pen_paper_chat_hold_scope( $id ) {
+	global $wpdb;
+	$name = ps_pen_paper_scope_lock_name( $id );
+	if ( isset( $GLOBALS['pspp_chat_scope_locks'][ $name ] ) ) { return true; }
+	if ( '1' !== $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s,0)', $name ) ) ) { return false; }
+	if ( empty( $GLOBALS['pspp_chat_scope_locks'] ) ) { add_action( 'shutdown', 'ps_pen_paper_chat_release_scopes', PHP_INT_MAX ); }
+	$GLOBALS['pspp_chat_scope_locks'][ $name ] = $id;
+	return true;
+}
+
 function ps_pen_paper_chat_access( $allowed, $session ) {
 	if ( isset( $session['id'] ) && is_string( $session['id'] ) && 0 === strpos( $session['id'], 'pspp-' ) ) {
 		$campaign = ps_pen_paper_chat_campaign( $session );
-		return $campaign && ps_pen_paper_can_access_site() && ps_pen_paper_can_view_campaign( $campaign );
+		if ( ! $campaign || ! ps_pen_paper_can_access_site() || ! ps_pen_paper_can_view_campaign( $campaign ) ) { return false; }
+		if ( wp_doing_ajax() || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) {
+			if ( ! ps_pen_paper_chat_hold_scope( (int) $campaign->ID ) ) { return false; }
+			$campaign = ps_pen_paper_chat_campaign( $session );
+			return $campaign && ps_pen_paper_can_access_site() && ps_pen_paper_can_view_campaign( $campaign );
+		}
+		return true;
 	}
 	return $allowed;
 }

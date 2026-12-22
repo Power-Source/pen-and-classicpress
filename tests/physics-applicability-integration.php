@@ -85,6 +85,13 @@ try {
 	$check( isset( ps_pen_paper_universe_document( $world_id )['physics_programs'][ $local_id ] ) &&
 		! isset( ps_pen_paper_scoped_physics( $campaign_id )['programs'][ $local_id ] ), 'Promotion left the rule in two scopes or lost it.' );
 	$check( ! is_wp_error( ps_pen_paper_physics_campaign_document( ps_pen_paper_get_campaign( $campaign_id ), ps_pen_paper_universe_document( $world_id ) ) ), 'Composition failed after promotion.' );
+	$ok( $save( array( $program_id => array( 'mode' => 'chapters', 'chapters' => array( $chapters[1] ) ) ) ), 'Restrict rule to chapter B' );
+	$ok( ps_pen_paper_change_universe_chapter_lifecycle( $world_id, $chapters[1], 'trash', $revision(), 'keep' ), 'Trash chapter B' );
+	$blocked = ps_pen_paper_change_universe_chapter_lifecycle( $world_id, $chapters[1], 'delete', $revision(), '', 'confirmed' );
+	$check( is_wp_error( $blocked ) && 'chapter_rules_attached' === $blocked->get_error_code(), 'Referenced chapter was permanently deleted.' );
+	$ok( $save( array() ), 'Remove chapter applicability' );
+	$ok( ps_pen_paper_change_universe_chapter_lifecycle( $world_id, $chapters[1], 'delete', $revision(), '', 'confirmed' ), 'Delete unreferenced chapter B' );
+	$check( ! is_wp_error( ps_pen_paper_universe_document( $world_id ) ) && $enabled(), 'Chapter deletion damaged remaining physics.' );
 	echo "Rule applicability across universe, chapters and campaign selection passed.\n";
 } finally {
 	foreach ( array_reverse( $parents ) as $id ) {

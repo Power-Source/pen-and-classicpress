@@ -8,6 +8,7 @@ function ps_pen_paper_physics_trigger_events() {
 		'npc_decision' => __( 'NPC-Reaktion', 'ps-pen-paper' ),
 		'npc_success' => __( 'NPC-Reaktion erfolgreich', 'ps-pen-paper' ),
 		'npc_failure' => __( 'NPC-Reaktion fehlgeschlagen', 'ps-pen-paper' ),
+		'game_action' => __( 'Spielaktion am Tisch', 'ps-pen-paper' ),
 		'narration_choice' => __( 'Erzählung: Auswahl getroffen', 'ps-pen-paper' ),
 		'map_ping' => __( 'Karte: Hinweis gesetzt', 'ps-pen-paper' ),
 		'map_marker' => __( 'Karte: Gruppenmarkierung gesetzt', 'ps-pen-paper' ),
@@ -20,6 +21,7 @@ function ps_pen_paper_physics_event_tag_defaults() {
 		'npc_decision' => array( 'Aktion', 'NPC' ),
 		'npc_success' => array( 'Aktion', 'NPC', 'Erfolg' ),
 		'npc_failure' => array( 'Aktion', 'NPC', 'Misserfolg' ),
+		'game_action' => array( 'Aktion' ),
 		'narration_choice' => array( 'Aktion', 'Erzählung', 'Auswahl' ),
 		'map_ping' => array( 'Aktion', 'Karte', 'Hinweis' ),
 		'map_marker' => array( 'Aktion', 'Karte', 'Markierung' ),
@@ -29,7 +31,7 @@ function ps_pen_paper_physics_event_tag_defaults() {
 function ps_pen_paper_valid_physics_event_tags( $tags ) {
 	// Ältere Dokumente und Belege kennen den Erzählauslöser noch nicht.
 	$expected = array_keys( ps_pen_paper_physics_event_tag_defaults() );
-	$required = array( 'item_use', 'npc_decision', 'npc_success', 'npc_failure' );
+	$required = array( 'item_use', 'npc_decision', 	'npc_success', 'npc_failure' );
 	if ( ! is_array( $tags ) || array_diff( $required, array_keys( $tags ) ) || array_diff( array_keys( $tags ), $expected ) ) { return false; }
 	foreach ( $tags as $list ) {
 		if ( ! ps_pen_paper_valid_gallery_tags( $list ) ) { return false; }
@@ -67,7 +69,7 @@ function ps_pen_paper_physics_trigger_defaults() {
 	$ids = array( 'item_use' => 'a10a0001-0000-4000-8000-000000000001', 'npc_decision' => 'a10a0001-0000-4000-8000-000000000002',
 		'npc_success' => 'a10a0001-0000-4000-8000-000000000003', 'npc_failure' => 'a10a0001-0000-4000-8000-000000000004',
 		'narration_choice' => 'a10a0001-0000-4000-8000-000000000005', 'map_ping' => 'a10a0001-0000-4000-8000-000000000006',
-		'map_marker' => 'a10a0001-0000-4000-8000-000000000007' );
+		'map_marker' => 'a10a0001-0000-4000-8000-000000000007', 'game_action' => 'a10a0001-0000-4000-8000-000000000008' );
 	foreach ( ps_pen_paper_physics_trigger_events() as $event => $name ) {
 		$defaults[ $ids[ $event ] ] = array( 'name' => $name, 'event' => $event, 'tags' => array(), 'property' => '', 'operator' => 'any', 'value' => 0 );
 	}
@@ -89,7 +91,7 @@ function ps_pen_paper_valid_physics_trigger( $trigger ) {
 		( ! array_key_exists( 'any_tags', $trigger ) || ( ps_pen_paper_valid_gallery_tags( $trigger['any_tags'] ) &&
 			ps_pen_paper_valid_gallery_tags( $trigger['exclude_tags'] ) ) ) && is_string( $trigger['property'] ) &&
 		( ! array_key_exists( 'kind', $trigger ) || ( is_string( $trigger['kind'] ) &&
-			( 'item_use' === $trigger['event'] ? preg_match( '/^[a-z][a-z0-9_-]{0,39}$/D', $trigger['kind'] ) :
+			( in_array( $trigger['event'], array( 'item_use', 'game_action' ), true ) ? preg_match( '/^[a-z][a-z0-9_-]{0,39}$/D', $trigger['kind'] ) :
 				isset( ps_pen_paper_npc_kinds()[ $trigger['kind'] ] ) ) ) ) &&
 		( ! array_key_exists( 'categories', $trigger ) || ( ! empty( $trigger['categories'] ) && ps_pen_paper_valid_gallery_tags( $trigger['categories'] ) ) ) &&
 		( ! array_key_exists( 'entry_tag', $trigger ) || ( is_string( $trigger['entry_tag'] ) && wp_is_uuid( $trigger['entry_tag'] ) ) ) &&
@@ -180,6 +182,7 @@ function ps_pen_paper_physics_trigger_matches_event( $trigger, $event_tags, $eve
 		return new WP_Error( 'invalid_physics_event', __( 'Der Ereignisauslöser oder Ereigniskontext ist ungültig.', 'ps-pen-paper' ) );
 	}
 	if ( 'item_use' === $event['event'] ) { $allowed = array( 'item_use' ); }
+	elseif ( 'game_action' === $event['event'] ) { $allowed = array( 'game_action' ); }
 	elseif ( in_array( $event['event'], array( 'narration_choice', 'map_ping', 'map_marker' ), true ) ) { $allowed = array( $event['event'] ); }
 	elseif ( 'npc_decision' === $event['event'] && is_int( $event['reaction_total'] ?? null ) && is_bool( $event['success'] ?? null ) ) {
 		$allowed = array( 'npc_decision', $event['success'] ? 'npc_success' : 'npc_failure' );

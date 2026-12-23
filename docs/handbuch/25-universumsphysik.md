@@ -159,6 +159,10 @@ nicht in andere Runden kopiert.
 1. Namen, Beschreibung und Ablauf anlegen und **Physikregel speichern** wählen.
 2. **Vorschau mit Figuren am Tisch** öffnen und die handelnde sowie
    gegebenenfalls eine andere betroffene Figur auswählen.
+   Für eine Spielaktion kannst du zusätzlich eine Aktionskennung wie
+   `attack`, `spell` oder `skill` und optionale kommagetrennte Tags angeben.
+   Passende globale Spielaktionsregeln laufen dann im selben Physikablauf mit.
+   Bleibt die Kennung leer, wird die Physikregel wie bisher manuell ausgeführt.
 3. Die Vorschau prüfen. Sie verändert noch keinen Spielstand.
 4. **Verbindliche Vorschau vorbereiten** wählen und den berechneten Ablauf
    kontrollieren.
@@ -322,6 +326,29 @@ du sie ausdrücklich umstellst. Die Nutzungslogik ist noch nicht vollständig
 durch Physikregeln ersetzt.
 
 ## Würfe, Wirkungen und Nachrichten
+
+Mit **Ergebnisbereich** prüfst du, ob der aktuelle ganzzahlige Wert innerhalb
+einer inklusiven Spanne liegt. Lege zum Beispiel nach einem W20 die Bereiche
+`1–5` für einen Fehlschlag, `6–14` für einen Treffer und `15–20` für einen
+kritischen Treffer an. Verschachtle weitere Ergebnisbereiche unter **Sonst**,
+damit jede Spanne den vorherigen Bereich ausschließt. In jedem passenden Zweig
+kannst du Werte verändern und mit **Frontend-Ausgabe** eine optionale
+Erzählung veröffentlichen, etwa „Der Angriff verfehlt“ oder
+„Treffer für {Ergebnis} Schaden“. Der Platzhalter zeigt den aktuellen
+Berechnungswert; setze vor einer Schadensausgabe also zuerst den gewünschten
+Schadenswert. Ein späterer Ergebnisbereich verwendet weiterhin denselben
+Wurf; er würfelt nicht erneut.
+
+Der Baustein benötigt zuvor einen ganzzahligen Würfel- oder Rechenwert. Bei
+einem nicht passenden Bereich läuft **Sonst** weiter. Achte daher darauf, die
+gewünschten Würfelergebnisse vollständig abzudecken oder im letzten
+**Sonst**-Zweig eine klare Ausgabe für alle übrigen Ergebnisse einzurichten.
+Für einen Angriff wählt die Spielleitung im Tischgenerator die handelnde und
+betroffene Figur; **Wert verändern** kann dann beispielsweise deren
+Lebensressource senken. Würfelprobe, Schaden und Erzähltext bleiben
+universumsspezifisch statt durch ein festes Kampfsystem vorgegeben zu sein.
+Der Baustein funktioniert außerdem in Regeln, die an bereits angebundene
+Spielereignisse geknüpft sind.
 
 Würfelbausteine verwenden die im Regelwerk erlaubten Würfelmechaniken.
 Figurenwirkungen werden auf Feld- und Ressourcenlimits geprüft. Vorschauen

@@ -174,6 +174,39 @@ $replay = ps_pen_paper_physics_program_event_replay( $event_program, array(), ar
 	array(), array(), array(), null, $sequence, null, array( 'sum' ), false, $symbols );
 check_runtime( $sequence === $replay, 'Symbolic event did not replay with the same symbol snapshot.' );
 
+$action_context = array( 'kind' => 'attack', 'tags' => array( 'Combat' ) );
+$action_event = ps_pen_paper_physics_program_action_event( $action_context );
+$action_trigger = array( 'name' => 'Angriff', 'event' => 'game_action', 'tags' => array( 'Combat' ),
+	'property' => '', 'operator' => 'any', 'value' => 0, 'kind' => 'attack' );
+check_runtime( ! is_wp_error( $action_event ) && ps_pen_paper_physics_program_event_valid( $action_event, $event_tags ) &&
+	true === ps_pen_paper_physics_trigger_matches_event( $action_trigger, $event_tags, $action_event ),
+	'A game action did not match its kind and tags in the shared trigger engine.' );
+$action_trigger_id = '00000000-0000-4000-8000-000000000030';
+$action_rule_id = '00000000-0000-4000-8000-000000000031';
+$action_program = array( 'version' => 2, 'name' => 'Aktionswert', 'description' => 'Liest die Aktionsart.', 'steps' => array(
+	array( 'type' => 'event', 'source' => 'kind', 'key' => '' ),
+) );
+$action_rule = array( 'version' => 2, 'name' => 'Angriffsregel', 'description' => 'Regel für Angriffe.', 'steps' => array(
+	array( 'type' => 'global', 'enabled' => true, 'trigger' => $action_trigger_id, 'priority' => 'before' ),
+) );
+$selected_action_rules = ps_pen_paper_physics_program_event_selection( $action_program, array( $action_rule_id => $action_rule ),
+	array( $action_trigger_id => $action_trigger ), $event_tags, $action_event );
+check_runtime( is_array( $selected_action_rules ) && isset( $selected_action_rules[ $action_rule_id ] ),
+	'A matching global action rule was not selected.' );
+$action_sequence = ps_pen_paper_physics_program_event_preview( $action_program, array(), array(), $event_tags, $action_event,
+	array(), array(), array(), null, null, null, array( 'sum' ) );
+check_runtime( ! is_wp_error( $action_sequence ) && 'attack' === $action_sequence['result']['value'] &&
+	$action_sequence === ps_pen_paper_physics_program_event_replay( $action_program, array(), array(), $event_tags, $action_event,
+		array(), array(), array(), null, $action_sequence, null, array( 'sum' ) ),
+	'Generic action values did not use the interpreter and replay path.' );
+$changed_action = $action_event; $changed_action['kind'] = 'spell';
+check_runtime( is_wp_error( ps_pen_paper_physics_program_event_replay( $action_program, array(), array(), $event_tags, $changed_action,
+	array(), array(), array(), null, $action_sequence, null, array( 'sum' ) ) ),
+	'A changed action context was accepted during replay.' );
+check_runtime( ! ps_pen_paper_physics_program_action_context_valid( array( 'kind' => 'Attack!', 'tags' => array() ) ) &&
+	! ps_pen_paper_physics_program_action_context_valid( array( 'kind' => 'attack', 'tags' => 'Bad,Tag' ) ),
+	'An invalid action identifier or tag was accepted.' );
+
 $item_source = '00000000-0000-4000-8000-000000000020';
 $npc_source = '00000000-0000-4000-8000-000000000021';
 $world_source = '00000000-0000-4000-8000-000000000022';

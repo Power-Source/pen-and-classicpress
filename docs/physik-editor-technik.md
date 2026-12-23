@@ -35,6 +35,14 @@ Ereignisauslöser unter `physics_triggers`. Makros können über UUID live
 verschachtelt werden; fehlende oder zyklische Verweise werden abgewiesen.
 Geordnete Abläufe werden direkt als Makros gebaut und kombiniert.
 
+Der `outcome`-Baustein prüft den aktuellen ganzzahligen Interpreterwert gegen
+eine inklusive `min`/`max`-Spanne und führt danach `then` oder `else` aus.
+Ergebnisse können dadurch als verschachtelte Bereiche modelliert werden,
+ohne Würfe zu wiederholen. Beide Zweige durchlaufen dieselben Prüfungen für
+Quellen, Symbole, Wirkungsziele, Berechtigungen und Wiedergabe wie
+Bedingungszweige. Der Baustein bleibt im bestehenden V2-Schema optional und
+erfordert keine Migration gespeicherter Physikregeln.
+
 ### Kampagnen- und Rundenkontext
 
 `GET /campaigns/{id}/physics-editor?scope=round|campaign|universe` liefert
@@ -52,6 +60,13 @@ UUIDs. Gespeichert werden ausschließlich dessen eigene Regeln. Fehlende
 Abhängigkeiten, doppelte UUIDs und zyklische Aufrufe werden bei der
 Komposition abgewiesen. Die isolierte Dokumentprüfung erlaubt Verweise auf
 übergeordnete Bereiche, prüft aber lokale Zyklen.
+
+Der Tisch-Endpunkt akzeptiert optional `action: {kind, tags}`. `kind` ist eine
+stabile Aktionskennung; Tags grenzen passende globale `game_action`-Regeln ein.
+Vorschau, Vorbereitung und Übernahme führen diese Ereignisse über denselben
+Interpreter und Transaktionspfad wie manuelle Physikregeln aus. Der
+Vorschautoken bindet den Aktionskontext; eine veränderte oder fehlende Aktion
+macht die Übernahme ungültig.
 
 Die Vorschau verwendet bei Rundenfiguren den aufgelösten Charakterzustand.
 Bestätigte Wirkungen auf gemeinsam genutzte Ressourcen werden unter den

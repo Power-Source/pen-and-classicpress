@@ -73,6 +73,9 @@ function ps_pen_paper_render_physics_reference_steps( $steps, $reference, $field
 			case 'limit':
 				$parts[] = $step['min'] . ' … ' . ( null === $step['max'] ? __( 'ohne Obergrenze', 'ps-pen-paper' ) : $step['max'] );
 				break;
+			case 'outcome':
+				$parts[] = $step['label']; $parts[] = $step['min'] . '–' . $step['max'];
+				break;
 			case 'event': $parts[] = $step['source']; $parts[] = $label( $step['key'] ); break;
 			case 'group_effect':
 				$parts[] = 'item' === $step['domain'] ? __( 'Gegenstandsvorlagen', 'ps-pen-paper' ) : __( 'Bestiariumsvorlagen', 'ps-pen-paper' );
@@ -102,8 +105,11 @@ function ps_pen_paper_render_physics_reference_steps( $steps, $reference, $field
 			echo ' <a data-physics-reference-link href="#pspp-physics-rule-' . esc_attr( $step['id'] ) . '">' . esc_html( $label( $step['id'] ) ) . '</a>';
 		}
 		echo '</p>';
-		if ( 'condition' === $step['type'] ) {
-			echo '<strong>' . esc_html__( 'Wenn das bisherige Ergebnis den Vergleich erfüllt', 'ps-pen-paper' ) . '</strong>';
+		if ( in_array( $step['type'], array( 'condition', 'outcome' ), true ) ) {
+			$condition_label = 'outcome' === $step['type']
+				? sprintf( __( 'Wenn der Ergebnisbereich „%1$s“ (%2$d–%3$d) getroffen wird', 'ps-pen-paper' ), $step['label'], $step['min'], $step['max'] )
+				: __( 'Wenn das bisherige Ergebnis den Vergleich erfüllt', 'ps-pen-paper' );
+			echo '<strong>' . esc_html( $condition_label ) . '</strong>';
 			ps_pen_paper_render_physics_reference_steps( $step['then'], $reference, $fields );
 			echo '<strong>' . esc_html__( 'Sonst', 'ps-pen-paper' ) . '</strong>';
 			ps_pen_paper_render_physics_reference_steps( $step['else'], $reference, $fields );

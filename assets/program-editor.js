@@ -4,7 +4,7 @@
 (() => {
 	const initializeOnce = window.psppInit || ((selector, initialize) => document.querySelectorAll(selector).forEach(initialize));
 	let editorCount = 0;
-	const labels = { value: 'Wert oder Quelle', variable: 'Variable speichern', math: 'Rechnen', condition: 'Wenn / sonst', effect: 'Wert verändern', group_effect: 'Gruppenwerte verändern', limit: 'Grenze', roll: 'Würfeln', macro: 'Physikregel aufrufen', message: 'Frontend-Ausgabe', global: 'Globale Regel', event: 'Ereigniswert abfragen' };
+	const labels = { value: 'Wert oder Quelle', variable: 'Variable speichern', math: 'Rechnen', condition: 'Wenn / sonst', outcome: 'Ergebnisbereich', effect: 'Wert verändern', group_effect: 'Gruppenwerte verändern', limit: 'Grenze', roll: 'Würfeln', macro: 'Physikregel aufrufen', message: 'Frontend-Ausgabe', global: 'Globale Regel', event: 'Ereigniswert abfragen' };
 	const operand = () => ({ type: 'literal', value: 0 });
 	const makeStep = (type, id) => {
 		switch (type) {
@@ -12,6 +12,7 @@
 			case 'variable': return { type, name: '' };
 			case 'math': return { type, operator: 'add', operand: operand(), rounding: 'nearest' };
 			case 'condition': return { type, operator: 'eq', operand: operand(), then: [], else: [] };
+			case 'outcome': return { type, min: 1, max: 5, label: 'Fehlschlag', then: [], else: [] };
 			case 'effect': return { type, target: '', operator: 'set' };
 			case 'group_effect': return { type, selectors: [''], domain: 'item', field_type: 'property', field: '', operator: 'add' };
 			case 'limit': return { type, min: 0, max: null };
@@ -212,7 +213,7 @@
 				const id = symbolId(step.source, step.key, step.source === 'tag' ? 'universe' : undefined);
 				if (id) step.key = id;
 			}
-			if (step.type === 'condition') {
+			if (['condition', 'outcome'].includes(step.type)) {
 				migrateReferences(step.then);
 				migrateReferences(step.else);
 			}
@@ -290,6 +291,7 @@
 			if (step.type === 'effect') return symbols.find((symbol) => symbol.id === step.target)?.label || step.target || 'Ziel auswählen';
 			if (step.type === 'group_effect') return step.field || 'Gruppe und Wert auswählen';
 			if (step.type === 'limit') return `${step.min ?? '–'} bis ${step.max ?? '–'}`;
+			if (step.type === 'outcome') return `${step.label}: ${step.min}–${step.max}`;
 			if (step.operand) {
 				const value = step.operand.value === '' ? 'auswählen' :
 					(step.operand.type === 'symbol' ? symbols.find((symbol) => symbol.id === step.operand.value)?.label : '') || String(step.operand.value);
@@ -342,7 +344,7 @@
 					}
 					if (drag.list === items && items.includes(drag.step)) items.splice(items.indexOf(drag.step), 1);
 					else if (drag.list) {
-						if (drag.step.type === 'condition' && contains(drag.step, items)) return;
+						if (['condition', 'outcome'].includes(drag.step.type) && contains(drag.step, items)) return;
 						drag.list.splice(drag.list.indexOf(drag.step), 1);
 					}
 					items.push(drag.step); drag = null; render();
@@ -356,7 +358,7 @@
 					card.addEventListener('dragover', (event) => { event.preventDefault(); event.stopPropagation(); });
 					card.addEventListener('drop', (event) => {
 						event.preventDefault(); event.stopPropagation();
-						if (!drag || drag.step === step || (drag.step.type === 'condition' && contains(drag.step, items))) return;
+						if (!drag || drag.step === step || (['condition', 'outcome'].includes(drag.step.type) && contains(drag.step, items))) return;
 						if (drag.step.type === 'global' && (items !== program.steps || (!drag.list && program.steps.some((entry) => entry.type === 'global')))) {
 							feedback.textContent = 'Der globale Parameter darf nur einmal im Hauptablauf stehen.'; return;
 						}
@@ -418,6 +420,13 @@
 					if (step.type === 'condition') {
 						card.append(select('Vergleich', step.operator, { eq: '=', neq: '≠', gt: '>', gte: '≥', lt: '<', lte: '≤' }, (v) => { step.operator = v; }));
 						card.append(list(step.then, 'Wenn erfüllt'), list(step.else, 'Sonst'));
+					}
+					if (step.type === 'outcome') {
+						card.append(text('Ergebnisname', step.label, (v) => { step.label = v; }));
+						card.append(number('Von', step.min, (v) => { step.min = v; }));
+						card.append(number('Bis', step.max, (v) => { step.max = v; }));
+						card.append(node('p', 'Grenzen sind einschließlich. Bei nicht passendem Wert läuft „Sonst“ weiter, etwa zum nächsten Ergebnisbereich.'));
+						card.append(list(step.then, `${step.label || 'Ergebnis'} · ${step.min}–${step.max}`), list(step.else, 'Sonst'));
 					}
 					if (step.type === 'effect') {
 						card.append(sourceSelector('Wirkungsziel auswählen', step.target, (v) => { step.target = v; }, true));
@@ -498,7 +507,7 @@
 					}
 					if (step.type === 'event') {
 						card.append(select('Ereigniswert', step.source, {
-							event: 'Ereignisart', kind: 'Art des Gegenstands oder NPC', entry_tag: 'Eintrags-Tag',
+							event: 'Ereignisart', kind: 'Art des Gegenstands, NPC oder Aktion', entry_tag: 'Eintrags-Tag',
 							tag: 'Tag vorhanden', category: 'Kategorie vorhanden', property: 'Gegenstandseigenschaft',
 							npc_total: 'NPC-Reaktion: Ergebnis', npc_success: 'NPC-Reaktion: Erfolg',
 							changed_before: 'Wertänderung: vorher', changed_after: 'Wertänderung: nachher', changed_target: 'Wertänderung: Ziel'
@@ -515,8 +524,11 @@
 			}
 			steps.append(list(program.steps, 'Ablauf'));
 		};
-		const contains = (step, target) => step.then === target || step.else === target ||
-			[...step.then, ...step.else].some((child) => child.type === 'condition' && contains(child, target));
+		const contains = (step, target) => {
+			if (!['condition', 'outcome'].includes(step.type)) return false;
+			return step.then === target || step.else === target ||
+				[...step.then, ...step.else].some((child) => contains(child, target));
+		};
 		palette.append(node('h4', 'Bausteine und Physikregeln'));
 		const editorUrl = (id) => {
 			const url = new URL(window.location.href);
@@ -586,7 +598,7 @@
 				unusedPanels.set(key, value);
 				return value;
 			})());
-		['value', 'variable', 'condition', 'effect', 'group_effect', 'message', 'global', 'event']
+		['value', 'variable', 'condition', 'outcome', 'effect', 'group_effect', 'message', 'global', 'event']
 			.filter((type) => !localScope || type !== 'group_effect')
 			.forEach((type) => addPalette(panel('basic'), labels[type], makeStep(type)));
 		const playerPanel = panel('player');
@@ -872,6 +884,14 @@
 		}
 		characters.append(select('Handelnde Figur', actor, characterOptions, (v) => { actor = v; }),
 			select('Betroffene Figur', target, characterOptions, (v) => { target = v; }));
+		let actionKind = '', actionTags = '';
+		if (config.inline) {
+			characters.append(node('p', 'Lasse die Aktionskennung leer, um die Regel manuell auszuführen. Eine Kennung wie „attack“, „spell“ oder „skill“ löst globale Spielaktionsregeln aus; diese können Kennung und Tags im Ablauf prüfen.'),
+				text('Aktionskennung', actionKind, (value) => { actionKind = value; changed(); },
+					{ 'aria-label': 'Aktionskennung', maxlength: '40', autocomplete: 'off' }),
+				text('Aktions-Tags (kommagetrennt)', actionTags, (value) => { actionTags = value; changed(); },
+					{ 'aria-label': 'Aktions-Tags (kommagetrennt)', autocomplete: 'off' }));
+		}
 		if (config.mapTokens) {
 			const options = { '': 'Kein Marker', ...config.mapTokens };
 			characters.append(node('p', 'Rasterquellen lesen nur die veröffentlichte Karte. Marker können auch NSCs oder Objekte sein. Luftlinie: Hundertstel Rasterzellen, aufgerundet; keine automatische Meter- oder Bewegungsregel.'));
@@ -890,6 +910,7 @@
 				if (entry.target) caption += ` · ${sourceCaption(entry.target, selection)}: ${shownValue(entry.before)} → ${shownValue(entry.after)}`;
 				else if (entry.type === 'variable') caption += ` · ${entry.name}: ${shownValue(entry.value)}`;
 				else if (entry.type === 'condition') caption += entry.matched ? ' · erfüllt' : ' · nicht erfüllt';
+				else if (entry.type === 'outcome') caption += ` · ${entry.label} (${entry.min}–${entry.max}) · ${entry.matched ? 'getroffen' : 'nicht getroffen'}`;
 				else if (entry.type === 'roll') caption += ` · ${entry.roll.expression}: ${shownValue(entry.value)}`;
 				else if (entry.type === 'message') caption += ` · ${entry.message}`;
 				else if (entry.type === 'macro') caption += ` · ${run.macros[entry.macro_id]?.name || 'Physikregel'}`;
@@ -929,6 +950,10 @@
 							save: 'save', preview_characters: 'preview', prepare_execution: 'prepare', execute_program: 'execute'
 						}[operation], program_id: config.id, program: submittedProgram, revision: String(config.revision),
 						epoch: config.epoch, result_type: resultType, participants: { actor: Number(actor), target: Number(target) },
+						...(config.inline && actionKind.trim() ? { action: {
+							kind: actionKind.trim(),
+							tags: [...new Set(actionTags.split(',').map((tag) => tag.trim()).filter(Boolean))]
+						} } : {}),
 						...(config.mapTokens ? { map_tokens: { ...mapTokens } } : {}), token: executionToken }) });
 				const payload = await response.json();
 				const result = response.ok

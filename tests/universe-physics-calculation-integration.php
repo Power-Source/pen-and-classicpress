@@ -182,6 +182,43 @@ foreach ( array(
 	$mechanic_program['steps'] = array( $invalid_step );
 	$check( ! ps_pen_paper_physics_program_valid( $mechanic_program ), 'An invalid dice mechanic configuration was accepted.' );
 }
+$outcome_program = array( 'version' => 2, 'name' => 'Angriff', 'description' => 'Würfelt und ordnet den Ausgang zu.', 'steps' => array(
+	array( 'type' => 'roll', 'expression' => 'W6' ),
+	array( 'type' => 'outcome', 'min' => 1, 'max' => 3, 'label' => 'Fehlschlag',
+		'then' => array( array( 'type' => 'message', 'text' => 'Fehlschlag bei {Ergebnis}.', 'visibility' => 'group' ) ),
+		'else' => array( array( 'type' => 'outcome', 'min' => 4, 'max' => 6, 'label' => 'Treffer',
+			'then' => array(
+				array( 'type' => 'value', 'operand' => $literal( 3 ) ),
+				array( 'type' => 'effect', 'target' => 'target:life', 'operator' => 'subtract' ),
+				array( 'type' => 'message', 'text' => 'Treffer: {Ergebnis} Schaden.', 'visibility' => 'group' ),
+			), 'else' => array() ) ) ),
+) );
+$fail_roll = array( 'expression' => 'W6', 'modifier' => 0, 'total' => 2,
+	'groups' => array( array( 'sides' => 6, 'rolls' => array( 2 ) ) ) );
+$hit_roll = array( 'expression' => 'W6', 'modifier' => 0, 'total' => 5,
+	'groups' => array( array( 'sides' => 6, 'rolls' => array( 5 ) ) ) );
+$miss = ps_pen_paper_physics_program_preview( $outcome_program, array(), array(), array( 'target:life' => 10 ),
+	array( '6' ), null, null, array( $fail_roll ) );
+$hit = ps_pen_paper_physics_program_preview( $outcome_program, array(), array(), array( 'target:life' => 10 ),
+	array( '6' ), null, null, array( $hit_roll ) );
+$check( ! is_wp_error( $miss ) && 10 === $miss['state']['target:life'] &&
+	'Fehlschlag bei 2.' === $miss['trace'][2]['message'] && 'Fehlschlag' === $miss['trace'][1]['label'] &&
+	$miss['trace'][1]['matched'],
+	'The matching failure range did not emit its optional text or preserve the target value.' );
+$check( ! is_wp_error( $hit ) && 7 === $hit['state']['target:life'] &&
+	'Treffer: 3 Schaden.' === $hit['trace'][5]['message'] && 'Treffer' === $hit['trace'][2]['label'] &&
+	$hit['trace'][2]['matched'] && in_array( 'target:life', ps_pen_paper_physics_program_effect_sources( $outcome_program, array(), array() ), true ) &&
+	$hit === ps_pen_paper_physics_program_preview( $outcome_program, array(), array(), array( 'target:life' => 10 ),
+		array( '6' ), null, null, array( $hit_roll ), count( $hit['trace'] ) ),
+	'The matching hit range did not apply damage, narrate, discover its target, or replay deterministically.' );
+$invalid_range = $outcome_program;
+$invalid_range['steps'][1]['max'] = 0;
+$invalid_nested_range = $outcome_program;
+$invalid_nested_range['steps'][1]['else'][0]['label'] = '';
+$error = ps_pen_paper_physics_program_validation_error( $invalid_nested_range );
+$check( ! ps_pen_paper_physics_program_valid( $invalid_range ) && is_wp_error( $error ) &&
+	'root/2/else/1' === $error->get_error_data()['path'],
+	'An inverted range or malformed nested outcome was accepted or not located.' );
 $invalid_program = $program;
 $invalid_program['steps'][1]['then'][0]['operand']['value'] = '';
 $error = ps_pen_paper_physics_program_validation_error( $invalid_program );

@@ -45,7 +45,7 @@ function ps_pen_paper_physics_editor_program_allowed( $program, $index, $local )
 			if ( isset( $step['operand'] ) && 'source' === $step['operand']['type'] &&
 				! in_array( $step['operand']['value'], $source_keys, true ) ) { return false; }
 			if ( $local && 'group_effect' === $step['type'] ) { return false; }
-			if ( 'condition' === $step['type'] ) { $lists[] = $step['then']; $lists[] = $step['else']; }
+			foreach ( ps_pen_paper_physics_program_child_lists( $step ) as $child_steps ) { $lists[] = $child_steps; }
 		}
 	}
 	return true;
@@ -403,6 +403,10 @@ function ps_pen_paper_physics_editor_request( $request ) {
 			return is_wp_error( $current ) ? $current : array( 'id' => $program_id, 'revision' => $current['revision'] );
 		}
 		$participants = $input['participants'] ?? null;
+		$action = $input['action'] ?? null;
+		if ( array_key_exists( 'action', $input ) && ! ps_pen_paper_physics_program_action_context_valid( $action ) ) {
+			return new WP_Error( 'invalid_game_action', __( 'Der Aktionskontext ist ungültig.', 'ps-pen-paper' ), array( 'status' => 400 ) );
+		}
 		$result_type = $input['result_type'] ?? 'any';
 		$index = ps_pen_paper_physics_editor_index( $context );
 		if ( is_wp_error( $index ) ) { return $index; }
@@ -421,11 +425,11 @@ function ps_pen_paper_physics_editor_request( $request ) {
 		$deadline = $seconds > 0 ? microtime( true ) + $seconds * 0.8 : INF;
 		if ( 'preview' === $input['operation'] ) {
 			return ps_pen_paper_physics_program_character_preview( (int) $context['universe']->ID, $input['revision'],
-				$program_id, $program, $participants, $input['epoch'], $deadline, false, null, null, null, null, $id, $scope, $input['map_tokens'] ?? null );
+				$program_id, $program, $participants, $input['epoch'], $deadline, false, null, null, null, null, $id, $scope, $input['map_tokens'] ?? null, $action );
 		}
 		if ( 'prepare' === $input['operation'] ) {
 			return ps_pen_paper_prepare_program_character_execution( (int) $context['universe']->ID, $input['revision'],
-				$program_id, $program, $participants, $input['epoch'], $deadline, $result_type, null, $id, $scope, $input['map_tokens'] ?? null );
+				$program_id, $program, $participants, $input['epoch'], $deadline, $result_type, null, $id, $scope, $input['map_tokens'] ?? null, $action );
 		}
 		// Execution acquires its own complete set of figure and alias locks.
 		return array( 'execute' => true, 'input' => $input, 'deadline' => $deadline, 'universe_id' => (int) $context['universe']->ID );
@@ -433,7 +437,7 @@ function ps_pen_paper_physics_editor_request( $request ) {
 	if ( is_array( $result ) && true === ( $result['execute'] ?? null ) ) {
 		$input = $result['input'];
 		$result = ps_pen_paper_execute_program_character_preview( $result['universe_id'], $input['token'] ?? null,
-			$input['program'], $input['participants'] ?? null, $result['deadline'], $input['program_id'], $input['result_type'] ?? 'any', $id, $scope, $input['map_tokens'] ?? null );
+			$input['program'], $input['participants'] ?? null, $result['deadline'], $input['program_id'], $input['result_type'] ?? 'any', $id, $scope, $input['map_tokens'] ?? null, $input['action'] ?? null );
 		if ( ! is_wp_error( $result ) ) { $result = array( 'executed' => true ); }
 	}
 	if ( is_wp_error( $result ) ) {

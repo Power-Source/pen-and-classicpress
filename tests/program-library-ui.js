@@ -484,5 +484,52 @@ vm.runInNewContext(fs.readFileSync(require.resolve('../assets/program-editor.js'
 	assert.equal(Object.hasOwn(savedProgram.steps[0], 'watch'), false);
 	resolveSave({ ok: true, json: async () => ({ id: 'id1', revision: 3 }) });
 	await new Promise((resolve) => setImmediate(resolve));
+	const outcomeInsertion = byLabel(chainRoot, 'Baustein in Ablauf einfügen');
+	outcomeInsertion.value = 'outcome'; outcomeInsertion.dispatch('change');
+	byText(chainRoot, 'button', 'Hier einfügen').dispatch('click');
+	let outcomeCard = all(chainRoot).find((element) => element.class === 'pspp-program-step' && byText(element, 'strong', '4. Ergebnisbereich'));
+	assert.ok(outcomeCard);
+	outcomeCard.open = true; outcomeCard.dispatch('toggle');
+	const outcomeLabel = all(outcomeCard).find((element) => element.tag === 'label' && element.textContent === 'Ergebnisname ').querySelector('input');
+	const outcomeMin = all(outcomeCard).find((element) => element.tag === 'label' && element.textContent === 'Von ').querySelector('input');
+	const outcomeMax = all(outcomeCard).find((element) => element.tag === 'label' && element.textContent === 'Bis ').querySelector('input');
+	outcomeLabel.value = 'Treffer'; outcomeLabel.dispatch('input');
+	outcomeMin.value = '6'; outcomeMin.dispatch('input');
+	outcomeMax.value = '14'; outcomeMax.dispatch('input');
+	assert.ok(byText(outcomeCard, 'p', 'Grenzen sind einschließlich. Bei nicht passendem Wert läuft „Sonst“ weiter, etwa zum nächsten Ergebnisbereich.'));
+	byText(chainRoot, 'button', 'Physikregel speichern').dispatch('click');
+	assert.deepEqual(savedProgram.steps[3], {
+		type: 'outcome', min: 6, max: 14, label: 'Treffer', then: [], else: []
+	});
+	resolveSave({ ok: true, json: async () => ({ id: 'id1', revision: 4 }) });
+	await new Promise((resolve) => setImmediate(resolve));
+
+	const actionConfig = structuredClone(config); actionConfig.inline = true; actionConfig.scope = 'universe';
+	const actionRoot = new Element('section');
+	actionRoot.dataset.programConfig = JSON.stringify(actionConfig);
+	actionRoot.app = new Element('div'); actionRoot.append(actionRoot.app);
+	const actionRequests = [];
+	const actionFetch = async (url, options) => {
+		const body = JSON.parse(options.body); actionRequests.push(body);
+		return { ok: true, json: async () => body.operation === 'execute' ? { executed: true } : {
+			token: 'action-preview', result: { program: actionConfig.program, value: 1, state: {}, trace: [] }
+		} };
+	};
+	vm.runInNewContext(fs.readFileSync(require.resolve('../assets/program-editor.js'), 'utf8'), {
+		document: { createElement: (tag) => new Element(tag), querySelectorAll: (selector) => selector === '[data-program-editor]' ? [actionRoot] : [] },
+		window: { location: { href: 'https://example.test/physics' }, history: { replaceState() {} }, addEventListener() {} },
+		URL, fetch: actionFetch, structuredClone, TextEncoder
+	});
+	const actionKind = byLabel(actionRoot, 'Aktionskennung');
+	const actionTags = byLabel(actionRoot, 'Aktions-Tags (kommagetrennt)');
+	actionKind.value = 'attack'; actionKind.dispatch('input');
+	actionTags.value = 'Combat, Nahkampf'; actionTags.dispatch('input');
+	byText(actionRoot, 'button', 'Verbindliche Vorschau vorbereiten').dispatch('click');
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.deepEqual(actionRequests[0].action, { kind: 'attack', tags: ['Combat', 'Nahkampf'] });
+	byText(actionRoot, 'button', 'Vorschau verbindlich übernehmen').dispatch('click');
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.deepEqual(actionRequests[1].action, { kind: 'attack', tags: ['Combat', 'Nahkampf'] });
+
 	console.log('Universumsphysik-Editor: OK');
 })().catch((error) => { console.error(error); process.exitCode = 1; });

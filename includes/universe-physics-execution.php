@@ -438,8 +438,8 @@ function ps_pen_paper_write_physics_catalogue_locked( $universe_id, $rules, $pla
 	return true;
 }
 
-function ps_pen_paper_prepare_program_character_execution( $universe_id, $revision, $program_id, $program, $participants, $epoch, $deadline, $result_type = null, $scheduled = null, $campaign_id = 0, $editor_scope = null, $map_tokens = null ) {
-	$details = ps_pen_paper_physics_program_character_preview( $universe_id, $revision, $program_id, $program, $participants, $epoch, $deadline, true, null, null, null, $scheduled, $campaign_id, $editor_scope, $map_tokens );
+function ps_pen_paper_prepare_program_character_execution( $universe_id, $revision, $program_id, $program, $participants, $epoch, $deadline, $result_type = null, $scheduled = null, $campaign_id = 0, $editor_scope = null, $map_tokens = null, $action = null ) {
+	$details = ps_pen_paper_physics_program_character_preview( $universe_id, $revision, $program_id, $program, $participants, $epoch, $deadline, true, null, null, null, $scheduled, $campaign_id, $editor_scope, $map_tokens, $action );
 	if ( is_wp_error( $details ) ) { return $details; }
 	if ( null !== $result_type ) {
 		$valid = ps_pen_paper_validate_program_result_type( $details['result'], $result_type );
@@ -448,7 +448,7 @@ function ps_pen_paper_prepare_program_character_execution( $universe_id, $revisi
 	$token = wp_generate_uuid4();
 	$preview = array( 'user_id' => get_current_user_id(), 'universe_id' => $universe_id, 'expires' => time() + 5 * MINUTE_IN_SECONDS,
 		'program_id' => $program_id, 'program' => $program, 'revision' => $revision, 'epoch' => $epoch, 'participants' => $participants, 'details' => $details,
-		'result_type' => $result_type, 'scheduled' => $scheduled );
+		'result_type' => $result_type, 'scheduled' => $scheduled, 'action' => $action );
 	if ( null !== $map_tokens ) { $preview['map_tokens'] = $map_tokens; }
 	if ( $campaign_id ) { $preview['campaign_id'] = $campaign_id; $preview['editor_scope'] = $editor_scope; }
 	if ( ! set_transient( 'pspp_program_preview_' . $token, $preview, 5 * MINUTE_IN_SECONDS ) ) {
@@ -457,7 +457,7 @@ function ps_pen_paper_prepare_program_character_execution( $universe_id, $revisi
 	return array( 'result' => $details['sequence'] ?? $details['result'], 'token' => $token );
 }
 
-function ps_pen_paper_execute_program_character_preview( $universe_id, $token, $program, $participants, $deadline, $expected_program_id = null, $result_type = null, $campaign_id = 0, $editor_scope = null, $map_tokens = null ) {
+function ps_pen_paper_execute_program_character_preview( $universe_id, $token, $program, $participants, $deadline, $expected_program_id = null, $result_type = null, $campaign_id = 0, $editor_scope = null, $map_tokens = null, $action = null ) {
 	global $wpdb;
 	if ( ! is_int( $universe_id ) || ! is_string( $token ) || ! wp_is_uuid( $token ) ||
 		! ps_pen_paper_physics_program_valid( $program ) || ! is_array( $participants ) ||
@@ -470,6 +470,7 @@ function ps_pen_paper_execute_program_character_preview( $universe_id, $token, $
 		! is_string( $preview['program_id'] ?? null ) || ! wp_is_uuid( $preview['program_id'] ) ||
 		( null !== $expected_program_id && $preview['program_id'] !== $expected_program_id ) ||
 		( $preview['result_type'] ?? null ) !== $result_type ||
+		( $preview['action'] ?? null ) !== $action ||
 		( $preview['map_tokens'] ?? null ) !== $map_tokens ||
 		( $preview['campaign_id'] ?? 0 ) !== $campaign_id || ( $preview['editor_scope'] ?? null ) !== $editor_scope ||
 		! is_string( $preview['revision'] ?? null ) || ! is_string( $preview['epoch'] ?? null ) ) { return ps_pen_paper_physics_conflict(); }
@@ -524,7 +525,7 @@ function ps_pen_paper_execute_program_character_preview( $universe_id, $token, $
 				}
 				$details = ps_pen_paper_physics_program_character_preview( $universe_id, $preview['revision'], $preview['program_id'],
 					$program, $participants, $preview['epoch'], $deadline, true, isset( $preview['details']['sequence'] ) ? null : $rolls,
-					$preview['details']['sequence'] ?? null, $preview['details']['time_snapshot'] ?? null, $scheduled, $campaign_id, $editor_scope, $preview['map_tokens'] ?? null );
+					$preview['details']['sequence'] ?? null, $preview['details']['time_snapshot'] ?? null, $scheduled, $campaign_id, $editor_scope, $preview['map_tokens'] ?? null, $preview['action'] ?? null );
 				if ( is_wp_error( $details ) ) { return $details; }
 				if ( $details !== $preview['details'] ) { return ps_pen_paper_physics_conflict(); }
 				$physics = array( 'version' => $details['receipt_version'], 'id' => $token, 'program_id' => $preview['program_id'],

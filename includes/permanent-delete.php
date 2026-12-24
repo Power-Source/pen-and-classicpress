@@ -171,56 +171,80 @@ function ps_pen_paper_delete_external_dependencies( $scopes, $records, $detach_w
 	return $wiki;
 }
 
-function ps_pen_paper_delete_chat_dependencies( $scopes, $preserve_chat ) {
+function ps_pen_paper_delete_chat_dependencies( $scopes ) {
 	global $wpdb;
+	$blog_id = get_current_blog_id();
 	$tables = array(
 		array( $wpdb->base_prefix . 'psource_chat_message', 'chat_id', true ),
 		array( $wpdb->base_prefix . 'psource_chat_log', 'chat_id', true ),
 		array( $wpdb->base_prefix . 'psource_chat_users', 'chat_id', true ),
+		array( $wpdb->base_prefix . 'psource_chat_messages', 'session_id', true ),
+		array( $wpdb->base_prefix . 'psource_chat_sessions', 'session_id', true ),
+		array( $wpdb->base_prefix . 'psource_chat_user_sessions', 'session_id', true ),
+		array( $wpdb->base_prefix . 'psource_chat_files', 'session_id', false ),
 		array( $wpdb->prefix . 'psource_chat_files', 'session_id', false ),
 	);
+	$chat_ids = array();
+	$seen_tables = array();
 	foreach ( $tables as $table ) {
+		if ( isset( $seen_tables[ $table[0] ] ) ) { continue; }
+		$seen_tables[ $table[0] ] = true;
 		$exists = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table[0] ) ) );
 		if ( $wpdb->last_error ) { return ps_pen_paper_delete_error(); }
 		if ( $exists !== $table[0] ) { continue; }
+		$column = $wpdb->get_var( $wpdb->prepare( "SHOW COLUMNS FROM `{$table[0]}` LIKE %s", $table[1] ) );
+		$blog_column = $wpdb->get_var( $wpdb->prepare( "SHOW COLUMNS FROM `{$table[0]}` LIKE %s", 'blog_id' ) );
+		if ( $wpdb->last_error || $column !== $table[1] || ( $table[2] && 'blog_id' !== $blog_column ) ) {
+			return ps_pen_paper_delete_error();
+		}
 		foreach ( $scopes as $scope_id ) {
-			$prefix = 'pspp-' . get_current_blog_id() . '-' . $scope_id;
+			$prefix = 'pspp-' . $blog_id . '-' . $scope_id;
 			$query = "SELECT DISTINCT `{$table[1]}` FROM `{$table[0]}` WHERE `{$table[1]}` LIKE %s";
 			$args = array( $wpdb->esc_like( $prefix ) . '%' );
-			if ( $table[2] ) { $query .= ' AND blog_id=%d'; $args[] = get_current_blog_id(); }
+			if ( 'blog_id' === $blog_column ) { $query .= ' AND blog_id=%d'; $args[] = $blog_id; }
 			$ids = $wpdb->get_col( $wpdb->prepare( $query, $args ) );
 			if ( $wpdb->last_error || ! is_array( $ids ) ) { return ps_pen_paper_delete_error(); }
 			foreach ( $ids as $chat_id ) {
-				if ( ! $preserve_chat && preg_match( '/^' . preg_quote( $prefix, '/' ) . '(?:-[a-fA-F0-9]{32})?$/D', $chat_id ) ) {
-					return ps_pen_paper_delete_error( __( 'Zu diesen Inhalten bestehen noch Daten in PS Chat. Entferne sie dort oder bestätige ausdrücklich, dass sie in PS Chat erhalten bleiben sollen.', 'ps-pen-paper' ) );
+				if ( preg_match( '/^' . preg_quote( $prefix, '/' ) . '(?:-[a-fA-F0-9]{32})?$/D', $chat_id ) ) {
+					$chat_ids[] = $chat_id;
 				}
 			}
 		}
 	}
-	if ( ! $preserve_chat ) {
-		$upload = wp_get_upload_dir();
-		if ( ! empty( $upload['error'] ) || empty( $upload['basedir'] ) ) { return ps_pen_paper_delete_error(); }
-		$directory = $upload['basedir'] . '/psource-chat-files';
-		if ( is_link( $directory ) || ( file_exists( $directory ) && ! is_dir( $directory ) ) ) { return ps_pen_paper_delete_error(); }
-		if ( is_dir( $directory ) ) {
-			$entries = @scandir( $directory );
-			if ( false === $entries ) { return ps_pen_paper_delete_error(); }
-			foreach ( $scopes as $scope_id ) {
-				$prefix = 'pspp-' . get_current_blog_id() . '-' . $scope_id;
-				foreach ( $entries as $entry ) {
-					if ( preg_match( '/^' . preg_quote( $prefix, '/' ) . '(?:-[a-fA-F0-9]{32})?$/D', $entry ) ) {
-						return ps_pen_paper_delete_error( __( 'Zu diesen Inhalten bestehen noch Dateien in PS Chat. Entferne sie dort oder bestätige ausdrücklich, dass sie in PS Chat erhalten bleiben sollen.', 'ps-pen-paper' ) );
-					}
+	$upload = wp_get_upload_dir();
+	if ( ! empty( $upload['error'] ) || empty( $upload['basedir'] ) ) { return ps_pen_paper_delete_error(); }
+	$directory = trailingslashit( $upload['basedir'] ) . 'psource-chat-files';
+	if ( is_link( $directory ) || ( file_exists( $directory ) && ! is_dir( $directory ) ) ) { return ps_pen_paper_delete_error(); }
+	if ( is_dir( $directory ) ) {
+		$entries = @scandir( $directory );
+		if ( false === $entries ) { return ps_pen_paper_delete_error(); }
+		foreach ( $scopes as $scope_id ) {
+			$prefix = 'pspp-' . $blog_id . '-' . $scope_id;
+			foreach ( $entries as $entry ) {
+				if ( preg_match( '/^' . preg_quote( $prefix, '/' ) . '(?:-[a-fA-F0-9]{32})?$/D', $entry ) ) {
+					if ( is_link( $directory . '/' . $entry ) ) { return ps_pen_paper_delete_error(); }
+					$chat_ids[] = $entry;
 				}
 			}
 		}
 	}
-	return true;
+	$chat_ids = array_values( array_unique( $chat_ids ) );
+	if ( $chat_ids && ( ! class_exists( 'PSOURCE_Chat' ) || ! method_exists( 'PSOURCE_Chat', 'delete_session_data' ) ||
+		! class_exists( 'PSource_Chat_Upload' ) ) ) {
+		return ps_pen_paper_delete_error( __( 'PS Chat ist nicht verfügbar, daher konnten zugehörige Chatverläufe und Dateien nicht sicher gelöscht werden.', 'ps-pen-paper' ) );
+	}
+	foreach ( $chat_ids as $chat_id ) {
+		$deleted = PSOURCE_Chat::delete_session_data( $blog_id, $chat_id );
+		if ( is_wp_error( $deleted ) || true !== $deleted ) {
+			return ps_pen_paper_delete_error( __( 'PS Chat konnte die zugehörigen Chatverläufe nicht vollständig löschen. Es wurde nichts endgültig entfernt.', 'ps-pen-paper' ) );
+		}
+	}
+	return $chat_ids;
 }
 
-function ps_pen_paper_permanently_delete( $id, $type, $revision, $confirmation, $delete_campaigns = false, $delete_backups = false, $detach_wiki = false, $preserve_chat = false ) {
+function ps_pen_paper_permanently_delete( $id, $type, $revision, $confirmation, $delete_campaigns = false, $delete_backups = false, $detach_wiki = false ) {
 	if ( ! is_int( $id ) || $id < 1 || ! in_array( $type, array( 'pspp_campaign', 'pspp_universe' ), true ) ||
-		! is_string( $revision ) || 'confirmed' !== $confirmation || ! is_bool( $delete_campaigns ) || ! is_bool( $delete_backups ) || ! is_bool( $detach_wiki ) || ! is_bool( $preserve_chat ) || ! ps_pen_paper_can_access_site() ) {
+		! is_string( $revision ) || 'confirmed' !== $confirmation || ! is_bool( $delete_campaigns ) || ! is_bool( $delete_backups ) || ! is_bool( $detach_wiki ) || ! ps_pen_paper_can_access_site() ) {
 		return ps_pen_paper_delete_error( __( 'Bitte bestätige das endgültige Löschen ausdrücklich.', 'ps-pen-paper' ) );
 	}
 	$root = 'pspp_universe' === $type ? ps_pen_paper_get_universe( $id ) : ps_pen_paper_get_campaign( $id );
@@ -232,9 +256,10 @@ function ps_pen_paper_permanently_delete( $id, $type, $revision, $confirmation, 
 	$locks = ps_pen_paper_delete_locks( $scopes );
 	if ( is_wp_error( $locks ) ) { return $locks; }
 	$touched = array();
+	$chat_sessions = array();
 	try {
-		return ps_pen_paper_physics_editor_locks( $locks, function () use ( $id, $type, $revision, $delete_campaigns, $delete_backups, $detach_wiki, $preserve_chat, $scopes, $locks, &$touched ) {
-			return ps_pen_paper_atomic_event( $id, function () use ( $id, $type, $revision, $delete_campaigns, $delete_backups, $detach_wiki, $preserve_chat, $scopes, $locks, &$touched ) {
+		$result = ps_pen_paper_physics_editor_locks( $locks, function () use ( $id, $type, $revision, $delete_campaigns, $delete_backups, $detach_wiki, $scopes, $locks, &$touched, &$chat_sessions ) {
+			return ps_pen_paper_atomic_event( $id, function () use ( $id, $type, $revision, $delete_campaigns, $delete_backups, $detach_wiki, $scopes, $locks, &$touched, &$chat_sessions ) {
 				global $wpdb;
 				$current = ps_pen_paper_delete_scopes( $id, $type, $delete_campaigns );
 				if ( is_wp_error( $current ) ) { return $current; }
@@ -274,8 +299,9 @@ function ps_pen_paper_permanently_delete( $id, $type, $revision, $confirmation, 
 				if ( is_wp_error( $records ) ) { return $records; }
 				$external = ps_pen_paper_delete_external_dependencies( $scopes, $records, $detach_wiki );
 				if ( is_wp_error( $external ) ) { return $external; }
-				$chat = ps_pen_paper_delete_chat_dependencies( $scopes, $preserve_chat );
+				$chat = ps_pen_paper_delete_chat_dependencies( $scopes );
 				if ( is_wp_error( $chat ) ) { return $chat; }
+				$chat_sessions = $chat;
 				$touched = array_merge( array_keys( $records ), array_keys( $external ) );
 				foreach ( $external as $wiki_id => $keys ) {
 					foreach ( array_keys( $keys ) as $key ) {
@@ -295,6 +321,23 @@ function ps_pen_paper_permanently_delete( $id, $type, $revision, $confirmation, 
 				return 0;
 			} );
 		} );
+		if ( true === $result ) {
+			foreach ( $chat_sessions as $chat_id ) {
+				$upload_dir = PSource_Chat_Upload::get_upload_dir();
+				$session_dir = trailingslashit( $upload_dir ) . $chat_id;
+				if ( has_action( 'psource_chat_delete_session', array( 'PSource_Chat_Upload', 'cleanup_session_files' ) ) ) {
+					do_action( 'psource_chat_delete_session', $chat_id );
+					$cleaned = ! file_exists( $session_dir ) && ! is_link( $session_dir );
+				} else {
+					$cleaned = PSource_Chat_Upload::cleanup_session_files( $chat_id );
+				}
+				if ( ! $cleaned ) {
+					error_log( 'PS Pen & Desktop: PS Chat upload cleanup failed for session ' . $chat_id );
+					return new WP_Error( 'chat_cleanup_failed', __( 'Die Spieltischinhalte wurden gelöscht, aber PS Chat konnte zugehörige Upload-Dateien nicht vollständig entfernen. Bitte informiere die Administration.', 'ps-pen-paper' ) );
+				}
+			}
+		}
+		return $result;
 	} finally {
 		foreach ( $touched as $record_id ) {
 			clean_post_cache( $record_id );

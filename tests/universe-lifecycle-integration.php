@@ -47,6 +47,11 @@ try {
 	$check( is_wp_error( $blocked ) && 'wiki_published' === $blocked->get_error_code(), 'Published Wiki article for a round in another universe did not block draft.' );
 	wp_update_post( array( 'ID' => $article, 'post_status' => 'draft' ) );
 	update_post_meta( $round, '_pspp_universe_link', array( 'revision' => 1, 'universe_id' => $universe, 'name' => 'Lifecycle world' ) );
+	$legacy_document = get_post_meta( $universe, '_pspp_universe', true );
+	$legacy_document['physics_formulas'] = array( 'outdated' => true );
+	$check( update_post_meta( $universe, '_pspp_universe', $legacy_document ), 'Legacy universe document fixture failed.' );
+	$check( update_post_meta( $universe, '_pspp_equipment_schema', array( 'revision' => 1, 'slots' => 'invalid', 'rarities' => array() ) ),
+		'Invalid equipment schema fixture failed.' );
 	$check( true === ps_pen_paper_change_universe_lifecycle( $universe, 'draft', '1' ), 'Universe draft failed.' );
 	$doc = ps_pen_paper_universe_document( $universe );
 	$check( ps_pen_paper_prepare_import_validate_known( '_pspp_universe', $doc, array( 'parent_id' => 0 ), array() ), 'Universe draft cannot be imported.' );

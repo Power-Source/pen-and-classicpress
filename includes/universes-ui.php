@@ -16,8 +16,7 @@ function ps_pen_paper_handle_universe_lifecycle_action() {
 	if ( 'delete' === ps_pen_paper_posted_text( 'lifecycle_action' ) ) {
 		$result = ps_pen_paper_permanently_delete( $id, 'pspp_universe', ps_pen_paper_posted_text( 'universe_revision' ),
 			ps_pen_paper_posted_text( 'lifecycle_confirmation' ), 'confirmed' === ps_pen_paper_posted_text( 'delete_campaigns' ),
-			'confirmed' === ps_pen_paper_posted_text( 'delete_backups' ), 'confirmed' === ps_pen_paper_posted_text( 'detach_wiki' ),
-			'confirmed' === ps_pen_paper_posted_text( 'preserve_chat' ) );
+			'confirmed' === ps_pen_paper_posted_text( 'delete_backups' ), 'confirmed' === ps_pen_paper_posted_text( 'detach_wiki' ) );
 		if ( is_wp_error( $result ) ) { ps_pen_paper_fail( $result->get_error_message() ); }
 		wp_safe_redirect( $page_id ? ps_pen_paper_dashboard_url( 'universes', $page_id ) : admin_url( 'admin.php?page=ps-pen-paper-universes' ) );
 		exit;
@@ -50,12 +49,10 @@ function ps_pen_paper_render_universe_lifecycle( $universe, $document, $page_id 
 		<?php elseif ( 'restore' === $action ) : ?>
 			<p><?php esc_html_e( 'Mitverschobene Kampagnen und Spielrunden erhalten ihren vorherigen Status zurück.', 'ps-pen-paper' ); ?></p>
 		<?php elseif ( 'delete' === $action ) : ?>
-			<p role="alert"><?php esc_html_e( 'Die endgültige Löschung ist noch nicht für produktive Daten freigegeben: Die Abstimmung mit PS Chat und anderen Erweiterungen ist nicht abgeschlossen.', 'ps-pen-paper' ); ?></p>
-			<p><?php esc_html_e( 'Universumsdaten einschließlich Kapiteln, Basisbögen und Bildern werden unwiderruflich gelöscht. Erhaltene Kampagnen benötigen das Universum weiterhin. PS-Wiki-Artikel, PS-Events-Termine und Benutzerkonten bleiben erhalten.', 'ps-pen-paper' ); ?></p>
+			<p><?php esc_html_e( 'Universumsdaten einschließlich Kapiteln, Basisbögen, Bildern, Chatverläufen und Chat-Uploads werden unwiderruflich gelöscht. Erhaltene Kampagnen benötigen das Universum weiterhin. PS-Wiki-Artikel, PS-Events-Termine und Benutzerkonten bleiben erhalten.', 'ps-pen-paper' ); ?></p>
 			<p><label><input type="checkbox" name="delete_campaigns" value="confirmed"> <?php esc_html_e( 'Auch zugeordnete Kampagnen und Spielrunden im Papierkorb einschließlich aller zugehörigen Spielrunden und Spielstände endgültig löschen.', 'ps-pen-paper' ); ?></label></p>
 			<p><label><input type="checkbox" name="delete_backups" value="confirmed"> <?php esc_html_e( 'Auch geschützte Wiederherstellungssicherungen dieser Inhalte endgültig löschen.', 'ps-pen-paper' ); ?></label></p>
 			<p><label><input type="checkbox" name="detach_wiki" value="confirmed"> <?php esc_html_e( 'Verknüpfungen zu PS-Wiki-Artikeln lösen; die Artikel und ihre Inhalte bleiben im Wiki erhalten und werden nicht weiter synchronisiert.', 'ps-pen-paper' ); ?></label></p>
-			<p><label><input type="checkbox" name="preserve_chat" value="confirmed"> <?php esc_html_e( 'Zugehörige Chatverläufe und Dateien in PS Chat behalten. Sie werden nicht gelöscht und sind danach nicht mehr über diese Spieltische erreichbar.', 'ps-pen-paper' ); ?></label></p>
 			<p><label><input type="checkbox" name="lifecycle_confirmation" value="confirmed" required> <?php esc_html_e( 'Ich bestätige das endgültige Löschen dieses Universums.', 'ps-pen-paper' ); ?></label></p>
 		<?php endif; ?>
 		<button type="submit"><?php echo esc_html( $label ); ?></button></form>

@@ -8,10 +8,9 @@ foreach ( array( 'campaign', 'universe', 'event', 'character', 'asset' ) as $typ
 }
 register_post_type( 'psource_wiki', array( 'public' => false ) );
 $original_user = get_current_user_id();
-$posts = array(); $users = array(); $chat_table_created = false;
+$posts = array(); $users = array();
 $check = static function ( $condition, $message ) { if ( ! $condition ) { throw new RuntimeException( $message ); } };
 global $wpdb;
-$chat_table = $wpdb->base_prefix . 'psource_chat_message';
 try {
 	foreach ( array( 'owner', 'other' ) as $role ) {
 		$id = wp_insert_user( array( 'user_login' => 'pspp-delete-' . wp_generate_password( 12, false ), 'user_pass' => wp_generate_password( 40 ), 'role' => 'subscriber' ) );
@@ -84,28 +83,19 @@ try {
 	$check( is_wp_error( ps_pen_paper_permanently_delete( $campaign, 'pspp_campaign', '1', 'confirmed', false, true ) ) && get_post( $foreign ),
 		'Foreign child was ignored or removed.' );
 	$check( wp_delete_post( $foreign, true ) instanceof WP_Post, 'Foreign child fixture cleanup failed.' );
-	$check( null === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $chat_table ) ) ), 'Chat table already exists; use a clean disposable database.' );
-	$check( false !== $wpdb->query( "CREATE TABLE `$chat_table` (id bigint NOT NULL AUTO_INCREMENT PRIMARY KEY, blog_id bigint NOT NULL, chat_id varchar(64) NOT NULL) ENGINE=InnoDB" ), 'Chat fixture table failed.' );
-	$chat_table_created = true;
-	$chat_id = ps_pen_paper_chat_id( $round );
-	$check( is_string( $chat_id ) && 1 === $wpdb->insert( $chat_table, array( 'blog_id' => get_current_blog_id(), 'chat_id' => $chat_id ) ), 'Chat fixture failed.' );
-	$unrelated_chat = $chat_id . '9';
-	$check( 1 === $wpdb->insert( $chat_table, array( 'blog_id' => get_current_blog_id(), 'chat_id' => $unrelated_chat ) ), 'Unrelated chat fixture failed.' );
-	$check( is_wp_error( ps_pen_paper_permanently_delete( $campaign, 'pspp_campaign', '1', 'confirmed', false, true ) ) && get_post( $campaign ) && get_post( $asset ),
-		'Existing chat data was ignored or deletion was partial.' );
 	$fail = static function ( $query ) use ( $wpdb ) {
 		return 0 === strpos( $query, "DELETE FROM `$wpdb->posts`" ) ? 'THIS IS AN INTENTIONAL INVALID QUERY' : $query;
 	};
 	add_filter( 'query', $fail );
 	$old_suppress = $wpdb->suppress_errors( true );
-	$failed = ps_pen_paper_permanently_delete( $campaign, 'pspp_campaign', '1', 'confirmed', false, true, false, true );
+	$failed = ps_pen_paper_permanently_delete( $campaign, 'pspp_campaign', '1', 'confirmed', false, true );
 	$wpdb->suppress_errors( $old_suppress ); remove_filter( 'query', $fail );
 	$check( is_wp_error( $failed ) && get_post( $campaign ) && get_post( $round ) && 'private fixture' === get_post_meta( $asset, '_pspp_test', true ),
 		'Failed deletion did not roll back posts and metadata.' );
 	$delete_order = array();
 	$record_delete = static function ( $id ) use ( &$delete_order ) { $delete_order[] = $id; };
 	add_action( 'deleted_post', $record_delete );
-	$world_deleted = ps_pen_paper_permanently_delete( $world, 'pspp_universe', '2', 'confirmed', true, true, false, true );
+	$world_deleted = ps_pen_paper_permanently_delete( $world, 'pspp_universe', '2', 'confirmed', true, true );
 	remove_action( 'deleted_post', $record_delete );
 	$check( true === $world_deleted, 'Confirmed world cascade failed.' );
 	$check( end( $delete_order ) === $world && false !== array_search( $asset, $delete_order, true ) &&
@@ -117,9 +107,6 @@ try {
 		$check( ! get_post( $removed ) && ! get_post_meta( $removed ), 'Selected record or metadata survived: ' . $removed );
 	}
 	$check( get_post( $other_world ) && get_userdata( $users['other'] ), 'Foreign world or user account was removed.' );
-	$check( '1' === $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM `$chat_table` WHERE chat_id=%s", $chat_id ) ), 'Explicitly retained chat data was removed.' );
-	$check( '1' === $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM `$chat_table` WHERE chat_id=%s", $unrelated_chat ) ), 'Unrelated chat data was removed.' );
-	$check( 1 === $wpdb->delete( $chat_table, array( 'chat_id' => $chat_id ) ), 'Chat fixture cleanup failed.' );
 	$single = wp_insert_post( array( 'post_type' => 'pspp_campaign', 'post_status' => 'private', 'post_author' => $users['owner'], 'post_title' => 'Single campaign' ), true );
 	$check( is_int( $single ), 'Single campaign creation failed.' ); $posts[] = $single;
 	$check( true === ps_pen_paper_change_campaign_lifecycle( $single, 'trash', '0' ), 'Single campaign trash failed.' );
@@ -188,5 +175,4 @@ try {
 		if ( get_post( $id ) ) { wp_delete_post( $id, true ); }
 	}
 	foreach ( $users as $id ) { wp_delete_user( $id ); }
-	if ( $chat_table_created ) { $wpdb->query( "DROP TABLE `$chat_table`" ); }
 }

@@ -395,10 +395,14 @@ function ps_pen_paper_change_universe_lifecycle( $universe_id, $operation, $revi
 				$current = ps_pen_paper_universe_lifecycle_campaigns( $universe_id, $restore );
 				if ( is_wp_error( $current ) ) { return $current; }
 				if ( $affected !== $current ) { return new WP_Error( 'conflict', __( 'Die Universumszuordnungen wurden geändert. Bitte lade die Seite neu.', 'ps-pen-paper' ) ); }
-				$before = ps_pen_paper_universe_document( $universe_id );
-				if ( is_wp_error( $before ) ) { return $before; }
-				if ( (string) $before['revision'] !== $revision ) { return new WP_Error( 'conflict', __( 'Das Universum wurde geändert. Bitte lade die Seite neu.', 'ps-pen-paper' ) ); }
-				$state = $before['lifecycle'] ?? array( 'status' => 'active', 'previous' => '', 'children' => '' );
+				$document = ps_pen_paper_universe_document( $universe_id );
+				if ( is_wp_error( $document ) ) { return $document; }
+				if ( (string) $document['revision'] !== $revision ) { return new WP_Error( 'conflict', __( 'Das Universum wurde geändert. Bitte lade die Seite neu.', 'ps-pen-paper' ) ); }
+				$before = get_post_meta( $universe_id, '_pspp_universe', true );
+				if ( ! is_array( $before ) || ( $before['revision'] ?? null ) !== $document['revision'] ) {
+					return new WP_Error( 'conflict', __( 'Das Universum wurde geändert. Bitte lade die Seite neu.', 'ps-pen-paper' ) );
+				}
+				$state = $document['lifecycle'] ?? array( 'status' => 'active', 'previous' => '', 'children' => '' );
 				$from = $state['status'];
 				if ( ( 'publish' === $operation && 'draft' !== $from ) || ( 'draft' === $operation && 'active' !== $from ) ||
 					( 'trash' === $operation && 'trash' === $from ) || ( $restore && 'trash' !== $from ) ) {
@@ -447,8 +451,9 @@ function ps_pen_paper_change_universe_lifecycle( $universe_id, $operation, $revi
 				if ( 'active' === $to ) { unset( $after['lifecycle'] ); }
 				elseif ( 'draft' === $to ) { $after['lifecycle'] = array( 'status' => 'draft', 'previous' => '', 'children' => 'hide' ); }
 				else { $after['lifecycle'] = array( 'status' => 'trash', 'previous' => $from, 'children' => $children ); }
+				// Lifecycle changes do not alter physics sources, so skip the catalogue rebuild.
 				return ps_pen_paper_write_document_event( $universe_id, $universe_id, '_pspp_universe', $before, $after,
-					array( 'kind' => 'universe_saved', 'visibility' => 'gm', 'recipient_id' => 0, 'fields' => array(), 'rules_revision' => 0 ), false );
+					array( 'kind' => 'universe_saved', 'visibility' => 'gm', 'recipient_id' => 0, 'fields' => array(), 'rules_revision' => 0 ), false, false );
 			} );
 		} );
 	} finally {

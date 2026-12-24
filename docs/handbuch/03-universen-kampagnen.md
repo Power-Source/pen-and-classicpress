@@ -48,21 +48,19 @@ Verknüpfungen zu PS-Wiki-Artikeln können mit einer zusätzlichen Bestätigung
 gelöst werden, wenn du alle betroffenen Artikel bearbeiten darfst. Die Artikel
 und ihre Inhalte bleiben im Wiki erhalten, werden aber nicht mehr synchronisiert.
 Veröffentlichte Wiki-Artikel müssen vor dem Verschieben in den Papierkorb wie
-bisher zurückgezogen werden. Vorhandene Verläufe und Dateien in PS Chat
-blockieren das endgültige Löschen, sofern nicht ausdrücklich bestätigt wird,
-dass sie in PS Chat erhalten bleiben. Der Zugriff über die gelöschten
-Spieltische endet; die Daten selbst werden dabei nicht entfernt.
-Geschützte Wiederherstellungssicherungen können ebenfalls mit einer zusätzlichen
-Bestätigung mitgelöscht werden; dafür ist Zugriff auf jede betroffene Sicherung
-erforderlich. Externe Kommentare und fremde Zuordnungen können das Löschen
-ebenfalls blockieren. PS-Events-Termine und Benutzerkonten werden nicht gelöscht.
-Die Löschung wird bei einem Fehler zurückgerollt, soweit die erforderliche
-Datenbanktransaktion verfügbar ist.
-
-**Wichtige Einschränkung:** Das automatische endgültige Löschen von
-PS-Chat-Verläufen und -Dateien ist noch nicht implementiert. Löschhooks anderer
-Erweiterungen werden aufgerufen; deren Änderungen außerhalb der Datenbank können
-bei einem Fehler nicht zurückgerollt werden.
+bisher zurückgezogen werden. Beim endgültigen Löschen werden zugehörige
+PS-Chat-Nachrichten, archivierte Verläufe, Präsenzdaten, Sitzungsmetadaten und
+Upload-Dateien automatisch entfernt. Ist PS Chat für vorhandene Chatdaten nicht
+verfügbar oder kann die sichere Bereinigung nicht durchgeführt werden, wird das
+Löschen abgelehnt. Geschützte Wiederherstellungssicherungen können ebenfalls
+mit einer zusätzlichen Bestätigung mitgelöscht werden; dafür ist Zugriff auf
+jede betroffene Sicherung erforderlich. Externe Kommentare und fremde
+Zuordnungen können das Löschen ebenfalls blockieren. PS-Events-Termine und
+Benutzerkonten werden nicht gelöscht.
+Die Datenbankänderungen werden transaktional ausgeführt. Chat-Uploads liegen im
+Dateisystem und werden nach erfolgreichem Commit entfernt; falls das fehlschlägt,
+weist die Oberfläche ausdrücklich darauf hin, dass die Administration die
+verbliebenen Dateien prüfen muss.
 
 Auch Universen können als Entwurf zurückgezogen oder nach Bestätigung in den
 Papierkorb verschoben und wiederhergestellt werden. Beim Verschieben kann die

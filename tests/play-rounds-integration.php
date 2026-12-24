@@ -188,6 +188,8 @@ try {
 		false !== strpos( $guided_table, '<details class="pspp-table-round-controls">' ) &&
 		false !== strpos( $guided_table, 'class="pspp-table-character-status"' ) &&
 		false === strpos( $guided_table, 'SECRET_ROUND_NOTE' ), 'Guided play lost its shared table, compact own character or private projection.' );
+	$check( preg_match( '~data-table-panel="play"[^>]*>.*?data-map-endpoint=.*?class="pspp-table-feed".*?data-physics-messages.*?class="pspp-table-journal".*?id="pspp-log"~s', $guided_table ) &&
+		1 === substr_count( $guided_table, 'id="pspp-log"' ), 'The guided table did not place the map above its outputs and journal.' );
 	$alias_id = ps_pen_paper_play_round( $a )['participants'][0]['character_id'];
 	$table_request = new WP_REST_Request( 'GET', '/ps-pen-paper/v1/campaigns/' . $a . '/table' );
 	$table_request->set_param( 'id', $a );
@@ -197,6 +199,19 @@ try {
 		'The table did not expose an empty own condition projection.' );
 	$frontend_page = $success( wp_insert_post( array( 'post_type' => 'page', 'post_status' => 'publish',
 		'post_author' => $users['gm'], 'post_title' => 'Round sheet routing fixture', 'post_content' => '[ps_pen_paper]' ), true ), 'Frontend page fixture failed' );
+	$table_request->set_param( 'journal_head', '0' );
+	$table_request->set_param( 'journal_page_id', (string) $frontend_page );
+	$table_request->set_param( 'player_view', '1' );
+	$live_journal = $success( ps_pen_paper_table_request( $table_request ), 'Refresh player journal' )->get_data();
+	$check( $live_journal['journal_head'] > 0 && false !== strpos( $live_journal['journal_html'] ?? '', 'id="pspp-log"' ) &&
+		false === strpos( $live_journal['journal_html'], 'SECRET_ROUND_NOTE' ), 'Journal refresh omitted events or exposed private preparation.' );
+	$table_request->set_param( 'journal_head', (string) $live_journal['journal_head'] );
+	$unchanged = $success( ps_pen_paper_table_request( $table_request ), 'Read unchanged journal' )->get_data();
+	$check( ! isset( $unchanged['journal_html'] ), 'An unchanged journal was unnecessarily replaced.' );
+	$table_request->set_param( 'journal_page_id', '-1' );
+	$check( is_wp_error( ps_pen_paper_table_request( $table_request ) ), 'Invalid journal page was accepted.' );
+	$table_request->set_param( 'journal_head', null );
+	$table_request->set_param( 'journal_page_id', null );
 	$saved_query = $GLOBALS['wp_query']; $saved_get = $_GET;
 	try {
 		$GLOBALS['wp_query'] = new WP_Query( array( 'page_id' => $frontend_page ) );
@@ -483,7 +498,7 @@ try {
 			false === strpos( $table, 'REACTION_PRIVATE_SECRET' ), 'Automatic play bypassed the central table, duplicated its run or exposed preparation.' );
 		$check( false !== strpos( $table, '<details class="pspp-table-round-controls">' ) &&
 			preg_match( '~class="pspp-table-character-status".*?<dt>Mana</dt>.*?</section>~s', $table ) &&
-			false !== strpos( $table, 'data-table-panel="dice"' ) && false !== strpos( $table, 'data-table-panel="log"' ),
+			false !== strpos( $table, 'data-table-panel="dice"' ) && false !== strpos( $table, 'class="pspp-table-journal"' ),
 			'Automatic table lost collapsed participation controls, own resources, dice or history.' );
 		$check( false !== strpos( $table, 'class="pspp-character-loadout"' ) &&
 			false !== strpos( $table, 'data-equipment-slot="hand"' ) &&

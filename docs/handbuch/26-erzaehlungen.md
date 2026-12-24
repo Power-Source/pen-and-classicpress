@@ -11,10 +11,15 @@ Möglichkeiten und können, wenn erlaubt, kurz antworten. Die Spielleitung sieht
 alle Antworten, jede Person nur die eigene. Die erste Wahl ist verbindlich; die
 Antwort lässt sich noch ergänzen.
 
-**Physik:** Jede Möglichkeit kann Tags tragen (Schreibweise `Text | Tag, Tag`).
+**Physik:** Über „Physik-Markierungen“ kann jede Antwortmöglichkeit
+Markierungen für Physikregeln erhalten. Das ist nur nötig, wenn eine Regel auf
+die Wahl reagieren soll; mehrere Markierungen werden durch Kommas getrennt.
 Eine Universumsphysik-Regel mit dem Trigger „Erzählung: Auswahl getroffen“ läuft
 bei der ersten Wahl über dieselbe Engine wie alle anderen Aktionen. Ohne
 verknüpftes Universum oder Figur wird nur die Wahl protokolliert.
+In einer Runde verwendet die Physik die aktive Figur der antwortenden Person.
+Sind außerhalb einer Runde mehrere eigene Figuren vorhanden, muss zuerst eine
+Runde mit der gewünschten Figur gewählt werden.
 
 **Katalog:** „In den Katalog sichern“ legt Text, Möglichkeiten und Antwortoption
 als Mappeneintrag der Art „Erzählung“ in der Spielleitermappe ab. Beim Verfassen

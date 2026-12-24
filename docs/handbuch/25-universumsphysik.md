@@ -97,6 +97,23 @@ darf ihre eigene Physik ausführen. Automatische Spielereignisse verwenden
 dieselben Wirkungen und Prüfungen. Bei einem Fehler bleiben auch gleichzeitig
 berechnete Figurenänderungen unverändert.
 
+### Aktionsgegenstand verbrauchen
+
+Eine Spielaktionsregel kann unter **Wert verändern** das Ziel
+**Aktionsgegenstand · Anzahl (0 oder 1)** wählen. Es bezeichnet immer das bei
+der Aktion ausgewählte Exemplar, nicht eine bestimmte Vorlage. Mit dem Wert
+`1` und der Wirkung **Abziehen** wird es verbraucht; ohne ausgewählten
+Gegenstand ist die Anzahl `0`. Bedingungen und Würfelergebnisse können
+entscheiden, ob die Wirkung überhaupt ausgeführt wird.
+
+Die Vorschau entfernt nichts. Erst die bestätigte Übernahme speichert den
+Verbrauch zusammen mit den anderen Wirkungen und dem Protokoll. Angelegte,
+verschachtelte, mit Gegenständen belegte oder reservierte Exemplare müssen
+zuvor freigegeben beziehungsweise ausgeräumt werden. Nach einem Verbrauch
+zeigen Inventarbedingungen den berechneten neuen Stand; Eigenschaften des
+verbrauchten Exemplars sind nicht mehr lesbar. Ereigniseigenschaften beschreiben
+weiterhin den Gegenstand zum Zeitpunkt des Aktionsversuchs.
+
 Geteilte Inventare werden am bestehenden Universumsbasisbogen gespeichert.
 Eine automatische Gegenstandsnutzung erhält sowohl die Exemplarwirkung
 als auch ihren Verbrauch und Nutzungsbeleg. Inventaränderungen sind im
@@ -157,10 +174,31 @@ nicht in andere Runden kopiert.
 ### Eine neue Regel anwenden
 
 1. Namen, Beschreibung und Ablauf anlegen und **Physikregel speichern** wählen.
+   Mit **Spielenden am Tisch als Aktion anbieten** gibst du die Regel für die
+   Aktionsauswahl frei. Ohne diese Freigabe bleibt sie dort unsichtbar.
 2. **Vorschau mit Figuren am Tisch** öffnen und die handelnde sowie
    gegebenenfalls eine andere betroffene Figur auswählen.
    Für eine Spielaktion kannst du zusätzlich eine Aktionskennung wie
    `attack`, `spell` oder `skill` und optionale kommagetrennte Tags angeben.
+   Die Kennung beginnt mit einem kleinen lateinischen Buchstaben und enthält
+   nur kleine lateinische Buchstaben, Ziffern, Bindestriche oder Unterstriche.
+   Tags benötigen eine Aktionskennung.
+   In einer aktiven geleiteten Runde können Teilnehmende unter **Spielaktionen**
+   eine freigegebene, in der Runde geltende Regel anklicken oder in **Dein
+   Vorhaben** ziehen und, falls angeboten, eine Variante auswählen. Ein
+   **Freier Versuch** bleibt ebenfalls möglich. Dazu können sie einen Versuch
+   mit optionalem Ziel und Gegenstand einreichen. Ist eine Regel am Tisch nicht
+   ausführbar, erscheint ein Hinweis und sie kann nicht eingereicht werden.
+   Die Auswahl
+   zeigt das eigene aktuelle Inventar; entfällt ein gewähltes Exemplar,
+   erscheint ein Hinweis und du musst die Auswahl ausdrücklich erneuern. Die Spielleitung
+   kann den Vorschlag im Generator öffnen, vorbereiten und übernehmen oder am Tisch
+   ablehnen; die einreichende Person kann ihn zurückziehen. Neue und erledigte
+   Anträge werden im geöffneten Generator beim Aktualisieren des Tisches
+   nachgeführt. Ist ein ausgewählter Antrag nicht mehr offen, verfällt seine
+   vorbereitete Vorschau. Bei einem offenen
+   Ziel bestimmt die Spielleitung die betroffene Figur. Die Auswahl desselben
+   Charakters als handelnde und betroffene Figur wird noch nicht unterstützt.
    Passende globale Spielaktionsregeln laufen dann im selben Physikablauf mit.
    Bleibt die Kennung leer, wird die Physikregel wie bisher manuell ausgeführt.
 3. Die Vorschau prüfen. Sie verändert noch keinen Spielstand.
@@ -168,6 +206,11 @@ nicht in andere Runden kopiert.
    kontrollieren.
 5. Erst **Vorschau verbindlich übernehmen** speichert die Wirkungen und ihren
    Ausführungsbeleg. Derselbe Übernahmebeleg kann nicht zweimal benutzt werden.
+
+Die lesende Spielervorschau kann einfache Wirkungen auf eigene Zahlenwerte
+simulieren, ohne sie zu speichern. Gruppenwirkungen, Regelaufrufe und
+Ereignisse unterstützt sie noch nicht. Eine verbindliche Übernahme erfolgt
+weiterhin über die Spielleitung.
 
 Beispiel: Ein Sprung kostet zwei Ausdauer. Der Ablauf übernimmt die Zahl `2`,
 zieht sie vom Ausdauerfeld der handelnden Figur ab und gibt

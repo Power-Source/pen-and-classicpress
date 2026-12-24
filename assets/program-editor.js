@@ -137,6 +137,7 @@
 		});
 		(config.index.instance_effect_sources || []).forEach(addEffectSource);
 		(config.index.participant_effect_sources || []).forEach(addEffectSource);
+		(config.index.map_object_effect_sources || []).forEach(addEffectSource);
 		sourceGroups.forEach((group) => {
 			const counts = new Map();
 			group.options.forEach(([, caption]) => counts.set(caption, (counts.get(caption) || 0) + 1));
@@ -261,14 +262,26 @@
 				card.append(select('Rundung des Anteils', step.rounding, { down: 'Abwärts', nearest: 'Nächste Zahl', up: 'Aufwärts' }, (v) => { step.rounding = v; }));
 			}
 		};
-		canvas.append(text('Name der Physikregel', program.name, (v) => { program.name = v; }, { required: 'required' }));
+		const authoring = node('fieldset', null, { class: 'pspp-physics-authoring' });
+		authoring.disabled = !!config.inherited;
+		canvas.append(authoring);
+		authoring.append(text('Name der Physikregel', program.name, (v) => { program.name = v; }, { required: 'required' }));
 		const descriptionLabel = node('label', 'Beschreibung der Physikregel ');
 		const description = node('textarea', null, { required: 'required' });
 		description.value = program.description;
 		description.addEventListener('input', () => { program.description = description.value; });
-		descriptionLabel.append(description); canvas.append(descriptionLabel);
+		descriptionLabel.append(description); authoring.append(descriptionLabel);
+		const playerActionLabel = node('label', null, { class: 'pspp-physics-player-action' });
+		const playerAction = node('input', null, { type: 'checkbox' });
+		playerAction.checked = program.player_action === true;
+		playerAction.addEventListener('change', () => {
+			if (playerAction.checked) program.player_action = true;
+			else delete program.player_action;
+		});
+		playerActionLabel.append(playerAction, node('span', 'Spielenden am Tisch als Aktion anbieten'));
+		authoring.append(playerActionLabel, node('p', 'Name und gegebenenfalls Varianten dieser Regel sind für Mitspielende sichtbar. Die Spielleitung prüft und bestätigt jede Aktion.'));
 		if (!localScope) {
-			canvas.append(select('Weitergabe an bestehende Exemplare', program.instance_propagation ?? 'none', {
+			authoring.append(select('Weitergabe an bestehende Exemplare', program.instance_propagation ?? 'none', {
 			none: 'Keine Weitergabe',
 			operation: 'Dieselbe Wirkung auf eigene Werte anwenden',
 			copy: 'Neuen Vorlagenwert übernehmen'
@@ -276,11 +289,11 @@
 			if (value === 'none') delete program.instance_propagation;
 			else program.instance_propagation = value;
 		}));
-			canvas.append(node('p', 'Die Weitergabe an bestehende Exemplare ist noch nicht umgesetzt. Bei „Keine Weitergabe“ können Vorlagenwirkungen manuell und bei angebundenen Spielereignissen verbindlich übernommen werden; andere Einstellungen sind nur für die Vorschau verfügbar.'));
+			authoring.append(node('p', 'Die Weitergabe an bestehende Exemplare ist noch nicht umgesetzt. Bei „Keine Weitergabe“ können Vorlagenwirkungen manuell und bei angebundenen Spielereignissen verbindlich übernommen werden; andere Einstellungen sind nur für die Vorschau verfügbar.'));
 		} else {
-			canvas.append(node('p', 'Runden- und Kampagnenregeln verändern Figurenwerte, nicht universumsweite Katalogvorlagen. Regeln übergeordneter Bereiche stehen als wiederverwendbare Bausteine bereit.'));
+			authoring.append(node('p', 'Runden- und Kampagnenregeln verändern Figurenwerte, nicht universumsweite Katalogvorlagen. Regeln übergeordneter Bereiche stehen als wiederverwendbare Bausteine bereit.'));
 		}
-		const steps = node('div', null); canvas.append(steps);
+		const steps = node('div', null); authoring.append(steps);
 		const stepDetail = (step) => {
 			if (step.type === 'macro') return config.programs[step.id]?.name || `${step.id} (nicht verfügbar)`;
 			if (step.type === 'variable') return step.name || 'Name fehlt';
@@ -350,7 +363,7 @@
 					items.push(drag.step); drag = null; render();
 				});
 				items.forEach((step, index) => {
-					const card = node('details', null, { class: 'pspp-program-step', draggable: 'true' });
+					const card = node('details', null, { class: 'pspp-program-step', draggable: String(!config.inherited) });
 					card.open = openSteps.has(step);
 					card.addEventListener('toggle', () => { if (card.open) openSteps.add(step); else openSteps.delete(step); });
 					card.addEventListener('dragstart', (event) => { event.stopPropagation(); drag = { list: items, step }; event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', step.type); });
@@ -553,7 +566,8 @@
 				}
 				program.steps.push(structuredClone(step)); render();
 			});
-			item.draggable = true;
+			item.disabled = !!config.inherited;
+			item.draggable = !config.inherited;
 			item.addEventListener('dragstart', (event) => { drag = { step: structuredClone(step), list: null }; event.dataTransfer.setData('text/plain', step.type); });
 			item.addEventListener('dragend', () => { drag = null; });
 			container.append(item);
@@ -882,21 +896,94 @@
 		if (untaggedItems || untaggedNpcs) {
 			characters.append(node('p', `${untaggedItems} ${untaggedItems === 1 ? 'Gegenstandsvorlage' : 'Gegenstandsvorlagen'} und ${untaggedNpcs} ${untaggedNpcs === 1 ? 'Bestiariumsvorlage' : 'Bestiariumsvorlagen'} haben noch kein Eintrags-Tag. Speichere die betreffenden Vorlagen erneut, damit sie auswählbar werden.`, { role: 'status' }));
 		}
-		characters.append(select('Handelnde Figur', actor, characterOptions, (v) => { actor = v; }),
-			select('Betroffene Figur', target, characterOptions, (v) => { target = v; }));
-		let actionKind = '', actionTags = '';
+		const actorControl = select('Handelnde Figur', actor, characterOptions, (v) => { actor = v; });
+		const targetControl = select('Betroffene Figur', target, characterOptions, (v) => { target = v; });
+		characters.append(actorControl, targetControl);
+		let actionKind = '', actionTags = '', actionRequestId = '';
 		if (config.inline) {
-			characters.append(node('p', 'Lasse die Aktionskennung leer, um die Regel manuell auszuführen. Eine Kennung wie „attack“, „spell“ oder „skill“ löst globale Spielaktionsregeln aus; diese können Kennung und Tags im Ablauf prüfen.'),
-				text('Aktionskennung', actionKind, (value) => { actionKind = value; changed(); },
-					{ 'aria-label': 'Aktionskennung', maxlength: '40', autocomplete: 'off' }),
-				text('Aktions-Tags (kommagetrennt)', actionTags, (value) => { actionTags = value; changed(); },
-					{ 'aria-label': 'Aktions-Tags (kommagetrennt)', autocomplete: 'off' }));
+			const actionChanged = () => { changeNumber++; previewToken = ''; execute.disabled = true; };
+			const actionFields = node('div', null);
+			actionFields.addEventListener('input', (event) => event.stopPropagation());
+			actionFields.addEventListener('change', (event) => event.stopPropagation());
+			const kindControl = text('Aktionskennung', actionKind, (value) => { actionKind = value; actionChanged(); },
+				{ 'aria-label': 'Aktionskennung', maxlength: '40', autocomplete: 'off' });
+			const tagsControl = text('Aktions-Tags (kommagetrennt)', actionTags, (value) => { actionTags = value; actionChanged(); },
+				{ 'aria-label': 'Aktions-Tags (kommagetrennt)', autocomplete: 'off' });
+			let requests = config.actionRequests || [];
+			let requestSignature = JSON.stringify(requests);
+			{
+				const recommendation = node('div', null, { 'aria-live': 'polite' });
+				const choices = { '': 'Keine eingereichte Spielaktion' };
+				requests.forEach((request) => { choices[request.id] = `${config.characters[request.actor] || request.actor}: ${request.rule_name ? request.rule_name + ' – ' : ''}${request.description}`; });
+				const requestControl = select('Eingereichte Spielaktion', '', choices, (id) => {
+					actionRequestId = id;
+					const request = requests.find((entry) => entry.id === id);
+					recommendation.replaceChildren();
+					if (request && request.rule_id) {
+						if (request.rule_id === config.id) recommendation.append(node('p', `Gewählte Aktion: ${request.rule_name}`));
+						else if (config.programs[request.rule_id]) {
+							recommendation.append(button(`Physikregel „${request.rule_name}“ öffnen`, () => {
+								root.dispatchEvent(new CustomEvent('pspp-open-physics-rule', { bubbles: true, detail: { id: request.rule_id, requestId: request.id } }));
+							}));
+						} else recommendation.append(node('p', 'Die gewünschte Physikregel ist nicht mehr verfügbar. Wähle eine andere Regel oder lehne die Aktion ab.', { role: 'status' }));
+					}
+					actorControl.querySelector('select').disabled = !!request;
+					targetControl.querySelector('select').disabled = !!request && (!!request.target || !!request.target_token);
+					kindControl.querySelector('input').disabled = !!request;
+					tagsControl.querySelector('input').disabled = !!request;
+					if (request) {
+						actor = String(request.actor); target = String(request.target);
+						if (request.target_token && config.mapTokens && config.mapTokens[request.target_token]) {
+							mapTokens.target = request.target_token;
+						}
+						actorControl.querySelector('select').value = actor;
+						targetControl.querySelector('select').value = target;
+						actionKind = request.action.kind; actionTags = request.action.tags.join(', ');
+						kindControl.querySelector('input').value = actionKind;
+						tagsControl.querySelector('input').value = actionTags;
+					}
+					actionChanged();
+				});
+				actionFields.append(requestControl, recommendation);
+				if (root.dataset.actionRequest && requests.some((entry) => entry.id === root.dataset.actionRequest)) {
+					const input = requestControl.querySelector('select');
+					input.value = root.dataset.actionRequest;
+					input.dispatchEvent(new Event('change'));
+				}
+				root.addEventListener('pspp-table-actions', (event) => {
+					const updated = event.detail.filter((entry) => !entry.decision).map((entry) => entry.request);
+					const signature = JSON.stringify(updated);
+					if (signature === requestSignature) return;
+					requestSignature = signature;
+					requests = updated;
+					const input = requestControl.querySelector('select');
+					input.replaceChildren(node('option', 'Keine eingereichte Spielaktion', { value: '' }),
+						...requests.map((request) => node('option', `${config.characters[request.actor] || request.actor}: ${request.rule_name ? request.rule_name + ' – ' : ''}${request.description}`, { value: request.id })));
+					if (actionRequestId && !requests.some((request) => request.id === actionRequestId)) {
+						actionRequestId = ''; actor = '0'; target = '0'; actionKind = ''; actionTags = '';
+						actorControl.querySelector('select').disabled = false; actorControl.querySelector('select').value = actor;
+						targetControl.querySelector('select').disabled = false; targetControl.querySelector('select').value = target;
+						kindControl.querySelector('input').disabled = false; kindControl.querySelector('input').value = '';
+						tagsControl.querySelector('input').disabled = false; tagsControl.querySelector('input').value = '';
+						actionChanged();
+						recommendation.replaceChildren();
+						feedback.textContent = 'Die ausgewählte Spielaktion ist nicht mehr offen. Wähle eine andere Aktion.';
+					}
+					input.value = actionRequestId;
+				});
+			}
+			actionFields.append(node('p', 'Lasse die Aktionskennung leer, um die Regel manuell auszuführen. Eine Kennung wie „attack“, „spell“ oder „skill“ löst globale Spielaktionsregeln aus; diese können Kennung und Tags im Ablauf prüfen.'),
+				kindControl, tagsControl);
+			characters.append(actionFields);
 		}
 		if (config.mapTokens) {
-			const options = { '': 'Kein Marker', ...config.mapTokens };
+			const options = { '': 'Passende Figur automatisch', ...config.mapTokens };
 			characters.append(node('p', 'Rasterquellen lesen nur die veröffentlichte Karte. Marker können auch NSCs oder Objekte sein. Luftlinie: Hundertstel Rasterzellen, aufgerundet; keine automatische Meter- oder Bewegungsregel.'));
-			['actor', 'target'].forEach((role) => characters.append(select(role === 'actor' ? 'Ausgangsmarker' : 'Zielmarker',
-				mapTokens[role], options, (value) => { mapTokens[role] = value; })));
+			['actor', 'target'].forEach((role) => {
+				const control = select(role === 'actor' ? 'Ausgangsmarker' : 'Zielmarker', mapTokens[role], options,
+					(value) => { mapTokens[role] = value; });
+				characters.append(control);
+			});
 		}
 		const pathLabel = (path) => path.replace(/^root/, 'Ablauf').replace(/\/then/g, ' → Wenn erfüllt')
 			.replace(/\/else/g, ' → Sonst').replace(/\/macro/g, ' → Physikregel').replace(/\/(\d+)/g, ' → Baustein $1');
@@ -938,6 +1025,12 @@
 			feedback.textContent = ''; output.textContent = '';
 			try {
 				const player = operation === 'preview_player';
+				if (config.inline && !player && operation !== 'save' &&
+					((actionKind.trim() && !/^[a-z][a-z0-9_-]{0,39}$/.test(actionKind.trim())) ||
+						(!actionKind.trim() && actionTags.trim()))) {
+					feedback.textContent = 'Gib eine Aktionskennung mit kleinen lateinischen Buchstaben, Ziffern, Bindestrich oder Unterstrich ein. Tags benötigen eine Aktionskennung.';
+					return;
+				}
 				const round = playerRounds[playerRound];
 				if (player && !round) { feedback.textContent = 'Wähle eine eigene aktive Spielrunde aus.'; return; }
 				const response = player
@@ -954,6 +1047,7 @@
 							kind: actionKind.trim(),
 							tags: [...new Set(actionTags.split(',').map((tag) => tag.trim()).filter(Boolean))]
 						} } : {}),
+						...(actionRequestId && operation !== 'save' ? { action_request_id: actionRequestId } : {}),
 						...(config.mapTokens ? { map_tokens: { ...mapTokens } } : {}), token: executionToken }) });
 				const payload = await response.json();
 				const result = response.ok
@@ -1015,10 +1109,11 @@
 		characters.append(resultTypeField);
 		characters.append(button('Verbindliche Vorschau vorbereiten', () => request('prepare_execution')), execute);
 		const characterPreview = node('details', null);
+		characterPreview.open = !!root.dataset.actionRequest;
 		characterPreview.append(node('summary', previewCaption), characters);
 		const playerPreview = node('details', null);
 		playerPreview.append(node('summary', 'Vorschau mit eigenem Spielcharakter'),
-			node('p', 'Nur deine eigene aktive Teilnahme: Werte einschließlich Ausrüstung, Avatar, Inventar und Slots. Diese Vorschau verändert nichts und unterstützt noch keine Wirkungen, Regelaufrufe oder Ereignisse.'));
+			node('p', 'Nur deine eigene aktive Teilnahme: Werte einschließlich Ausrüstung, Avatar, Inventar und Slots. Wirkungen auf eigene Zahlenwerte werden nur simuliert und nicht gespeichert. Gruppenwirkungen, Regelaufrufe und Ereignisse werden noch nicht unterstützt.'));
 		if (playerRound) {
 			playerPreview.append(select('Eigene Spielrunde', playerRound, Object.fromEntries(Object.entries(playerRounds).map(([id, round]) => [id, round.name])), (value) => { playerRound = value; }),
 				button('Spielervorschau', () => request('preview_player')));
@@ -1100,7 +1195,12 @@
 			showSchedule();
 			if (config.scheduleError) schedulePanel.append(node('p', `Letzter Fehler der Zeitautomatik: ${config.scheduleError}`, { role: 'alert' }));
 		}
-		canvas.append(button('Physikregel speichern', () => request('save')), characterPreview);
+		const saveProgram = button('Physikregel speichern', () => request('save'));
+		if (config.inherited) {
+			saveProgram.disabled = true;
+			canvas.append(node('p', 'Diese übergeordnete Physikregel kann hier für die eingereichte Aktion geprüft, aber nicht bearbeitet oder gespeichert werden.'));
+		}
+		canvas.append(saveProgram, characterPreview);
 		if (!config.inline) canvas.append(playerPreview, schedulePanel);
 		canvas.append(feedback, output);
 		edit.append(palette, canvas); app.append(edit);
@@ -1184,7 +1284,7 @@
 		const status = host.querySelector('[data-physics-editor-status]');
 		const mount = host.querySelector('[data-physics-editor-host]');
 		let loading = false, loadedScope = scope.value;
-		const load = async (id = '') => {
+		const load = async (id = '', requestId = '') => {
 			if (loading) return;
 			const previous = mount.querySelector('[data-program-editor]');
 			if (previous?.dataset.programPending === '1') {
@@ -1205,6 +1305,7 @@
 				if (!response.ok) throw new Error(config.message || 'Der Physikgenerator konnte nicht geladen werden.');
 				const root = node('section', null, { 'data-program-editor': '', class: 'pspp-card' });
 				root.dataset.programConfig = JSON.stringify(config);
+				root.dataset.actionRequest = requestId;
 				root.append(node('h3', `Physikgenerator · ${scope.options[scope.selectedIndex].text}`));
 				root.append(node('div', null, { 'data-program-app': '' }));
 				start(root);
@@ -1226,6 +1327,6 @@
 			if (event.key === 'Escape' && !event.defaultPrevented) { event.preventDefault(); close(); }
 		});
 		scope.addEventListener('change', () => { if (mount.querySelector('[data-program-editor]')) load(); });
-		host.addEventListener('pspp-open-physics-rule', (event) => load(event.detail.id));
+		host.addEventListener('pspp-open-physics-rule', (event) => load(event.detail.id, event.detail.requestId || ''));
 	});
 })();

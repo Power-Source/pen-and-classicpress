@@ -91,7 +91,9 @@ function ps_pen_paper_physics_shared_sources( $universe_id, $character_ids ) {
 			}
 			$raw = ps_pen_paper_raw_character_state( (int) $row->ID );
 			$resolved = ps_pen_paper_resolve_character_state( $scope, $character );
+			if ( is_wp_error( $resolved ) && 'physics_receipt_unavailable' === $resolved->get_error_code() ) { return $resolved; }
 			$gear = ps_pen_paper_gear_state( (int) $row->ID );
+			if ( is_wp_error( $gear ) && 'physics_receipt_unavailable' === $gear->get_error_code() ) { return $gear; }
 			$rules = ps_pen_paper_get_rules( (int) $scope->ID );
 			$epoch = ps_pen_paper_scope_epoch( (int) $scope->ID );
 			if ( is_wp_error( $epoch ) ) { return $epoch; }
@@ -107,18 +109,18 @@ function ps_pen_paper_physics_shared_sources( $universe_id, $character_ids ) {
 	return $aliases;
 }
 
-function ps_pen_paper_valid_physics_execution_event( $event ) {
+function ps_pen_paper_valid_physics_execution_event( $event, &$resource_error = null ) {
 	if ( ! is_array( $event ) || 'gm' !== ( $event['visibility'] ?? null ) || 0 !== ( $event['recipient_id'] ?? null ) ||
 		array( 'revision' => 0 ) !== ( $event['before'] ?? null ) || array( 'revision' => 0 ) !== ( $event['after'] ?? null ) ||
 		array() !== ( $event['fields'] ?? null ) || ! isset( $event['physics'] ) || ! is_array( $event['physics'] ) ) { return false; }
 	$data = $event['physics'];
-	if ( ! in_array( $data['version'] ?? null, array( 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 ), true ) ||
+	if ( ! in_array( $data['version'] ?? null, array( 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 ), true ) ||
 		( $event['rules_revision'] ?? null ) !== ( $data['rules']['revision'] ?? null ) ) { return false; }
-	return 2 === $data['version'] ? ps_pen_paper_valid_program_execution_receipt( $data ) :
-		ps_pen_paper_valid_program_sequence_receipt( $data );
+	return 2 === $data['version'] ? ps_pen_paper_valid_program_execution_receipt( $data, null, null, array(), array(), array(), true, $resource_error ) :
+		ps_pen_paper_valid_program_sequence_receipt( $data, null, $resource_error );
 }
 
-function ps_pen_paper_valid_program_execution_receipt( $data, $event = null, $event_tags = null, $facts = array(), $symbols = array(), $catalogue_bounds = array(), $legacy_implicit_sum = true ) {
+function ps_pen_paper_valid_program_execution_receipt( $data, $event = null, $event_tags = null, $facts = array(), $symbols = array(), $catalogue_bounds = array(), $legacy_implicit_sum = true, &$resource_error = null ) {
 	if ( ! is_array( $data ) || array( 'version', 'id', 'program_id', 'rules', 'bounds', 'result' ) !== array_keys( $data ) ||
 		2 !== $data['version'] || ! is_string( $data['id'] ) || ! wp_is_uuid( $data['id'] ) ||
 		! is_string( $data['program_id'] ) || ! wp_is_uuid( $data['program_id'] ) ||
@@ -134,7 +136,9 @@ function ps_pen_paper_valid_program_execution_receipt( $data, $event = null, $ev
 		$parts = explode( ':', $key, 2 );
 		$field = $fields[ $parts[1] ?? '' ] ?? null;
 		if ( isset( $catalogue_bounds[ $key ] ) ) {
-			if ( $range !== array( 'min' => -1000000, 'max' => 1000000 ) ) { return false; }
+			$expected_range = 'actor:inventory:action_item:amount' === $key
+				? array( 'min' => 0, 'max' => 1 ) : array( 'min' => -1000000, 'max' => 1000000 );
+			if ( $range !== $expected_range ) { return false; }
 		} elseif ( 2 !== count( $parts ) || ! in_array( $parts[0], array( 'actor', 'target' ), true ) || ! $field ||
 			! in_array( $field['type'], array( 'number', 'attribute', 'resource' ), true ) ||
 			! is_array( $range ) || array( 'min', 'max' ) !== array_keys( $range ) || $range['min'] !== $field['min'] ||
@@ -162,17 +166,29 @@ function ps_pen_paper_valid_program_execution_receipt( $data, $event = null, $ev
 	$result = ps_pen_paper_physics_program_preview( $data['result']['program'], $data['result']['macros'],
 		$data['result']['facts'], $data['result']['before'], $data['rules']['dice'], $data['program_id'], $deadline, $rolls,
 		count( $data['result']['trace'] ), $event, $event_tags, ps_pen_paper_allowed_dice_mechanics( $data['rules'] ), $legacy_implicit_sum, $symbols );
+	if ( is_wp_error( $result ) && in_array( $result->get_error_data()['reason'] ?? null, array( 'time_limit', 'memory_limit' ), true ) ) { $resource_error = $result; }
 	return ! is_wp_error( $result ) && $result === $data['result'];
 }
 
-function ps_pen_paper_valid_program_sequence_receipt( $data, $runtime_context = null ) {
-	if ( is_array( $data ) && 12 === ( $data['version'] ?? null ) ) {
+function ps_pen_paper_valid_program_sequence_receipt( $data, $runtime_context = null, &$resource_error = null ) {
+	if ( is_array( $data ) && in_array( $data['version'] ?? null, array( 12, 13, 14, 15 ), true ) ) {
 		if ( array( 'base_version', 'runtime_context' ) !== array_slice( array_keys( $data ), -2 ) ||
 			! in_array( $data['base_version'], array( 6, 7, 8, 9, 10, 11 ), true ) ||
-			! is_array( $data['runtime_context'] ) ) { return false; }
+			! is_array( $data['runtime_context'] ) ||
+			( 15 === $data['version'] ) !== array_key_exists( 'adventure_ref', $data['runtime_context'] ) ) { return false; }
+		if ( array_key_exists( 'action', $data['runtime_context'] ) ) {
+			if ( ! in_array( $data['version'], array( 13, 14 ), true ) ) { return false; }
+			$action = $data['runtime_context']['action'] ?? null;
+			if ( ! ps_pen_paper_physics_program_action_context_valid( $action ) || ! isset( $action['item'] ) ) { return false; }
+			if ( in_array( 'actor:inventory:action_item:amount', $data['runtime_context']['keys'] ?? array(), true ) &&
+				! isset( $data['sequence']['event']['item_id'] ) ) { return false; }
+			$event = ps_pen_paper_physics_program_action_event( $action );
+			if ( ! isset( $data['sequence']['event']['item_id'] ) ) { unset( $event['item_id'] ); }
+			if ( is_wp_error( $event ) || $event !== ( $data['sequence']['event'] ?? null ) ) { return false; }
+		} elseif ( 13 === $data['version'] ) { return false; }
 		$snapshot = $data['runtime_context']; $data['version'] = $data['base_version'];
 		unset( $data['base_version'], $data['runtime_context'] );
-		return ps_pen_paper_valid_program_sequence_receipt( $data, $snapshot );
+		return ps_pen_paper_valid_program_sequence_receipt( $data, $snapshot, $resource_error );
 	}
 	$keys = array( 'version', 'id', 'program_id', 'rules', 'bounds', 'result', 'programs', 'triggers', 'sequence' );
 	if ( is_array( $data ) && in_array( $data['version'] ?? null, array( 4, 5, 6, 7, 8, 9, 10, 11 ), true ) ) { $keys[] = 'catalogue_sources'; }
@@ -262,7 +278,8 @@ function ps_pen_paper_valid_program_sequence_receipt( $data, $runtime_context = 
 	}
 	if ( null !== $runtime_context ) {
 		$runtime_keys = ps_pen_paper_physics_context_keys( $data['result']['program'], $relevant, $symbols );
-		if ( ! $runtime_keys || ( $runtime_context['keys'] ?? null ) !== $runtime_keys ) { return false; }
+		if ( ( ! $runtime_keys && ! isset( $runtime_context['action'] ) ) ||
+			( $runtime_context['keys'] ?? null ) !== $runtime_keys ) { return false; }
 		$runtime_facts = ps_pen_paper_physics_context_facts( $runtime_context );
 		if ( is_wp_error( $runtime_facts ) ) { return false; }
 		foreach ( ps_pen_paper_physics_context_effect_targets( $data['result']['program'], $relevant, $symbols ) as $key ) {
@@ -279,16 +296,16 @@ function ps_pen_paper_valid_program_sequence_receipt( $data, $runtime_context = 
 		if ( ! is_array( $run ) || ! is_string( $run['id'] ?? null ) || ! is_array( $run['result'] ?? null ) ||
 			! ps_pen_paper_valid_program_execution_receipt( array( 'version' => 2, 'id' => $data['id'], 'program_id' => $run['id'],
 				'rules' => $data['rules'], 'bounds' => $data['bounds'], 'result' => $run['result'] ),
-				$data['sequence']['event'], $data['sequence']['event_tags'], $facts, $symbols, $catalogue_bounds, ! in_array( $data['version'], array( 8, 9, 10, 11 ), true ) ) ) { return false; }
+				$data['sequence']['event'], $data['sequence']['event_tags'], $facts, $symbols, $catalogue_bounds, ! in_array( $data['version'], array( 8, 9, 10, 11 ), true ), $resource_error ) ) { return false; }
 	}
 	if ( ! ps_pen_paper_valid_program_execution_receipt( array( 'version' => 2, 'id' => $data['id'], 'program_id' => $data['program_id'],
 		'rules' => $data['rules'], 'bounds' => $data['bounds'], 'result' => $data['result'] ),
-		$data['sequence']['event'], $data['sequence']['event_tags'], $facts, $symbols, $catalogue_bounds, ! in_array( $data['version'], array( 8, 9, 10, 11 ), true ) ) ) { return false; }
+		$data['sequence']['event'], $data['sequence']['event_tags'], $facts, $symbols, $catalogue_bounds, ! in_array( $data['version'], array( 8, 9, 10, 11 ), true ), $resource_error ) ) { return false; }
 	foreach ( $data['sequence']['chain_runs'] ?? array() as $run ) {
 		if ( ! is_array( $run ) || ! is_string( $run['id'] ?? null ) || ! is_array( $run['result'] ?? null ) ||
 			! ps_pen_paper_valid_program_execution_receipt( array( 'version' => 2, 'id' => $data['id'], 'program_id' => $run['id'],
 				'rules' => $data['rules'], 'bounds' => $data['bounds'], 'result' => $run['result'] ),
-				$run['event'] ?? null, $data['sequence']['event_tags'], $facts, $symbols, $catalogue_bounds, false ) ) { return false; }
+				$run['event'] ?? null, $data['sequence']['event_tags'], $facts, $symbols, $catalogue_bounds, false, $resource_error ) ) { return false; }
 	}
 	$first = $runs ? $runs[0]['result'] : $data['result'];
 	$seconds = (int) ini_get( 'max_execution_time' );
@@ -296,6 +313,7 @@ function ps_pen_paper_valid_program_sequence_receipt( $data, $runtime_context = 
 	$replay = ps_pen_paper_physics_program_event_replay( $data['result']['program'], $data['programs'], $data['triggers'],
 		$data['sequence']['event_tags'], $data['sequence']['event'], $first['facts'], $first['before'], $data['rules']['dice'],
 		$data['program_id'], $data['sequence'], $deadline, ps_pen_paper_allowed_dice_mechanics( $data['rules'] ), ! in_array( $data['version'], array( 8, 9, 10, 11 ), true ), $symbols, $data['catalogue_sources'] ?? array() );
+	if ( is_wp_error( $replay ) && in_array( $replay->get_error_data()['reason'] ?? null, array( 'time_limit', 'memory_limit' ), true ) ) { $resource_error = $replay; }
 	return ! is_wp_error( $replay );
 }
 
@@ -438,7 +456,15 @@ function ps_pen_paper_write_physics_catalogue_locked( $universe_id, $rules, $pla
 	return true;
 }
 
-function ps_pen_paper_prepare_program_character_execution( $universe_id, $revision, $program_id, $program, $participants, $epoch, $deadline, $result_type = null, $scheduled = null, $campaign_id = 0, $editor_scope = null, $map_tokens = null, $action = null ) {
+function ps_pen_paper_prepare_program_character_execution( $universe_id, $revision, $program_id, $program, $participants, $epoch, $deadline, $result_type = null, $scheduled = null, $campaign_id = 0, $editor_scope = null, $map_tokens = null, $action = null, $intent_id = null ) {
+	$intent = null;
+	if ( null !== $intent_id ) {
+		$campaign = $campaign_id ? ps_pen_paper_get_campaign( $campaign_id ) : null;
+		if ( ! $campaign || null !== $scheduled ) { return ps_pen_paper_physics_conflict(); }
+		$intent = ps_pen_paper_table_action_prepare( $campaign, $intent_id, $participants );
+		if ( is_wp_error( $intent ) ) { return $intent; }
+		if ( $intent['action'] !== $action ) { return ps_pen_paper_physics_conflict(); }
+	}
 	$details = ps_pen_paper_physics_program_character_preview( $universe_id, $revision, $program_id, $program, $participants, $epoch, $deadline, true, null, null, null, $scheduled, $campaign_id, $editor_scope, $map_tokens, $action );
 	if ( is_wp_error( $details ) ) { return $details; }
 	if ( null !== $result_type ) {
@@ -450,6 +476,7 @@ function ps_pen_paper_prepare_program_character_execution( $universe_id, $revisi
 		'program_id' => $program_id, 'program' => $program, 'revision' => $revision, 'epoch' => $epoch, 'participants' => $participants, 'details' => $details,
 		'result_type' => $result_type, 'scheduled' => $scheduled, 'action' => $action );
 	if ( null !== $map_tokens ) { $preview['map_tokens'] = $map_tokens; }
+	if ( null !== $intent ) { $preview['intent'] = $intent; }
 	if ( $campaign_id ) { $preview['campaign_id'] = $campaign_id; $preview['editor_scope'] = $editor_scope; }
 	if ( ! set_transient( 'pspp_program_preview_' . $token, $preview, 5 * MINUTE_IN_SECONDS ) ) {
 		return ps_pen_paper_physics_program_error( __( 'Die verbindliche Vorschau konnte nicht gespeichert werden. Es wurde nichts übernommen.', 'ps-pen-paper' ) );
@@ -457,7 +484,7 @@ function ps_pen_paper_prepare_program_character_execution( $universe_id, $revisi
 	return array( 'result' => $details['sequence'] ?? $details['result'], 'token' => $token );
 }
 
-function ps_pen_paper_execute_program_character_preview( $universe_id, $token, $program, $participants, $deadline, $expected_program_id = null, $result_type = null, $campaign_id = 0, $editor_scope = null, $map_tokens = null, $action = null ) {
+function ps_pen_paper_execute_program_character_preview( $universe_id, $token, $program, $participants, $deadline, $expected_program_id = null, $result_type = null, $campaign_id = 0, $editor_scope = null, $map_tokens = null, $action = null, $intent_id = null ) {
 	global $wpdb;
 	if ( ! is_int( $universe_id ) || ! is_string( $token ) || ! wp_is_uuid( $token ) ||
 		! ps_pen_paper_physics_program_valid( $program ) || ! is_array( $participants ) ||
@@ -471,6 +498,7 @@ function ps_pen_paper_execute_program_character_preview( $universe_id, $token, $
 		( null !== $expected_program_id && $preview['program_id'] !== $expected_program_id ) ||
 		( $preview['result_type'] ?? null ) !== $result_type ||
 		( $preview['action'] ?? null ) !== $action ||
+		( $preview['intent']['request']['id'] ?? null ) !== $intent_id ||
 		( $preview['map_tokens'] ?? null ) !== $map_tokens ||
 		( $preview['campaign_id'] ?? 0 ) !== $campaign_id || ( $preview['editor_scope'] ?? null ) !== $editor_scope ||
 		! is_string( $preview['revision'] ?? null ) || ! is_string( $preview['epoch'] ?? null ) ) { return ps_pen_paper_physics_conflict(); }
@@ -479,6 +507,11 @@ function ps_pen_paper_execute_program_character_preview( $universe_id, $token, $
 	if ( is_wp_error( $editor ) ) { return $editor; }
 	if ( ! $universe || ( $editor ? (int) $editor['universe']->ID !== $universe_id : ! ps_pen_paper_can_manage_universe( $universe ) ) ) { return ps_pen_paper_physics_conflict(); }
 	$scope = $editor ? $editor['campaign'] : $universe;
+	if ( isset( $preview['intent'] ) ) {
+		$intent = ps_pen_paper_table_action_prepare( $scope, $preview['intent']['request']['id'], $participants );
+		if ( is_wp_error( $intent ) ) { return $intent; }
+		if ( $intent !== $preview['intent'] ) { return ps_pen_paper_physics_conflict(); }
+	}
 	$scope_id = (int) $scope->ID;
 	$ids = array_keys( $preview['details']['states'] );
 	$aliases = array_keys( $preview['details']['aliases'] );
@@ -493,6 +526,11 @@ function ps_pen_paper_execute_program_character_preview( $universe_id, $token, $
 				if ( is_wp_error( $editor ) ) { return $editor; }
 				if ( ! $universe || ( ! $editor && ! ps_pen_paper_can_manage_universe( $universe ) ) || $preview['expires'] < time() ) { return ps_pen_paper_physics_conflict(); }
 				$scope = $editor ? $editor['campaign'] : $universe;
+				if ( isset( $preview['intent'] ) ) {
+					$intent = ps_pen_paper_table_action_prepare( $scope, $preview['intent']['request']['id'], $participants );
+					if ( is_wp_error( $intent ) ) { return $intent; }
+					if ( $intent !== $preview['intent'] ) { return ps_pen_paper_physics_conflict(); }
+				}
 				$scheduled = $preview['scheduled'] ?? null;
 				if ( null !== $scheduled ) {
 					$document = ps_pen_paper_universe_document( $universe_id );
@@ -547,6 +585,8 @@ function ps_pen_paper_execute_program_character_preview( $universe_id, $token, $
 				if ( is_wp_error( $written ) ) { return $written; }
 				$written = ps_pen_paper_write_physics_catalogue_locked( (int) $scope->ID, $details['rules'], $details['npc_plan'], $token, $event_ids );
 				if ( is_wp_error( $written ) ) { return $written; }
+				$written = ps_pen_paper_write_physics_map_object_locked( $scope, $details['map_object_plan'] ?? null, $event_ids );
+				if ( is_wp_error( $written ) ) { return $written; }
 				foreach ( $details['effects']['states'] as $id => $state ) {
 					$character = ps_pen_paper_get_character( $scope, $id );
 					$valid = ps_pen_paper_check_character_gear( $scope, $character, $state, true );
@@ -572,6 +612,13 @@ function ps_pen_paper_execute_program_character_preview( $universe_id, $token, $
 				if ( is_wp_error( $record ) ) { return $record; }
 				$outputs = ps_pen_paper_write_program_output_events_locked( $scope, $details['sequence'] ?? $details['result'], $participants, $token, $event_ids );
 				if ( is_wp_error( $outputs ) ) { return $outputs; }
+				if ( isset( $preview['intent'] ) ) {
+					$request = $preview['intent']['request'];
+					$decision = ps_pen_paper_table_action_write_locked( $scope, 'table_action_decided',
+						array( 'id' => $request['id'], 'status' => 'executed', 'execution_id' => $token ), $request['user_id'] );
+					if ( is_wp_error( $decision ) ) { return $decision; }
+					$event_ids[] = $decision;
+				}
 				if ( null !== $scheduled ) {
 					$before = ps_pen_paper_universe_document( $universe_id );
 					if ( is_wp_error( $before ) ) { return $before; }
@@ -657,7 +704,7 @@ function ps_pen_paper_write_physics_states_locked( $scope, $universe, $states, $
 	return true;
 }
 
-function ps_pen_paper_execute_physics_game_event_locked( $scope, $universe, $character, $raw, $event, $context, &$cache_ids ) {
+function ps_pen_paper_execute_physics_game_event_locked( $scope, $universe, $character, $raw, $event, $context, &$cache_ids, &$adventure_map_result = null ) {
 	if ( ! $scope || ! $universe || ! $character || ! is_array( $raw ) || ! is_array( $context ) ||
 		! isset( $context['aliases'] ) || ! is_array( $context['aliases'] ) ) {
 		return ps_pen_paper_physics_conflict();
@@ -747,8 +794,11 @@ function ps_pen_paper_execute_physics_game_event_locked( $scope, $universe, $cha
 		if ( is_wp_error( $time_facts ) ) { return $time_facts; }
 		$facts = array_merge( $facts, $time_facts );
 	}
+	$adventure_map = $context['adventure_map'] ?? null;
 	$runtime_context = ps_pen_paper_physics_context_snapshot( $scope, array( 'actor' => (int) $character->ID, 'target' => 0 ),
-		ps_pen_paper_physics_context_keys( $program, $relevant, $symbols ) );
+		ps_pen_paper_physics_context_keys( $program, $relevant, $symbols ),
+		$adventure_map ? array( 'actor' => '', 'target' => $adventure_map['ref']['token_id'] ) : null, null,
+		$adventure_map['scene'] ?? null, $adventure_map['ref'] ?? null );
 	if ( is_wp_error( $runtime_context ) ) { return $runtime_context; }
 	if ( null !== $runtime_context ) {
 		$runtime_facts = ps_pen_paper_physics_context_facts( $runtime_context );
@@ -793,6 +843,15 @@ function ps_pen_paper_execute_physics_game_event_locked( $scope, $universe, $cha
 	$inventory_plan = ps_pen_paper_physics_plan_inventory_effects( $scope, array( 'actor' => (int) $character->ID, 'target' => 0 ),
 		$runtime_context, $operations, $context['resolving_item_use'] ?? null );
 	if ( is_wp_error( $inventory_plan ) ) { return $inventory_plan; }
+	$map_object_plan = null;
+	if ( isset( $runtime_context['adventure_ref'] ) ) {
+		$map_object_plan = ps_pen_paper_physics_plan_map_object_effects( $scope, $runtime_context, $operations );
+		if ( is_wp_error( $map_object_plan ) ) { return $map_object_plan; }
+		if ( $map_object_plan ) {
+			$adventure_map_result = array( 'scene_id' => $map_object_plan['adventure_ref']['scene_id'],
+				'token_id' => $map_object_plan['adventure_ref']['token_id'], 'object' => $map_object_plan['object'] );
+		}
+	}
 	$cache_ids = array_merge( $cache_ids, array_keys( $catalogue_plan ) );
 	$cache_ids = array_merge( $cache_ids, array_keys( $inventory_plan ) );
 	$effect_states = array();
@@ -843,6 +902,10 @@ function ps_pen_paper_execute_physics_game_event_locked( $scope, $universe, $cha
 	if ( is_wp_error( $written ) ) { return $written; }
 	$written = ps_pen_paper_write_physics_inventory_locked( $scope, $inventory_plan, $token, $event_ids );
 	if ( is_wp_error( $written ) ) { return $written; }
+	if ( $map_object_plan && ! isset( $map_object_plan['adventure_ref'] ) ) {
+		$written = ps_pen_paper_write_physics_map_object_locked( $scope, $map_object_plan, $event_ids );
+		if ( is_wp_error( $written ) ) { return $written; }
+	}
 	if ( $effect_states ) {
 		$valid = ps_pen_paper_check_character_gear( $scope, $character, reset( $effect_states ), true );
 		if ( is_wp_error( $valid ) ) { return $valid; }

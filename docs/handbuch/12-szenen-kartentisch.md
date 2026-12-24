@@ -99,9 +99,9 @@ und Regeln wurden nicht verändert.
    Bildes. Die Spielansicht kehrt nach der nächsten Aktualisierung zur Einleitung
    zurück. **Zur Rundeneinleitung wechseln** lässt sich auch unabhängig davon nutzen.
 
-**Wichtig:** Eine erneute Freigabe übernimmt die vorbereiteten Startpositionen.
-Zwischenzeitlich am Tisch bewegte Positionen werden dabei ersetzt.
-Jede Bewegung erhöht die Szenenrevision. War ein Bearbeitungsformular bereits
+**Wichtig:** Am Tisch hinzugefügte Figuren und ihre Bewegungen werden auch im
+gespeicherten Entwurf nachgeführt. Andere vorbereitete Änderungen bleiben bis
+zur erneuten Freigabe privat. Jede Bewegung erhöht die Szenenrevision. War ein Bearbeitungsformular bereits
 offen, kann sein Speichern deshalb eine Aktualisierung verlangen; fremde Änderungen
 werden nicht still überschrieben.
 
@@ -117,6 +117,30 @@ werden nicht still überschrieben.
   danach sind die Positionsfelder fokussiert.
 - Die Spielleitung bewegt alle Marker. Spieler bewegen ausschließlich ihre
   ausdrücklich zugewiesenen Marker, nicht automatisch jede Spielerfigur.
+- Über **Figuren & Gegenstände** setzt die Spielleitung aktive Spielfiguren und angelegte
+  NPCs der Runde auf die Karte: Figur anklicken und auf die Karte klicken oder
+  direkt auf die Karte ziehen. Alternativ lässt sich eine gewählte Figur in
+  die Kartenmitte setzen und anschließend über **Position** bewegen. Jede
+  dieser Figuren ist mit ihrem tatsächlichen Datensatz verknüpft.
+- Aus demselben Menü kann die Spielleitung eine Gegenstandsvorlage auswählen
+  und ein eigenständiges Exemplar auf die Karte setzen. Nach Auswahl des
+  Exemplars zeigt **Objekt** seine Eigenschaften und die vorhandenen
+  Behälterslots. In freie Slots können passende Gegenstände aus dem Katalog
+  eingelegt und Eigenschaften geändert werden. Verschachtelte Slots bleiben
+  erhalten; der Inhalt ist nur für die Spielleitung sichtbar. Einzelne Inhalte
+  können nach Bestätigung gelöscht werden. Beim interaktiven Spielen können
+  passende Inhalte aus sichtbaren Kartenobjekten außerdem direkt in das
+  Charakterinventar übernommen werden; siehe [Solo- und Gruppenabenteuer](21-abenteuer.md).
+- **Objekt löschen** entfernt das Exemplar mit seinem gesamten Inhalt erst nach
+  ausdrücklicher Bestätigung. Im Szeneneditor kann es nicht versehentlich
+  durch Entfernen der Markerzeile gelöscht werden.
+- Eine Figur kann zunächst nur für die Spielleitung sichtbar sein und später
+  für die Gruppe gezeigt oder wieder verborgen werden. Die Auswahl der
+  verfügbaren Figuren und verborgene Figuren bleiben der Spielleitung vorbehalten.
+  Entfernen löscht nur die Kartenfigur, nicht den Charakter oder NPC.
+- In einer aktiven geleiteten Runde lässt sich ein sichtbarer verknüpfter NPC
+  durch Anklicken auf der Karte als Ziel einer Spielaktion auswählen. Ist das
+  Ziel nicht mehr sichtbar, muss die Auswahl erneuert werden.
 - **Ping setzen** wählen und auf die Karte tippen. Der Hinweis trägt den
   tatsächlichen Absender und läuft nach spätestens 15 Sekunden aus.
 
@@ -125,11 +149,23 @@ aktualisiert. Bewegungen und Szenenwechsel erscheinen deshalb gegebenenfalls
 leicht verzögert. Positionen bleiben über Neuladen und Abmelden hinaus gespeichert.
 Eine Mitgliedschaftsänderung wird bei neuen Abrufen und Bewegungen geprüft.
 
-Alle freigegebenen Marker sind für die Runde sichtbar. Namen bewusst wählen;
-private Charakterwerte werden nicht automatisch an einen Marker angehängt.
-Raster und Bewegung prüfen weder Reichweite noch Kollisionen oder Spielregeln.
-Nebel des Krieges, versteckte Marker, Zeichenwerkzeuge und Entfernungsmessung
-sind noch nicht vorhanden.
+Die Physik ordnet verknüpfte Spielfiguren und NPCs ihren Kartenpositionen zu,
+wenn sie als handelnde oder betroffene Figur gewählt sind. Ältere, nicht
+verknüpfte Marker bleiben nutzbar; ihre Zuordnung erfolgt weiterhin nur bei
+eindeutigem Besitzer oder durch ausdrückliche Markerauswahl. Raster und Bewegung
+prüfen nicht selbstständig Reichweite oder Kollisionen. Bei einer geleiteten
+Spielaktion können Spieler sichtbare Kartenobjekte als Ziel wählen. Die
+Eigenschaften, Tags und Kategorien der veröffentlichten Objektwurzeln stehen
+der Physikregel als Quellen zur Verfügung; numerische Eigenschaften lassen sich
+durch Wirkungen ändern. Zur Ausführung werden die Quellen am tatsächlich
+gewählten Objekt geprüft. Der neue Stand wird atomar in Entwurf und
+Veröffentlichung der Szene gespeichert. Verschachtelte Inhalte sind noch keine
+eigenständigen Physikziele. In Solo- und Gruppenabenteuern werden eigene
+Objektkopien angelegt; sichtbare Inhalte können dort über die Szenenaktionen
+ins jeweilige Charakterinventar übernommen werden. Der Gruppenstand entfernt
+übernommene Inhalte gemeinsam, während jeder Teilnehmende nur das eigene
+Inventar erhält.
+Nebel des Krieges und Zeichenwerkzeuge sind ebenfalls noch nicht vorhanden.
 
 ### Bildschutz und Aufbewahrung
 

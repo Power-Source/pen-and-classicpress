@@ -607,6 +607,26 @@
 	max-width: min(420px, 70%);
 	pointer-events: none;
 }
+.pspp-table-ready .pspp-table-feed > .pspp-table-outputs { position: static; max-width: none; pointer-events: auto; }
+.pspp-table-feed { width: 100%; min-width: 0; }
+.pspp-table-ready .pspp-scene.pspp-has-map > .pspp-table-feed {
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow-y: auto;
+	padding: 12px 16px;
+	background: var(--pspp-surface);
+	color: var(--pspp-text);
+}
+.pspp-table-journal { margin-top: 1rem; }
+.pspp-action-picker { display: grid; gap: .6rem; min-width: 0; }
+.pspp-action-picker p { margin: 0; }
+.pspp-action-choices { display: flex; flex-wrap: wrap; gap: .5rem; max-height: 12rem; overflow: auto; }
+.pspp-game .pspp-action-choice { cursor: grab; }
+.pspp-game .pspp-action-choice[aria-pressed="true"] { outline: 2px solid var(--pspp-accent, #b27b32); outline-offset: 2px; }
+.pspp-action-drop { display: grid; gap: .2rem; padding: .75rem; border: 2px dashed var(--pspp-border, #888); border-radius: .5rem; }
+.pspp-action-drop span { font-size: .85em; }
+.pspp-physics-authoring { min-width: 0; margin: 0; padding: 0; border: 0; }
+.pspp-physics-player-action { display: flex; align-items: center; gap: .5rem; }
 .pspp-table-outputs ul:not(:empty) {
 	margin: 0;
 	padding: 10px 16px;
@@ -1197,4 +1217,11 @@
 .pspp-narration-choices button[aria-pressed="true"] { outline: 2px solid #f0c060; }
 .pspp-narration-reply, .pspp-narration-form { display: grid; gap: .4rem; }
 .pspp-narration textarea { width: 100%; }
+.pspp-narration-text-label, .pspp-narration-option label { display: grid; gap: .25rem; }
+.pspp-narration-options { display: grid; gap: .5rem; min-width: 0; }
+.pspp-narration-options p { margin: 0; }
+.pspp-narration-option-list, .pspp-narration-option { display: grid; gap: .4rem; }
+.pspp-narration-option { padding: .6rem; border: 1px solid #aaa; border-radius: 6px; }
+.pspp-narration-option input { width: 100%; }
+.pspp-narration-option button, .pspp-narration-options > button { justify-self: start; }
 .pspp-narration details { background: rgba(255, 255, 255, .85); padding: .5rem .8rem; border-radius: 10px; }

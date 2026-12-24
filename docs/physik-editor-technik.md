@@ -218,6 +218,29 @@ akzeptiert. Alte Belege bleiben unverändert prüfbar. Die erneute Berechnung
 unter den Ausführungssperren bindet den Vorschautoken auch an Inventar und
 veröffentlichte Karte.
 
+Für Spielaktionen mit ausgewähltem Gegenstand enthält Belegversion 13 zusätzlich
+die Aktionskennung, Tags und das konkrete Inventarexemplar samt UUID. Die
+Belegprüfung gleicht das Exemplar mit dem eingefrorenen Inventar und das daraus
+erzeugte Ereignis mit dem gespeicherten Aktionsereignis ab. Auch wenn die Regel
+keine Inventarquelle liest, wird diese Momentaufnahme für den Beleg erfasst.
+Der generische numerische Zustand `actor:inventory:action_item:amount` ist
+anfangs `1` für ein ausgewähltes Exemplar und sonst `0`. Eine Physikwirkung
+von `1` auf `0` plant dessen Entfernung; Erzeugung und wiederholter Verbrauch
+sind ausgeschlossen. Der Inventarplan prüft Reservierungen, Ausrüstung und
+Behälterbeziehungen und wird mit den übrigen Wirkungen atomar gespeichert.
+Nach dem Verbrauch ergeben Besitz- und Anwesenheitsquellen den simulierten
+Inventarstand; nicht mehr vorhandene Exemplarwerte sind nicht lesbar. Der
+Ereigniskontext bleibt dagegen eine Momentaufnahme der ausgelösten Aktion.
+Neue Verbrauchsbelege binden die Exemplar-UUID zusätzlich an das Ereignis;
+ältere Aktionsbelege ohne diese Ereigniskennung bleiben lesbar.
+
+Belegversion 14 enthält zusätzlich einen Plan für numerische Eigenschaften des
+ausgewählten Kartenobjekts. Laufzeitquellen des Objekts werden aus der
+veröffentlichten Szene abgeleitet und erhalten stabile IDs aus ihren
+Quellenschlüsseln. Die Ausführung prüft Szene, Revision, Veröffentlichung und
+Objektstand erneut und schreibt die Wirkung als Szenenereignis atomar in
+Entwurf und Veröffentlichung.
+
 Wiki-Regelverknüpfungen und die optionale hierarchische Artikelanlage sind
 implementiert. `_pspp_wiki.sync` enthält je Datenbereich `off`, `prepare`
 oder `publish`; die Universumsleitung erteilt die universumsweite Freigabe.
@@ -305,7 +328,10 @@ Universumsverwaltung sind symbolische Quellen auf verfügbare eigene
 Figurendaten beschränkt; Inventarsymbole, Tags und Kategorien sind nur mit
 bekanntem Wert oder aus dem eigenen Inventar nutzbar. Andere Symbole werden
 nicht mit ihren privaten Katalogwerten ausgegeben. Normale Katalogzugriffe
-behalten ihre Berechtigungsprüfung.
+behalten ihre Berechtigungsprüfung. Einfache Wirkungen auf eigene numerische
+Werte werden innerhalb der Vorschau simuliert und auf Wertgrenzen geprüft,
+aber niemals gespeichert. Gruppenwirkungen, Regelaufrufe und Ereignisse
+werden dort weiterhin abgewiesen.
 
 Die Auslöser prüfen Ereignistyp, Ereignis-Tags, Eintrags-Tags und – je nach
 Definition – Kategorien, Gegenstandsarten, Eigenschaften oder NPC-Ergebnis.
@@ -346,6 +372,10 @@ Modus; ihre Umstellung und die vollständige Ablösung der Nutzungslogik erfolge
 nicht automatisch.
 
 ## Ausführung und Grenzen
+
+Kann ein gespeicherter Physikbeleg im Inventar wegen eines Zeit- oder
+Speicherlimits nicht erneut geprüft werden, wird dies als vorübergehender
+Prüffehler gemeldet und nicht als beschädigter Inventarstand ausgegeben.
 
 Der Editor unterstützt Werte und Quellen, benannte Laufzeitvariablen,
 Rechenoperationen, Bedingungen, Effekte, Grenzen, Würfe, Makroaufrufe,

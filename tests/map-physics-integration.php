@@ -9,6 +9,8 @@ require_once ABSPATH . 'wp-admin/includes/user.php';
 if ( is_multisite() ) { require_once ABSPATH . 'wp-admin/includes/ms.php'; }
 ps_pen_paper_register_campaign_type();
 ps_pen_paper_register_character_type();
+ps_pen_paper_register_npc_type();
+ps_pen_paper_register_item_type();
 ps_pen_paper_register_scene_type();
 ps_pen_paper_register_asset_type();
 ps_pen_paper_register_event_type();
@@ -85,6 +87,231 @@ try {
 	$check( 200 === $marker->get_status(), 'Marker failed: ' . wp_json_encode( $marker->get_data() ) );
 	$check( 8 === $value(), 'A saved rule did not react to a real group marker (value ' . $value() . ').' );
 
+	$npc_id = $ok( ps_pen_paper_save_npc( $campaign, 0, array( 'kind' => 'enemy', 'name' => 'Verborgene Wache',
+		'description' => '', 'secret' => 'GEHEIME WACHE', 'properties' => '', 'values' => 'Kraft | 9',
+		'scene_id' => '0', 'tags' => '' ), '0' ), 'Create NPC figure' );
+	$base['revision'] = $marker->get_data()['scene']['revision'];
+	$character_add = array_merge( $base, array( 'operation' => 'figure_add', 'entity_id' => $character_id, 'visible' => true, 'x' => 2000, 'y' => 3000 ) );
+	$placed = $call( $campaign_id, $character_add );
+	$check( 200 === $placed->get_status(), 'Placing character failed: ' . wp_json_encode( $placed->get_data() ) );
+	$character_token = $placed->get_data()['scene']['tokens'][0];
+	$base['revision'] = $placed->get_data()['scene']['revision'];
+	$duplicate = $call( $campaign_id, array_merge( $character_add, array( 'revision' => $base['revision'] ) ) );
+	$check( 409 === $duplicate->get_status(), 'The same character was placed twice.' );
+	$npc_add = array_merge( $base, array( 'operation' => 'figure_add', 'entity_id' => $npc_id, 'visible' => false, 'x' => 7000, 'y' => 8000 ) );
+	$placed_npc = $call( $campaign_id, $npc_add );
+	$check( 200 === $placed_npc->get_status(), 'Placing hidden NPC failed: ' . wp_json_encode( $placed_npc->get_data() ) );
+	$npc_token = $placed_npc->get_data()['scene']['tokens'][1];
+	$base['revision'] = $placed_npc->get_data()['scene']['revision'];
+	$context = $ok( ps_pen_paper_physics_context_snapshot( $campaign, array( 'actor' => $character_id, 'target' => $npc_id ),
+		array( 'actor:map:x', 'target:map:x' ), array( 'actor' => '', 'target' => '' ) ), 'Bind actual figures to map physics' );
+	$facts = $ok( ps_pen_paper_physics_context_facts( $context ), 'Read figure positions' );
+	$check( 2000 === $facts['actor:map:x'] && 7000 === $facts['target:map:x'] &&
+		$character_token['id'] === $context['tokens']['actor'] && $npc_token['id'] === $context['tokens']['target'] &&
+		! isset( $context['map']['tokens'][1]['entity_id'] ), 'Physics did not resolve actual figure positions or froze a live entity reference.' );
+	wp_set_current_user( $users['player'] );
+	$player_scene = $ok( ps_pen_paper_map_state( $campaign ), 'Read player map' )['scene'];
+	$check( 1 === count( $player_scene['tokens'] ) && false === strpos( wp_json_encode( $player_scene ), 'Verborgene Wache' ) &&
+		! isset( $player_scene['placement_options'] ), 'A hidden NPC or private figure catalog leaked to players.' );
+	$forbidden = $call( $campaign_id, array_merge( $base, array( 'operation' => 'figure_visibility', 'token_id' => $npc_token['id'], 'visible' => true ) ) );
+	$check( 403 === $forbidden->get_status(), 'A player revealed a hidden figure.' );
+	$moved_character = $call( $campaign_id, array_merge( $base, array( 'operation' => 'move', 'token_id' => $character_token['id'], 'x' => 4000, 'y' => 5000 ) ) );
+	$check( 200 === $moved_character->get_status(), 'A player could not move their actual character.' );
+	$base['revision'] = $moved_character->get_data()['scene']['revision'];
+	$check( 4000 === ps_pen_paper_get_scene( $campaign, $scene_id )['draft']['tokens'][0]['x'],
+		'The character position would be lost on the next publication.' );
+	wp_set_current_user( $users['gm'] );
+	$revealed = $call( $campaign_id, array_merge( $base, array( 'operation' => 'figure_visibility', 'token_id' => $npc_token['id'], 'visible' => true ) ) );
+	$check( 200 === $revealed->get_status(), 'Revealing the NPC failed.' );
+	$base['revision'] = $revealed->get_data()['scene']['revision'];
+	$scene_after = ps_pen_paper_get_scene( $campaign, $scene_id );
+	$check( true === $scene_after['draft']['tokens'][1]['visible'] && true === $scene_after['published']['tokens'][1]['visible'],
+		'The reveal would be lost on the next publication.' );
+	$edit = $input;
+	foreach ( $scene_after['draft']['tokens'] as $token ) {
+		$edit['tokens'][] = array( 'id' => $token['id'], 'name' => $token['name'], 'type' => $token['type'],
+			'owner_id' => (string) $token['owner_id'], 'color' => $token['color'],
+			'x' => (string) ( $token['x'] / 100 ), 'y' => (string) ( $token['y'] / 100 ) );
+	}
+	$ok( ps_pen_paper_save_scene( $campaign, $scene_id, $edit, (string) $scene_after['revision'] ), 'Edit scene without losing figure bindings' );
+	$scene_after = ps_pen_paper_get_scene( $campaign, $scene_id );
+	$base['revision'] = $scene_after['revision'];
+	$check( $character_id === $scene_after['draft']['tokens'][0]['entity_id'] &&
+		$npc_id === $scene_after['draft']['tokens'][1]['entity_id'], 'Saving the scene disconnected the placed figures.' );
+	$scene_snapshot = array( 'asset_id' => 0, 'tokens' => $scene_after['published']['tokens'] );
+	$records = array(
+		$character_id => array( 'id' => $character_id, 'type' => 'pspp_character', 'parent_id' => $campaign_id, 'status' => 'private' ),
+		$npc_id => array( 'id' => $npc_id, 'type' => 'pspp_npc', 'parent_id' => $campaign_id, 'status' => 'private' ),
+	);
+	$ok( ps_pen_paper_prepare_import_remap_scene_snapshot( $scene_snapshot, $campaign_id, $records,
+		array( $character_id => 90001, $npc_id => 90002 ) ), 'Remap scene figure identities' );
+	$check( 90001 === $scene_snapshot['tokens'][0]['entity_id'] && 90002 === $scene_snapshot['tokens'][1]['entity_id'],
+		'Imported figure identities still point to the source campaign.' );
+	$scene_copy = $scene_after;
+	$scene_copy['draft']['asset_id'] = 0; $scene_copy['published']['asset_id'] = 0;
+	$records[ $campaign_id ] = array( 'id' => $campaign_id, 'type' => 'pspp_campaign', 'parent_id' => 0, 'status' => 'private' );
+	$parsed = array( 'records' => $records );
+	$scene_record = array( 'id' => $scene_id, 'type' => 'pspp_scene', 'parent_id' => $campaign_id );
+	$archive = array( 'references' => array(), 'warnings' => array() );
+	$ok( ps_pen_paper_prepare_import_remap_value( '_pspp_scene', $scene_copy, $scene_record, $parsed,
+		array( 'universe_mode' => 'copy', 'users' => array( $users['player'] => 12345 ) ),
+		array( $character_id => 90001, $npc_id => 90002 ), $archive ), 'Remap imported scene and owners' );
+	$check( 90001 === $scene_copy['draft']['tokens'][0]['entity_id'] && 90002 === $scene_copy['published']['tokens'][1]['entity_id'] &&
+		12345 === $scene_copy['published']['tokens'][0]['owner_id'], 'Scene import failed to remap the figure or its owner.' );
+	$removed = $call( $campaign_id, array_merge( $base, array( 'operation' => 'figure_remove', 'token_id' => $npc_token['id'] ) ) );
+	$check( 200 === $removed->get_status() && 1 === count( ps_pen_paper_get_scene( $campaign, $scene_id )['draft']['tokens'] ),
+		'Removing a figure did not persist in the scene and draft.' );
+
+	$ok( ps_pen_paper_save_equipment_schema( $campaign, array( 'slots' => '', 'rarities' => 'normal | Normal | #abcdef' ), '0' ), 'Create object catalogue' );
+	$item_input = array( 'name' => 'Kiste', 'description' => '', 'kind' => 'supply', 'rarity' => 'normal',
+		'binding' => 'tradeable', 'properties' => 'Zustand | 7', 'slots' => 'inside | Innen | *', 'bonuses' => array() );
+	$container_id = $ok( ps_pen_paper_save_item( $campaign, 0, $item_input, '0' ), 'Create container template' );
+	$item_input['name'] = 'Geheimer Inhalt'; $item_input['slots'] = '';
+	$content_id = $ok( ps_pen_paper_save_item( $campaign, 0, $item_input, '0' ), 'Create content template' );
+	$base['revision'] = $removed->get_data()['scene']['revision'];
+	$object_response = $call( $campaign_id, array_merge( $base, array( 'operation' => 'figure_add', 'entity_id' => $container_id, 'visible' => true ) ) );
+	$check( 200 === $object_response->get_status(), 'Place actual object: ' . wp_json_encode( $object_response->get_data() ) );
+	$object_tokens = $object_response->get_data()['scene']['tokens']; $object = end( $object_tokens ); $object_id = $object['id'];
+	$check( isset( $object['object']['items'][ $object_id ] ) && $container_id === $object['object']['items'][ $object_id ]['source_id'],
+		'The map object was not a concrete item instance.' );
+	$base['revision'] = $object_response->get_data()['scene']['revision'];
+	$contents = $call( $campaign_id, array_merge( $base, array( 'operation' => 'object_content_add', 'token_id' => $object_id,
+		'instance_id' => $object_id, 'item_id' => $content_id, 'slot' => 'inside' ) ) );
+	$check( 200 === $contents->get_status(), 'Insert actual content: ' . wp_json_encode( $contents->get_data() ) );
+	$object_tokens = $contents->get_data()['scene']['tokens']; $object = end( $object_tokens );
+	$content_instance = array_key_first( $object['object']['placements'] );
+	$check( $object_id === $object['object']['placements'][ $content_instance ]['container'] &&
+		$content_id === $object['object']['items'][ $content_instance ]['source_id'], 'Container did not preserve its actual content.' );
+	$base['revision'] = $contents->get_data()['scene']['revision'];
+	$property = $call( $campaign_id, array_merge( $base, array( 'operation' => 'object_property_set', 'token_id' => $object_id,
+		'instance_id' => $object_id, 'property' => 'Zustand', 'value' => '3' ) ) );
+	$check( 200 === $property->get_status(), 'Change object state: ' . wp_json_encode( $property->get_data() ) );
+	$object_scene = ps_pen_paper_get_scene( $campaign, $scene_id );
+	$object_draft = end( $object_scene['draft']['tokens'] ); $object_published = end( $object_scene['published']['tokens'] );
+	$check( $object_draft['object'] === $object_published['object'] && '3' === $object_published['object']['items'][ $object_id ]['item']['properties']['Zustand'],
+		'Object state or contents were not persisted in both scene versions.' );
+	$discard = $input;
+	foreach ( $object_scene['draft']['tokens'] as $token ) {
+		if ( $token['id'] === $object_id ) { continue; }
+		$discard['tokens'][] = array( 'id' => $token['id'], 'name' => $token['name'], 'type' => $token['type'],
+			'owner_id' => (string) $token['owner_id'], 'color' => $token['color'],
+			'x' => (string) ( $token['x'] / 100 ), 'y' => (string) ( $token['y'] / 100 ) );
+	}
+	$check( is_wp_error( ps_pen_paper_save_scene( $campaign, $scene_id, $discard, (string) $object_scene['revision'] ) ) &&
+		$object_scene === ps_pen_paper_get_scene( $campaign, $scene_id ), 'Scene editing silently deleted an object and its contents.' );
+	$object_context = $ok( ps_pen_paper_physics_context_snapshot( $campaign, array( 'actor' => $character_id, 'target' => 0 ),
+		array( 'actor:map:x' ), array( 'actor' => '', 'target' => '' ) ), 'Create physics map snapshot' );
+	$check( false === strpos( wp_json_encode( $object_context ), 'Geheimer Inhalt' ), 'A physics map snapshot leaked unrelated object contents.' );
+	$target_context = $ok( ps_pen_paper_physics_context_snapshot( $campaign, array( 'actor' => $character_id, 'target' => 0 ),
+		array( 'target:map:object:present', 'target:map:object:property:Zustand' ),
+		array( 'actor' => '', 'target' => $object_id ) ), 'Select a map object as a physics target' );
+	$target_facts = $ok( ps_pen_paper_physics_context_facts( $target_context ), 'Read selected object physics facts' );
+	$check( true === $target_facts['target:map:object:present'] && 3 === $target_facts['target:map:object:property:Zustand'] &&
+		false === strpos( wp_json_encode( $object_context ), 'Geheimer Inhalt' ),
+		'Object target facts were unavailable or unselected contents leaked.' );
+	$adventure_context = $ok( ps_pen_paper_physics_context_snapshot( $campaign, array( 'actor' => $character_id, 'target' => 0 ),
+		array( 'target:map:object:property:Zustand' ), array( 'actor' => '', 'target' => $object_id ), null,
+		$object_scene['published'], array( 'run_id' => 1, 'revision' => 1, 'scene_id' => $scene_id, 'token_id' => $object_id ) ),
+		'Create physics context for a private adventure map' );
+	$adventure_facts = $ok( ps_pen_paper_physics_context_facts( $adventure_context ), 'Read adventure object physics facts' );
+	$adventure_plan = $ok( ps_pen_paper_physics_plan_map_object_effects( $campaign, $adventure_context, array(
+		array( 'target' => 'target:map:object:property:Zustand', 'before' => 3, 'after' => 6 ),
+	) ), 'Plan an adventure-copy object effect' );
+	$check( 3 === $adventure_facts['target:map:object:property:Zustand'] &&
+		'6' === $adventure_plan['object']['items'][ $object_id ]['item']['properties']['Zustand'] &&
+		'3' === end( $object_scene['published']['tokens'] )['object']['items'][ $object_id ]['item']['properties']['Zustand'],
+		'An adventure physics effect did not update only its private scene-object copy.' );
+	$map_plan = $ok( ps_pen_paper_physics_plan_map_object_effects( $campaign, $target_context, array(
+		array( 'target' => 'target:map:object:property:Zustand', 'before' => 3, 'after' => 6 ),
+	) ), 'Plan an object property effect' );
+	$check( '3' === end( $map_plan['before']['published']['tokens'] )['object']['items'][ $object_id ]['item']['properties']['Zustand'] &&
+		'6' === end( $map_plan['after']['published']['tokens'] )['object']['items'][ $object_id ]['item']['properties']['Zustand'],
+		'Object physics effect planned the wrong property state.' );
+	$map_effect_events = array();
+	$ok( ps_pen_paper_write_physics_map_object_locked( $campaign, $map_plan, $map_effect_events ), 'Persist a map object physics effect' );
+	$object_scene = ps_pen_paper_get_scene( $campaign, $scene_id );
+	$object_draft = end( $object_scene['draft']['tokens'] ); $object_published = end( $object_scene['published']['tokens'] );
+	$check( '6' === $object_draft['object']['items'][ $object_id ]['item']['properties']['Zustand'] &&
+		$object_draft['object'] === $object_published['object'] && 1 === count( $map_effect_events ),
+		'Object physics effect was not persisted in both scene versions.' );
+	$base['revision'] = $object_scene['revision'];
+	wp_set_current_user( $users['player'] );
+	$player_scene = $ok( ps_pen_paper_map_state( $campaign ), 'Read visible object as player' )['scene'];
+	$player_object = end( $player_scene['tokens'] );
+	$check( false === strpos( wp_json_encode( $player_scene ), 'Geheimer Inhalt' ) &&
+		! isset( $player_object['object'] ), 'Private object contents leaked through the player map.' );
+	$denied = $call( $campaign_id, array_merge( $base, array( 'operation' => 'object_property_set', 'token_id' => $object_id,
+		'instance_id' => $object_id, 'property' => 'Zustand', 'value' => '0' ) ) );
+	$check( 403 === $denied->get_status(), 'A player changed object state without authority.' );
+	wp_set_current_user( $users['gm'] );
+	$bad_inventory = $object_published['object']; unset( $bad_inventory['placements'][ $content_instance ] );
+	$check( ! ps_pen_paper_valid_scene_object_inventory( $bad_inventory, $object_id ), 'An unattached item was accepted as container content.' );
+	$copy_one = array( 'scenes' => array( $scene_id => $object_scene['published'] ) );
+	$copy_two = $copy_one; $copy_ids = array(); $other_ids = array();
+	$ok( ps_pen_paper_copy_scene_object_ids( $copy_one, $copy_ids ), 'Create independent object instances for an adventure' );
+	$ok( ps_pen_paper_copy_scene_object_ids( $copy_two, $other_ids ), 'Create another independent adventure copy' );
+	$one = end( $copy_one['scenes'][ $scene_id ]['tokens'] ); $two = end( $copy_two['scenes'][ $scene_id ]['tokens'] );
+	$check( $one['id'] !== $object_id && $one['id'] !== $two['id'] &&
+		ps_pen_paper_valid_scene_object_inventory( $one['object'], $one['id'] ) &&
+		$one['id'] === reset( $one['object']['placements'] )['container'], 'Adventure copies reused object identities or lost their content.' );
+	$group_snapshot = array( 'start_scene' => $scene_id, 'scenes' => array( $scene_id => $object_scene['published'] ) );
+	$group_one = $ok( ps_pen_paper_adventure_group_initial( 1, $group_snapshot, 'Gruppe 1', 'any' ), 'Start first group snapshot' );
+	$group_two = $ok( ps_pen_paper_adventure_group_initial( 1, $group_snapshot, 'Gruppe 2', 'any' ), 'Start second group snapshot' );
+	$group_object_one = end( $group_one['snapshot']['scenes'][ $scene_id ]['tokens'] );
+	$group_object_two = end( $group_two['snapshot']['scenes'][ $scene_id ]['tokens'] );
+	$check( $group_object_one['id'] !== $object_id && $group_object_one['id'] !== $group_object_two['id'] &&
+		ps_pen_paper_valid_scene_object_inventory( $group_object_one['object'], $group_object_one['id'] ),
+		'Group runs shared object identities or lost their contents.' );
+	$gear_before_transfer = array( 'revision' => 0, 'active' => array( 'items' => array(), 'slots' => array() ), 'pending' => null );
+	$check( ps_pen_paper_valid_scene_object_inventory( $object_published['object'], $object_id ) &&
+		isset( $object_published['object']['items'][ $content_instance ], $object_published['object']['placements'][ $content_instance ] ),
+		'The transfer fixture must be a valid contained item.' );
+	$transfer = $ok( ps_pen_paper_transfer_scene_object_item( $object_published['object'], $object_id, $content_instance, $gear_before_transfer ),
+		'Transfer a concrete object item into character inventory' );
+	$transferred_id = $transfer['id_map'][ $content_instance ];
+	$check( ! isset( $transfer['object']['items'][ $content_instance ] ) &&
+		$transfer['gear']['revision'] === 1 && isset( $transfer['gear']['active']['items'][ $transferred_id ] ) &&
+		$transfer['gear']['active']['items'][ $transferred_id ]['item']['properties'] === $object_published['object']['items'][ $content_instance ]['item']['properties'] &&
+		'tradeable' === $transfer['gear']['active']['items'][ $transferred_id ]['item']['binding'] &&
+		ps_pen_paper_valid_scene_object_inventory( $transfer['object'], $object_id ),
+		'Object transfer did not atomically preserve item state and remove its source copy.' );
+	$adventure_snapshot = array( 'scenes' => array( $scene_id => array( 'tokens' => array( $object_published ) ) ) );
+	$adventure_plan = $ok( ps_pen_paper_adventure_map_item_transfer_plan( $adventure_snapshot, $scene_id, $object_id,
+		$content_instance, $character_id, $gear_before_transfer ), 'Plan an adventure map-object pickup' );
+	$check( ps_pen_paper_valid_adventure_map_interactions( array( $adventure_plan['interaction'] ),
+		$adventure_plan['snapshot'], array( $character_id ) ) &&
+		! ps_pen_paper_valid_adventure_map_interactions( array( $adventure_plan['interaction'] ),
+			$adventure_plan['snapshot'], array( $character_id ), array( 999999 ) ) &&
+		! ps_pen_paper_valid_adventure_map_interactions( array( $adventure_plan['interaction'] ),
+			$adventure_snapshot, array( $character_id ) ),
+		'Adventure pickup receipt did not bind the transferred instance to the updated map object.' );
+	$object_import = $object_scene['published']; $object_import['asset_id'] = 0;
+	$records[ $campaign_id ]['type'] = 'pspp_campaign';
+	$object_archive = array( 'references' => array(), 'warnings' => array() );
+	$ok( ps_pen_paper_prepare_import_remap_scene_snapshot( $object_import, $campaign_id, $records,
+		array( $campaign_id => 90000, $character_id => 90001 ), array( 'universe_mode' => 'copy' ), $object_archive, 'scene' ), 'Remap object instances' );
+	$imported_object = end( $object_import['tokens'] );
+	$check( 90000 === $imported_object['object']['items'][ $object_id ]['scope_id'] &&
+		90000 === $imported_object['object']['items'][ $content_instance ]['scope_id'], 'Object import retained the source scope.' );
+	$content_delete = array_merge( $base, array( 'operation' => 'object_content_delete', 'token_id' => $object_id, 'instance_id' => $content_instance ) );
+	$unconfirmed_content = $call( $campaign_id, $content_delete );
+	$check( 409 === $unconfirmed_content->get_status() && $object_scene === ps_pen_paper_get_scene( $campaign, $scene_id ),
+		'Container content was deleted without confirmation.' );
+	$confirmed_content = $call( $campaign_id, array_merge( $content_delete, array( 'confirm_delete' => true ) ) );
+	$check( 200 === $confirmed_content->get_status(), 'Confirmed content deletion failed.' );
+	$base['revision'] = $confirmed_content->get_data()['scene']['revision'];
+	$after_content_delete = ps_pen_paper_get_scene( $campaign, $scene_id );
+	$remaining_object = end( $after_content_delete['published']['tokens'] );
+	$check( 1 === count( $remaining_object['object']['items'] ) && ! isset( $remaining_object['object']['placements'] ),
+		'Deleting content left an invalid inventory or removed the container.' );
+	$delete = array_merge( $base, array( 'operation' => 'figure_remove', 'token_id' => $object_id ) );
+	$unconfirmed = $call( $campaign_id, $delete );
+	$check( 409 === $unconfirmed->get_status() && $after_content_delete === ps_pen_paper_get_scene( $campaign, $scene_id ),
+		'An object and its contents were deleted without confirmation.' );
+	$confirmed = $call( $campaign_id, array_merge( $delete, array( 'confirm_delete' => true ) ) );
+	$check( 200 === $confirmed->get_status() && 1 === count( ps_pen_paper_get_scene( $campaign, $scene_id )['published']['tokens'] ),
+		'Confirmed object deletion failed.' );
+
 	$events = ps_pen_paper_get_events( $campaign );
 	$check( ! is_wp_error( $events ), 'Campaign journal failed validation.' );
 	$receipt_events = array();
@@ -105,7 +332,7 @@ try {
 	$errors = array();
 	foreach ( $parents as $parent ) {
 		delete_transient( 'pspp_ping_' . $parent );
-		foreach ( get_posts( array( 'post_type' => array( 'pspp_scene', 'pspp_event', 'pspp_asset', 'pspp_character' ), 'post_parent' => $parent, 'post_status' => 'any', 'posts_per_page' => -1, 'fields' => 'ids' ) ) as $id ) {
+		foreach ( get_posts( array( 'post_type' => array( 'pspp_scene', 'pspp_event', 'pspp_asset', 'pspp_character', 'pspp_npc', 'pspp_item' ), 'post_parent' => $parent, 'post_status' => 'any', 'posts_per_page' => -1, 'fields' => 'ids' ) ) as $id ) {
 			if ( ! wp_delete_post( $id, true ) ) { $errors[] = 'Cannot remove child ' . $id; }
 		}
 		if ( ! wp_delete_post( $parent, true ) ) { $errors[] = 'Cannot remove parent ' . $parent; }

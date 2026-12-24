@@ -6,7 +6,11 @@ define( 'MINUTE_IN_SECONDS', 60 );
 class WP_Error {
 	public $code;
 	public $message;
-	public function __construct( $code, $message = '', $data = null ) { $this->code = $code; $this->message = $message; }
+	public $data;
+	public function __construct( $code, $message = '', $data = null ) { $this->code = $code; $this->message = $message; $this->data = $data; }
+	public function get_error_code() { return $this->code; }
+	public function get_error_message() { return $this->message; }
+	public function get_error_data() { return $this->data; }
 }
 function is_wp_error( $value ) { return $value instanceof WP_Error; }
 function __( $text, $domain = null ) { return $text; }
@@ -25,6 +29,16 @@ function ps_pen_paper_can_manage_universe( $universe ) { return empty( $GLOBALS[
 function ps_pen_paper_universe_document( $id ) { return $GLOBALS['document']; }
 function ps_pen_paper_scope_epoch( $id ) { return 'epoch'; }
 function ps_pen_paper_get_rules( $id ) { return $GLOBALS['rules']; }
+function ps_pen_paper_apply_progression( $snapshot, $rules ) {
+	$progression = $rules['progression'] ?? null;
+	if ( $progression ) {
+		foreach ( $progression['thresholds'] as $row ) {
+			if ( $snapshot['values'][ $progression['experience_field'] ] < $row['experience'] ) { break; }
+			$snapshot['values'][ $progression['level_field'] ] = $row['level'];
+		}
+	}
+	return $snapshot;
+}
 function ps_pen_paper_valid_rules_document( $rules ) { return true; }
 function ps_pen_paper_character_schema( $rules ) { return $rules['fields']; }
 function ps_pen_paper_character_policy( $id ) { return array(); }
@@ -176,6 +190,39 @@ $character_program = array( 'version' => 2, 'name' => 'Stärkung', 'description'
 	array( 'type' => 'value', 'operand' => array( 'type' => 'literal', 'value' => 2 ) ),
 	array( 'type' => 'effect', 'target' => $source['id'], 'operator' => 'add' ),
 ) );
+$player_effect = ps_pen_paper_physics_player_preview( 2, 'epoch', $character_program, null );
+check_sync( is_array( $player_effect ) && 6 === $player_effect['state']['actor:strength'] &&
+	4 === ps_pen_paper_raw_character_state( 7 )['active']['values']['strength'],
+	'The player preview did not simulate the effect without changing the character.' );
+$read_effect = $character_program;
+$read_effect['steps'][] = array( 'type' => 'value', 'operand' => array( 'type' => 'symbol', 'value' => $source['id'] ) );
+$read_result = ps_pen_paper_physics_player_preview( 2, 'epoch', $read_effect, null );
+check_sync( is_array( $read_result ) && 6 === $read_result['value'],
+	'The player preview did not read the simulated value in a subsequent step.' );
+$over_limit = $character_program; $over_limit['steps'][0]['operand']['value'] = 17;
+check_sync( is_wp_error( ps_pen_paper_physics_player_preview( 2, 'epoch', $over_limit, null ) ),
+	'The player preview accepted an effect beyond the field maximum.' );
+$other_target = $character_program; $other_target['steps'][1]['target'] = 'target:strength';
+$forbidden_effect = ps_pen_paper_physics_player_preview( 2, 'epoch', $other_target, null );
+check_sync( is_wp_error( $forbidden_effect ) && 'player_physics_target_forbidden' === $forbidden_effect->code,
+	'The player preview accepted an effect on another participant.' );
+$original_rules = $GLOBALS['rules'];
+$GLOBALS['rules']['fields'][] = array( 'id' => 'level', 'label' => 'Stufe', 'type' => 'number', 'min' => 1, 'max' => 10 );
+$GLOBALS['rules']['progression'] = array( 'experience_field' => 'strength', 'level_field' => 'level',
+	'thresholds' => array( array( 'experience' => 0, 'level' => 1 ), array( 'experience' => 5, 'level' => 2 ) ) );
+$GLOBALS['character_state'] = array( 'active' => array( 'values' => array( 'strength' => 4, 'level' => 1 ) ), 'pending' => null );
+$level_change = ps_pen_paper_physics_player_preview( 2, 'epoch', $character_program, null );
+check_sync( is_wp_error( $level_change ) && false !== strpos( $level_change->message, 'Stufenänderung' ),
+	'The player preview silently ignored a resulting level change.' );
+$same_level_program = $character_program; $same_level_program['steps'][0]['operand']['value'] = -1;
+$same_level = ps_pen_paper_physics_player_preview( 2, 'epoch', $same_level_program, null );
+check_sync( is_array( $same_level ) && 3 === $same_level['state']['actor:strength'] && 1 === $same_level['state']['actor:level'],
+	'The player preview rejected an experience change without a level change.' );
+$direct_level_program = $character_program; $direct_level_program['steps'][1]['target'] = 'actor:level';
+$direct_level = ps_pen_paper_physics_player_preview( 2, 'epoch', $direct_level_program, null );
+check_sync( is_wp_error( $direct_level ) && false !== strpos( $direct_level->message, 'Stufen können nicht direkt' ),
+	'The player preview accepted a direct change to a calculated level.' );
+$GLOBALS['rules'] = $original_rules; unset( $GLOBALS['character_state'] );
 $GLOBALS['document']['physics_programs'] = array( $program_id => $character_program );
 $details = ps_pen_paper_physics_program_character_preview( 1, '2', $program_id, $character_program,
 	array( 'actor' => 7, 'target' => 0 ), 'epoch', null, true );

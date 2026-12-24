@@ -41,12 +41,12 @@
 		live.textContent = message;
 	}
 
-	async function send(body) {
+	async function send(body, preserveDraft) {
 		if (busy) return;
 		busy = true;
 		root.setAttribute('aria-busy', 'true');
 		try {
-			render(await call(body), true);
+			render(await call(body), !preserveDraft);
 			return true;
 		} catch (error) {
 			status(error.message || labels.error);
@@ -65,8 +65,66 @@
 		(library || []).forEach(function (entry) { catalog.append(new Option((entry.scope === 'universe' ? labels.universePrefix + ' ' : '') + entry.title, String(entry.id))); });
 		const text = element('textarea');
 		text.rows = 4; text.maxLength = 4000; text.required = true; text.setAttribute('aria-label', labels.text);
-		const choices = element('textarea');
-		choices.rows = 3; choices.setAttribute('aria-label', labels.choices); choices.placeholder = labels.choicesHint;
+		text.placeholder = labels.textHint;
+		const textLabel = element('label', labels.text, 'pspp-narration-text-label');
+		textLabel.append(text);
+		const choices = element('fieldset', '', 'pspp-narration-options');
+		choices.append(element('legend', labels.choices), element('p', labels.choicesHint));
+		const list = element('div', '', 'pspp-narration-option-list');
+		const add = element('button', labels.addChoice);
+		add.type = 'button';
+		const rows = [];
+		function refreshRows() {
+			rows.forEach(function (row, index) {
+				row.caption.textContent = labels.choice + ' ' + (index + 1);
+				row.remove.setAttribute('aria-label', labels.removeChoice + ' ' + (index + 1));
+			});
+			add.disabled = rows.length >= 6;
+		}
+		function addRow(value, tags) {
+			const row = element('div', '', 'pspp-narration-option');
+			const optionLabel = element('label');
+			const caption = element('span');
+			const input = element('input');
+			input.type = 'text'; input.maxLength = 120; input.placeholder = labels.choiceHint; input.value = value || '';
+			optionLabel.append(caption, input);
+			const settings = element('details');
+			settings.append(element('summary', labels.choiceSettings), element('p', labels.choiceTagsHint));
+			const tagsLabel = element('label', labels.choiceTags);
+			const tagsInput = element('input');
+			tagsInput.type = 'text'; tagsInput.value = tags || '';
+			tagsLabel.append(tagsInput); settings.append(tagsLabel);
+			const remove = element('button', labels.removeChoice);
+			remove.type = 'button';
+			const entry = { node: row, input: input, tags: tagsInput, caption: caption, remove: remove };
+			remove.addEventListener('click', function () {
+				rows.splice(rows.indexOf(entry), 1); row.remove(); draftOpen = true; refreshRows(); add.focus();
+			});
+			input.addEventListener('input', function () { input.setCustomValidity(''); });
+			row.append(optionLabel, settings, remove); list.append(row); rows.push(entry); refreshRows();
+			return input;
+		}
+		add.addEventListener('click', function () { if (rows.length < 6) { draftOpen = true; addRow('', '').focus(); } });
+		choices.append(list, add);
+		function choiceLines() {
+			const lines = [];
+			for (const row of rows) {
+				const value = row.input.value.trim();
+				const tags = row.tags.value.trim();
+				row.input.setCustomValidity((!value && tags) || value.includes('|') ? labels.choiceInvalid : '');
+				if (!row.input.reportValidity()) return null;
+				if (value) lines.push(value + (tags ? ' | ' + tags : ''));
+			}
+			return lines;
+		}
+		function loadChoices(value) {
+			list.replaceChildren(); rows.length = 0;
+			(value || '').split('\n').filter(function (line) { return line.trim(); }).forEach(function (line) {
+				const separator = line.indexOf('|');
+				addRow((separator < 0 ? line : line.slice(0, separator)).trim(), separator < 0 ? '' : line.slice(separator + 1).trim());
+			});
+			refreshRows();
+		}
 		const label = element('label');
 		const reply = element('input');
 		reply.type = 'checkbox'; reply.checked = true;
@@ -77,13 +135,17 @@
 		save.type = 'button';
 		save.addEventListener('click', function () {
 			if (!text.value.trim()) { text.focus(); return; }
-			send({ operation: 'save_draft', text: text.value, choices: choices.value.split('\n'), reply: reply.checked }).then(function (done) { if (done) status(labels.catalogSaved); });
+			const lines = choiceLines(); if (!lines) return;
+			draftOpen = true;
+			send({ operation: 'save_draft', text: text.value, choices: lines, reply: reply.checked }, true).then(function (done) { if (done) status(labels.catalogSaved); });
 		});
 		const shareUniverse = element('button', labels.saveUniverse);
 		shareUniverse.type = 'button';
 		shareUniverse.addEventListener('click', function () {
 			if (!text.value.trim()) { text.focus(); return; }
-			send({ operation: 'save_universe_draft', text: text.value, choices: choices.value.split('\n'), reply: reply.checked }).then(function (done) { if (done) status(labels.universeSaved); });
+			const lines = choiceLines(); if (!lines) return;
+			draftOpen = true;
+			send({ operation: 'save_universe_draft', text: text.value, choices: lines, reply: reply.checked }, true).then(function (done) { if (done) status(labels.universeSaved); });
 		});
 		const dropUniverse = element('button', labels.removeUniverse);
 		dropUniverse.type = 'button'; dropUniverse.hidden = true;
@@ -95,18 +157,18 @@
 			dropUniverse.hidden = !(canUniverse && entry && entry.scope === 'universe');
 			if (!entry) return;
 			text.value = entry.text;
-			choices.value = entry.choices;
+			loadChoices(entry.choices);
 			reply.checked = entry.reply;
 			draftOpen = true;
 		});
 		form.append(title);
 		if (library && library.length) form.append(catalog);
-		form.append(text, choices, label, button, save);
+		form.append(textLabel, choices, label, button, save);
 		if (canUniverse) form.append(shareUniverse, dropUniverse);
-		form.addEventListener('input', function () { draftOpen = text.value !== '' || choices.value !== ''; });
+		form.addEventListener('input', function () { draftOpen = true; });
 		form.addEventListener('submit', async function (event) {
 			event.preventDefault();
-			const lines = choices.value.split('\n').map(function (line) { return line.trim(); }).filter(Boolean).slice(0, 6);
+			const lines = choiceLines(); if (!lines) return;
 			if (await send({ operation: 'publish', text: text.value, choices: lines, reply: reply.checked })) draftOpen = false;
 		});
 		return form;
@@ -116,7 +178,7 @@
 		const narration = state.narration;
 		const next = JSON.stringify(state);
 		if (next === signature && !force) return;
-		if (!force && root.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA') return;
+		if (!force && root.contains(document.activeElement) && document.activeElement.closest('.pspp-narration-form')) return;
 		if (draftOpen && !force && narration && narration.is_gm) { signature = next; return; }
 		signature = next;
 		const nodes = [];

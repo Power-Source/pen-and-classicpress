@@ -55,6 +55,87 @@ function ps_pen_paper_adventure_physics_context( $campaign, $character_id ) {
 	return array( 'universe' => $universe, 'aliases' => $aliases, 'locks' => $locks, 'raw' => $raw );
 }
 
+function ps_pen_paper_adventure_map_item_transfer_plan( $snapshot, $scene_id, $token_id, $item_id, $character_id, $gear ) {
+	if ( ! is_array( $snapshot ) || ! is_int( $scene_id ) || ! is_string( $token_id ) || ! wp_is_uuid( $token_id ) ||
+		! is_string( $item_id ) || ! wp_is_uuid( $item_id ) || ! is_int( $character_id ) || $character_id < 1 ) {
+		return ps_pen_paper_adventure_error();
+	}
+	if ( ! isset( $snapshot['scenes'][ $scene_id ]['tokens'] ) ) { return ps_pen_paper_adventure_error(); }
+	$tokens = $snapshot['scenes'][ $scene_id ]['tokens'];
+	foreach ( $tokens as &$token ) {
+		if ( $token['id'] !== $token_id ) { continue; }
+		if ( 'object' !== $token['type'] || empty( $token['visible'] ) || ! isset( $token['object'] ) ) {
+			return new WP_Error( 'adventure_object_unavailable', __( 'Dieses Objekt ist in der aktuellen Abenteuerszene nicht verfügbar.', 'ps-pen-paper' ) );
+		}
+		$transfer = ps_pen_paper_transfer_scene_object_item( $token['object'], $token_id, $item_id, $gear );
+		if ( is_wp_error( $transfer ) ) { return $transfer; }
+		$token['object'] = $transfer['object'];
+		unset( $token );
+		$snapshot['scenes'][ $scene_id ]['tokens'] = $tokens;
+		return array( 'snapshot' => $snapshot, 'gear' => $transfer['gear'],
+			'interaction' => array( 'scene_id' => $scene_id, 'token_id' => $token_id, 'item_id' => $item_id,
+				'item_map' => $transfer['id_map'], 'character_id' => $character_id ) );
+	}
+	unset( $token );
+	return new WP_Error( 'adventure_object_unavailable', __( 'Dieses Objekt ist in der aktuellen Abenteuerszene nicht verfügbar.', 'ps-pen-paper' ) );
+}
+
+function ps_pen_paper_adventure_object_use_plan( $campaign, $object_id, $revision, $scene_id, $snapshot, $character, $physics_context, $token_id, &$cache_ids ) {
+	if ( ! $campaign || ! is_int( $object_id ) || $object_id < 1 || ! is_int( $revision ) || $revision < 1 ||
+		! is_int( $scene_id ) || $scene_id < 1 || ! is_array( $snapshot ) || ! isset( $snapshot['scenes'][ $scene_id ]['tokens'] ) ||
+		! is_array( $character ) || ! isset( $character['post'] ) || ! is_array( $physics_context ) ||
+		! is_string( $token_id ) || ! wp_is_uuid( $token_id ) || ! is_array( $cache_ids ) ) {
+		return ps_pen_paper_adventure_error();
+	}
+	$tokens = $snapshot['scenes'][ $scene_id ]['tokens'];
+	foreach ( $tokens as $token ) {
+		if ( $token['id'] !== $token_id ) { continue; }
+		if ( 'object' !== $token['type'] || empty( $token['visible'] ) || ! isset( $token['object']['items'][ $token_id ]['item'] ) ||
+			! ps_pen_paper_valid_scene_object_inventory( $token['object'], $token_id ) ) {
+			return new WP_Error( 'adventure_object_unavailable', __( 'Dieses sichtbare Objekt kann nicht verwendet werden.', 'ps-pen-paper' ) );
+		}
+		$item = $token['object']['items'][ $token_id ]['item'];
+		$event = array( 'event' => 'item_use', 'tags' => ps_pen_paper_entity_tags( $item ), 'properties' => $item['properties'],
+			'reaction_total' => null, 'success' => null, 'kind' => $item['kind'],
+			'categories' => ps_pen_paper_entity_tags( $item, 'categories' ), 'entry_tag' => $item['entry_tag'] ?? null );
+		$physics_context['require_global'] = true;
+		$physics_context['adventure_map'] = array(
+			'scene' => $snapshot['scenes'][ $scene_id ],
+			'ref' => array( 'run_id' => $object_id, 'revision' => $revision, 'scene_id' => $scene_id, 'token_id' => $token_id ),
+		);
+		$map_result = null;
+		$physics = ps_pen_paper_execute_physics_game_event_locked( $campaign, $physics_context['universe'], $character['post'],
+			$physics_context['raw'], $event, $physics_context, $cache_ids, $map_result );
+		if ( is_wp_error( $physics ) ) { return $physics; }
+		if ( $map_result ) {
+			foreach ( $tokens as &$candidate ) {
+				if ( $candidate['id'] === $map_result['token_id'] ) { $candidate['object'] = $map_result['object']; break; }
+			}
+			unset( $candidate );
+			if ( is_wp_error( ps_pen_paper_validate_scene_snapshot( $snapshot['scenes'][ $scene_id ] ) ) ) {
+				return ps_pen_paper_physics_conflict();
+			}
+		}
+		$snapshot['scenes'][ $scene_id ]['tokens'] = $tokens;
+		return array( 'snapshot' => $snapshot, 'interaction' => array(
+			'scene_id' => $scene_id, 'token_id' => $token_id, 'item_id' => $token_id,
+			'character_id' => (int) $character['post']->ID, 'physics' => $physics,
+		) );
+	}
+	unset( $tokens );
+	return new WP_Error( 'adventure_object_unavailable', __( 'Dieses Objekt ist in der aktuellen Abenteuerszene nicht verfügbar.', 'ps-pen-paper' ) );
+}
+
+function ps_pen_paper_write_adventure_gear_transfer( $campaign, $character, $before, $after ) {
+	$target = ps_pen_paper_shared_gear_target( (int) $character->ID );
+	if ( is_wp_error( $target ) ) { return $target; }
+	$scope_id = $target ? $target['scope_id'] : (int) $campaign->ID;
+	$character_id = $target ? $target['character_id'] : (int) $character->ID;
+	return ps_pen_paper_write_document_event( $scope_id, $character_id, '_pspp_gear', $before, $after,
+		array( 'kind' => 'gear_saved', 'visibility' => 'owner', 'recipient_id' => (int) $character->post_author,
+			'fields' => array(), 'rules_revision' => ps_pen_paper_get_rules( $scope_id )['revision'] ), false );
+}
+
 // Hold both scopes through commit, not just through the resource document write.
 function ps_pen_paper_adventure_action_transaction( $campaign, $locks, $object_id, $write ) {
 	if ( ! $campaign || ! is_array( $locks ) || ! is_int( $object_id ) || $object_id < 1 || ! is_callable( $write ) ) {

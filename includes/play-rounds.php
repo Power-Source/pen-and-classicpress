@@ -115,7 +115,7 @@ function ps_pen_paper_copy_round_content( $source, $target_id, $universe_id ) {
 			'post_parent__in' => array( $source->ID, $universe_id ), 'post_status' => 'private', 'posts_per_page' => -1 ) ) );
 	$parsed = array( 'records' => array(), 'meta' => array(), 'universe_id' => $universe_id,
 		'archive' => array( 'payload' => array( 'source' => array( 'campaign_id' => (int) $source->ID ) ) ) );
-	$copy = array(); $map = array( (int) $source->ID => $target_id ); $assets = array();
+	$copy = array(); $map = array( (int) $source->ID => $target_id ); $assets = array(); $object_ids = array();
 	foreach ( $posts as $post ) {
 		if ( ! $post ) { return ps_pen_paper_play_error(); }
 		$record = array( 'id' => (int) $post->ID, 'type' => $post->post_type, 'parent_id' => (int) $post->post_parent,
@@ -160,6 +160,10 @@ function ps_pen_paper_copy_round_content( $source, $target_id, $universe_id ) {
 				ps_pen_paper_round_clear_player_tokens( $value );
 				$valid = ps_pen_paper_prepare_import_validate_known( $key, $value, $record, $parsed );
 				if ( ! $valid || is_wp_error( $valid ) ) { return ps_pen_paper_play_error(); }
+				if ( in_array( $key, array( '_pspp_scene', '_pspp_adventure' ), true ) ) {
+					$copied_objects = ps_pen_paper_copy_scene_object_ids( $value, $object_ids );
+					if ( is_wp_error( $copied_objects ) ) { return $copied_objects; }
+				}
 				$archive = array( 'references' => array(), 'warnings' => array() );
 				$remapped = ps_pen_paper_prepare_import_remap_value( $key, $value, $record, $parsed, $options, $map, $archive );
 				if ( is_wp_error( $remapped ) ) { return $remapped; }
@@ -561,6 +565,7 @@ function ps_pen_paper_write_play_start( $round, &$state ) {
 		return is_wp_error( $state['run_id'] ) ? $state['run_id'] : 0;
 	}
 	$group = ps_pen_paper_adventure_group_initial( $state['adventure_id'], $snapshot, $snapshot['title'], 'any' );
+	if ( is_wp_error( $group ) ) { return $group; }
 	foreach ( $state['participants'] as $participant ) {
 		if ( ! $participant['active'] ) { continue; }
 		$character = ps_pen_paper_play_internal_character( $round, $participant );

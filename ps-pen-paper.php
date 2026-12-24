@@ -94,6 +94,7 @@ require_once __DIR__ . '/includes/import-prepare.php';
 require_once __DIR__ . '/includes/import-write.php';
 require_once __DIR__ . '/includes/import-ui.php';
 require_once __DIR__ . '/includes/chat.php';
+require_once __DIR__ . '/includes/table-actions.php';
 require_once __DIR__ . '/includes/table.php';
 require_once __DIR__ . '/includes/table-ui.php';
 require_once __DIR__ . '/includes/frontend.php';

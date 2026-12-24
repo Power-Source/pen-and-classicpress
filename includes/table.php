@@ -118,6 +118,25 @@ function ps_pen_paper_table_own_conditions( $campaign ) {
 	return $result;
 }
 
+function ps_pen_paper_table_action_items( $campaign ) {
+	$round = ps_pen_paper_play_round( $campaign->ID );
+	if ( is_wp_error( $round ) ) { return $round; }
+	$participant = $round && 'guided' === $round['mode'] && 'active' === $round['status']
+		? ps_pen_paper_play_participant( $round, get_current_user_id() ) : null;
+	if ( ! $participant ) { return null; }
+	$character = ps_pen_paper_get_character( $campaign, $participant['character_id'] );
+	if ( ! $character || (int) $character->post_author !== get_current_user_id() ) {
+		return new WP_Error( 'table_character_unavailable', __( 'Dein Charakterstand ist nicht mehr verfügbar. Bitte lade den Spieltisch neu.', 'ps-pen-paper' ), array( 'status' => 409 ) );
+	}
+	$gear = ps_pen_paper_gear_state( $character->ID );
+	if ( is_wp_error( $gear ) ) { return $gear; }
+	$items = array();
+	foreach ( $gear['active']['items'] as $id => $instance ) {
+		$items[] = array( 'id' => $id, 'name' => $instance['item']['name'] );
+	}
+	return $items;
+}
+
 function ps_pen_paper_table_state( $campaign, $player_view = false ) {
 	$epoch = ps_pen_paper_scope_epoch( $campaign->ID );
 	if ( is_wp_error( $epoch ) ) { return $epoch; }
@@ -144,6 +163,19 @@ function ps_pen_paper_table_state( $campaign, $player_view = false ) {
 	if ( is_wp_error( $journal ) ) { return $journal; }
 	$own_conditions = ps_pen_paper_table_own_conditions( $campaign );
 	if ( is_wp_error( $own_conditions ) ) { return $own_conditions; }
+	$action_requests = ps_pen_paper_table_action_list( $campaign, $player_view );
+	if ( is_wp_error( $action_requests ) ) { return $action_requests; }
+	$action_items = ps_pen_paper_table_action_items( $campaign );
+	if ( is_wp_error( $action_items ) ) { return $action_items; }
+	$action_choices = null;
+	if ( null !== $action_items ) {
+		$catalog = ps_pen_paper_table_action_catalog( $campaign );
+		if ( is_wp_error( $catalog ) ) { return $catalog; }
+		$action_choices = array();
+		foreach ( $catalog as $id => $entry ) {
+			$action_choices[] = array( 'id' => $id, 'name' => $entry['name'], 'variants' => $entry['variants'], 'issue' => $entry['issue'] );
+		}
+	}
 	$messages = array();
 	foreach ( $journal['events'] as $event ) {
 		if ( 'physics_output' === $event['kind'] ) {
@@ -152,7 +184,9 @@ function ps_pen_paper_table_state( $campaign, $player_view = false ) {
 		}
 	}
 	return array( 'members' => array_values( $members ), 'turn' => $turn, 'game_round' => $round, 'chat_rolls' => $rolls, 'physics_messages' => $messages,
-		'own_conditions' => $own_conditions );
+		'journal_head' => $journal['events'][0]['id'] ?? 0,
+		'own_conditions' => $own_conditions, 'action_requests' => $action_requests, 'own_action_items' => $action_items,
+		'own_action_choices' => $action_choices );
 }
 
 function ps_pen_paper_table_permission( $request ) {
@@ -453,11 +487,25 @@ function ps_pen_paper_table_request_locked( $request ) {
 	if ( is_wp_error( $epoch ) ) { return $epoch; }
 	$expected = $request->get_param( 'scope_epoch' );
 	if ( $epoch !== ( null === $expected ? '' : $expected ) ) { return new WP_Error( 'scope_changed', __( 'Die Runde wurde wiederhergestellt. Bitte lade den Spieltisch neu.', 'ps-pen-paper' ), array( 'status' => 409 ) ); }
+	$journal_head = $request->get_param( 'journal_head' );
+	$journal_page_id = $request->get_param( 'journal_page_id' );
+	if ( null !== $journal_head && ( ! is_string( $journal_head ) || ! preg_match( '/^(0|[1-9][0-9]{0,17})$/D', $journal_head ) ||
+		! is_string( $journal_page_id ) || ! preg_match( '/^(0|[1-9][0-9]{0,17})$/D', $journal_page_id ) ||
+		( '0' !== $journal_page_id && ! ps_pen_paper_frontend_page( (int) $journal_page_id ) ) ) ) {
+		return new WP_Error( 'invalid_journal', __( 'Das Spielprotokoll konnte nicht aktualisiert werden. Bitte lade den Spieltisch neu.', 'ps-pen-paper' ), array( 'status' => 400 ) );
+	}
 	if ( 'POST' === $request->get_method() ) {
 		$input = $request->get_json_params();
 		$operation = is_array( $input ) && isset( $input['operation'] ) && is_string( $input['operation'] ) ? $input['operation'] : '';
 		$members = ps_pen_paper_table_members( $campaign );
-		if ( 'turn' === $operation ) {
+		if ( 'action_submit' === $operation ) {
+			$result = ps_pen_paper_table_action_submit( $campaign, $input );
+			if ( is_wp_error( $result ) ) { return $result; }
+		} elseif ( in_array( $operation, array( 'action_reject', 'action_withdraw' ), true ) ) {
+			$result = ps_pen_paper_table_action_decide( $campaign, $input['action_id'] ?? null,
+				'action_reject' === $operation ? 'rejected' : 'withdrawn' );
+			if ( is_wp_error( $result ) ) { return $result; }
+		} elseif ( 'turn' === $operation ) {
 			if ( ! ps_pen_paper_can_manage_campaign( $campaign ) ) {
 				return new WP_Error( 'forbidden', __( 'Nur die Spielleitung darf den Zug wechseln.', 'ps-pen-paper' ), array( 'status' => 403 ) );
 			}
@@ -520,8 +568,23 @@ function ps_pen_paper_table_request_locked( $request ) {
 			return new WP_Error( 'invalid_operation', __( 'Ungültige Spieltisch-Aktion.', 'ps-pen-paper' ), array( 'status' => 400 ) );
 		}
 	}
-	$state = ps_pen_paper_table_state( $campaign, '1' === $request->get_param( 'player_view' ) );
+	$player_view = '1' === $request->get_param( 'player_view' );
+	$state = ps_pen_paper_table_state( $campaign, $player_view );
 	if ( is_wp_error( $state ) ) { return $state; }
+	if ( null !== $journal_head && (int) $journal_head !== $state['journal_head'] ) {
+		$log = ps_pen_paper_get_events( $campaign, 1, $player_view );
+		if ( is_wp_error( $log ) ) { return $log; }
+		$state['journal_head'] = $log['events'][0]['id'] ?? 0;
+		$round = ps_pen_paper_play_round( (int) $campaign->ID );
+		if ( is_wp_error( $round ) ) { return $round; }
+		$page_id = (int) $journal_page_id;
+		$base_url = $page_id ? ( $round ? ps_pen_paper_play_url( $page_id, $round['source_id'], 'choose', (int) $campaign->ID ) :
+			ps_pen_paper_game_url( $page_id, (int) $campaign->ID ) ) : null;
+		if ( $base_url && ! $player_view && ps_pen_paper_can_manage_campaign( $campaign ) ) { $base_url = add_query_arg( 'pspp_view', 'lead', $base_url ); }
+		ob_start();
+		ps_pen_paper_render_journal( $campaign, $page_id, $base_url, $player_view, $log, 1 );
+		$state['journal_html'] = ob_get_clean();
+	}
 	$response = rest_ensure_response( $state );
 	$response->header( 'Cache-Control', 'no-store, private' );
 	return $response;

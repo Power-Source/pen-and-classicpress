@@ -26,6 +26,64 @@ function ps_pen_paper_physics_inventory_effect_target( $key ) {
 	return array( 'role' => $match[1], 'instance' => $match[2], 'property' => $match[3] );
 }
 
+function ps_pen_paper_physics_map_object_effect_target( $key ) {
+	if ( ! preg_match( '/^target:map:object:property:(.+)$/D', $key, $match ) ) { return null; }
+	return array( 'role' => 'target', 'property' => $match[1] );
+}
+
+function ps_pen_paper_physics_map_object_source_symbols( $tokens, $symbols ) {
+	$group_id = null;
+	$by_value = array();
+	foreach ( $symbols as $symbol ) {
+		if ( 'group' === $symbol['kind'] && 'source' === $symbol['value'] ) { $group_id = $symbol['id']; }
+		if ( null === $group_id && 'source' === $symbol['kind'] && ! empty( $symbol['groups'][0] ) ) { $group_id = $symbol['groups'][0]; }
+		if ( 'source' === $symbol['kind'] ) { $by_value[ $symbol['value'] ] = true; }
+	}
+	$add = static function ( $key, $label ) use ( &$symbols, &$by_value, $group_id ) {
+		if ( isset( $by_value[ $key ] ) ) { return true; }
+		$namespace = hex2bin( '73c10b08c5b64a3c9c6a9c8171ba8bf4' );
+		$hash = sha1( $namespace . $key, true );
+		$hash[6] = chr( ( ord( $hash[6] ) & 0x0f ) | 0x50 );
+		$hash[8] = chr( ( ord( $hash[8] ) & 0x3f ) | 0x80 );
+		$hex = bin2hex( substr( $hash, 0, 16 ) );
+		$id = substr( $hex, 0, 8 ) . '-' . substr( $hex, 8, 4 ) . '-' . substr( $hex, 12, 4 ) . '-' .
+			substr( $hex, 16, 4 ) . '-' . substr( $hex, 20, 12 );
+		foreach ( $symbols as $symbol ) {
+			if ( $symbol['id'] === $id && ( 'source' !== $symbol['kind'] || $symbol['value'] !== $key ) ) {
+				return new WP_Error( 'physics_symbol_collision', __( 'Zwei Engine-Symbole verwenden dieselbe Kennung.', 'ps-pen-paper' ) );
+			}
+		}
+		$symbols[] = array( 'id' => $id, 'kind' => 'source', 'scope' => 'runtime',
+			'label' => wp_html_excerpt( $label, 200, '' ), 'value' => $key, 'aliases' => array(),
+			'active' => true, 'groups' => $group_id ? array( $group_id ) : array(), 'relations' => array() );
+		$by_value[ $key ] = true;
+		return true;
+	};
+	$effects = array();
+	foreach ( $tokens as $token ) {
+		if ( 'object' !== ( $token['type'] ?? null ) || ! isset( $token['id'], $token['object'] ) ||
+			! ps_pen_paper_valid_scene_object_inventory( $token['object'], $token['id'] ) ) { continue; }
+		$item = $token['object']['items'][ $token['id'] ]['item'];
+		$entries = array( 'target:map:object:present' => __( 'Kartenobjekt · vorhanden', 'ps-pen-paper' ) );
+		foreach ( $item['properties'] as $label => $value ) {
+			$key = 'target:map:object:property:' . $label;
+			$entries[ $key ] = __( 'Kartenobjekt · Eigenschaft · ', 'ps-pen-paper' ) . $label;
+			if ( preg_match( '/^-?(0|[1-9]\d{0,6})$/D', (string) $value ) && abs( (int) $value ) <= 1000000 ) { $effects[] = $key; }
+		}
+		foreach ( array( 'tags' => 'tag', 'categories' => 'category' ) as $field => $kind ) {
+			foreach ( ps_pen_paper_entity_tags( $item, $field ) as $value ) {
+				$entries[ 'target:map:object:' . $kind . ':' . $value ] =
+					__( 'Kartenobjekt · ', 'ps-pen-paper' ) . ( 'tag' === $kind ? __( 'Tag · ', 'ps-pen-paper' ) : __( 'Kategorie · ', 'ps-pen-paper' ) ) . $value;
+			}
+		}
+		foreach ( $entries as $key => $label ) {
+			$result = $add( $key, $label );
+			if ( is_wp_error( $result ) ) { return $result; }
+		}
+	}
+	return array( 'symbols' => $symbols, 'effect_sources' => array_values( array_unique( $effects ) ) );
+}
+
 function ps_pen_paper_physics_npc_effect_target( $key ) {
 	if ( ! preg_match( '/^(actor|target):npc:(value|property):(.+)$/D', $key, $match ) ) { return null; }
 	return array( 'role' => $match[1], 'field' => $match[2], 'label' => $match[3] );
@@ -33,7 +91,9 @@ function ps_pen_paper_physics_npc_effect_target( $key ) {
 
 function ps_pen_paper_physics_context_effect_targets( $program, $programs, $symbols ) {
 	return array_values( array_filter( ps_pen_paper_physics_program_effect_sources( $program, $programs, $symbols ),
-		static function ( $key ) { return ps_pen_paper_physics_inventory_effect_target( $key ) || ps_pen_paper_physics_npc_effect_target( $key ); } ) );
+		static function ( $key ) { return 'actor:inventory:action_item:amount' === $key ||
+			ps_pen_paper_physics_inventory_effect_target( $key ) || ps_pen_paper_physics_npc_effect_target( $key ) ||
+			ps_pen_paper_physics_map_object_effect_target( $key ); } ) );
 }
 
 function ps_pen_paper_physics_npc_gear( $state ) {
@@ -153,20 +213,108 @@ function ps_pen_paper_physics_context_effect_state( $targets, &$facts, &$state, 
 		if ( isset( $facts[ $key ] ) && is_int( $facts[ $key ] ) ) {
 			$state[ $key ] = $facts[ $key ];
 			unset( $facts[ $key ] );
-			$bounds[ $key ] = array( 'min' => -1000000, 'max' => 1000000 );
+			$bounds[ $key ] = 'actor:inventory:action_item:amount' === $key
+				? array( 'min' => 0, 'max' => 1 ) : array( 'min' => -1000000, 'max' => 1000000 );
 		}
 	}
+}
+
+function ps_pen_paper_physics_plan_map_object_effects( $scope, $snapshot, $operations ) {
+	$plan = null;
+	if ( isset( $snapshot['adventure_ref'] ) ) {
+		$token_id = $snapshot['adventure_ref']['token_id'];
+		$tokens = array_column( $snapshot['map']['tokens'] ?? array(), null, 'id' );
+		$token = $tokens[ $token_id ] ?? null;
+		if ( ! $token || 'object' !== ( $token['type'] ?? null ) || ! isset( $token['object'] ) ||
+			! ps_pen_paper_valid_scene_object_inventory( $token['object'], $token_id ) ) { return ps_pen_paper_physics_conflict(); }
+		$changed = false;
+		foreach ( $operations as $operation ) {
+			$target = ps_pen_paper_physics_map_object_effect_target( $operation['target'] );
+			if ( null === $target ) { continue; }
+			$value = $token['object']['items'][ $token_id ]['item']['properties'][ $target['property'] ] ?? null;
+			if ( null === $value || ! preg_match( '/^-?(0|[1-9]\d{0,6})$/D', (string) $value ) ||
+				abs( (int) $value ) > 1000000 || (int) $value !== $operation['before'] ) { return ps_pen_paper_physics_conflict(); }
+			$token['object']['items'][ $token_id ]['item']['properties'][ $target['property'] ] = (string) $operation['after'];
+			$changed = true;
+		}
+		if ( ! $changed ) { return null; }
+		if ( ! ps_pen_paper_valid_scene_object_inventory( $token['object'], $token_id ) ) { return ps_pen_paper_physics_conflict(); }
+		$updated = $snapshot['map'];
+		$updated_tokens = array();
+		foreach ( $snapshot['map']['tokens'] as $candidate ) {
+			if ( $candidate['id'] === $token_id ) { $candidate['object'] = $token['object']; }
+			$updated_tokens[] = $candidate;
+		}
+		$updated['tokens'] = $updated_tokens;
+		return array( 'adventure_ref' => $snapshot['adventure_ref'], 'object' => $token['object'], 'map' => $updated );
+	}
+	foreach ( $operations as $operation ) {
+		$target = ps_pen_paper_physics_map_object_effect_target( $operation['target'] );
+		if ( null === $target ) { continue; }
+		if ( ! isset( $snapshot['map_ref'], $snapshot['tokens']['target'], $snapshot['map'] ) ) { return ps_pen_paper_physics_conflict(); }
+		$selection = ps_pen_paper_map_selection( $scope );
+		if ( is_wp_error( $selection ) || $selection['scene_id'] !== $snapshot['map_ref']['scene_id'] ) { return ps_pen_paper_physics_conflict(); }
+		$before = ps_pen_paper_get_scene( $scope, $selection['scene_id'] );
+		if ( is_wp_error( $before ) || $before['revision'] !== $snapshot['map_ref']['revision'] ||
+			$before['publication'] !== $snapshot['map_ref']['publication'] || ! $before['published'] ) { return ps_pen_paper_physics_conflict(); }
+		$token_id = $snapshot['tokens']['target']; $published = array_column( $before['published']['tokens'], null, 'id' );
+		$draft = array_column( $before['draft']['tokens'], null, 'id' );
+		if ( ! isset( $published[ $token_id ]['object'], $draft[ $token_id ]['object'] ) ||
+			$published[ $token_id ]['object'] !== $draft[ $token_id ]['object'] ||
+			( $snapshot['map']['tokens'] ? ( array_column( $snapshot['map']['tokens'], null, 'id' )[ $token_id ]['object'] ?? null ) : null ) !== $published[ $token_id ]['object'] ) {
+			return ps_pen_paper_physics_conflict();
+		}
+		if ( null === $plan ) { $plan = array( 'scene_id' => $selection['scene_id'], 'before' => $before, 'after' => $before ); }
+		$item = $plan['after']['published']['tokens'][ array_search( $token_id, array_column( $plan['after']['published']['tokens'], 'id' ), true ) ]['object']['items'][ $token_id ]['item'] ?? null;
+		$value = $item['properties'][ $target['property'] ] ?? null;
+		if ( null === $value || ! preg_match( '/^-?(0|[1-9]\d{0,6})$/D', (string) $value ) ||
+			abs( (int) $value ) > 1000000 || (int) $value !== $operation['before'] ) { return ps_pen_paper_physics_conflict(); }
+		$updated = (string) $operation['after'];
+		foreach ( array( 'published', 'draft' ) as $part ) {
+			foreach ( $plan['after'][ $part ]['tokens'] as &$token ) {
+				if ( $token['id'] === $token_id ) { $token['object']['items'][ $token_id ]['item']['properties'][ $target['property'] ] = $updated; }
+			}
+			unset( $token );
+		}
+	}
+	if ( null !== $plan ) {
+		$plan['after']['revision']++;
+		if ( is_wp_error( ps_pen_paper_validate_scene_state( $plan['after'] ) ) ) { return ps_pen_paper_scene_error(); }
+	}
+	return $plan;
+}
+
+function ps_pen_paper_write_physics_map_object_locked( $scope, $plan, &$event_ids ) {
+	if ( null === $plan ) { return true; }
+	$before = ps_pen_paper_get_scene( $scope, $plan['scene_id'] );
+	if ( is_wp_error( $before ) || $before !== $plan['before'] ) { return ps_pen_paper_physics_conflict(); }
+	$written = ps_pen_paper_scene_event_locked( $scope, $plan['scene_id'], $before, $plan['after'], 'map_moved' );
+	if ( is_wp_error( $written ) ) { return $written; }
+	$event_ids[] = $written;
+	return true;
 }
 
 function ps_pen_paper_physics_plan_inventory_effects( $scope, $participants, $snapshot, $operations, $resolving_item_use = null ) {
 	$plans = array();
 	foreach ( $operations as $operation ) {
 		$target = ps_pen_paper_physics_inventory_effect_target( $operation['target'] );
+		$consume = 'actor:inventory:action_item:amount' === $operation['target'];
+		if ( $consume ) {
+			if ( $operation['before'] === $operation['after'] ) { continue; }
+			if ( 1 !== $operation['before'] || 0 !== $operation['after'] ||
+				! wp_is_uuid( $snapshot['action']['item']['id'] ?? '' ) ) {
+				return ps_pen_paper_physics_program_error( __( 'Der Aktionsgegenstand kann nur einmal verbraucht werden.', 'ps-pen-paper' ) );
+			}
+			$target = array( 'role' => 'actor', 'instance' => $snapshot['action']['item']['id'], 'property' => '' );
+		}
 		if ( null === $target ) { continue; }
 		$id = $participants[ $target['role'] ] ?? 0; $instance = $target['instance'];
 		if ( ! $id ) { return ps_pen_paper_physics_conflict(); }
 		$post = ps_pen_paper_record_post( $id );
-		if ( $post && 'pspp_npc' === $post->post_type ) { continue; }
+		if ( $post && 'pspp_npc' === $post->post_type ) {
+			if ( $consume ) { return ps_pen_paper_physics_conflict(); }
+			continue;
+		}
 		if ( ! isset( $plans[ $id ] ) ) {
 			$before = ps_pen_paper_gear_state( $id );
 			if ( is_wp_error( $before ) ) { return $before; }
@@ -182,6 +330,15 @@ function ps_pen_paper_physics_plan_inventory_effects( $scope, $participants, $sn
 		if ( in_array( $instance, $plans[ $id ]['reserved'], true ) ||
 			( isset( $plans[ $id ]['before']['uses']['pending'][ $instance ] ) && $instance !== $resolving_item_use ) ) {
 			return new WP_Error( 'item_reserved', __( 'Ein Wirkungsziel ist für einen Handel oder eine Gegenstandsnutzung reserviert. Es wurde nichts übernommen.', 'ps-pen-paper' ) );
+		}
+		if ( $consume ) {
+			$active = $plans[ $id ]['after']['active'];
+			if ( ! isset( $active['items'][ $instance ] ) ) { return ps_pen_paper_physics_conflict(); }
+			$loose = ps_pen_paper_require_loose_inventory_item( $active, $instance );
+			if ( is_wp_error( $loose ) ) { return $loose; }
+			if ( in_array( $instance, $active['slots'], true ) ) { return ps_pen_paper_equipment_error( 'item_unavailable' ); }
+			unset( $plans[ $id ]['after']['active']['items'][ $instance ] );
+			continue;
 		}
 		$item = $plans[ $id ]['after']['active']['items'][ $instance ]['item'] ?? null;
 		if ( null === $item ) { return ps_pen_paper_physics_conflict(); }
@@ -238,15 +395,65 @@ function ps_pen_paper_physics_inventory_sources( $snapshot ) {
 	return $sources;
 }
 
-function ps_pen_paper_physics_context_snapshot( $scope, $participants, $keys, $map_tokens = null ) {
+function ps_pen_paper_physics_consumed_source_key( $key ) {
+	return 'physics:consumed:' . hash( 'sha256', $key );
+}
+
+function ps_pen_paper_physics_consumed_source_facts( $snapshot ) {
+	$id = $snapshot['action']['item']['id'] ?? null;
+	if ( null === $id || ! in_array( 'actor:inventory:action_item:amount', $snapshot['keys'], true ) ) { return array(); }
+	$gear = $snapshot['actors']['actor']['gear']['active'];
+	$remaining = $gear['items']; unset( $remaining[ $id ] );
+	$changed = array();
+	foreach ( $snapshot['keys'] as $key ) {
+		$available = true; $value = null; $affected = false;
+		$prefix = 'actor:inventory:instance:' . $id . ':';
+		if ( 0 === strpos( $key, $prefix ) ) {
+			$affected = true;
+			if ( $key === $prefix . 'present' ) { $value = false; } else { $available = false; }
+		} elseif ( preg_match( '/^actor:inventory:(entry|tag|category):(.+)$/D', $key, $match ) ) {
+			$affected = true; $value = false;
+			foreach ( $remaining as $instance ) {
+				$item = $instance['item'];
+				if ( 'entry' === $match[1] ? ( $item['entry_tag'] ?? '' ) === $match[2] :
+					in_array( $match[2], ps_pen_paper_entity_tags( $item, 'tag' === $match[1] ? 'tags' : 'categories' ), true ) ) {
+					$value = true; break;
+				}
+			}
+		} elseif ( preg_match( '/^actor:slot:([^:]+):(occupied|item:.+)$/D', $key, $match ) &&
+			( $gear['slots'][ $match[1] ] ?? null ) === $id ) {
+			$affected = true;
+			if ( 'occupied' === $match[2] || preg_match( '/^item:(tag|category):/', $match[2] ) ) { $value = false; }
+			else { $available = false; }
+		}
+		if ( ! $affected ) { continue; }
+		$marker = ps_pen_paper_physics_consumed_source_key( $key );
+		$changed[ $marker ] = $available;
+		if ( $available ) { $changed[ $marker . ':value' ] = $value; }
+	}
+	return $changed;
+}
+
+function ps_pen_paper_physics_context_snapshot( $scope, $participants, $keys, $map_tokens = null, $action = null, $map_override = null, $adventure_ref = null ) {
 	if ( null !== $map_tokens ) {
 		if ( ! is_array( $map_tokens ) || array( 'actor', 'target' ) !== array_keys( $map_tokens ) ) { return ps_pen_paper_physics_conflict(); }
 		foreach ( $map_tokens as $id ) {
 			if ( ! is_string( $id ) || ( '' !== $id && ! wp_is_uuid( $id ) ) ) { return ps_pen_paper_physics_conflict(); }
 		}
 	}
-	if ( ! $keys ) { return null; }
+	if ( ( null === $map_override ) !== ( null === $adventure_ref ) ||
+		( null !== $map_override && ( ! is_array( $map_override ) || is_wp_error( ps_pen_paper_validate_scene_snapshot( $map_override ) ) ||
+			! is_array( $adventure_ref ) || array( 'run_id', 'revision', 'scene_id', 'token_id' ) !== array_keys( $adventure_ref ) ||
+			! is_int( $adventure_ref['run_id'] ) || $adventure_ref['run_id'] < 1 ||
+			! is_int( $adventure_ref['revision'] ) || $adventure_ref['revision'] < 1 ||
+			! is_int( $adventure_ref['scene_id'] ) || $adventure_ref['scene_id'] < 1 ||
+			! is_string( $adventure_ref['token_id'] ) || ! wp_is_uuid( $adventure_ref['token_id'] ) ||
+			! is_array( $map_tokens ) || $map_tokens['target'] !== $adventure_ref['token_id'] ) ) ) {
+		return ps_pen_paper_physics_conflict();
+	}
+	if ( ! $keys && ! isset( $action['item'] ) ) { return null; }
 	$snapshot = array( 'keys' => $keys, 'actors' => array(), 'map' => null, 'tokens' => array( 'actor' => '', 'target' => '' ) );
+	if ( isset( $action['item'] ) ) { $snapshot['action'] = $action; }
 	foreach ( $participants as $role => $id ) {
 		if ( ! $id ) { continue; }
 		$post = ps_pen_paper_record_post( $id );
@@ -272,24 +479,43 @@ function ps_pen_paper_physics_context_snapshot( $scope, $participants, $keys, $m
 	}
 	$uses_map = (bool) array_filter( $keys, static function ( $key ) { return false !== strpos( $key, ':map:' ); } );
 	if ( $uses_map ) {
-		$selection = ps_pen_paper_map_selection( $scope );
-		if ( is_wp_error( $selection ) ) { return $selection; }
-		$scene = $selection['scene_id'] ? ps_pen_paper_get_scene( $scope, $selection['scene_id'] ) : null;
-		if ( is_wp_error( $scene ) ) { return $scene; }
-		if ( $scene && $scene['published'] ) {
-			$snapshot['map'] = array_intersect_key( $scene['published'], array_flip( array( 'title', 'text', 'asset_id', 'width', 'height', 'grid', 'tokens' ) ) );
-		}
-		if ( null !== $map_tokens ) {
-			$snapshot['tokens'] = $map_tokens;
+		if ( null !== $map_override ) {
+			$snapshot['map'] = array_intersect_key( $map_override, array_flip( array( 'title', 'text', 'asset_id', 'width', 'height', 'grid', 'tokens' ) ) );
+			$snapshot['adventure_ref'] = $adventure_ref;
 		} else {
-			foreach ( $participants as $role => $id ) {
-				$character = $id ? ps_pen_paper_get_character( $scope, $id ) : null;
-				if ( ! $character ) { continue; }
-				$matches = array_filter( $snapshot['map']['tokens'] ?? array(), static function ( $token ) use ( $character ) {
-					return $token['owner_id'] === (int) $character->post_author;
-				} );
-				if ( 1 === count( $matches ) ) { $snapshot['tokens'][ $role ] = reset( $matches )['id']; }
+			$selection = ps_pen_paper_map_selection( $scope );
+			if ( is_wp_error( $selection ) ) { return $selection; }
+			$scene = $selection['scene_id'] ? ps_pen_paper_get_scene( $scope, $selection['scene_id'] ) : null;
+			if ( is_wp_error( $scene ) ) { return $scene; }
+			if ( $scene && $scene['published'] ) {
+				$snapshot['map'] = array_intersect_key( $scene['published'], array_flip( array( 'title', 'text', 'asset_id', 'width', 'height', 'grid', 'tokens' ) ) );
+				$snapshot['map_ref'] = array( 'scene_id' => (int) $selection['scene_id'], 'revision' => $scene['revision'],
+					'publication' => $scene['publication'] );
 			}
+		}
+		if ( null !== $map_tokens ) { $snapshot['tokens'] = $map_tokens; }
+		foreach ( $participants as $role => $id ) {
+			if ( ! $id || '' !== $snapshot['tokens'][ $role ] ) { continue; }
+			$matches = array_filter( $snapshot['map']['tokens'] ?? array(), static function ( $token ) use ( $id ) {
+				return ( $token['entity_id'] ?? 0 ) === $id;
+			} );
+			if ( ! $matches ) {
+				$character = ps_pen_paper_get_character( $scope, $id );
+				if ( $character ) {
+					$matches = array_filter( $snapshot['map']['tokens'] ?? array(), static function ( $token ) use ( $character ) {
+						return ! isset( $token['entity_id'] ) && $token['owner_id'] === (int) $character->post_author;
+					} );
+				}
+			}
+			if ( 1 === count( $matches ) ) { $snapshot['tokens'][ $role ] = reset( $matches )['id']; }
+		}
+		if ( $snapshot['map'] ) {
+			$selected_ids = array_filter( $snapshot['tokens'] );
+			foreach ( $snapshot['map']['tokens'] as &$token ) {
+				if ( ! in_array( $token['id'], $selected_ids, true ) || 'object' !== $token['type'] ) { unset( $token['object'] ); }
+				unset( $token['entity_id'], $token['visible'] );
+			}
+			unset( $token );
 		}
 	}
 	$facts = ps_pen_paper_physics_context_facts( $snapshot );
@@ -298,7 +524,10 @@ function ps_pen_paper_physics_context_snapshot( $scope, $participants, $keys, $m
 
 function ps_pen_paper_physics_context_facts( $snapshot ) {
 	$error = new WP_Error( 'physics_context_invalid', __( 'Eine verwendete Inventar- oder Rasterquelle ist nicht verfügbar. Wähle die passenden Figuren und bei Rasterquellen eindeutige Marker.', 'ps-pen-paper' ) );
-	if ( ! is_array( $snapshot ) || array( 'keys', 'actors', 'map', 'tokens' ) !== array_keys( $snapshot ) ||
+	if ( ! is_array( $snapshot ) || ! in_array( array_keys( $snapshot ),
+		array( array( 'keys', 'actors', 'map', 'tokens' ), array( 'keys', 'actors', 'map', 'tokens', 'action' ),
+			array( 'keys', 'actors', 'map', 'tokens', 'map_ref' ), array( 'keys', 'actors', 'map', 'tokens', 'action', 'map_ref' ),
+			array( 'keys', 'actors', 'map', 'tokens', 'adventure_ref' ), array( 'keys', 'actors', 'map', 'tokens', 'action', 'adventure_ref' ) ), true ) ||
 		! is_array( $snapshot['keys'] ) || array_values( $snapshot['keys'] ) !== $snapshot['keys'] || count( $snapshot['keys'] ) > 10000 ||
 		! is_array( $snapshot['actors'] ) || ! is_array( $snapshot['tokens'] ) ||
 		array( 'actor', 'target' ) !== array_keys( $snapshot['tokens'] ) ) { return $error; }
@@ -317,9 +546,28 @@ function ps_pen_paper_physics_context_facts( $snapshot ) {
 			$actor['name'] !== $actor['npc']['npc']['name'] || $actor['avatar'] !== ( $actor['npc']['npc']['asset_id'] > 0 ) ||
 			$actor['gear'] !== ps_pen_paper_physics_npc_gear( $actor['npc'] ) ) ) { return $error; }
 	}
+	if ( isset( $snapshot['action'] ) ) {
+		$action = $snapshot['action'];
+		if ( ! ps_pen_paper_physics_program_action_context_valid( $action ) || ! isset( $action['item'] ) ||
+			isset( $snapshot['actors']['actor']['npc'] ) ||
+			( $snapshot['actors']['actor']['gear']['active']['items'][ $action['item']['id'] ] ?? null ) !== $action['item']['instance'] ) { return $error; }
+	}
 	if ( null !== $snapshot['map'] && ( ! is_array( $snapshot['map'] ) ||
 		array( 'title', 'text', 'asset_id', 'width', 'height', 'grid', 'tokens' ) !== array_keys( $snapshot['map'] ) ||
 		is_wp_error( ps_pen_paper_validate_scene_snapshot( $snapshot['map'] ) ) ) ) { return $error; }
+	if ( array_key_exists( 'map_ref', $snapshot ) && ( ! is_array( $snapshot['map_ref'] ) ||
+		array( 'scene_id', 'revision', 'publication' ) !== array_keys( $snapshot['map_ref'] ) ||
+		! is_int( $snapshot['map_ref']['scene_id'] ) || $snapshot['map_ref']['scene_id'] < 1 ||
+		! is_int( $snapshot['map_ref']['revision'] ) || $snapshot['map_ref']['revision'] < 1 ||
+		! is_int( $snapshot['map_ref']['publication'] ) || $snapshot['map_ref']['publication'] < 1 ) ) { return $error; }
+	if ( array_key_exists( 'adventure_ref', $snapshot ) && ( ! is_array( $snapshot['adventure_ref'] ) ||
+		array( 'run_id', 'revision', 'scene_id', 'token_id' ) !== array_keys( $snapshot['adventure_ref'] ) ||
+		! is_int( $snapshot['adventure_ref']['run_id'] ) || $snapshot['adventure_ref']['run_id'] < 1 ||
+		! is_int( $snapshot['adventure_ref']['revision'] ) || $snapshot['adventure_ref']['revision'] < 1 ||
+		! is_int( $snapshot['adventure_ref']['scene_id'] ) || $snapshot['adventure_ref']['scene_id'] < 1 ||
+		! is_string( $snapshot['adventure_ref']['token_id'] ) || ! wp_is_uuid( $snapshot['adventure_ref']['token_id'] ) ||
+		isset( $snapshot['map_ref'] ) || $snapshot['adventure_ref']['token_id'] !== ( $snapshot['tokens']['target'] ?? '' ) ||
+		null === $snapshot['map'] ) ) { return $error; }
 	$tokens = array_column( $snapshot['map']['tokens'] ?? array(), null, 'id' ); $selected = array();
 	foreach ( $snapshot['tokens'] as $role => $id ) {
 		if ( ! is_string( $id ) || ( '' !== $id && ! isset( $tokens[ $id ] ) ) ) { return $error; }
@@ -329,6 +577,11 @@ function ps_pen_paper_physics_context_facts( $snapshot ) {
 	foreach ( $snapshot['keys'] as $key ) {
 		if ( ! is_string( $key ) || ( null !== $previous && strcmp( $previous, $key ) >= 0 ) ) { return $error; }
 		$previous = $key;
+		if ( 'actor:inventory:action_item:amount' === $key ) {
+			if ( ! isset( $snapshot['actors']['actor'] ) ) { return $error; }
+			$facts[ $key ] = isset( $snapshot['action']['item'] ) ? 1 : 0;
+			continue;
+		}
 		if ( preg_match( '/^(actor|target):(.+)$/D', $key, $match ) && 0 !== strpos( $match[2], 'map:' ) ) {
 			$actor = $snapshot['actors'][ $match[1] ] ?? null;
 			if ( ! $actor ) { return $error; }
@@ -407,6 +660,25 @@ function ps_pen_paper_physics_context_facts( $snapshot ) {
 		} elseif ( preg_match( '/^(actor|target):map:(x|y)$/D', $key, $position ) ) {
 			if ( ! isset( $selected[ $position[1] ] ) ) { return $error; }
 			$facts[ $key ] = $selected[ $position[1] ][ $position[2] ];
+		} elseif ( preg_match( '/^target:map:object:(present|property:.+|tag:.+|category:.+)$/D', $key, $object_source ) ) {
+			$object_token = $selected['target'] ?? null;
+			$object = $object_token['object'] ?? null;
+			if ( ! $object_token || 'object' !== $object_token['type'] || ! is_array( $object ) ||
+				! ps_pen_paper_valid_scene_object_inventory( $object, $object_token['id'] ) ) { return $error; }
+			if ( 'present' === $object_source[1] ) { $facts[ $key ] = true; }
+			elseif ( 0 === strpos( $object_source[1], 'property:' ) ) {
+				$property = substr( $object_source[1], 9 );
+				$value = $object['items'][ $object_token['id'] ]['item']['properties'][ $property ] ?? null;
+				if ( null === $value || ! ps_pen_paper_physics_program_scalar( $value ) ) { return $error; }
+				if ( is_string( $value ) && preg_match( '/^-?(0|[1-9]\d{0,6})$/D', $value ) && abs( (int) $value ) <= 1000000 ) { $value = (int) $value; }
+				$facts[ $key ] = $value;
+			} else {
+				$parts = explode( ':', $object_source[1], 2 );
+				if ( ! ps_pen_paper_valid_gallery_tags( array( $parts[1] ) ) ) { return $error; }
+				$field = 'tag' === $parts[0] ? 'tags' : 'categories';
+				$item = $object['items'][ $object_token['id'] ]['item'];
+				$facts[ $key ] = in_array( $parts[1], ps_pen_paper_entity_tags( $item, $field ), true );
+			}
 		} elseif ( 'table:map:distance100' === $key ) {
 			if ( ! isset( $selected['actor'], $selected['target'] ) || ! $snapshot['map']['grid'] ) { return $error; }
 			$dx = ( $selected['actor']['x'] - $selected['target']['x'] ) * $snapshot['map']['width'];
@@ -420,11 +692,13 @@ function ps_pen_paper_physics_context_facts( $snapshot ) {
 			$facts[ $key ] = $low;
 		} else { return $error; }
 	}
-	return $facts;
+	return array_merge( $facts, ps_pen_paper_physics_consumed_source_facts( $snapshot ) );
 }
 
 function ps_pen_paper_physics_context_receipt( $physics, $snapshot ) {
 	if ( null === $snapshot ) { return $physics; }
-	$physics['base_version'] = $physics['version']; $physics['version'] = 12; $physics['runtime_context'] = $snapshot;
+	$physics['base_version'] = $physics['version'];
+	$physics['version'] = isset( $snapshot['adventure_ref'] ) ? 15 : ( isset( $snapshot['map_ref'] ) ? 14 : ( isset( $snapshot['action'] ) ? 13 : 12 ) );
+	$physics['runtime_context'] = $snapshot;
 	return $physics;
 }

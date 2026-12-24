@@ -178,10 +178,12 @@ und lässt sich seitlich verschieben. Der Spieltisch nutzt das Browserfenster;
 über „Spiele wechseln“ verlässt du ihn wieder. Eine aktive Szenenkarte bildet
 die Arbeitsfläche, Szenentext und Kartenwerkzeuge liegen darüber. Ohne
 aktive Szene bleibt die Fläche neutral oder zeigt das eingerichtete Hintergrundbild.
+Unter der Karte stehen Erzählungen, Physiknachrichten und das scrollbare
+Spielprotokoll. Über „Verlauf“ gelangst du direkt zum Protokoll.
 „Mein Bogen“ öffnet den gegliederten Charakterbogen mit Profil,
 Attributen und Ressourcen. Spielleiter sehen unter „Bögen“ auch die Bögen
 ihrer Spieler und offene Anträge. Der Bogen öffnet sich über dem Spieltisch;
-Würfel, Handbuch, Handouts und Verlauf erscheinen auf breiten Bildschirmen
+Würfel, Handbuch und Handouts erscheinen auf breiten Bildschirmen
 in der Sitzungsleiste und auf schmalen über dem Tisch. Über „Schließen“
 oder Escape kehrst du zum Tisch zurück. „Bogen öffnen / bearbeiten“ führt zum
 privaten Detailbogen.

@@ -606,6 +606,79 @@ function ps_pen_paper_publish_adventure( $campaign, $id, $revision, $confirmatio
 	} );
 }
 
+function ps_pen_paper_valid_adventure_map_interactions( $entries, $snapshot, $character_ids, $scene_ids = null ) {
+	if ( ! is_array( $entries ) || array_values( $entries ) !== $entries || count( $entries ) > 1000 ||
+		! is_array( $character_ids ) || ! is_array( $snapshot ) || ! isset( $snapshot['scenes'] ) ||
+		( null !== $scene_ids && ! is_array( $scene_ids ) ) ) { return false; }
+	$source_ids = array(); $inventory_ids = array();
+	$object_effects = array();
+	foreach ( $entries as $entry ) {
+		$use = is_array( $entry ) && array( 'scene_id', 'token_id', 'item_id', 'character_id', 'physics' ) === array_keys( $entry );
+		if ( ! is_array( $entry ) || ( ! $use && array( 'scene_id', 'token_id', 'item_id', 'item_map', 'character_id' ) !== array_keys( $entry ) ) ||
+			! is_int( $entry['scene_id'] ) || ! isset( $snapshot['scenes'][ $entry['scene_id'] ] ) ||
+			( null !== $scene_ids && ! in_array( $entry['scene_id'], $scene_ids, true ) ) ||
+			! is_string( $entry['token_id'] ) || ! wp_is_uuid( $entry['token_id'] ) ||
+			! is_string( $entry['item_id'] ) || ! wp_is_uuid( $entry['item_id'] ) ||
+			( ! $use && ( ! is_array( $entry['item_map'] ) || ! $entry['item_map'] || count( $entry['item_map'] ) > 100 ) ) ||
+			! is_int( $entry['character_id'] ) || ! in_array( $entry['character_id'], $character_ids, true ) ) { return false; }
+		$scene_tokens = array_column( $snapshot['scenes'][ $entry['scene_id'] ]['tokens'], null, 'id' );
+		$token = $scene_tokens[ $entry['token_id'] ] ?? null;
+		if ( ! $token || 'object' !== $token['type'] || ! isset( $token['object'] ) ||
+			! ps_pen_paper_valid_scene_object_inventory( $token['object'], $entry['token_id'] ) ) { return false; }
+		if ( $use ) {
+			$physics = $entry['physics'];
+			$runtime = $physics['runtime_context'] ?? null;
+			$ref = is_array( $runtime ) ? ( $runtime['adventure_ref'] ?? null ) : null;
+			$map_tokens = is_array( $runtime ) ? array_column( $runtime['map']['tokens'] ?? array(), null, 'id' ) : array();
+			$used_token = $map_tokens[ $entry['token_id'] ] ?? null;
+			$item = $used_token['object']['items'][ $entry['item_id'] ]['item'] ?? null;
+			$event = $physics['sequence']['event'] ?? null;
+			if ( $entry['item_id'] !== $entry['token_id'] || ! is_array( $ref ) ||
+				$ref['scene_id'] !== $entry['scene_id'] || $ref['token_id'] !== $entry['token_id'] ||
+				! is_array( $item ) || ! is_array( $event ) || 'item_use' !== ( $event['event'] ?? null ) ||
+				$event['tags'] !== ps_pen_paper_entity_tags( $item ) || $event['properties'] !== $item['properties'] ||
+				$event['kind'] !== $item['kind'] || $event['categories'] !== ps_pen_paper_entity_tags( $item, 'categories' ) ||
+				$event['entry_tag'] !== ( $item['entry_tag'] ?? null ) ) { return false; }
+			$physics_event = array( 'visibility' => 'gm', 'recipient_id' => 0, 'before' => array( 'revision' => 0 ),
+				'after' => array( 'revision' => 0 ), 'fields' => array(), 'rules_revision' => $physics['rules']['revision'] ?? null,
+				'physics' => $physics );
+			if ( ! ps_pen_paper_valid_physics_execution_event( $physics_event ) ) { return false; }
+			$runs = array_column( $physics['sequence']['global_runs'] ?? array(), 'result' );
+			$runs[] = $physics['sequence']['result'] ?? array();
+			$runs = array_merge( $runs, array_column( $physics['sequence']['chain_runs'] ?? array(), 'result' ) );
+			foreach ( $runs as $run ) {
+				foreach ( $run['trace'] ?? array() as $step ) {
+					if ( 'effect' === ( $step['type'] ?? null ) &&
+						preg_match( '/^target:map:object:property:(.+)$/D', $step['target'] ?? '', $match ) ) {
+						$object_effects[ $entry['scene_id'] . ':' . $entry['token_id'] . ':' . $match[1] ] = $step['after'];
+					}
+				}
+			}
+			continue;
+		}
+		if ( ! isset( $entry['item_map'][ $entry['item_id'] ] ) ) { return false; }
+		foreach ( $entry['item_map'] as $source_id => $inventory_id ) {
+			if ( ! is_string( $source_id ) || ! wp_is_uuid( $source_id ) || ! is_string( $inventory_id ) ||
+				! wp_is_uuid( $inventory_id ) || isset( $source_ids[ $source_id ] ) || isset( $inventory_ids[ $inventory_id ] ) ) { return false; }
+			$source_ids[ $source_id ] = true; $inventory_ids[ $inventory_id ] = true;
+		}
+	}
+	foreach ( $snapshot['scenes'] as $scene ) {
+		foreach ( $scene['tokens'] as $token ) {
+			foreach ( array_keys( $token['object']['items'] ?? array() ) as $id ) {
+				if ( isset( $source_ids[ $id ] ) ) { return false; }
+			}
+		}
+	}
+	foreach ( $object_effects as $key => $value ) {
+		list( $scene_id, $token_id, $property ) = explode( ':', $key, 3 );
+		$tokens = array_column( $snapshot['scenes'][ (int) $scene_id ]['tokens'], null, 'id' );
+		$current = $tokens[ $token_id ]['object']['items'][ $token_id ]['item']['properties'][ $property ] ?? null;
+		if ( ! is_int( $value ) || (string) $value !== (string) $current ) { return false; }
+	}
+	return true;
+}
+
 function ps_pen_paper_valid_adventure_run( $run, $prior_history = array() ) {
 	if ( ! is_array( $prior_history ) || ! is_array( $run ) || ! isset( $run['revision'], $run['status'], $run['history'] ) ||
 		! is_int( $run['revision'] ) || $run['revision'] < 0 || ! is_array( $run['history'] ) ||
@@ -613,29 +686,40 @@ function ps_pen_paper_valid_adventure_run( $run, $prior_history = array() ) {
 	if ( 0 === $run['revision'] ) { return array( 'revision', 'status', 'history' ) === array_keys( $run ) && 'new' === $run['status'] && ! $run['history']; }
 	$keys = array( 'revision', 'status', 'adventure_id', 'adventure_publication', 'character_id', 'owner_id', 'scene_id', 'snapshot', 'history' );
 	if ( array_key_exists( 'scenario_attempt', $run ) ) {
-		$keys[] = 'scenario_attempt';
 		if ( ! is_int( $run['scenario_attempt'] ) || $run['scenario_attempt'] < 1 || ! isset( $run['snapshot']['scenario'] ) ) { return false; }
 	}
 	if ( isset( $run['snapshot']['scenario'] ) && ! isset( $run['scenario_attempt'] ) ) { return false; }
 	$reviews = 0;
 	if ( array_key_exists( 'reviews', $run ) || array_key_exists( 'approval', $run ) ) {
-		$keys[] = 'reviews'; $keys[] = 'approval';
 		if ( ! isset( $run['reviews'] ) || ! is_int( $run['reviews'] ) || $run['reviews'] < 1 ||
 			! array_key_exists( 'approval', $run ) || ! isset( $run['owner_id'] ) ||
 			( null !== $run['approval'] && ! ps_pen_paper_valid_adventure_review( $run['approval'], $run['owner_id'] ) ) ) { return false; }
 		$reviews = $run['reviews'];
 	}
-	if ( $keys !== array_keys( $run ) ||
+	$run_keys = array_keys( $run );
+	$optional_keys = array_slice( $run_keys, count( $keys ) );
+	if ( array_slice( $run_keys, 0, count( $keys ) ) !== $keys ||
+		array_diff( $optional_keys, array( 'scenario_attempt', 'reviews', 'approval', 'map_interactions' ) ) ||
+		! is_array( $run['map_interactions'] ?? array() ) ||
 		! in_array( $run['status'], array( 'active', 'completed' ), true ) ||
 		! isset( $run['adventure_id'], $run['adventure_publication'], $run['character_id'], $run['owner_id'], $run['scene_id'], $run['snapshot'] ) ||
 		! is_int( $run['adventure_id'] ) || $run['adventure_id'] < 1 || ! is_int( $run['adventure_publication'] ) || $run['adventure_publication'] < 1 ||
 		! is_int( $run['character_id'] ) || $run['character_id'] < 1 || ! is_int( $run['owner_id'] ) || $run['owner_id'] < 1 ||
 		! is_int( $run['scene_id'] ) || $run['scene_id'] < 0 || count( $run['history'] ) > 30 ||
-		$run['revision'] !== count( $run['history'] ) + 1 + $reviews || ! ps_pen_paper_valid_adventure_publication( $run['snapshot'] ) ||
+		$run['revision'] !== count( $run['history'] ) + 1 + $reviews + count( $run['map_interactions'] ?? array() ) ||
+		! ps_pen_paper_valid_adventure_publication( $run['snapshot'] ) ||
 		$run['adventure_publication'] !== $run['snapshot']['publication'] ||
 		( 'active' === $run['status'] && ( ! $run['scene_id'] || ! isset( $run['snapshot']['scenes'][ $run['scene_id'] ] ) ) ) ||
 		( 'completed' === $run['status'] && $run['scene_id'] && ! isset( $run['snapshot']['scenes'][ $run['scene_id'] ] ) ) ||
 		! is_array( $run['history'] ) ) { return false; }
+	$interaction_scenes = array( $run['snapshot']['start_scene'], $run['scene_id'] );
+	foreach ( $run['history'] as $entry ) {
+		if ( ! is_array( $entry ) ) { continue; }
+		if ( isset( $entry['source_scene'] ) && is_int( $entry['source_scene'] ) ) { $interaction_scenes[] = $entry['source_scene']; }
+		if ( isset( $entry['target_scene'] ) && is_int( $entry['target_scene'] ) ) { $interaction_scenes[] = $entry['target_scene']; }
+	}
+	if ( ! ps_pen_paper_valid_adventure_map_interactions( $run['map_interactions'] ?? array(), $run['snapshot'],
+		array( $run['character_id'] ), array_values( array_unique( $interaction_scenes ) ) ) ) { return false; }
 	$scene_id = $run['snapshot']['start_scene'];
 	$seen = array();
 	foreach ( $prior_history as $prior ) {
@@ -826,16 +910,125 @@ function ps_pen_paper_start_adventure_run_locked( $campaign, $adventure_id, $cha
 }
 
 function ps_pen_paper_write_adventure_start( $campaign, $adventure_id, $snapshot, $character, $access ) {
+	$object_ids = array();
+	$copied_objects = ps_pen_paper_copy_scene_object_ids( $snapshot, $object_ids );
+	if ( is_wp_error( $copied_objects ) ) { return $copied_objects; }
 	$before = array( 'revision' => 0, 'status' => 'new', 'history' => array() );
 	$after = array( 'revision' => 0, 'status' => 'active', 'adventure_id' => $adventure_id,
 		'adventure_publication' => $snapshot['publication'], 'character_id' => (int) $character['post']->ID,
 		'owner_id' => (int) $character['post']->post_author, 'scene_id' => $snapshot['start_scene'], 'snapshot' => $snapshot, 'history' => array() );
 	if ( isset( $snapshot['scenario'] ) ) { $after['scenario_attempt'] = $access['attempt']; }
+	$after['map_interactions'] = array();
 	if ( ! ps_pen_paper_valid_adventure_run( array_merge( $after, array( 'revision' => 1 ) ) ) ) { return ps_pen_paper_adventure_error(); }
 	$id = wp_insert_post( array( 'post_type' => 'pspp_adventure_run', 'post_status' => 'draft', 'post_parent' => $campaign->ID, 'post_title' => 'PS Pen & Paper Adventure Run' ), true );
 	if ( is_wp_error( $id ) || ! $id ) { return ps_pen_paper_adventure_error(); }
 	$result = ps_pen_paper_write_adventure_event( $campaign, $id, $before, $after, 'adventure_run', 'owner', (int) $character['post']->post_author, true );
 	return is_wp_error( $result ) ? $result : (int) $id;
+}
+
+function ps_pen_paper_take_adventure_object_item( $campaign, $run_id, $revision, $token_id, $item_id ) {
+	if ( ! $campaign || 'pspp_campaign' !== $campaign->post_type || ! ps_pen_paper_can_view_campaign( $campaign ) ||
+		! is_int( $run_id ) || $run_id < 1 || ! is_string( $revision ) || ! is_string( $token_id ) || ! wp_is_uuid( $token_id ) ||
+		! is_string( $item_id ) || ! wp_is_uuid( $item_id ) ) { return ps_pen_paper_adventure_error(); }
+	$post = ps_pen_paper_record_post( $run_id );
+	$initial = get_post_meta( $run_id, '_pspp_adventure_run', true );
+	if ( ! $post || 'pspp_adventure_run' !== $post->post_type || 'private' !== $post->post_status ||
+		(int) $post->post_parent !== (int) $campaign->ID || ! ps_pen_paper_valid_adventure_run( $initial ) ||
+		'active' !== $initial['status'] || $initial['owner_id'] !== get_current_user_id() ||
+		(string) $initial['revision'] !== $revision ) { return ps_pen_paper_adventure_error(); }
+	if ( is_wp_error( $gate = ps_pen_paper_require_community() ) ) { return $gate; }
+	$round = ps_pen_paper_play_round( (int) $campaign->ID );
+	if ( is_wp_error( $round ) ) { return $round; }
+	if ( $round && ( 'solo' !== $round['mode'] || $round['run_id'] !== $run_id || 'active' !== $round['status'] ) ) {
+		return ps_pen_paper_play_error();
+	}
+	$locks = ps_pen_paper_adventure_action_locks( $campaign, $initial['character_id'], array(), $initial['snapshot'] );
+	if ( is_wp_error( $locks ) ) { return $locks; }
+	$gear_target = ps_pen_paper_shared_gear_target( $initial['character_id'] );
+	if ( is_wp_error( $gear_target ) ) { return $gear_target; }
+	if ( $gear_target ) { $locks = array_merge( $locks, array( $gear_target['scope_id'], $gear_target['character_id'] ) ); }
+	$locks = array_values( array_unique( array_merge( $locks, array( $run_id, $initial['adventure_id'], (int) $campaign->ID ) ) ) );
+	sort( $locks, SORT_NUMERIC );
+	$result = ps_pen_paper_adventure_action_transaction( $campaign, $locks, $run_id,
+		function ( &$cache_ids ) use ( $campaign, $run_id, $revision, $token_id, $item_id, $initial ) {
+			foreach ( $cache_ids as $id ) { clean_post_cache( $id ); }
+			clean_post_cache( $run_id );
+			$before = get_post_meta( $run_id, '_pspp_adventure_run', true );
+			if ( ! ps_pen_paper_valid_adventure_run( $before ) || $before['revision'] !== $initial['revision'] ||
+				(string) $before['revision'] !== $revision || 'active' !== $before['status'] ||
+				$before['character_id'] !== $initial['character_id'] || $before['scene_id'] !== $initial['scene_id'] ||
+				$before['snapshot'] !== $initial['snapshot'] || $before['owner_id'] !== get_current_user_id() ) {
+				return ps_pen_paper_adventure_error();
+			}
+			$character = ps_pen_paper_adventure_character( $campaign, $before['character_id'], true );
+			if ( is_wp_error( $character ) ) { return $character; }
+			$allowed = ps_pen_paper_require_character_game_action( $campaign, $before['character_id'] );
+			if ( is_wp_error( $allowed ) ) { return $allowed; }
+			$gear_before = ps_pen_paper_gear_state( $before['character_id'] );
+			if ( is_wp_error( $gear_before ) ) { return $gear_before; }
+			$plan = ps_pen_paper_adventure_map_item_transfer_plan( $before['snapshot'], $before['scene_id'],
+				$token_id, $item_id, $before['character_id'], $gear_before );
+			if ( is_wp_error( $plan ) ) { return $plan; }
+			$gear_written = ps_pen_paper_write_adventure_gear_transfer( $campaign, $character['post'], $gear_before, $plan['gear'] );
+			if ( is_wp_error( $gear_written ) ) { return $gear_written; }
+			$after = $before;
+			$after['snapshot'] = $plan['snapshot'];
+			$after['map_interactions'] = $before['map_interactions'] ?? array();
+			$after['map_interactions'][] = $plan['interaction'];
+			$written = ps_pen_paper_write_adventure_event( $campaign, $run_id, $before, $after,
+				'adventure_run', 'owner', $before['owner_id'] );
+			return $written;
+		} );
+	return is_wp_error( $result ) ? $result : true;
+}
+
+function ps_pen_paper_use_adventure_object( $campaign, $run_id, $revision, $token_id ) {
+	if ( ! $campaign || 'pspp_campaign' !== $campaign->post_type || ! ps_pen_paper_can_view_campaign( $campaign ) ||
+		! is_int( $run_id ) || $run_id < 1 || ! is_string( $revision ) || ! is_string( $token_id ) || ! wp_is_uuid( $token_id ) ) {
+		return ps_pen_paper_adventure_error();
+	}
+	$post = ps_pen_paper_record_post( $run_id );
+	$initial = get_post_meta( $run_id, '_pspp_adventure_run', true );
+	if ( ! $post || 'pspp_adventure_run' !== $post->post_type || 'private' !== $post->post_status ||
+		(int) $post->post_parent !== (int) $campaign->ID || ! ps_pen_paper_valid_adventure_run( $initial ) ||
+		'active' !== $initial['status'] || $initial['owner_id'] !== get_current_user_id() ||
+		(string) $initial['revision'] !== $revision ) { return ps_pen_paper_adventure_error(); }
+	if ( is_wp_error( $gate = ps_pen_paper_require_community() ) ) { return $gate; }
+	$round = ps_pen_paper_play_round( (int) $campaign->ID );
+	if ( is_wp_error( $round ) ) { return $round; }
+	if ( $round && ( 'solo' !== $round['mode'] || $round['run_id'] !== $run_id || 'active' !== $round['status'] ) ) {
+		return ps_pen_paper_play_error();
+	}
+	$physics_context = ps_pen_paper_adventure_physics_context( $campaign, $initial['character_id'] );
+	if ( is_wp_error( $physics_context ) ) { return $physics_context; }
+	$locks = ps_pen_paper_adventure_action_locks( $campaign, $initial['character_id'], array(), $initial['snapshot'] );
+	if ( is_wp_error( $locks ) ) { return $locks; }
+	$locks = array_values( array_unique( array_merge( $locks, $physics_context['locks'], array( $run_id, $initial['adventure_id'] ) ) ) );
+	sort( $locks, SORT_NUMERIC );
+	$result = ps_pen_paper_adventure_action_transaction( $campaign, $locks, $run_id,
+		function ( &$cache_ids ) use ( $campaign, $run_id, $revision, $token_id, $initial, $physics_context ) {
+			foreach ( $cache_ids as $id ) { clean_post_cache( $id ); }
+			clean_post_cache( $run_id );
+			$before = get_post_meta( $run_id, '_pspp_adventure_run', true );
+			if ( ! ps_pen_paper_valid_adventure_run( $before ) || $before['revision'] !== $initial['revision'] ||
+				(string) $before['revision'] !== $revision || 'active' !== $before['status'] ||
+				$before['scene_id'] !== $initial['scene_id'] || $before['snapshot'] !== $initial['snapshot'] ||
+				$before['owner_id'] !== get_current_user_id() ) { return ps_pen_paper_adventure_error(); }
+			$character = ps_pen_paper_adventure_character( $campaign, $before['character_id'], true );
+			if ( is_wp_error( $character ) ) { return $character; }
+			$allowed = ps_pen_paper_require_character_game_action( $campaign, $before['character_id'] );
+			if ( is_wp_error( $allowed ) ) { return $allowed; }
+			$plan = ps_pen_paper_adventure_object_use_plan( $campaign, $run_id, $before['revision'], $before['scene_id'],
+				$before['snapshot'], $character, $physics_context, $token_id, $cache_ids );
+			if ( is_wp_error( $plan ) ) { return $plan; }
+			$after = $before;
+			$after['snapshot'] = $plan['snapshot'];
+			$after['map_interactions'] = $before['map_interactions'] ?? array();
+			$after['map_interactions'][] = $plan['interaction'];
+			return ps_pen_paper_write_adventure_event( $campaign, $run_id, $before, $after,
+				'adventure_run', 'owner', $before['owner_id'] );
+		} );
+	return is_wp_error( $result ) ? $result : true;
 }
 
 function ps_pen_paper_advance_adventure_run( $campaign, $run_id, $edge_id, $revision ) {

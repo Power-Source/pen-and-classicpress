@@ -191,6 +191,6 @@ const markerControls = vm.runInNewContext(
 	}
 );
 const markerSelect = markerControls.characters.children.find((child) => child.textContent === 'Ausgangsmarker ').querySelector('select');
-assert.deepEqual(markerSelect.children.map((option) => [option.value, option.textContent]), [['', 'Kein Marker'], [markerId, 'Tor · object']]);
+assert.deepEqual(markerSelect.children.map((option) => [option.value, option.textContent]), [['', 'Passende Figur automatisch'], [markerId, 'Tor · object']]);
 markerSelect.value = markerId; markerSelect.dispatch('change');
 assert.equal(markerControls.mapTokens.actor, markerId);

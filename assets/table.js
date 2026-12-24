@@ -15,6 +15,27 @@
 	const epoch = table.dataset.tableEpoch || '';
 	const userId = Number(table.dataset.tableUser);
 	const dock = table.querySelector('[data-table-chat]');
+	const journal = table.querySelector('[data-journal-head]');
+	const actionPanel = table.querySelector('[data-table-actions]');
+	const actionForm = actionPanel && actionPanel.querySelector('[data-action-form]');
+	const actionFeedback = actionPanel && actionPanel.querySelector('[data-action-feedback]');
+	const actionItemSelect = actionForm && actionForm.querySelector('[name="item"]');
+	const actionTarget = actionForm && actionForm.querySelector('[name="target"]');
+	const actionTargetToken = actionForm && actionForm.querySelector('[name="target_token"]');
+	const actionMapTargets = actionForm && actionForm.querySelector('[data-action-map-targets]');
+	const actionChoices = actionForm && actionForm.querySelector('[data-action-choices]');
+	const actionSearch = actionForm && actionForm.querySelector('[data-action-search]');
+	const actionDrop = actionForm && actionForm.querySelector('[data-action-drop]');
+	const actionSelected = actionForm && actionForm.querySelector('[data-action-selected]');
+	const actionIssue = actionForm && actionForm.querySelector('[data-action-issue]');
+	const actionVariantLabel = actionForm && actionForm.querySelector('[data-action-variant-label]');
+	const actionVariant = actionForm && actionForm.querySelector('[name="variant"]');
+	const missingActionItem = '__missing_item__';
+	const missingActionTarget = '__missing_target__';
+	let actionId = '';
+	let selectedRule = '';
+	let availableActions = [];
+	let actionsSnapshot;
 	const desktopLayout = typeof window.matchMedia === 'function' ? window.matchMedia('(min-width: 1050px)') : null;
 	let sharing = false;
 	let busy = false;
@@ -25,12 +46,14 @@
 	let initialized = false;
 	let timer;
 	let conditionSnapshot;
+	let actionItemsSnapshot;
+	let mapTargetsSnapshot;
 	let drawerOpener;
 	let previousPlaying;
 	let currentView;
 	let clearChatUnread = function () {};
 	const portraits = new Map();
-	const drawerViews = ['sheet', 'dice', 'log', 'rules', 'handouts'];
+	const drawerViews = ['sheet', 'dice', 'rules', 'handouts'];
 
 	function renderPortrait(portrait, member) {
 		if (!member.portrait_key) return;
@@ -116,7 +139,7 @@
 		});
 	}
 
-	const hashes = { '#pspp-play': 'play', '#pspp-chat': 'chat', '#pspp-sheet': 'sheet', '#pspp-group': 'group', '#pspp-group-adventures': 'play', '#pspp-dice': 'dice', '#pspp-log': 'log', '#pspp-rulebook': 'rules', '#pspp-settings': 'settings', '#pspp-story': 'story', '#pspp-folio': 'folio', '#pspp-handouts': 'handouts', '#pspp-equipment': 'equipment' };
+	const hashes = { '#pspp-play': 'play', '#pspp-chat': 'chat', '#pspp-sheet': 'sheet', '#pspp-group': 'group', '#pspp-group-adventures': 'play', '#pspp-dice': 'dice', '#pspp-log': 'play', '#pspp-rulebook': 'rules', '#pspp-settings': 'settings', '#pspp-story': 'story', '#pspp-folio': 'folio', '#pspp-handouts': 'handouts', '#pspp-equipment': 'equipment' };
 	function followHash() {
 		const target = document.getElementById(window.location.hash.slice(1));
 		const panel = target && table.contains(target) ? target.closest('[data-table-panel]') : null;
@@ -208,7 +231,145 @@
 		});
 	});
 
+	function renderActionChoices() {
+		if (!actionChoices) return;
+		const query = actionSearch.value.trim().toLocaleLowerCase();
+		const entries = [{ id: '', name: labels.action_free, variants: [] }].concat(availableActions);
+		const visible = entries.filter(function (entry) { return entry.name.toLocaleLowerCase().includes(query); });
+		actionChoices.replaceChildren();
+		visible.forEach(function (entry) {
+			const button = document.createElement('button');
+			button.type = 'button';
+			button.className = 'pspp-action-choice';
+			button.draggable = true;
+			button.textContent = entry.name;
+			button.setAttribute('aria-pressed', String(entry.id === selectedRule));
+			button.addEventListener('click', function () { selectAction(entry.id); });
+			button.addEventListener('dragstart', function (event) {
+				event.dataTransfer.setData('application/x-pspp-action', entry.id || 'free');
+				event.dataTransfer.effectAllowed = 'copy';
+			});
+			actionChoices.append(button);
+		});
+		if (!visible.length) {
+			const empty = document.createElement('p');
+			empty.textContent = labels.action_rule_empty;
+			actionChoices.append(empty);
+		}
+		const selected = entries.find(function (entry) { return entry.id === selectedRule; });
+		actionSelected.textContent = selected ? selected.name : labels.action_rule_missing;
+		if (actionIssue.textContent && actionFeedback && actionFeedback.textContent === actionIssue.textContent) {
+			actionFeedback.textContent = '';
+		}
+		actionIssue.textContent = selected && selected.issue ? selected.issue : '';
+		actionIssue.hidden = !actionIssue.textContent;
+		const previous = actionVariant.value;
+		const variants = selected ? selected.variants : [];
+		actionVariantLabel.hidden = !variants.length;
+		actionVariant.required = !!variants.length;
+		actionVariant.replaceChildren();
+		if (variants.length) {
+			const placeholder = document.createElement('option');
+			placeholder.value = ''; placeholder.textContent = labels.action_variant_choose;
+			actionVariant.append(placeholder);
+			variants.forEach(function (variant) {
+				const option = document.createElement('option');
+				option.value = variant; option.textContent = variant;
+				actionVariant.append(option);
+			});
+			actionVariant.value = variants.includes(previous) ? previous : '';
+		}
+	}
+
+	function selectAction(id) {
+		if (id && !availableActions.some(function (entry) { return entry.id === id; })) return;
+		if (selectedRule !== id) actionVariant.value = '';
+		selectedRule = id;
+		if (actionFeedback) actionFeedback.textContent = '';
+		renderActionChoices();
+	}
+
 	function render(state) {
+		if (actionChoices && (Array.isArray(state.own_action_choices) || state.own_action_choices === null) &&
+			JSON.stringify(state.own_action_choices) !== actionsSnapshot) {
+			actionsSnapshot = JSON.stringify(state.own_action_choices);
+			availableActions = state.own_action_choices || [];
+			renderActionChoices();
+		}
+		if (journal && typeof state.journal_html === 'string' && !journal.querySelector('details[open]') &&
+			!journal.contains(document.activeElement)) {
+			const feed = journal.closest('.pspp-table-feed');
+			const scene = journal.closest('.pspp-scene');
+			const scroller = feed && feed.scrollHeight > feed.clientHeight ? feed : scene;
+			const bounds = scroller && scroller.getBoundingClientRect();
+			const anchor = bounds && Array.from(journal.querySelectorAll('[data-journal-event-id]')).find(function (entry) {
+				const rect = entry.getBoundingClientRect();
+				return rect.bottom > bounds.top && rect.top < bounds.bottom;
+			});
+			const anchorId = anchor && anchor.dataset.journalEventId;
+			const anchorTop = anchor && anchor.getBoundingClientRect().top;
+			journal.innerHTML = state.journal_html;
+			journal.dataset.journalHead = String(state.journal_head);
+			if (anchorId && scroller) {
+				const replacement = Array.from(journal.querySelectorAll('[data-journal-event-id]')).find(function (entry) {
+					return entry.dataset.journalEventId === anchorId;
+				});
+				if (replacement) scroller.scrollTop += replacement.getBoundingClientRect().top - anchorTop;
+			}
+		}
+		const itemSelect = actionItemSelect;
+		if (itemSelect && (Array.isArray(state.own_action_items) || state.own_action_items === null) &&
+			JSON.stringify(state.own_action_items) !== actionItemsSnapshot) {
+			actionItemsSnapshot = JSON.stringify(state.own_action_items);
+			const selected = itemSelect.value;
+			const empty = itemSelect.options[0].cloneNode(true);
+			itemSelect.replaceChildren(empty, ...(state.own_action_items || []).map(function (item) {
+				const option = document.createElement('option');
+				option.value = item.id;
+				option.textContent = item.name;
+				return option;
+			}));
+			const available = (state.own_action_items || []).some(function (item) { return item.id === selected; });
+			if (selected && !available) {
+				const missing = document.createElement('option');
+				missing.value = missingActionItem;
+				missing.disabled = true;
+				missing.textContent = labels.action_item_choose;
+				itemSelect.append(missing);
+				itemSelect.value = missingActionItem;
+				if (actionFeedback) actionFeedback.textContent = labels.action_item_missing;
+			} else {
+				itemSelect.value = available ? selected : '';
+			}
+		}
+		const actionList = actionPanel && actionPanel.querySelector('[data-action-list]');
+		if (actionList && Array.isArray(state.action_requests)) {
+			const fragment = document.createDocumentFragment();
+			state.action_requests.forEach(function (entry) {
+				const request = entry.request;
+				const status = entry.decision ? entry.decision.status : 'pending';
+				const item = document.createElement('li');
+				const member = state.members.find(function (person) { return person.id === request.user_id; });
+				const text = document.createElement('span');
+				text.textContent = (member ? member.name + ': ' : '') + (request.rule_name ? request.rule_name + ' – ' : '') +
+					request.description + ' · ' + labels['action_' + status];
+				item.append(text);
+				if (status === 'pending' && (actionPanel.dataset.actionGm === '1' || request.user_id === userId)) {
+					const button = document.createElement('button');
+					const operation = actionPanel.dataset.actionGm === '1' ? 'reject' : 'withdraw';
+					button.type = 'button';
+					button.textContent = labels['action_' + operation];
+					button.dataset.actionDecision = operation;
+					button.dataset.actionId = request.id;
+					item.append(button);
+				}
+				fragment.append(item);
+			});
+			actionList.replaceChildren(fragment);
+			table.querySelectorAll('[data-program-editor]').forEach(function (editor) {
+				editor.dispatchEvent(new CustomEvent('pspp-table-actions', { detail: state.action_requests }));
+			});
+		}
 		const conditions = table.querySelector('[data-table-conditions]');
 		if (conditions && (Array.isArray(state.own_conditions) || state.own_conditions === null) && JSON.stringify(state.own_conditions) !== conditionSnapshot) {
 			conditionSnapshot = JSON.stringify(state.own_conditions);
@@ -317,6 +478,11 @@
 		const url = new URL(endpoint, window.location.href);
 		url.searchParams.set('scope_epoch', epoch);
 		url.searchParams.set('player_view', table.dataset.tablePlayerView || '0');
+		if (journal && journal.dataset.journalPage === '1' && !journal.querySelector('details[open]') &&
+			!journal.contains(document.activeElement)) {
+			url.searchParams.set('journal_head', journal.dataset.journalHead);
+			url.searchParams.set('journal_page_id', journal.dataset.journalPageId);
+		}
 		const response = await fetch(url, {
 			method: input ? 'POST' : 'GET',
 			credentials: 'same-origin',
@@ -383,6 +549,126 @@
 		turnForm.addEventListener('submit', function (event) {
 			event.preventDefault();
 			update({ operation: 'turn', user_id: Number(turnForm.querySelector('select').value), revision: turnRevision });
+		});
+	}
+	if (actionForm) {
+		actionForm.hidden = false;
+		renderActionChoices();
+		if (actionMapTargets) {
+			table.addEventListener('pspp:map-targets', function (event) {
+				const choices = event.detail;
+				if (!Array.isArray(choices) || JSON.stringify(choices) === mapTargetsSnapshot) return;
+				mapTargetsSnapshot = JSON.stringify(choices);
+				const previous = actionTarget.value;
+				const wasMapTarget = Array.from(actionMapTargets.querySelectorAll('option')).some(function (option) { return option.value === previous; });
+				actionMapTargets.replaceChildren();
+				choices.forEach(function (entry) {
+					const option = document.createElement('option');
+					option.value = String(entry.id);
+					option.textContent = entry.name;
+					actionMapTargets.append(option);
+				});
+				if (previous === missingActionTarget || (wasMapTarget && !choices.some(function (entry) { return String(entry.id) === previous; }))) {
+					const missing = document.createElement('option');
+					missing.value = missingActionTarget;
+					missing.textContent = labels.action_target_missing;
+					actionMapTargets.append(missing);
+					actionTarget.value = missingActionTarget;
+					actionFeedback.textContent = labels.action_target_missing;
+				} else { actionTarget.value = previous; }
+			});
+			table.addEventListener('pspp:map-target', function (event) {
+				const id = String(event.detail.id);
+				if (Array.from(actionMapTargets.querySelectorAll('option')).some(function (option) { return option.value === id; })) {
+					actionTarget.value = id;
+					if (actionTargetToken) actionTargetToken.value = event.detail.type === 'object' ? id : '';
+					event.detail.accepted = true;
+					if (actionFeedback.textContent === labels.action_target_missing) actionFeedback.textContent = '';
+				}
+			});
+			actionTarget.addEventListener('change', function () {
+				if (actionTargetToken && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(actionTarget.value)) {
+					actionTargetToken.value = '';
+				}
+				if (actionTarget.value !== missingActionTarget && actionFeedback.textContent === labels.action_target_missing) actionFeedback.textContent = '';
+			});
+		}
+		actionSearch.addEventListener('input', renderActionChoices);
+		actionDrop.addEventListener('dragover', function (event) {
+			if (Array.from(event.dataTransfer.types).includes('application/x-pspp-action')) {
+				event.preventDefault(); event.dataTransfer.dropEffect = 'copy';
+			}
+		});
+		actionDrop.addEventListener('drop', function (event) {
+			const value = event.dataTransfer.getData('application/x-pspp-action');
+			if (!value) return;
+			event.preventDefault();
+			selectAction(value === 'free' ? '' : value);
+		});
+		if (actionItemSelect) actionItemSelect.addEventListener('change', function () {
+			if (actionFeedback && actionFeedback.textContent === labels.action_item_missing) actionFeedback.textContent = '';
+		});
+		actionForm.addEventListener('submit', async function (event) {
+			event.preventDefault();
+			if (busy || stopped) return;
+			if (actionTarget && actionTarget.value === missingActionTarget) {
+				actionFeedback.textContent = labels.action_target_missing;
+				actionTarget.focus();
+				return;
+			}
+			if (actionItemSelect && actionItemSelect.value === missingActionItem) {
+				actionFeedback.textContent = labels.action_item_missing;
+				actionItemSelect.focus();
+				return;
+			}
+			if (selectedRule && !availableActions.some(function (entry) { return entry.id === selectedRule; })) {
+				actionFeedback.textContent = labels.action_rule_missing;
+				return;
+			}
+			const selectedAction = availableActions.find(function (entry) { return entry.id === selectedRule; });
+			if (selectedAction && selectedAction.issue) {
+				actionFeedback.textContent = selectedAction.issue;
+				return;
+			}
+			if (actionVariant.required && !actionVariant.value) {
+				actionVariant.focus(); actionVariant.reportValidity(); return;
+			}
+			if (!actionId) {
+				if (!window.crypto || !window.crypto.getRandomValues) { actionFeedback.textContent = labels.error; return; }
+				const bytes = window.crypto.getRandomValues(new Uint8Array(16));
+				bytes[6] = (bytes[6] & 15) | 64; bytes[8] = (bytes[8] & 63) | 128;
+				const hex = Array.from(bytes, function (byte) { return byte.toString(16).padStart(2, '0'); }).join('');
+				actionId = hex.slice(0, 8) + '-' + hex.slice(8, 12) + '-' + hex.slice(12, 16) + '-' + hex.slice(16, 20) + '-' + hex.slice(20);
+			}
+			const field = function (name) { return actionForm.querySelector('[name="' + name + '"]').value; };
+			const targetValue = field('target');
+			const targetIsToken = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(targetValue);
+			const input = { operation: 'action_submit', action_id: actionId, target: targetIsToken ? 0 : Number(targetValue),
+				target_token: targetIsToken ? targetValue : '', item: field('item'),
+				rule_id: selectedRule, variant: actionVariant.value,
+				description: field('description') };
+			busy = true;
+			const submitButton = actionForm.querySelector('button[type="submit"]');
+			submitButton.disabled = true;
+			try {
+				render(await request(input));
+				actionId = '';
+				actionForm.reset();
+				selectAction('');
+				actionFeedback.textContent = labels.action_sent;
+			} catch (error) {
+				actionFeedback.textContent = (error.message || labels.error) + ' ' + labels.action_unknown;
+			} finally {
+				busy = false;
+				if (!stopped) submitButton.disabled = false;
+			}
+		});
+	}
+	if (actionPanel) {
+		actionPanel.addEventListener('click', function (event) {
+			const button = event.target.closest('[data-action-decision]');
+			if (!button || busy || stopped) return;
+			update({ operation: 'action_' + button.dataset.actionDecision, action_id: button.dataset.actionId });
 		});
 	}
 

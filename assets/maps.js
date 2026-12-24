@@ -40,6 +40,15 @@
 		const feedback = root.querySelector('[data-map-feedback]');
 		const form = root.querySelector('[data-map-move]');
 		const pingButton = root.querySelector('[data-map-ping]');
+		const gridToggle = root.querySelector('[data-map-grid-toggle]');
+		const figures = root.querySelector('[data-map-figures]');
+		const figureList = root.querySelector('[data-map-figure-list]');
+		const figureVisible = root.querySelector('[data-map-figure-visible]');
+		const figureCenter = root.querySelector('[data-map-figure-center]');
+		const figureVisibility = root.querySelector('[data-map-figure-visibility]');
+		const figureRemove = root.querySelector('[data-map-figure-remove]');
+		const objectPanel = root.querySelector('[data-map-object-panel]');
+		const objectInfo = root.querySelector('[data-map-object-info]');
 		const stage = preview ? null : root.closest('.pspp-scene');
 		const fallback = stage && stage.querySelector('[data-map-fallback]');
 		const pointers = new Map();
@@ -55,7 +64,11 @@
 		let stopped = false;
 		let pingMode = false;
 		let markerMode = false;
+		let showGrid = true;
 		let selectedMarker = '';
+		let placement = 0;
+		let placementSnapshot = '';
+		let objectSnapshot = '';
 		let pingId = '';
 		let pingTimer;
 		let timer;
@@ -103,12 +116,114 @@
 			const token = state.scene && state.scene.tokens.find(function (item) {return item.id === id;});
 			root.querySelector('[data-map-selection]').textContent = token ? labels.selected + ' ' + token.name : '';
 			tokenLayer.querySelectorAll('[data-token-id]').forEach(function (node) {node.classList.toggle('is-selected', node.dataset.tokenId === id);});
+			if (figureVisibility && figureRemove) {
+				const manageable = !!(state.scene && state.scene.can_mark && token && (token.entity_id || token.object));
+				figureVisibility.hidden = !manageable;
+				figureRemove.hidden = !manageable;
+				if (manageable) {
+					const caption = token.visible === false ? labels.figure_show : labels.figure_hide;
+					figureVisibility.querySelector('span').textContent = caption;
+					figureVisibility.title = caption;
+					const removeCaption = token.object ? labels.object_delete : labels.figure_remove;
+					figureRemove.querySelector('span').textContent = removeCaption;
+					figureRemove.title = removeCaption;
+				}
+			}
 			if (form && token) {
 				form.elements.token.value = id;
 				if (fill) {
 					form.elements.x.value = token.x / 100;
 					form.elements.y.value = token.y / 100;
 				}
+			}
+			renderObject(token);
+		}
+		function renderObject(token) {
+			if (!objectPanel || !objectInfo) return;
+			const available = !!(state.scene && state.scene.can_mark && token && token.object);
+			objectPanel.hidden = !available;
+			if (!available) {objectSnapshot = '';return;}
+			const snapshot = JSON.stringify([token.id, token.object, state.scene.placement_options]);
+			if (snapshot === objectSnapshot) return;
+			objectSnapshot = snapshot;
+			objectInfo.replaceChildren();
+			const inventory = token.object;
+			function renderItem(id, parent) {
+				const instance = inventory.items[id];
+				const section = document.createElement('section');
+				const heading = document.createElement('strong');
+				heading.textContent = instance.item.name;
+				section.append(heading);
+				if (id !== token.id) {
+					const remove = document.createElement('button');
+					remove.type = 'button'; remove.textContent = labels.object_content_delete;
+					remove.addEventListener('click', function () {
+						if (window.confirm(labels.object_delete_confirm)) action('object_content_delete', {x:token.x,y:token.y}, token.id,
+							{instance_id:id,confirm_delete:true});
+					});
+					section.append(remove);
+				}
+				Object.entries(instance.item.properties).forEach(function (entry) {
+					const propertyForm = document.createElement('form');
+					const label = document.createElement('label');
+					label.textContent = entry[0];
+					const input = document.createElement('input');
+					input.value = entry[1]; input.maxLength = 1000;
+					label.append(input);
+					const button = document.createElement('button');
+					button.type = 'submit'; button.textContent = labels.object_save;
+					propertyForm.append(label, button);
+					propertyForm.addEventListener('submit', function (event) {
+						event.preventDefault();
+						if (input.value !== entry[1]) action('object_property_set', {x:token.x,y:token.y}, token.id,
+							{instance_id:id,property:entry[0],value:input.value});
+					});
+					section.append(propertyForm);
+				});
+				Object.entries(instance.item.slots || {}).forEach(function (entry) {
+					const slot = document.createElement('div');
+					const caption = document.createElement('strong');
+					caption.textContent = labels.object_contents + ' · ' + entry[1].label;
+					slot.append(caption);
+					const child = Object.entries(inventory.placements || {}).find(function (location) {
+						return location[1].container === id && location[1].slot === entry[0];
+					});
+					if (child) { renderItem(child[0], slot); }
+					else {
+						const form = document.createElement('form');
+						const select = document.createElement('select');
+						select.setAttribute('aria-label', labels.object_choose + ' · ' + entry[1].label);
+						const empty = document.createElement('option');
+						empty.value = ''; empty.textContent = labels.object_empty_slot;
+						select.append(empty);
+						(state.scene.placement_options || []).filter(function (option) {
+							return option.type === 'object' && (entry[1].kind === '*' || option.kind === entry[1].kind);
+						}).forEach(function (option) {
+							const choice = document.createElement('option');
+							choice.value = String(option.id); choice.textContent = option.name; select.append(choice);
+						});
+						const button = document.createElement('button');
+						button.type = 'submit'; button.textContent = labels.object_add;
+						form.append(select, button);
+						form.addEventListener('submit', function (event) {
+							event.preventDefault();
+							if (select.value) action('object_content_add', {x:token.x,y:token.y}, token.id,
+								{instance_id:id,slot:entry[0],item_id:Number(select.value)});
+						});
+						slot.append(form);
+					}
+					section.append(slot);
+				});
+				parent.append(section);
+			}
+			renderItem(token.id, objectInfo);
+		}
+		function selectTarget(token) {
+			if (!preview && token && token.visible !== false &&
+				((token.type === 'npc' && token.entity_id) || token.type === 'object')) {
+				const detail = {id:token.type === 'object' ? token.id : token.entity_id,type:token.type,accepted:false};
+				root.dispatchEvent(new CustomEvent('pspp:map-target', {bubbles:true,detail:detail}));
+				if (detail.accepted) feedback.textContent = labels.figure_target + ' ' + token.name;
 			}
 		}
 		async function request(url, input) {
@@ -146,6 +261,7 @@
 			if (stage) stage.classList.toggle('pspp-has-map', !!scene);
 			if (fallback) fallback.hidden = !!scene;
 			if (!scene) {
+				if (!preview) root.dispatchEvent(new CustomEvent('pspp:map-targets', {bubbles:true,detail:[]}));
 				image.removeAttribute('href');
 				tokenLayer.replaceChildren();
 				markerLayer.replaceChildren();
@@ -154,6 +270,9 @@
 				return;
 			}
 			const changed = !previous || previous.id !== scene.id || previous.publication !== scene.publication;
+			if (!preview) root.dispatchEvent(new CustomEvent('pspp:map-targets', {bubbles:true,detail:scene.tokens.filter(function (token) {
+				return token.visible !== false && ((token.type === 'npc' && token.entity_id) || token.type === 'object');
+			}).map(function (token) { return {id:token.type === 'object' ? token.id : token.entity_id,name:token.name}; })}));
 			const canvas = !!(scene.asset_id || scene.grid || scene.tokens.length || scene.markers.length || scene.can_mark);
 			root.querySelector('[data-map-tools]').hidden = !canvas;
 			root.querySelector('.pspp-map-viewport').hidden = !canvas;
@@ -162,7 +281,8 @@
 			if (movement) movement.hidden = !canvas;
 			root.querySelector('[data-map-title]').textContent = scene.title;
 			root.querySelector('[data-map-text]').textContent = scene.text;
-			if (changed) {selected = ''; drag = null; pointers.clear(); tokenLayer.replaceChildren(); pingLayer.replaceChildren(); fit();}
+			root.querySelector('[data-map-description]').hidden = !scene.text;
+			if (changed) {selected = ''; placement = 0; drag = null; pointers.clear(); tokenLayer.replaceChildren(); pingLayer.replaceChildren(); fit();}
 			image.setAttribute('width', scene.width);
 			image.setAttribute('height', scene.height);
 			const key = scene.id + ':' + scene.asset_id;
@@ -177,8 +297,48 @@
 			const grid = root.querySelector('[data-map-grid]');
 			grid.replaceChildren();
 			if (pingButton) pingButton.hidden = !scene.can_ping;
-			if (markerButton) {markerButton.hidden = !scene.can_mark;markerRemove.hidden = !scene.can_mark || !selectedMarker;markerLabel.hidden = !scene.can_mark;}
-			if (scene.grid && scene.grid_visible) {
+			if (markerButton) {markerButton.hidden = !scene.can_mark;markerRemove.hidden = !scene.can_mark || !selectedMarker;markerLabel.hidden = !scene.can_mark || !markerMode;}
+			if (figures) {
+				figures.hidden = !scene.can_mark;
+				const placed = new Set(scene.tokens.map(function (token) { return token.entity_id; }).filter(Boolean));
+				const choices = (scene.placement_options || []).filter(function (entry) { return !placed.has(entry.id); });
+				if (!choices.some(function (entry) { return entry.id === placement; })) placement = 0;
+				figureCenter.hidden = !placement;
+				const snapshot = JSON.stringify(choices);
+				if (snapshot !== placementSnapshot) {
+					placementSnapshot = snapshot;
+					figureList.replaceChildren();
+					choices.forEach(function (entry) {
+						const button = document.createElement('button');
+						button.type = 'button';
+						button.draggable = true;
+						button.dataset.figureId = String(entry.id);
+						button.textContent = (entry.type === 'npc' ? labels.figure_npc : (entry.type === 'object' ? labels.figure_object : labels.figure_player)) + ' · ' + entry.name;
+						button.setAttribute('aria-pressed', String(entry.id === placement));
+						button.addEventListener('click', function () {
+							placement = entry.id;
+							feedback.textContent = labels.figure_choose;
+							render(state).catch(reportError);
+						});
+						button.addEventListener('dragstart', function (event) {
+							event.dataTransfer.setData('application/x-pspp-map-figure', String(entry.id));
+							event.dataTransfer.effectAllowed = 'copy';
+						});
+						figureList.append(button);
+					});
+					if (!choices.length) {
+						const empty = document.createElement('p');
+						empty.textContent = labels.figure_empty;
+						figureList.append(empty);
+					}
+				}
+				figureList.querySelectorAll('[data-figure-id]').forEach(function (button) {
+					button.setAttribute('aria-pressed', String(Number(button.dataset.figureId) === placement));
+				});
+			}
+			gridToggle.hidden = !scene.grid || !scene.grid_visible;
+			gridToggle.setAttribute('aria-pressed', String(showGrid));
+			if (scene.grid && scene.grid_visible && showGrid) {
 				const id = 'pspp-map-grid-' + mapIndex;
 				const pattern = element('pattern', {id:id,width:scene.grid,height:scene.grid,patternUnits:'userSpaceOnUse'});
 				pattern.append(element('path', {d:'M ' + scene.grid + ' 0 L 0 0 0 ' + scene.grid,fill:'none',stroke:'#ffffff','stroke-opacity':0.35,'stroke-width':1,'vector-effect':'non-scaling-stroke'}));
@@ -198,13 +358,14 @@
 			});
 			tokenLayer.replaceChildren();
 			scene.tokens.forEach(function (token) {
-				const group = element('g', {'data-token-id':token.id,transform:'translate(' + token.x / 10000 * scene.width + ',' + token.y / 10000 * scene.height + ')',tabindex:token.can_move ? 0 : -1,role:'button','aria-label':token.name,'data-movable':token.can_move ? 'true' : 'false'});
+				const group = element('g', {'data-token-id':token.id,transform:'translate(' + token.x / 10000 * scene.width + ',' + token.y / 10000 * scene.height + ')',tabindex:token.can_move || token.type === 'object' || (token.type === 'npc' && token.entity_id && token.visible !== false) ? 0 : -1,role:'button','aria-label':token.name,'data-movable':token.can_move ? 'true' : 'false',class:token.visible === false ? 'is-hidden-figure' : ''});
 				group.append(element('title', {}, token.name));
 				group.append(element(token.type === 'object' ? 'rect' : 'circle', token.type === 'object' ? {x:-radius,y:-radius,width:radius * 2,height:radius * 2,rx:4,fill:token.color} : {r:radius,fill:token.color}));
 				group.append(element('text', {y:radius * 0.32,'text-anchor':'middle','font-size':radius,'aria-hidden':'true'}, Array.from(token.name)[0]));
 				group.append(element('text', {y:radius * 1.8,'text-anchor':'middle','font-size':radius * 0.6,class:'pspp-map-token-name','aria-hidden':'true'}, token.name));
 				tokenLayer.append(group);
 			});
+			renderObject(scene.tokens.find(function (token) {return token.id === selected;}));
 			if (form) {
 				const dirty = form.contains(document.activeElement);
 				const own = scene.tokens.filter(function (token) {return token.can_move;});
@@ -249,13 +410,20 @@
 			if (busy) {feedback.textContent = labels.wait;await render(state);return;}
 			const expectedScene = state.scene.id;
 			const expectedPublication = state.scene.publication;
+			const previousTokens = new Set(state.scene.tokens.map(function (token) {return token.id;}));
 			busy = true;
 			if (form) form.querySelectorAll('input,select,button').forEach(function (input) {input.disabled = true;});
 			try {
 				await refreshPromise;
 				if (stopped || !state.scene || state.scene.id !== expectedScene || state.scene.publication !== expectedPublication) throw new Error(labels.wait);
-				await render(await request(root.dataset.mapEndpoint, {operation:operation,scene_id:state.scene.id,revision:state.scene.revision,publication:state.scene.publication,...(extra || {}),token_id:tokenId,x:Math.max(0,Math.min(10000,Math.round(position.x))),y:Math.max(0,Math.min(10000,Math.round(position.y)))}));
-				feedback.textContent = operation === 'move' ? labels.moved : (operation.indexOf('marker') === 0 ? labels.marker_saved : labels.ping);
+				const next = await request(root.dataset.mapEndpoint, {operation:operation,scene_id:state.scene.id,revision:state.scene.revision,publication:state.scene.publication,...(extra || {}),token_id:tokenId,x:Math.max(0,Math.min(10000,Math.round(position.x))),y:Math.max(0,Math.min(10000,Math.round(position.y)))});
+				await render(next);
+				if (operation === 'figure_add') {
+					placement = 0;
+					const added = next.scene.tokens.find(function (token) { return !previousTokens.has(token.id); });
+					if (added) select(added.id);
+				}
+				feedback.textContent = operation === 'move' ? labels.moved : (operation.indexOf('figure_') === 0 || operation.indexOf('object_') === 0 ? labels.figure_saved : (operation.indexOf('marker') === 0 ? labels.marker_saved : labels.ping));
 			} catch (error) {
 				feedback.textContent = error.message || labels.error;
 				if (!stopped) {
@@ -268,10 +436,43 @@
 			}
 		}
 		root.querySelectorAll('[data-map-zoom]').forEach(function (button) {button.addEventListener('click', function () {if (button.dataset.mapZoom === 'fit') fit();else zoom(button.dataset.mapZoom === 'in' ? 1.4 : 1 / 1.4);});});
-		if (pingButton) pingButton.addEventListener('click', function () {pingMode = !pingMode;pingButton.setAttribute('aria-pressed', String(pingMode));});
+		gridToggle.addEventListener('click', function () {showGrid = !showGrid;render(state).catch(reportError);});
+		if (pingButton) pingButton.addEventListener('click', function () {
+			pingMode = !pingMode;pingButton.setAttribute('aria-pressed', String(pingMode));
+			if (pingMode && markerButton) {markerMode = false;markerButton.setAttribute('aria-pressed', 'false');markerLabel.hidden = true;}
+		});
 		if (markerButton) {
-			markerButton.addEventListener('click', function () {markerMode = !markerMode;markerButton.setAttribute('aria-pressed', String(markerMode));});
+			markerButton.addEventListener('click', function () {
+				markerMode = !markerMode;markerButton.setAttribute('aria-pressed', String(markerMode));markerLabel.hidden = !markerMode;
+				if (markerMode && pingButton) {pingMode = false;pingButton.setAttribute('aria-pressed', 'false');markerLabel.focus();}
+			});
 			markerRemove.addEventListener('click', function () {if (selectedMarker) {const id = selectedMarker;selectedMarker = '';action('marker_remove',{x:0,y:0},undefined,{marker_id:id});}});
+		}
+		if (figureVisibility && figureRemove) {
+			figureCenter.addEventListener('click', function () {
+				if (placement) action('figure_add', {x:5000,y:5000}, undefined, {entity_id:placement,visible:figureVisible.checked});
+			});
+			figureVisibility.addEventListener('click', function () {
+				const token = state.scene && state.scene.tokens.find(function (item) { return item.id === selected; });
+				if (token) action('figure_visibility', {x:token.x,y:token.y}, token.id, {visible:token.visible === false});
+			});
+			figureRemove.addEventListener('click', function () {
+				const token = state.scene && state.scene.tokens.find(function (item) { return item.id === selected; });
+				if (token && (!token.object || window.confirm(labels.object_delete_confirm))) {
+					action('figure_remove', {x:token.x,y:token.y}, token.id, token.object ? {confirm_delete:true} : undefined);
+				}
+			});
+			svg.addEventListener('dragover', function (event) {
+				if (state.scene && state.scene.can_mark && Array.from(event.dataTransfer.types).includes('application/x-pspp-map-figure')) event.preventDefault();
+			});
+			svg.addEventListener('drop', function (event) {
+				const id = Number(event.dataTransfer.getData('application/x-pspp-map-figure'));
+				if (!state.scene || !state.scene.can_mark || !Number.isSafeInteger(id) || id < 1) return;
+				event.preventDefault();
+				const p = point(event);
+				if (p.x < 0 || p.y < 0 || p.x > state.scene.width || p.y > state.scene.height) return;
+				action('figure_add', {x:p.x / state.scene.width * 10000,y:p.y / state.scene.height * 10000}, undefined, {entity_id:id,visible:figureVisible.checked});
+			});
 		}
 		if (form) {
 			form.elements.token.addEventListener('change', function () {select(form.elements.token.value);});
@@ -281,7 +482,12 @@
 		svg.addEventListener('wheel', function (event) {if (!state.scene) return;event.preventDefault();zoom(event.deltaY < 0 ? 1.15 : 1 / 1.15, point(event));}, {passive:false});
 		svg.addEventListener('keydown', function (event) {
 			const node = event.target.closest('[data-token-id]');
-			if (node && node.dataset.movable === 'true' && (event.key === 'Enter' || event.key === ' ')) {event.preventDefault();select(node.dataset.tokenId);if (form) {form.closest('details').open = true;form.elements.x.focus();}}
+			if (node && (event.key === 'Enter' || event.key === ' ')) {
+				event.preventDefault();
+				select(node.dataset.tokenId);
+				selectTarget(state.scene.tokens.find(function (token) { return token.id === node.dataset.tokenId; }));
+				if (node.dataset.movable === 'true' && form) {form.closest('details').open = true;form.elements.x.focus();}
+			}
 		});
 		svg.addEventListener('pointerdown', function (event) {
 			if (!state.scene || event.button > 0) return;
@@ -293,7 +499,10 @@
 			const movable = node && node.dataset.movable === 'true' && !preview;
 			const markerNode = !node && !preview ? event.target.closest('[data-marker-id]') : null;
 			const markerMovable = markerNode && markerNode.dataset.movable === 'true';
-			if (movable) select(node.dataset.tokenId);
+			if (node) {
+				select(node.dataset.tokenId);
+				selectTarget(state.scene.tokens.find(function (token) { return token.id === node.dataset.tokenId; }));
+			}
 			if (markerMovable) {
 				selectedMarker = markerNode.dataset.markerId;
 				markerLayer.querySelectorAll('[data-marker-id]').forEach(function (item) {item.classList.toggle('is-selected', item === markerNode);});
@@ -337,18 +546,22 @@
 			const p = point(event);
 			if (p.x < 0 || p.y < 0 || p.x > state.scene.width || p.y > state.scene.height) {render(state).catch(function (error) {feedback.textContent = error.message || labels.error;});return;}
 			const position = {x:p.x / state.scene.width * 10000,y:p.y / state.scene.height * 10000};
+			if (placement && !ended.moved && !ended.marker && !ended.token) {
+				action('figure_add', position, undefined, {entity_id:placement,visible:figureVisible.checked});return;
+			}
 			if (ended.marker && ended.moved) {action('marker_move',position,undefined,{marker_id:ended.marker});return;}
 			if (markerMode && !ended.moved && !ended.marker && !ended.token) {
-				markerMode = false;markerButton.setAttribute('aria-pressed','false');
 				const label = markerLabel.value.trim();
 				if (!label) {feedback.textContent = labels.marker_prompt;markerLabel.focus();return;}
+				markerMode = false;markerButton.setAttribute('aria-pressed','false');markerLabel.hidden = true;
 				markerLabel.value = '';
 				action('marker_add',position,undefined,{label:label});return;
 			}
 			if (ended.marker) return;
 			if (pingMode && !ended.moved) {pingMode = false;pingButton.setAttribute('aria-pressed','false');action('ping',position);}
 			else if (ended.token && ended.moved) action('move',position,ended.token);
-			else if (!ended.token && !ended.moved && selected && !preview) action('move',position,selected);
+			else if (!ended.token && !ended.moved && selected && !preview &&
+				state.scene.tokens.some(function (token) { return token.id === selected && token.can_move; })) action('move',position,selected);
 		}
 		svg.addEventListener('pointerup',endPointer);
 		svg.addEventListener('pointercancel',endPointer);

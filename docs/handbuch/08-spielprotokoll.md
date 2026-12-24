@@ -9,6 +9,8 @@ die damaligen Stände geöffnet.
 ![Gemeinsames Spielprotokoll mit Regeländerung und Freigabeereignissen](../images/06-spielprotokoll.png)
 
 - 20 berechtigte Ereignisse pro Seite; weitere Seiten über die Navigation.
+- Am Spieltisch aktualisiert sich die neueste Seite automatisch. Geöffnete
+  Ereignisdetails und ältere Seiten bleiben unverändert, bis du sie verlässt.
 - Charakterereignisse bleiben privat für Besitzer und aktuelle Spielleiter.
 - Die damalige Bearbeitung allein verschafft ehemaligen Spielleitern keinen
   dauerhaften Zugriff auf fremde Charakterdaten.

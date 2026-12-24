@@ -481,6 +481,39 @@ try {
 	) );
 	$program_id = ps_pen_paper_save_universe_physics_program( $cost_universe_id, '', $program, (string) $physics_document['revision'] );
 	$check( is_string( $program_id ), 'Could not save NPC V2 program.' );
+	$check( true === ps_pen_paper_save_equipment_schema( ps_pen_paper_get_universe( $cost_universe_id ), array( 'slots' => '', 'rarities' => 'normal | Normal | #abcdef' ), '0' ),
+		'Could not create an adventure physics item schema.' );
+	$object_item_id = ps_pen_paper_save_item( ps_pen_paper_get_universe( $cost_universe_id ), 0, array(
+		'name' => 'Adventure switch', 'description' => '', 'kind' => 'supply', 'rarity' => 'normal',
+		'properties' => 'Durability | 3', 'binding' => 'tradeable', 'bonuses' => array(),
+	), '0' );
+	$check( is_int( $object_item_id ), 'Could not create an adventure physics object template: ' .
+		( is_wp_error( $object_item_id ) ? $object_item_id->get_error_message() : wp_json_encode( $object_item_id ) ) );
+	$object_item = ps_pen_paper_get_item( ps_pen_paper_get_universe( $cost_universe_id ), $object_item_id );
+	$physics_document = ps_pen_paper_universe_document( $cost_universe_id );
+	$item_trigger = array( 'name' => 'Adventure object use', 'event' => 'item_use', 'tags' => array(),
+		'property' => 'Durability', 'operator' => 'gte', 'value' => 1, 'kind' => 'supply' );
+	$existing_item_triggers = array_keys( ps_pen_paper_physics_triggers( $physics_document ) );
+	$check( true === ps_pen_paper_save_physics_trigger( $cost_universe_id, '', $item_trigger, (string) $physics_document['revision'] ),
+		'Could not save adventure object-use trigger.' );
+	$physics_document = ps_pen_paper_universe_document( $cost_universe_id );
+	$item_trigger_ids = array_values( array_diff( array_keys( ps_pen_paper_physics_triggers( $physics_document ) ), $existing_item_triggers ) );
+	$item_trigger_id = $item_trigger_ids ? reset( $item_trigger_ids ) : '';
+	$object_index = ps_pen_paper_physics_source_index( $cost_universe_id, true );
+	$object_symbols = array_column( $object_index['symbols'], 'id', 'value' );
+	$check( is_string( $item_trigger_id ) && isset( $object_symbols['target:map:object:property:Durability'], $object_symbols[ 'actor:' . $base_resource ] ),
+		'Adventure object-use physics symbols were not indexed.' );
+	$item_program = array( 'version' => 2, 'name' => 'Adventure object automation',
+		'description' => 'Changes the used map object and the acting character.', 'steps' => array(
+			array( 'type' => 'global', 'enabled' => true, 'trigger' => $item_trigger_id, 'priority' => 'before' ),
+			array( 'type' => 'value', 'operand' => array( 'type' => 'literal', 'value' => 1 ) ),
+			array( 'type' => 'effect', 'target' => $object_symbols['target:map:object:property:Durability'], 'operator' => 'add' ),
+			array( 'type' => 'value', 'operand' => array( 'type' => 'literal', 'value' => 1 ) ),
+			array( 'type' => 'effect', 'target' => $object_symbols[ 'actor:' . $base_resource ], 'operator' => 'add' ),
+		) );
+	$physics_document = ps_pen_paper_universe_document( $cost_universe_id );
+	$item_program_id = ps_pen_paper_save_universe_physics_program( $cost_universe_id, '', $item_program, (string) $physics_document['revision'] );
+	$check( is_string( $item_program_id ), 'Could not save adventure object-use physics rule.' );
 	$physics_adventure = ps_pen_paper_save_adventure( $physics_campaign, 0, 'Physics reaction adventure', (string) $physics_scene, '0' );
 	$physics_edge = array( 'from_scene' => (string) $physics_scene, 'choice' => 'Trigger keeper', 'expression' => '', 'attribute' => '', 'threshold' => '0',
 		'success_scene' => '0', 'failure_scene' => '0', 'cost_resource' => $base_resource, 'cost_amount' => '1', 'cost_timing' => 'attempt',
@@ -575,8 +608,70 @@ try {
 	$check( is_array( $skip_physics ) && false === $skip_physics['sequence']['event']['success'] &&
 		array() === $skip_physics['sequence']['global_runs'] && $skip_before === ps_pen_paper_raw_character_state( $physics_base ),
 		'NPC failure incorrectly triggered a success-only V2 rule.' );
+	$object_root = wp_generate_uuid4();
+	$object_snapshot = ps_pen_paper_get_adventure( $physics_campaign, $physics_adventure )['published'];
+	$object_snapshot['scenes'][ $physics_scene ]['tokens'][] = array(
+		'id' => $object_root, 'name' => 'Adventure switch', 'type' => 'object', 'owner_id' => 0,
+		'x' => 5000, 'y' => 5000, 'color' => '#abcdef', 'visible' => true,
+		'object' => array( 'items' => array( $object_root => array( 'source_id' => $object_item_id, 'scope_id' => $cost_universe_id,
+			'revision' => $object_item['revision'], 'item' => $object_item['item'] ) ), 'slots' => array() ),
+	);
+	$check( ps_pen_paper_valid_adventure_publication( $object_snapshot ), 'Adventure physics object publication snapshot failed.' );
+	$object_character = ps_pen_paper_adventure_character( $physics_campaign, $physics_character, true );
+	$object_access = ps_pen_paper_scenario_access( $physics_campaign, $physics_adventure, $object_snapshot, $object_character, 'solo' );
+	$object_run_id = ps_pen_paper_write_adventure_start( $physics_campaign, $physics_adventure, $object_snapshot, $object_character, $object_access );
+	$object_run = get_post_meta( $object_run_id, '_pspp_adventure_run', true );
+	$object_tokens = array_column( $object_run['snapshot']['scenes'][ $physics_scene ]['tokens'], null, 'name' );
+	$object_run_token_id = $object_tokens['Adventure switch']['id'];
+	$physics_map_before = ps_pen_paper_get_scene( $physics_campaign, $physics_scene );
+	$physics_value_before = ps_pen_paper_raw_character_state( $physics_base )['active']['values'][ $base_resource ]['current'];
+	$object_use_result = ps_pen_paper_use_adventure_object( $physics_campaign, $object_run_id, (string) $object_run['revision'], $object_run_token_id );
+	$object_run_after = get_post_meta( $object_run_id, '_pspp_adventure_run', true );
+	$object_run_tokens_after = array_column( $object_run_after['snapshot']['scenes'][ $physics_scene ]['tokens'], null, 'id' );
+	$object_use_receipt = $object_run_after['map_interactions'][0]['physics'] ?? array();
+	$check( true === $object_use_result && ps_pen_paper_valid_adventure_run( $object_run_after ) &&
+		'4' === $object_run_tokens_after[ $object_run_token_id ]['object']['items'][ $object_run_token_id ]['item']['properties']['Durability'] &&
+		1 === count( $object_run_after['map_interactions'] ) && 15 === ( $object_use_receipt['version'] ?? null ) &&
+		$physics_value_before + 1 === ps_pen_paper_raw_character_state( $physics_base )['active']['values'][ $base_resource ]['current'] &&
+		$physics_map_before === ps_pen_paper_get_scene( $physics_campaign, $physics_scene ) &&
+		is_wp_error( ps_pen_paper_use_adventure_object( $physics_campaign, $object_run_id, (string) $object_run['revision'], $object_run_token_id ) ),
+		'Solo adventure object did not run and persist through the shared physics engine exactly once.' );
 	$check( update_post_meta( $physics_base, '_pspp_character', $cost_base_before ), 'Reaction physics fixture restore failed.' );
 	wp_set_current_user( $users['gm'] );
+	$published_physics_adventure = get_post_meta( $physics_adventure, '_pspp_adventure', true );
+	$published_physics_adventure['published'] = $object_snapshot;
+	$check( update_post_meta( $physics_adventure, '_pspp_adventure', $published_physics_adventure ) &&
+		ps_pen_paper_valid_adventure_publication( ps_pen_paper_get_adventure( $physics_campaign, $physics_adventure )['published'] ),
+		'Group object physics publication fixture failed.' );
+	$object_group = ps_pen_paper_write_adventure_group( $physics_campaign, 0, '0', 'create', array(
+		'title' => 'Object physics group', 'rule' => 'any', 'adventure_id' => $physics_adventure,
+		'adventure_revision' => (string) ps_pen_paper_get_adventure( $physics_campaign, $physics_adventure )['revision'],
+	) );
+	$check( is_int( $object_group ), 'Object physics group creation failed.' );
+	$group_object_action = static function ( $operation, $input = array() ) use ( $physics_campaign, $object_group ) {
+		$group = get_post_meta( $object_group, '_pspp_adventure_group', true );
+		return ps_pen_paper_write_adventure_group( $physics_campaign, $object_group, (string) $group['revision'], $operation, $input );
+	};
+	wp_set_current_user( $users['player'] );
+	$check( true === $group_object_action( 'join', array( 'character_id' => $physics_character ) ), 'Object physics group join failed.' );
+	$object_group_before = get_post_meta( $object_group, '_pspp_adventure_group', true );
+	$group_object_token_id = array_column( $object_group_before['snapshot']['scenes'][ $physics_scene ]['tokens'], null, 'name' )['Adventure switch']['id'];
+	$group_physics_value_before = ps_pen_paper_raw_character_state( $physics_base )['active']['values'][ $base_resource ]['current'];
+	$group_object_result = $group_object_action( 'use_object', array( 'character_id' => $physics_character, 'token_id' => $group_object_token_id ) );
+	$check( true === $group_object_result, 'Group adventure object did not execute its shared physics rule: ' .
+		( is_wp_error( $group_object_result ) ? $group_object_result->get_error_message() : wp_json_encode( $group_object_result ) ) );
+	$object_group_after = get_post_meta( $object_group, '_pspp_adventure_group', true );
+	$group_object = array_column( $object_group_after['snapshot']['scenes'][ $physics_scene ]['tokens'], null, 'id' )[ $group_object_token_id ];
+	$group_object_receipt = $object_group_after['map_interactions'][0]['physics'] ?? array();
+	$check( ps_pen_paper_valid_adventure_group( $object_group_after ) &&
+		'4' === $group_object['object']['items'][ $group_object_token_id ]['item']['properties']['Durability'] &&
+		1 === count( $object_group_after['map_interactions'] ) && 15 === ( $group_object_receipt['version'] ?? null ) &&
+		$group_physics_value_before + 1 === ps_pen_paper_raw_character_state( $physics_base )['active']['values'][ $base_resource ]['current'] &&
+		$object_group_before['revision'] + 1 === $object_group_after['revision'] &&
+		is_wp_error( ps_pen_paper_write_adventure_group( $physics_campaign, $object_group, (string) $object_group_before['revision'],
+			'use_object', array( 'character_id' => $physics_character, 'token_id' => $group_object_token_id ) ) ),
+		'Group object physics state, receipt or replay protection failed.' );
+	$check( update_post_meta( $physics_base, '_pspp_character', $cost_base_before ), 'Group object physics fixture restore failed.' );
 	$condition_input = array( 'mode' => 'all', 'rows' => array( array( 'target' => $attribute . ':value', 'operator' => 'eq', 'value' => '6' ) ) );
 	foreach ( array(
 		array( 'operator', 'sometimes' ), array( 'value', '6.5' ), array( 'value', '1000001' ),
@@ -1112,10 +1207,80 @@ try {
 			true === $world_after['history'][0]['reaction']['success'] &&
 			false === strpos( wp_json_encode( $world_after['snapshot'] ), 'KEEPER_PRIVATE_SECRET' ) &&
 			'closed' === ps_pen_paper_adventure_state_values( $world_after['snapshot'], array() )[ $state_id ], 'World receipts or run isolation failed.' );
+		wp_set_current_user( $users['gm'] );
+		$container_id = ps_pen_paper_save_item( $reward_universe, 0, array( 'name' => 'Adventure chest', 'description' => '',
+			'kind' => 'supply', 'rarity' => 'normal', 'properties' => '', 'binding' => 'tradeable',
+			'slots' => 'inside | Inside | *' ), '0' );
+		$content_id = ps_pen_paper_save_item( $reward_universe, 0, array( 'name' => 'Adventure token', 'description' => '',
+			'kind' => 'tool', 'rarity' => 'normal', 'properties' => 'Condition | 4', 'binding' => 'tradeable' ), '0' );
+		$check( is_int( $container_id ) && is_int( $content_id ), 'Adventure map item templates failed: ' .
+			( is_wp_error( $container_id ) ? $container_id->get_error_message() : wp_json_encode( $container_id ) ) . ' / ' .
+			( is_wp_error( $content_id ) ? $content_id->get_error_message() : wp_json_encode( $content_id ) ) );
+		$container = ps_pen_paper_get_item( $reward_universe, $container_id );
+		$content = ps_pen_paper_get_item( $reward_universe, $content_id );
+		$root_id = wp_generate_uuid4(); $content_instance = wp_generate_uuid4();
+		$container_instance = array( 'source_id' => $container_id, 'scope_id' => $reward_universe->ID,
+			'revision' => $container['revision'], 'item' => $container['item'] );
+		$content_item = array( 'source_id' => $content_id, 'scope_id' => $reward_universe->ID,
+			'revision' => $content['revision'], 'item' => $content['item'] );
+		$object_token = array( 'id' => $root_id, 'name' => 'Adventure chest', 'type' => 'object', 'owner_id' => 0,
+			'x' => 5000, 'y' => 5000, 'color' => '#abcdef', 'visible' => true,
+			'object' => array( 'items' => array( $root_id => $container_instance, $content_instance => $content_item ),
+				'slots' => array(), 'placements' => array( $content_instance => array( 'container' => $root_id, 'slot' => 'inside' ) ) ) );
+		$pickup_snapshot = $world_state['published'];
+		$pickup_snapshot['scenes'][ $scenes['START_ORIGINAL'] ]['tokens'][] = $object_token;
+		$check( ps_pen_paper_valid_adventure_publication( $pickup_snapshot ), 'Adventure object snapshot is invalid.' );
+		wp_set_current_user( $users['player'] );
+		$player_character = ps_pen_paper_adventure_character( $campaign, $characters['player'], true );
+		$player_access = ps_pen_paper_scenario_access( $campaign, $world_id, $pickup_snapshot, $player_character, 'solo' );
+		$check( ! is_wp_error( $player_access ), 'Solo pickup access fixture failed.' );
+		$pickup_run_id = ps_pen_paper_write_adventure_start( $campaign, $world_id, $pickup_snapshot, $player_character, $player_access );
+		$check( is_int( $pickup_run_id ) && $pickup_run_id > 0, 'Solo pickup run fixture failed.' );
+		$pickup_before = get_post_meta( $pickup_run_id, '_pspp_adventure_run', true );
+		$pickup_token = $pickup_before['snapshot']['scenes'][ $scenes['START_ORIGINAL'] ]['tokens'][0];
+		$pickup_item_id = array_key_first( $pickup_token['object']['placements'] );
+		$pickup_gear_before = ps_pen_paper_gear_state( $characters['player'] );
+		$pickup_result = ps_pen_paper_take_adventure_object_item( $campaign, $pickup_run_id,
+			(string) $pickup_before['revision'], $pickup_token['id'], $pickup_item_id );
+		$check( true === $pickup_result, 'Solo adventure object pickup failed: ' .
+			( is_wp_error( $pickup_result ) ? $pickup_result->get_error_message() : wp_json_encode( $pickup_result ) ) );
+		$pickup_after = get_post_meta( $pickup_run_id, '_pspp_adventure_run', true );
+		$pickup_gear_after = ps_pen_paper_gear_state( $characters['player'] );
+		$pickup_inventory_id = $pickup_after['map_interactions'][0]['item_map'][ $pickup_item_id ];
+		$check( ps_pen_paper_valid_adventure_run( $pickup_after ) && 1 === count( $pickup_after['map_interactions'] ) &&
+			! isset( $pickup_after['snapshot']['scenes'][ $scenes['START_ORIGINAL'] ]['tokens'][0]['object']['items'][ $pickup_item_id ] ) &&
+			isset( $pickup_gear_after['active']['items'][ $pickup_inventory_id ] ) &&
+			$pickup_gear_after['revision'] === $pickup_gear_before['revision'] + 1 &&
+			is_wp_error( ps_pen_paper_take_adventure_object_item( $campaign, $pickup_run_id, (string) $pickup_before['revision'],
+				$pickup_token['id'], $pickup_item_id ) ), 'Solo pickup duplicated its item or ignored a stale revision.' );
+		wp_set_current_user( $users['gm'] );
+		$group_state = ps_pen_paper_adventure_group_initial( $world_id, $pickup_snapshot, 'Adventure object group', 'any' );
+		$group_state['participants'][] = array( 'character_id' => $characters['other'], 'owner_id' => $users['other'], 'active' => true );
+		$check( ps_pen_paper_valid_adventure_group( $group_state ), 'Adventure object group fixture is invalid.' );
+		$group_id = wp_insert_post( array( 'post_type' => 'pspp_adventure_group', 'post_status' => 'draft',
+			'post_parent' => $campaign->ID, 'post_title' => 'Adventure object group' ), true );
+		$check( is_int( $group_id ) && ! is_wp_error( ps_pen_paper_write_document_event( $campaign->ID, $group_id,
+			'_pspp_adventure_group', ps_pen_paper_adventure_group_default(), $group_state,
+			array( 'kind' => 'adventure_group', 'visibility' => 'gm', 'recipient_id' => 0, 'fields' => array(),
+				'rules_revision' => $pickup_snapshot['rules_revision'] ), true ) ), 'Adventure object group event failed.' );
+		wp_set_current_user( $users['other'] );
+		$group_token = $group_state['snapshot']['scenes'][ $scenes['START_ORIGINAL'] ]['tokens'][0];
+		$group_item_id = array_key_first( $group_token['object']['placements'] );
+		$check( true === ps_pen_paper_write_adventure_group( $campaign, $group_id, '1', 'take_item',
+			array( 'character_id' => $characters['other'], 'token_id' => $group_token['id'], 'item_id' => $group_item_id ) ),
+			'Group adventure object pickup failed.' );
+		$group_after = get_post_meta( $group_id, '_pspp_adventure_group', true );
+		$group_inventory_id = $group_after['map_interactions'][0]['item_map'][ $group_item_id ];
+		$group_gear = ps_pen_paper_gear_state( $characters['other'] );
+		$check( ps_pen_paper_valid_adventure_group( $group_after ) && 1 === count( $group_after['map_interactions'] ) &&
+			! isset( $group_after['snapshot']['scenes'][ $scenes['START_ORIGINAL'] ]['tokens'][0]['object']['items'][ $group_item_id ] ) &&
+			isset( $group_gear['active']['items'][ $group_inventory_id ] ), 'Group pickup did not share object state and award the actor.' );
+		wp_set_current_user( $users['gm'] );
 		$forged_world = $world_after; $forged_world['history'][0]['reaction']['effects'][0]['before'] = 'closed';
 		$check( ! ps_pen_paper_valid_adventure_run( $forged_world ), 'Forged NPC reaction state transition accepted.' );
 		$forged_world = $world_after; $forged_world['history'][0]['effects'][0]['before'] = 'open';
 		$check( ! ps_pen_paper_valid_adventure_run( $forged_world ), 'Forged prior state accepted.' );
+		wp_set_current_user( $users['player'] );
 		$check( true === ps_pen_paper_advance_adventure_run( $campaign, $world_run, $world_state['published']['edges'][1]['id'], '2' ), 'State-conditioned continuation failed.' );
 	};
 		wp_set_current_user( $users['outsider'] );
@@ -1422,7 +1587,14 @@ try {
 			array( 'adventure_id' => $solo_id, 'adventure_revision' => '4', 'title' => 'Invalid group', 'rule' => 'any' ) ) ), 'Solo-only scenario allowed group creation.' );
 		$solo['mode'] = 'group'; $group_only = $create( 'Group only', $solo );
 		$check( is_wp_error( $start( $group_only ) ), 'Group-only scenario allowed solo entry.' );
-		ob_start(); ps_pen_paper_render_character_adventures( $scope, get_post( $chars['player'] ), 0 ); $html = ob_get_clean();
+		$page = wp_insert_post( array( 'post_type' => 'page', 'post_status' => 'publish',
+			'post_title' => 'Adventure integration fixture', 'post_content' => '[ps_pen_paper]' ), true );
+		$check( is_int( $page ), 'Game page fixture failed.' );
+		try {
+			ob_start(); ps_pen_paper_render_character_adventures( $scope, get_post( $chars['player'] ), $page ); $html = ob_get_clean();
+		} finally {
+			if ( ! wp_delete_post( $page, true ) ) { throw new RuntimeException( 'Cannot remove game page fixture.' ); }
+		}
 		$check( false !== strpos( $html, 'Chapter One' ) && false !== strpos( $html, 'Game-Lounge' ),
 			'Chapter or lounge navigation missing.' );
 		$check( false === strpos( $html, 'PRIVATE_CHAPTER_' ), 'Private chapter content leaked.' );

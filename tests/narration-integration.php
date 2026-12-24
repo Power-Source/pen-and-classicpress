@@ -61,6 +61,19 @@ try {
 	$check( ! is_wp_error( $universe_id ), 'Create universe' );
 	add_post_meta( $universe_id, '_pspp_universe', array( 'revision' => 1, 'name' => 'Erzähluniversum', 'description' => '' ) );
 	add_post_meta( $campaign_id, '_pspp_universe_link', array( 'revision' => 1, 'universe_id' => (int) $universe_id, 'name' => 'Erzähluniversum' ) );
+	$character_ids = array();
+	foreach ( array( 'Erste Figur', 'Zweite Figur' ) as $name ) {
+		$id = wp_insert_post( array( 'post_type' => 'pspp_character', 'post_status' => 'private',
+			'post_parent' => $campaign_id, 'post_author' => $users['one'], 'post_title' => $name ), true );
+		$check( ! is_wp_error( $id ), 'Create ambiguous character fixture.' );
+		$character_ids[] = $id;
+	}
+	$ambiguous = $call( $users['one'], array( 'operation' => 'respond', 'narration_id' => $again['narration']['id'],
+		'choice_id' => $again['narration']['choices'][0]['id'] ) );
+	$check( is_wp_error( $ambiguous ) && 'table_event_actor_ambiguous' === $ambiguous->get_error_code() &&
+		null === $call( $users['one'] )['narration']['mine'],
+		'An ambiguous narration choice was recorded or assigned to an arbitrary character.' );
+	foreach ( $character_ids as $id ) { wp_delete_post( $id, true ); }
 	$shared = $call( $users['gm'], array( 'operation' => 'save_universe_draft', 'text' => 'Für alle Runden.', 'choices' => array( 'Fliehen | Flucht' ), 'reply' => false ) );
 	$check( ! is_wp_error( $shared ), 'Saving to the universe catalog failed.' );
 	$entries = array_values( array_filter( $call( $users['gm'] )['library'], static function ( $entry ) { return 'universe' === $entry['scope']; } ) );

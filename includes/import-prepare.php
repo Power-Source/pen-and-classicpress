@@ -148,17 +148,44 @@ function ps_pen_paper_prepare_import_scene( $source_id, $scope_id, $records, $id
 	return ps_pen_paper_prepare_import_id( $source_id, 'pspp_scene', $records, $id_map, $scope_id );
 }
 
-function ps_pen_paper_prepare_import_remap_scene_snapshot( &$snapshot, $scope_id, $records, $id_map ) {
+function ps_pen_paper_prepare_import_scene_objects( &$snapshot, $records, $id_map, $options, &$archive, $path ) {
+	foreach ( $snapshot['tokens'] ?? array() as $index => $token ) {
+		foreach ( $token['object']['items'] ?? array() as $id => $instance ) {
+			$result = ps_pen_paper_prepare_import_remap_item_snapshot( $snapshot['tokens'][ $index ]['object']['items'][ $id ],
+				$records, $id_map, $options, $archive, $path . '.tokens.' . $index . '.object.items.' . $id );
+			if ( is_wp_error( $result ) ) { return $result; }
+		}
+	}
+	return true;
+}
+
+function ps_pen_paper_prepare_import_remap_scene_snapshot( &$snapshot, $scope_id, $records, $id_map, $options = null, &$archive = null, $path = '' ) {
 	if ( ! is_array( $snapshot ) ) { return ps_pen_paper_prepare_import_error(); }
 	if ( isset( $snapshot['asset_id'] ) ) {
 		$asset = ps_pen_paper_prepare_import_asset( $snapshot['asset_id'], $scope_id, $records, $id_map );
 		if ( is_wp_error( $asset ) ) { return $asset; }
 		$snapshot['asset_id'] = $asset;
 	}
+	foreach ( $snapshot['tokens'] ?? array() as $index => $token ) {
+		if ( ! isset( $token['entity_id'] ) ) { continue; }
+		$type = 'player' === $token['type'] ? 'pspp_character' : 'pspp_npc';
+		$source = $token['entity_id'];
+		if ( ! isset( $records[ $source ] ) || 'private' !== $records[ $source ]['status'] ) { return ps_pen_paper_prepare_import_error(); }
+		$mapped = ps_pen_paper_prepare_import_id( $source, $type, $records, $id_map, $scope_id );
+		if ( is_wp_error( $mapped ) ) { return $mapped; }
+		$snapshot['tokens'][ $index ]['entity_id'] = $mapped;
+	}
+	foreach ( $snapshot['tokens'] ?? array() as $token ) {
+		if ( isset( $token['object'] ) && ( null === $options || null === $archive ) ) { return ps_pen_paper_prepare_import_error(); }
+	}
+	if ( null !== $options && null !== $archive ) {
+		$result = ps_pen_paper_prepare_import_scene_objects( $snapshot, $records, $id_map, $options, $archive, $path );
+		if ( is_wp_error( $result ) ) { return $result; }
+	}
 	return true;
 }
 
-function ps_pen_paper_prepare_import_remap_adventure_graph( &$graph, $scope_id, $records, $id_map ) {
+function ps_pen_paper_prepare_import_remap_adventure_graph( &$graph, $scope_id, $records, $id_map, $options = null, &$archive = null, $path = '' ) {
 	if ( ! is_array( $graph ) || ! isset( $graph['start_scene'], $graph['edges'] ) || ! is_array( $graph['edges'] ) ) {
 		return ps_pen_paper_prepare_import_error();
 	}
@@ -170,7 +197,7 @@ function ps_pen_paper_prepare_import_remap_adventure_graph( &$graph, $scope_id, 
 			$mapped = ps_pen_paper_prepare_import_scene( $scene_id, $scope_id, $records, $id_map );
 			if ( is_wp_error( $mapped ) ) { return $mapped; }
 			$scene_map[ $scene_id ] = $mapped;
-			$check = ps_pen_paper_prepare_import_remap_scene_snapshot( $scene, $scope_id, $records, $id_map );
+			$check = ps_pen_paper_prepare_import_remap_scene_snapshot( $scene, $scope_id, $records, $id_map, $options, $archive, $path . '.scenes.' . $scene_id );
 			if ( is_wp_error( $check ) ) { return $check; }
 		}
 		unset( $scene );
@@ -518,6 +545,11 @@ function ps_pen_paper_prepare_import_validate_event( $event, $record, $parsed ) 
 		! is_array( $event['before'] ) || ! is_array( $event['after'] ) || ! is_array( $event['fields'] ) ||
 		! is_int( $event['rules_revision'] ) || $event['rules_revision'] < 0 ) { return false; }
 	$kind = $event['kind'];
+	if ( in_array( $kind, array( 'table_action_requested', 'table_action_decided' ), true ) ) {
+		$scope = $parsed['records'][ $record['parent_id'] ] ?? null;
+		return $scope && 'pspp_campaign' === $scope['type'] && $event['object_id'] === $record['parent_id'] &&
+			ps_pen_paper_table_action_event_valid( $event );
+	}
 	if ( isset( $event['physics_execution_id'] ) && ( ! in_array( $kind, array( 'character_saved', 'item_saved', 'npc_saved', 'gear_saved' ), true ) || ! is_string( $event['physics_execution_id'] ) || ! wp_is_uuid( $event['physics_execution_id'] ) ) ) { return false; }
 	if ( 'physics_output' === $kind ) {
 		$scope = $parsed['records'][ $record['parent_id'] ] ?? null;
@@ -838,7 +870,7 @@ function ps_pen_paper_prepare_import_adventure_items( &$edge, $records, $id_map,
 }
 
 function ps_pen_paper_prepare_import_adventure_snapshot( &$snapshot, $scope, $records, $id_map, $options, &$archive, $path ) {
-	$result = ps_pen_paper_prepare_import_remap_adventure_graph( $snapshot, $scope, $records, $id_map );
+	$result = ps_pen_paper_prepare_import_remap_adventure_graph( $snapshot, $scope, $records, $id_map, $options, $archive, $path );
 	if ( is_wp_error( $result ) ) { return $result; }
 	foreach ( $snapshot['edges'] as &$edge ) {
 		$result = ps_pen_paper_prepare_import_adventure_items( $edge, $records, $id_map, $options, $archive, $path . '.edges.' . $edge['id'] );
@@ -1039,12 +1071,23 @@ function ps_pen_paper_prepare_import_remap_value( $key, &$value, $record, $parse
 				$result = ps_pen_paper_prepare_import_asset_value( $value[ $slot ]['asset_id'], $record['parent_id'],
 					$records, $id_map, $options, $archive, $key . '.' . $slot . '.asset_id' );
 				if ( is_wp_error( $result ) ) { return $result; }
+				$result = ps_pen_paper_prepare_import_scene_objects( $value[ $slot ], $records, $id_map, $options, $archive, $key . '.' . $slot );
+				if ( is_wp_error( $result ) ) { return $result; }
 				if ( isset( $value[ $slot ]['tokens'] ) ) {
 					foreach ( $value[ $slot ]['tokens'] as &$token ) {
-						if ( ! $token['owner_id'] ) { continue; }
-						$user = ps_pen_paper_prepare_import_mapped_user( $token['owner_id'], $options );
-						if ( is_wp_error( $user ) ) { return $user; }
-						$token['owner_id'] = $user;
+						if ( $token['owner_id'] ) {
+							$user = ps_pen_paper_prepare_import_mapped_user( $token['owner_id'], $options );
+							if ( is_wp_error( $user ) ) { return $user; }
+							$token['owner_id'] = $user;
+						}
+						if ( isset( $token['entity_id'] ) ) {
+							$type = 'player' === $token['type'] ? 'pspp_character' : 'pspp_npc';
+							$source = $token['entity_id'];
+							if ( ! isset( $records[ $source ] ) || 'private' !== $records[ $source ]['status'] ) { return ps_pen_paper_prepare_import_error(); }
+							$mapped = ps_pen_paper_prepare_import_id( $source, $type, $records, $id_map, $record['parent_id'] );
+							if ( is_wp_error( $mapped ) ) { return $mapped; }
+							$token['entity_id'] = $mapped;
+						}
 					}
 					unset( $token );
 				}
@@ -1364,6 +1407,14 @@ function ps_pen_paper_prepare_import_remap_value( $key, &$value, $record, $parse
 				$key . '.recipient_id' );
 			if ( is_wp_error( $recipient ) ) { return $recipient; }
 			$value['recipient_id'] = $recipient;
+			if ( in_array( $value['kind'], array( 'table_action_requested', 'table_action_decided' ), true ) ) {
+				if ( ! $recipient ) { return ps_pen_paper_prepare_import_error(); }
+				if ( 'table_action_requested' === $value['kind'] ) {
+					$value['table_action']['user_id'] = $recipient;
+					$value['table_action']['epoch'] = 'archived';
+					$archive['warnings'][] = __( 'Gesicherte Spielaktionen bleiben als historische Belege erhalten und müssen nach der Wiederherstellung neu eingereicht werden.', 'ps-pen-paper' );
+				}
+			}
 			if ( 'membership_saved' === $value['kind'] ) {
 				$member = ps_pen_paper_prepare_import_historical_snapshot_user( $value['member_id'], $options, $archive,
 					$key . '.member_id' );

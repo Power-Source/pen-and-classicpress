@@ -37,6 +37,23 @@ function ps_pen_paper_handle_scene_action( $operation ) {
 	exit;
 }
 
+function ps_pen_paper_map_icon( $name ) {
+	$icons = array(
+		'zoom-in' => '<circle cx="10" cy="10" r="6"/><path d="M14.5 14.5 21 21M10 7v6M7 10h6"/>',
+		'zoom-out' => '<circle cx="10" cy="10" r="6"/><path d="M14.5 14.5 21 21M7 10h6"/>',
+		'fit' => '<path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/>',
+		'grid' => '<path d="M4 4h16v16H4zM4 10h16M4 15h16M10 4v16M15 4v16"/>',
+		'ping' => '<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/>',
+		'marker' => '<path d="M12 21s7-6 7-12a7 7 0 1 0-14 0c0 6 7 12 7 12z"/><circle cx="12" cy="9" r="2"/>',
+		'remove' => '<path d="M4 7h16M9 7V4h6v3m-9 0 1 13h10l1-13M10 11v5m4-5v5"/>',
+		'figure' => '<circle cx="12" cy="7" r="3"/><path d="M5 20c0-4 3-7 7-7s7 3 7 7z"/>',
+		'visibility' => '<path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="3"/>',
+		'object' => '<path d="M4 8h16v12H4zM3 5h18v3H3zM10 12h4"/>',
+	);
+	if ( ! isset( $icons[ $name ] ) ) { return ''; }
+	return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' . $icons[ $name ] . '</svg>';
+}
+
 function ps_pen_paper_render_map( $campaign, $state, $preview = false, $page_id = 0 ) {
 	if ( is_wp_error( $state ) ) {
 		echo '<p role="alert">' . esc_html( $state->get_error_message() ) . '</p>';
@@ -56,6 +73,20 @@ function ps_pen_paper_render_map( $campaign, $state, $preview = false, $page_id 
 		'ping_from' => __( 'Kartenhinweis von', 'ps-pen-paper' ),
 		'marker_set' => __( 'Markierung setzen', 'ps-pen-paper' ), 'marker_prompt' => __( 'Name der Gruppenmarkierung', 'ps-pen-paper' ),
 		'marker_saved' => __( 'Markierung gespeichert.', 'ps-pen-paper' ), 'marker_selected' => __( 'Gewählte Markierung:', 'ps-pen-paper' ),
+		'figure_choose' => __( 'Auswahl auf die Karte klicken oder ziehen.', 'ps-pen-paper' ),
+		'figure_empty' => __( 'Keine weiteren Figuren oder Gegenstände verfügbar.', 'ps-pen-paper' ),
+		'figure_saved' => __( 'Karte aktualisiert.', 'ps-pen-paper' ),
+		'figure_show' => __( 'Für die Gruppe zeigen', 'ps-pen-paper' ), 'figure_hide' => __( 'Vor der Gruppe verbergen', 'ps-pen-paper' ),
+		'figure_npc' => __( 'NPC', 'ps-pen-paper' ), 'figure_player' => __( 'Spielfigur', 'ps-pen-paper' ),
+		'figure_object' => __( 'Gegenstand', 'ps-pen-paper' ),
+		'figure_target' => __( 'Ziel für deine Spielaktion:', 'ps-pen-paper' ),
+		'object_contents' => __( 'Inhalt', 'ps-pen-paper' ), 'object_empty_slot' => __( 'Leer', 'ps-pen-paper' ),
+		'object_add' => __( 'Hinzufügen', 'ps-pen-paper' ), 'object_save' => __( 'Speichern', 'ps-pen-paper' ),
+		'object_choose' => __( 'Gegenstand auswählen', 'ps-pen-paper' ),
+		'object_delete' => __( 'Objekt löschen', 'ps-pen-paper' ),
+		'object_delete_confirm' => __( 'Dieses Gegenstandsexemplar und seinen gesamten Inhalt unwiderruflich löschen?', 'ps-pen-paper' ),
+		'object_content_delete' => __( 'Inhalt löschen', 'ps-pen-paper' ),
+		'figure_remove' => __( 'Figur entfernen', 'ps-pen-paper' ),
 	);
 	?>
 	<div class="pspp-map" data-map data-map-endpoint="<?php echo esc_url( rest_url( 'ps-pen-paper/v1/campaigns/' . $campaign->ID . '/map' ) ); ?>"
@@ -65,17 +96,51 @@ function ps_pen_paper_render_map( $campaign, $state, $preview = false, $page_id 
 		<header class="pspp-map-heading"><span class="pspp-eyebrow"><?php echo esc_html( $preview ? __( 'Private Spielervorschau – gespeicherter Entwurf', 'ps-pen-paper' ) : __( 'Aktuelle Szene', 'ps-pen-paper' ) ); ?></span>
 			<h2 data-map-title><?php echo $scene ? esc_html( $scene['title'] ) : ''; ?></h2>
 			<?php if ( ! $preview && $scene ) { ps_pen_paper_render_wiki_target_link( $campaign, 'scene:' . $scene['id'] ); } ?>
-			<p class="pspp-multiline" data-map-text><?php echo $scene ? esc_html( $scene['text'] ) : ''; ?></p>
+			<details class="pspp-map-description" data-map-description<?php if ( ! $canvas ) { echo ' open'; } ?><?php if ( ! $scene || ! $scene['text'] ) { echo ' hidden'; } ?>>
+				<summary><?php esc_html_e( 'Szenenbeschreibung', 'ps-pen-paper' ); ?></summary>
+				<p class="pspp-multiline" data-map-text><?php echo $scene ? esc_html( $scene['text'] ) : ''; ?></p>
+			</details>
 		</header>
-		<div class="pspp-map-tools" data-map-tools hidden>
-			<button type="button" data-map-zoom="in" aria-label="<?php esc_attr_e( 'Karte vergrößern', 'ps-pen-paper' ); ?>">+</button>
-			<button type="button" data-map-zoom="out" aria-label="<?php esc_attr_e( 'Karte verkleinern', 'ps-pen-paper' ); ?>">−</button>
-			<button type="button" data-map-zoom="fit"><?php esc_html_e( 'Einpassen', 'ps-pen-paper' ); ?></button>
-			<?php if ( ! $preview ) : ?><button type="button" data-map-ping aria-pressed="false" hidden><?php esc_html_e( 'Ping setzen', 'ps-pen-paper' ); ?></button>
-			<button type="button" data-map-marker aria-pressed="false" hidden><?php esc_html_e( 'Gruppenmarkierung setzen', 'ps-pen-paper' ); ?></button>
+		<div class="pspp-map-tools" role="toolbar" aria-label="<?php esc_attr_e( 'Kartenwerkzeuge', 'ps-pen-paper' ); ?>" data-map-tools hidden>
+			<button type="button" data-map-zoom="in" title="<?php esc_attr_e( 'Karte vergrößern', 'ps-pen-paper' ); ?>"><?php echo ps_pen_paper_map_icon( 'zoom-in' ); ?><span><?php esc_html_e( 'Größer', 'ps-pen-paper' ); ?></span></button>
+			<button type="button" data-map-zoom="out" title="<?php esc_attr_e( 'Karte verkleinern', 'ps-pen-paper' ); ?>"><?php echo ps_pen_paper_map_icon( 'zoom-out' ); ?><span><?php esc_html_e( 'Kleiner', 'ps-pen-paper' ); ?></span></button>
+			<button type="button" data-map-zoom="fit" title="<?php esc_attr_e( 'Die gesamte Karte anzeigen', 'ps-pen-paper' ); ?>"><?php echo ps_pen_paper_map_icon( 'fit' ); ?><span><?php esc_html_e( 'Gesamt', 'ps-pen-paper' ); ?></span></button>
+			<button type="button" data-map-grid-toggle aria-pressed="true" title="<?php esc_attr_e( 'Das für diese Szene eingerichtete Raster ein- oder ausblenden', 'ps-pen-paper' ); ?>" hidden><?php echo ps_pen_paper_map_icon( 'grid' ); ?><span><?php esc_html_e( 'Raster', 'ps-pen-paper' ); ?></span></button>
+			<?php if ( ! $preview ) : ?><button type="button" data-map-ping aria-pressed="false" title="<?php esc_attr_e( 'Kurzzeitig eine Stelle für alle hervorheben', 'ps-pen-paper' ); ?>" hidden><?php echo ps_pen_paper_map_icon( 'ping' ); ?><span><?php esc_html_e( 'Hinweis', 'ps-pen-paper' ); ?></span></button>
+			<button type="button" data-map-marker aria-pressed="false" title="<?php esc_attr_e( 'Eine dauerhafte Gruppenmarkierung setzen', 'ps-pen-paper' ); ?>" hidden><?php echo ps_pen_paper_map_icon( 'marker' ); ?><span><?php esc_html_e( 'Markierung', 'ps-pen-paper' ); ?></span></button>
 			<input type="text" data-map-marker-label maxlength="60" placeholder="<?php esc_attr_e( 'Name der Gruppenmarkierung', 'ps-pen-paper' ); ?>" aria-label="<?php esc_attr_e( 'Name der Gruppenmarkierung', 'ps-pen-paper' ); ?>" hidden>
-			<button type="button" data-map-marker-remove hidden><?php esc_html_e( 'Markierung entfernen', 'ps-pen-paper' ); ?></button><?php endif; ?>
+			<button type="button" data-map-marker-remove title="<?php esc_attr_e( 'Gewählte Markierung entfernen', 'ps-pen-paper' ); ?>" hidden><?php echo ps_pen_paper_map_icon( 'remove' ); ?><span><?php esc_html_e( 'Entfernen', 'ps-pen-paper' ); ?></span></button><?php endif; ?>
+			<?php if ( ! $preview ) : ?>
+			<details class="pspp-map-figures" data-map-figures hidden>
+				<summary title="<?php esc_attr_e( 'Figuren und Gegenstände auf die Karte setzen', 'ps-pen-paper' ); ?>"><?php echo ps_pen_paper_map_icon( 'figure' ); ?><span><?php esc_html_e( 'Figuren & Gegenstände', 'ps-pen-paper' ); ?></span></summary>
+				<div class="pspp-map-figure-panel">
+					<p><?php esc_html_e( 'Figur oder Gegenstand wählen und auf die Karte klicken oder ziehen.', 'ps-pen-paper' ); ?></p>
+					<label><input type="checkbox" data-map-figure-visible checked> <?php esc_html_e( 'Für die Gruppe sichtbar', 'ps-pen-paper' ); ?></label>
+					<div data-map-figure-list></div>
+					<button type="button" data-map-figure-center hidden><?php esc_html_e( 'Auswahl in die Kartenmitte setzen', 'ps-pen-paper' ); ?></button>
+				</div>
+			</details>
+			<button type="button" data-map-figure-visibility hidden><?php echo ps_pen_paper_map_icon( 'visibility' ); ?><span></span></button>
+			<button type="button" data-map-figure-remove title="<?php esc_attr_e( 'Ausgewählte Figur von der Karte entfernen', 'ps-pen-paper' ); ?>" hidden><?php echo ps_pen_paper_map_icon( 'remove' ); ?><span><?php esc_html_e( 'Figur entfernen', 'ps-pen-paper' ); ?></span></button>
+			<details class="pspp-map-figures" data-map-object-panel hidden>
+				<summary><?php echo ps_pen_paper_map_icon( 'object' ); ?><span><?php esc_html_e( 'Objekt', 'ps-pen-paper' ); ?></span></summary>
+				<div class="pspp-map-figure-panel" data-map-object-info></div>
+			</details>
+			<?php endif; ?>
 			<span data-map-selection></span>
+		<div class="pspp-map-assistance">
+		<?php if ( ! $preview ) : ?>
+			<details class="pspp-map-movement"<?php if ( ! $canvas ) { echo ' hidden'; } ?>><summary title="<?php esc_attr_e( 'Figur ohne Ziehen bewegen', 'ps-pen-paper' ); ?>"><?php esc_html_e( 'Position', 'ps-pen-paper' ); ?></summary>
+				<form data-map-move>
+					<label><?php esc_html_e( 'Eigene Figur', 'ps-pen-paper' ); ?><select name="token"></select></label>
+					<label><?php esc_html_e( 'X (%)', 'ps-pen-paper' ); ?><input name="x" type="number" min="0" max="100" step="0.01" required></label>
+					<label><?php esc_html_e( 'Y (%)', 'ps-pen-paper' ); ?><input name="y" type="number" min="0" max="100" step="0.01" required></label>
+					<button type="submit"><?php esc_html_e( 'Figur bewegen', 'ps-pen-paper' ); ?></button>
+				</form>
+			</details>
+		<?php endif; ?>
+		<details class="pspp-map-help"<?php if ( ! $canvas ) { echo ' hidden'; } ?>><summary><?php esc_html_e( 'Hilfe', 'ps-pen-paper' ); ?></summary><p><?php echo esc_html( $preview ? __( 'Private Inhaltsvorschau ohne Figurensteuerung. Verschieben und Zoomen sind möglich; Startpositionen werden im Entwurf festgelegt.', 'ps-pen-paper' ) : __( 'Karte ziehen zum Verschieben; Mausrad oder zwei Finger zum Zoomen. Eigene Figur wählen und Ziel antippen oder die Positionsfelder nutzen. Raster und Bewegung sind keine Regel- oder Reichweitenprüfung.', 'ps-pen-paper' ) ); ?></p></details>
+		</div>
 		</div>
 		<div class="pspp-map-viewport"<?php if ( ! $canvas ) { echo ' hidden'; } ?>>
 			<svg data-map-svg role="group" aria-label="<?php esc_attr_e( 'Szenenkarte mit Figurenmarkern', 'ps-pen-paper' ); ?>" viewBox="0 0 <?php echo esc_attr( $scene ? $scene['width'] . ' ' . $scene['height'] : '1000 700' ); ?>" tabindex="0">
@@ -86,17 +151,6 @@ function ps_pen_paper_render_map( $campaign, $state, $preview = false, $page_id 
 				<g data-map-pings aria-hidden="true"></g>
 			</svg>
 		</div>
-		<?php if ( ! $preview ) : ?>
-			<details class="pspp-map-movement"<?php if ( ! $canvas ) { echo ' hidden'; } ?>><summary><?php esc_html_e( 'Figur ohne Ziehen bewegen', 'ps-pen-paper' ); ?></summary>
-				<form data-map-move>
-					<label><?php esc_html_e( 'Eigene Figur', 'ps-pen-paper' ); ?><select name="token"></select></label>
-					<label><?php esc_html_e( 'X (%)', 'ps-pen-paper' ); ?><input name="x" type="number" min="0" max="100" step="0.01" required></label>
-					<label><?php esc_html_e( 'Y (%)', 'ps-pen-paper' ); ?><input name="y" type="number" min="0" max="100" step="0.01" required></label>
-					<button type="submit"><?php esc_html_e( 'Figur bewegen', 'ps-pen-paper' ); ?></button>
-				</form>
-			</details>
-		<?php endif; ?>
-		<details class="pspp-map-help"<?php if ( ! $canvas ) { echo ' hidden'; } ?>><summary><?php esc_html_e( 'Kartenhilfe', 'ps-pen-paper' ); ?></summary><p><?php echo esc_html( $preview ? __( 'Private Inhaltsvorschau ohne Figurensteuerung. Verschieben und Zoomen sind möglich; Startpositionen werden im Entwurf festgelegt.', 'ps-pen-paper' ) : __( 'Karte ziehen zum Verschieben; Mausrad oder zwei Finger zum Zoomen. Eigene Figur wählen und Ziel antippen oder die Positionsfelder nutzen. Raster und Bewegung sind keine Regel- oder Reichweitenprüfung.', 'ps-pen-paper' ) ); ?></p></details>
 		<p role="status" data-map-feedback></p>
 		<noscript><p><?php esc_html_e( 'Interaktive Marker, Kartenwechsel und Pings benötigen JavaScript. Lade die Seite für neue Szenentexte erneut.', 'ps-pen-paper' ); ?></p></noscript>
 	</div>
@@ -237,7 +291,7 @@ function ps_pen_paper_render_story( $campaign, $page_id ) {
 	</details>
 	<p><a href="<?php echo esc_url( $base_url . '#pspp-folio' ); ?>"><?php esc_html_e( 'Kapitel und Spielleitermappe öffnen', 'ps-pen-paper' ); ?></a></p>
 	<details><summary><?php esc_html_e( 'Hinweise zu Freigaben', 'ps-pen-paper' ); ?></summary>
-	<p><?php esc_html_e( 'Entwurfsänderungen verändern nie sofort die Spielersicht. Alle freigegebenen Marker sind für die Runde sichtbar; private Charakterwerte werden nicht übertragen.', 'ps-pen-paper' ); ?></p>
+	<p><?php esc_html_e( 'Entwurfsänderungen verändern nie sofort die Spielersicht. Verborgene Kartenfiguren bleiben für die Gruppe unsichtbar; private Charakterwerte werden nicht übertragen.', 'ps-pen-paper' ); ?></p>
 	</details>
 	<nav class="pspp-navigation"><a href="<?php echo esc_url( $base_url . '#pspp-story' ); ?>"><?php esc_html_e( 'Neue Szene', 'ps-pen-paper' ); ?></a>
 	<?php foreach ( $plan['scenes'] as $scene_id => $item ) :
@@ -250,7 +304,9 @@ function ps_pen_paper_render_story( $campaign, $page_id ) {
 	<?php if ( $id ) : ?>
 		<details class="pspp-fold"><summary><?php esc_html_e( 'Gespeicherten Entwurf als Spieler ansehen', 'ps-pen-paper' ); ?></summary>
 			<?php $preview = $draft; unset( $preview['secret'] ); $preview['id'] = $id; $preview['revision'] = $state['revision']; $preview['publication'] = $state['publication'];
-			foreach ( $preview['tokens'] as &$token ) { $token['can_move'] = false; } unset( $token );
+			$preview['tokens'] = array_values( array_filter( $preview['tokens'], static function ( $token ) { return $token['visible'] ?? true; } ) );
+			$preview['markers'] = $preview['markers'] ?? array();
+			foreach ( $preview['tokens'] as &$token ) { unset( $token['object'] ); $token['can_move'] = false; } unset( $token );
 			ps_pen_paper_render_map( $campaign, array( 'scene' => $preview, 'ping' => null ), true ); ?>
 		</details>
 		<?php foreach ( array( 'publish_scene' => __( 'Gespeicherten Entwurf freigeben', 'ps-pen-paper' ), 'withdraw_scene' => __( 'Freigabe zurücknehmen', 'ps-pen-paper' ) ) as $operation => $label ) : ?>

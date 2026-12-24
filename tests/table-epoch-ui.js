@@ -324,6 +324,188 @@ async function checkConditions() {
 	assert.equal(feedback.textContent, '');
 }
 
+async function checkActionItems() {
+	function element() {
+		return { children: [], events: {}, attributes: {}, value: '', textContent: '',
+			append(...children) { this.children.push(...children); },
+			replaceChildren(...children) { this.children = children; },
+			setAttribute(name, value) { this.attributes[name] = value; },
+			addEventListener(type, handler) { this.events[type] = handler; }, focus() {}, reportValidity() { return true; } };
+	}
+	const empty = { value: '', textContent: 'Keiner', cloneNode() { return { ...this }; } };
+	const select = { value: '', options: [empty], events: {}, focused: false,
+		replaceChildren(...options) { this.options = options; }, append(option) { this.options.push(option); },
+		addEventListener(type, handler) { this.events[type] = handler; }, focus() { this.focused = true; } };
+	const actionFeedback = { textContent: '' };
+	const feedback = { textContent: '' };
+	const picker = element(), search = element(), drop = element(), selected = element(), issue = element(), variant = element(), variantLabel = element();
+	const mapTargets = element();
+	mapTargets.querySelectorAll = function () { return this.children; };
+	const description = { value: 'Ich greife an.' }, target = element(), submit = { disabled: false };
+	target.value = '0';
+	const fields = { '[name="item"]': select, '[data-action-choices]': picker, '[data-action-search]': search,
+		'[data-action-drop]': drop, '[data-action-selected]': selected, '[data-action-issue]': issue, '[data-action-variant-label]': variantLabel,
+		'[data-action-map-targets]': mapTargets, '[name="variant"]': variant, '[name="description"]': description, '[name="target"]': target, 'button[type="submit"]': submit };
+	const form = { events: {}, querySelector(selector) { return fields[selector] || null; },
+		reset() { variant.value = ''; select.value = ''; search.value = ''; },
+		addEventListener(type, handler) { this.events[type] = handler; } };
+	const actionPanel = { querySelector(selector) { return selector === '[data-action-form]' ? form :
+		selector === '[data-action-feedback]' ? actionFeedback : null; }, addEventListener() {} };
+	const table = {
+		dataset: { tableEndpoint: 'https://example.test/table', tableUser: '7',
+			tableLabels: JSON.stringify({ action_item_missing: 'Gegenstand fehlt', action_item_choose: 'Bitte auswählen', action_target_missing: 'Ziel fehlt',
+				action_free: 'Freier Versuch', action_rule_missing: 'Aktion fehlt', action_variant_choose: 'Variante wählen',
+				action_rule_empty: 'Keine Aktionen', action_sent: 'Gesendet' }) },
+		classList: { add() {} }, events: {}, addEventListener(type, handler) { this.events[type] = handler; },
+		querySelector(selector) { return selector === '[data-table-actions]' ? actionPanel :
+			selector === '[data-table-feedback]' ? feedback : null; },
+		querySelectorAll() { return []; }
+	};
+	let tick, requests = 0, submitted;
+	let items = [{ id: 'one', name: '<Trank>' }];
+	let choices = [{ id: 'rule-1', name: 'Zauber', variants: ['Feuer', 'Eis'] }];
+	vm.runInNewContext(fs.readFileSync(require.resolve('../assets/table.js'), 'utf8'), {
+		URL, Uint8Array, document: { querySelector() { return table; }, createElement: element, hidden: false },
+		window: { location: { href: 'https://example.test/game' }, crypto: { getRandomValues(bytes) { return bytes; } },
+			setInterval(callback) { tick = callback; return 1; }, clearInterval() {} },
+		async fetch(url, options) {
+			requests++;
+			if (options.method === 'POST') {
+				assert.equal(submit.disabled, true, 'The submit button must be disabled while sending.');
+				submitted = JSON.parse(options.body);
+			}
+			return { ok: true, async json() { return { members: [], turn: {}, own_action_items: items, own_action_choices: choices }; } };
+		}
+	});
+	await new Promise(resolve => setImmediate(resolve));
+	assert.equal(select.options[1].textContent, '<Trank>');
+	select.value = 'one';
+	const options = select.options;
+	tick(); await new Promise(resolve => setImmediate(resolve));
+	assert.equal(select.options, options, 'Unchanged inventory must not interrupt the selection.');
+	items = [{ id: 'one', name: 'Trank' }, { id: 'two', name: 'Schlüssel' }];
+	tick(); await new Promise(resolve => setImmediate(resolve));
+	assert.equal(select.value, 'one', 'A still available item must remain selected.');
+	assert.equal(select.options[2].textContent, 'Schlüssel');
+	items = [{ id: 'two', name: 'Schlüssel' }];
+	tick(); await new Promise(resolve => setImmediate(resolve));
+	assert.equal(select.value, '__missing_item__');
+	assert.equal(actionFeedback.textContent, 'Gegenstand fehlt');
+	const requestCount = requests;
+	await form.events.submit({ preventDefault() {} });
+	assert.equal(submit.disabled, false, 'The submit button must be restored after sending.');
+	assert.equal(requests, requestCount, 'An action must not be sent after losing its selected item.');
+	assert.equal(select.focused, true);
+	items = [{ id: 'one', name: 'Trank' }, { id: 'two', name: 'Schlüssel' }];
+	tick(); await new Promise(resolve => setImmediate(resolve));
+	assert.equal(select.value, '__missing_item__', 'The item choice must remain explicit after another update.');
+	select.value = ''; select.events.change();
+	assert.equal(actionFeedback.textContent, '');
+	assert.equal(picker.children[1].textContent, 'Zauber');
+	picker.children[1].events.click();
+	assert.equal(selected.textContent, 'Zauber');
+	assert.equal(variantLabel.hidden, false);
+	variant.value = 'Feuer';
+	await form.events.submit({ preventDefault() {} });
+	assert.equal(submitted.rule_id, 'rule-1');
+	assert.equal(submitted.variant, 'Feuer');
+	assert.equal(Object.hasOwn(submitted, 'action'), false, 'The browser must not invent physics identifiers or tags.');
+	picker.children[1].events.dragstart({ dataTransfer: { setData(type, value) { this.type = type; this.value = value; } } });
+	drop.events.drop({ preventDefault() {}, dataTransfer: { getData() { return 'rule-1'; } } });
+	assert.equal(selected.textContent, 'Zauber', 'Dragging a rule must select it.');
+	variant.value = 'Eis';
+	choices = [{ id: 'rule-1', name: 'Zauber', variants: ['Feuer', 'Eis'], issue: 'Bitte wende dich an die Spielleitung.' }];
+	tick(); await new Promise(resolve => setImmediate(resolve));
+	assert.equal(variant.value, 'Eis', 'Refreshing a rule must preserve an available variant.');
+	assert.equal(issue.hidden, false);
+	assert.equal(issue.textContent, 'Bitte wende dich an die Spielleitung.');
+	const blocked = requests;
+	await form.events.submit({ preventDefault() {} });
+	assert.equal(requests, blocked, 'An unavailable rule must not be submitted after a refresh.');
+	assert.equal(actionFeedback.textContent, issue.textContent);
+	choices = [{ id: 'rule-1', name: 'Zauber', variants: ['Feuer', 'Eis'], issue: '' }];
+	tick(); await new Promise(resolve => setImmediate(resolve));
+	assert.equal(issue.hidden, true, 'A corrected rule must no longer show an issue.');
+	assert.equal(actionFeedback.textContent, '', 'A resolved issue must not remain as an error.');
+	choices = [{ id: 'rule-1', name: 'Zauber', variants: ['Feuer', 'Eis'], issue: 'Bitte wende dich an die Spielleitung.' }];
+	tick(); await new Promise(resolve => setImmediate(resolve));
+	picker.children[0].events.click();
+	assert.equal(issue.hidden, true, 'The reason must disappear when a usable action is selected.');
+	picker.children[1].events.click();
+	choices = [];
+	tick(); await new Promise(resolve => setImmediate(resolve));
+	assert.equal(selected.textContent, 'Aktion fehlt');
+	const before = requests;
+	await form.events.submit({ preventDefault() {} });
+	assert.equal(requests, before, 'A removed rule must not silently become a free action.');
+	table.events['pspp:map-targets']({ detail: [{ id: 42, name: 'Wache' }] });
+	table.events['pspp:map-target']({ detail: { id: 42 } });
+	assert.equal(target.value, '42', 'Selecting a visible NPC on the map must choose it as the action target.');
+	table.events['pspp:map-targets']({ detail: [] });
+	assert.equal(target.value, '__missing_target__', 'A hidden or removed target must not become an untargeted action.');
+	assert.equal(actionFeedback.textContent, 'Ziel fehlt');
+	const beforeMissingTarget = requests;
+	await form.events.submit({ preventDefault() {} });
+	assert.equal(requests, beforeMissingTarget, 'An action with a missing map target must not be sent.');
+	target.value = '0'; target.events.change();
+	assert.equal(actionFeedback.textContent, '');
+}
+
+async function checkLiveJournal() {
+	const listeners = {};
+	const feedback = { textContent: '' };
+	const scroller = { scrollHeight: 1000, clientHeight: 200, scrollTop: 100,
+		getBoundingClientRect() { return { top: 0, bottom: 200 }; } };
+	let opened = false;
+	let html = '';
+	let head = 8;
+	const journal = {
+		dataset: { journalPage: '1', journalPageId: '4', journalHead: '7' },
+		querySelector() { return opened ? {} : null; },
+		querySelectorAll() { return [{ dataset: { journalEventId: '7' },
+			getBoundingClientRect() { return { top: html ? 90 : 50, bottom: html ? 110 : 70 }; } }]; },
+		contains() { return false; },
+		closest() { return scroller; },
+		set innerHTML(value) { html = value; }
+	};
+	const table = {
+		dataset: { tableEndpoint: 'https://example.test/table', tableLabels: '{}', tableUser: '7' },
+		classList: { add() {} },
+		querySelector(selector) { return selector === '[data-journal-head]' ? journal :
+			selector === '[data-table-feedback]' ? feedback : null; },
+		querySelectorAll() { return []; },
+		addEventListener(name, callback) { listeners[name] = callback; }
+	};
+	const requests = [];
+	let tick;
+	vm.runInNewContext(fs.readFileSync(require.resolve('../assets/table.js'), 'utf8'), {
+		URL,
+		document: { querySelector() { return table; }, hidden: false },
+		window: { location: { href: 'https://example.test/game' }, setInterval(callback) { tick = callback; return 1; }, clearInterval() {} },
+		async fetch(url) {
+			requests.push(url);
+			return { ok: true, async json() { return { members: [], turn: {}, journal_head: head,
+				...(url.searchParams.has('journal_head') ? { journal_html: '<p>new</p>' } : {}) }; } };
+		}
+	});
+	await new Promise(resolve => setImmediate(resolve));
+	assert.equal(requests[0].searchParams.get('journal_head'), '7');
+	assert.equal(requests[0].searchParams.get('journal_page_id'), '4');
+	assert.equal(journal.dataset.journalHead, '8');
+	assert.equal(scroller.scrollTop, 140, 'Refreshing must preserve the visible event position.');
+	opened = true; head = 9;
+	tick(); await new Promise(resolve => setImmediate(resolve));
+	assert.equal(requests[1].searchParams.has('journal_head'), false, 'Open event details must not be replaced.');
+	assert.equal(journal.dataset.journalHead, '8');
+	opened = false;
+	tick(); await new Promise(resolve => setImmediate(resolve));
+	assert.equal(requests[2].searchParams.get('journal_head'), '8');
+	assert.equal(journal.dataset.journalHead, '9');
+	journal.dataset.journalPage = '2';
+	tick(); await new Promise(resolve => setImmediate(resolve));
+	assert.equal(requests[3].searchParams.has('journal_head'), false, 'Older journal pages must not be replaced.');
+}
+
 (async function () {
 	await check('11111111-1111-4111-8111-111111111111');
 	await check('');
@@ -334,5 +516,7 @@ async function checkConditions() {
 	await checkPortrait('https://example.test/?rest_route=/ps-pen-paper/v1/campaigns/5/table');
 	await checkPortrait('https://example.test/ps-pen-paper/v1/campaigns/5/table');
 	await checkConditions();
+	await checkActionItems();
+	await checkLiveJournal();
 	console.log('Table requests retain REST query parameters and epoch; replaced contexts stop polling and edits.');
 }()).catch(error => { console.error(error); process.exitCode = 1; });

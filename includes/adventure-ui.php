@@ -23,12 +23,21 @@ function ps_pen_paper_handle_adventure_action( $operation ) {
 		$url = ps_pen_paper_profile_return( $campaign_id, $character_id );
 		if ( ! $url ) { $url = ps_pen_paper_character_url( $campaign_id, $character_id, $page_id ); }
 		$url .= '#pspp-adventures';
-	} elseif ( in_array( $operation, array( 'advance_adventure', 'request_adventure_review', 'review_adventure_run', 'cancel_adventure_review' ), true ) ) {
+	} elseif ( in_array( $operation, array( 'advance_adventure', 'request_adventure_review', 'review_adventure_run',
+		'cancel_adventure_review', 'take_adventure_item', 'use_adventure_object' ), true ) ) {
 		$run_id = ps_pen_paper_posted_id( 'run_id' ); $character_id = ps_pen_paper_posted_id( 'character_id' );
-		$result = 'advance_adventure' === $operation
-			? ps_pen_paper_advance_adventure_run( $campaign, $run_id, ps_pen_paper_posted_text( 'adventure_edge' ), ps_pen_paper_posted_text( 'run_revision' ) )
-			: ps_pen_paper_review_adventure_run( $campaign, $run_id, ps_pen_paper_posted_text( 'adventure_edge' ), ps_pen_paper_posted_text( 'run_revision' ),
+		if ( 'advance_adventure' === $operation ) {
+			$result = ps_pen_paper_advance_adventure_run( $campaign, $run_id, ps_pen_paper_posted_text( 'adventure_edge' ), ps_pen_paper_posted_text( 'run_revision' ) );
+		} elseif ( 'take_adventure_item' === $operation ) {
+			$result = ps_pen_paper_take_adventure_object_item( $campaign, $run_id, ps_pen_paper_posted_text( 'run_revision' ),
+				ps_pen_paper_posted_text( 'token_id' ), ps_pen_paper_posted_text( 'item_id' ) );
+		} elseif ( 'use_adventure_object' === $operation ) {
+			$result = ps_pen_paper_use_adventure_object( $campaign, $run_id, ps_pen_paper_posted_text( 'run_revision' ),
+				ps_pen_paper_posted_text( 'token_id' ) );
+		} else {
+			$result = ps_pen_paper_review_adventure_run( $campaign, $run_id, ps_pen_paper_posted_text( 'adventure_edge' ), ps_pen_paper_posted_text( 'run_revision' ),
 				'request_adventure_review' === $operation ? 'request' : ( 'cancel_adventure_review' === $operation ? 'cancel' : ps_pen_paper_posted_text( 'decision' ) ) );
+		}
 		$url = ps_pen_paper_profile_return( $campaign_id, $character_id );
 		if ( ! $url ) {
 			$round = ps_pen_paper_play_round( $campaign_id );
@@ -61,6 +70,64 @@ function ps_pen_paper_handle_adventure_action( $operation ) {
 	}
 	if ( is_wp_error( $result ) ) { ps_pen_paper_fail( $result->get_error_message() ); }
 	wp_safe_redirect( $url ); exit;
+}
+
+function ps_pen_paper_render_adventure_map_objects( $campaign, $page_id, $group_id, $group_revision, $run_id, $run_revision, $character_id, $scene ) {
+	if ( ! $scene ) { return; }
+	$objects = array();
+	foreach ( $scene['tokens'] as $token ) {
+		if ( 'object' !== $token['type'] || empty( $token['visible'] ) || empty( $token['object']['items'][ $token['id'] ] ) ) { continue; }
+		$items = array();
+		foreach ( $token['object']['placements'] as $item_id => $placement ) {
+			$item = $token['object']['items'][ $item_id ]['item'] ?? null;
+			if ( is_array( $item ) ) { $items[ $item_id ] = $item['name']; }
+		}
+		$objects[] = array( 'token' => $token, 'items' => $items );
+	}
+	if ( ! $objects ) { return; }
+	echo '<section class="pspp-adventure-map-objects"><h6>' . esc_html__( 'Objekte in dieser Szene', 'ps-pen-paper' ) . '</h6>';
+	foreach ( $objects as $object ) {
+		$token = $object['token'];
+		echo '<article><p><strong>' . esc_html( $token['name'] ) . '</strong></p>';
+		if ( $group_id ) {
+			ps_pen_paper_adventure_group_form( $campaign, $page_id, $group_id, $group_revision, 'use_object' ); ?>
+			<input type="hidden" name="character_id" value="<?php echo esc_attr( $character_id ); ?>">
+			<input type="hidden" name="token_id" value="<?php echo esc_attr( $token['id'] ); ?>">
+			<button type="submit"><?php esc_html_e( 'Objekt verwenden', 'ps-pen-paper' ); ?></button></form>
+		<?php } else {
+			ps_pen_paper_form_start( 'use_adventure_object', 'pspp_campaign_' . $campaign->ID, $campaign->ID, $page_id ); ?>
+			<input type="hidden" name="character_id" value="<?php echo esc_attr( $character_id ); ?>">
+			<input type="hidden" name="run_id" value="<?php echo esc_attr( $run_id ); ?>">
+			<input type="hidden" name="run_revision" value="<?php echo esc_attr( $run_revision ); ?>">
+			<input type="hidden" name="token_id" value="<?php echo esc_attr( $token['id'] ); ?>">
+			<button type="submit"><?php esc_html_e( 'Objekt verwenden', 'ps-pen-paper' ); ?></button></form>
+		<?php }
+		if ( $object['items'] ) {
+			echo '<ul>';
+			foreach ( $object['items'] as $item_id => $name ) {
+				echo '<li>' . esc_html( $name );
+				if ( $group_id ) {
+					ps_pen_paper_adventure_group_form( $campaign, $page_id, $group_id, $group_revision, 'take_item' ); ?>
+					<input type="hidden" name="character_id" value="<?php echo esc_attr( $character_id ); ?>">
+					<input type="hidden" name="token_id" value="<?php echo esc_attr( $token['id'] ); ?>">
+					<input type="hidden" name="item_id" value="<?php echo esc_attr( $item_id ); ?>">
+					<button type="submit"><?php esc_html_e( 'Ins Charakterinventar übernehmen', 'ps-pen-paper' ); ?></button></form>
+				<?php } else {
+					ps_pen_paper_form_start( 'take_adventure_item', 'pspp_campaign_' . $campaign->ID, $campaign->ID, $page_id ); ?>
+					<input type="hidden" name="character_id" value="<?php echo esc_attr( $character_id ); ?>">
+					<input type="hidden" name="run_id" value="<?php echo esc_attr( $run_id ); ?>">
+					<input type="hidden" name="run_revision" value="<?php echo esc_attr( $run_revision ); ?>">
+					<input type="hidden" name="token_id" value="<?php echo esc_attr( $token['id'] ); ?>">
+					<input type="hidden" name="item_id" value="<?php echo esc_attr( $item_id ); ?>">
+					<button type="submit"><?php esc_html_e( 'Ins Charakterinventar übernehmen', 'ps-pen-paper' ); ?></button></form>
+				<?php }
+				echo '</li>';
+			}
+			echo '</ul>';
+		} else { echo '<p>' . esc_html__( 'Keine Inhalte vorhanden.', 'ps-pen-paper' ) . '</p>'; }
+		echo '</article>';
+	}
+	echo '</section>';
 }
 
 function ps_pen_paper_adventure_scene_options( $campaign, $selected = 0, $allow_end = false ) {
@@ -455,6 +522,10 @@ function ps_pen_paper_render_adventure_run( $campaign, $character, $page_id, $ru
 		$last = end( $run['history'] ); echo '<p>' . esc_html( $snapshot['title'] . ' · ' . __( 'Abenteuer beendet', 'ps-pen-paper' ) . ' · ' . $last['choice'] ) . '</p>';
 	}
 	if ( $on_table ) { echo '</div><div class="pspp-table-actions"><h6>' . esc_html( 'completed' === $run['status'] ? __( 'Ergebnis', 'ps-pen-paper' ) : __( 'Deine Aktionen', 'ps-pen-paper' ) ) . '</h6>'; }
+	if ( $scene && 'active' === $run['status'] && (int) $character->post_author === get_current_user_id() &&
+		( ! $round || 'active' === $round['status'] ) ) {
+		ps_pen_paper_render_adventure_map_objects( $campaign, $page_id, 0, 0, $run_id, $run['revision'], (int) $character->ID, $scene );
+	}
 	if ( 'completed' === $run['status'] ) { echo '<p role="status">' . esc_html( __( 'Durchlauf abgeschlossen.', 'ps-pen-paper' ) . ' ' . ps_pen_paper_scenario_outcomes()[ ps_pen_paper_scenario_outcome( $snapshot, $run['history'] ) ] ) . '</p>'; }
 	elseif ( (int) $character->post_author === get_current_user_id() && ( ! $round || 'active' === $round['status'] ) ) {
 		$choices = array_values( array_filter( $snapshot['edges'], function ( $edge ) use ( $run ) { return $edge['from_scene'] === $run['scene_id']; } ) );

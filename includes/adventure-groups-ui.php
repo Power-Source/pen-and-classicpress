@@ -16,7 +16,8 @@ function ps_pen_paper_handle_adventure_group_action() {
 		ps_pen_paper_posted_text( 'group_operation' ), array( 'title' => ps_pen_paper_posted_text( 'group_title' ),
 			'rule' => ps_pen_paper_posted_text( 'group_rule' ), 'adventure_id' => ps_pen_paper_posted_id( 'adventure_id' ),
 			'adventure_revision' => ps_pen_paper_posted_text( 'adventure_revision' ), 'character_id' => ps_pen_paper_posted_id( 'character_id' ),
-			'edge_id' => ps_pen_paper_posted_text( 'adventure_edge' ) ) );
+			'edge_id' => ps_pen_paper_posted_text( 'adventure_edge' ), 'token_id' => ps_pen_paper_posted_text( 'token_id' ),
+			'item_id' => ps_pen_paper_posted_text( 'item_id' ) ) );
 	if ( is_wp_error( $result ) ) { ps_pen_paper_fail( $result->get_error_message() ); }
 	$group_id = ps_pen_paper_posted_id( 'group_id' ) ?: $result;
 	$url = $page_id ? ps_pen_paper_game_url( $page_id, $campaign_id ) : ps_pen_paper_admin_url( $campaign_id );
@@ -115,6 +116,12 @@ function ps_pen_paper_render_adventure_groups( $campaign, $page_id, $on_table = 
 			<?php if ( 'completed' === $group['status'] ) : ?><p role="status"><?php echo esc_html( ps_pen_paper_scenario_outcomes()[ ps_pen_paper_scenario_outcome( $group['snapshot'], array_column( $group['history'], 'decision' ) ) ] ); ?></p><?php endif; ?>
 			<?php if ( $group['scene_id'] ) { ps_pen_paper_render_wiki_target_link( $campaign, 'scene:' . $group['scene_id'] ); } ?>
 			<?php if ( $on_table ) : ?></div><div class="pspp-table-actions"><h6><?php echo esc_html( 'completed' === $group['status'] ? __( 'Ergebnis', 'ps-pen-paper' ) : __( 'Deine Aktionen', 'ps-pen-paper' ) ); ?></h6><?php endif; ?>
+			<?php if ( $group['scene_id'] && 'active' === $group['status'] && $member && ! $group['proposal'] &&
+				( ! $round || 'active' === $round['status'] ) ) {
+				$scene = $group['snapshot']['scenes'][ $group['scene_id'] ];
+				ps_pen_paper_render_adventure_map_objects( $campaign, $page_id, $id, $record['revision'], 0, 0,
+					$member['character_id'], $scene );
+			} ?>
 			<?php if ( ! $round && $gm && 'completed' !== $group['status'] ) :
 				ps_pen_paper_adventure_group_form( $campaign, $page_id, $id, $record['revision'], 'active' === $group['status'] ? 'pause' : 'resume' ); ?>
 				<button type="submit"><?php echo esc_html( 'active' === $group['status'] ? __( 'Gruppendurchlauf pausieren', 'ps-pen-paper' ) : __( 'Gruppendurchlauf fortsetzen', 'ps-pen-paper' ) ); ?></button></form>

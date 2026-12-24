@@ -141,6 +141,34 @@ werden nicht an andere Teilnehmer ausgeliefert; die Spielleitung behält ihre
 bestehenden Einsichtsrechte. Gruppenereignisse mit persönlichen Nachweisen
 bleiben spielleiterprivat.
 
+### Kartenobjekte und Inventarübernahme
+
+Abenteuer übernehmen eine eigene Kopie der freigegebenen Szene und ihrer
+Kartenobjekte. In der aktuellen Szene erscheinen sichtbare Objekte samt
+enthaltenen Gegenständen unter **Objekte in dieser Szene**. Der Besitzer eines
+Solodurchlaufs kann einen Inhalt mit **Ins Charakterinventar übernehmen**
+verschieben. In einem Gruppenabenteuer kann das jedes aktive Mitglied mit der
+eigenen Figur tun, solange kein Entscheidungsvorschlag offen ist.
+
+Die Übernahme verschiebt das konkrete Exemplar einschließlich verschachtelter
+Inhalte; sie erzeugt keine zusätzliche Beutekopie. Das Objekt und sein
+Inventar werden im jeweiligen Durchlauf aktualisiert und der Gegenstand im
+Inventar der handelnden Figur gespeichert. Im Gruppenabenteuer sehen alle
+Teilnehmenden denselben veränderten Objektstand, aber nur die betreffende
+Figur erhält den Inhalt. Inventargrenzen, aktuelle Mitgliedschaft,
+Figurenrechte und Versionskonflikte werden erneut geprüft. Bei einem Fehler
+bleiben Karte und Inventar unverändert.
+
+Sichtbare Kartenobjekte können außerdem mit **Objekt verwenden** interaktiv
+ausgelöst werden. Das Abenteuer sendet dabei die Eigenschaften, Tags und
+Kategorien des Objektwurzelexemplars als `item_use`-Ereignis an dieselbe
+Universumsphysik-Engine wie andere Spielaktionen. Passende Physikregeln können
+Werte der handelnden Figur und numerische Eigenschaften des Abenteuerobjekts
+verändern. Änderungen am Objekt gelten nur für diesen Solo- oder
+Gruppendurchlauf; die aktive Kampagnenszene bleibt davon unberührt. Für die
+Aktion muss eine passende Physikregel aktiv sein. Die Übernahme eines Inhalts
+bleibt davon getrennt und kopiert nicht automatisch den Objektzustand.
+
 **Teilnahme beenden**, **Gruppendurchlauf pausieren**, Wiedereinstieg und Änderungen
 der Entscheidungsregel erhalten Szene und Historie, verwerfen aber offene
 Vorschläge, Stimmen und Freigaben. Die Spielleitung kann auch ungültig gewordene

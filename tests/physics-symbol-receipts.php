@@ -18,7 +18,7 @@ function __( $text, $domain = null ) { return $text; }
 function sanitize_text_field( $text ) { return $text; }
 function sanitize_textarea_field( $text ) { return $text; }
 function wp_check_invalid_utf8( $text ) { return $text; }
-function wp_convert_hr_to_bytes( $value ) { return 0; }
+function wp_convert_hr_to_bytes( $value ) { return ! empty( $GLOBALS['receipt_memory_pressure'] ) ? memory_get_usage( true ) : 0; }
 function wp_is_uuid( $value ) { return is_string( $value ) && (bool) preg_match( '/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i', $value ); }
 function ps_pen_paper_valid_gallery_tags( $tags ) { return is_array( $tags ); }
 function ps_pen_paper_management_view( $page_id ) { return false; }
@@ -100,6 +100,13 @@ $receipt = array( 'version' => 5, 'id' => '00000000-0000-4000-8000-000000000020'
 	'rules' => $rules, 'bounds' => $bounds, 'result' => $sequence['result'], 'programs' => $programs,
 	'triggers' => $triggers, 'sequence' => $sequence, 'catalogue_sources' => $sources, 'symbols' => $snapshot );
 check_receipt( ps_pen_paper_valid_program_sequence_receipt( $receipt ), 'The native-symbol receipt could not be verified.' );
+$resource_error = null;
+$GLOBALS['receipt_memory_pressure'] = true;
+check_receipt( ! ps_pen_paper_valid_program_sequence_receipt( $receipt, null, $resource_error ) &&
+	is_wp_error( $resource_error ) && 'memory_limit' === $resource_error->get_error_data()['reason'],
+	'Receipt validation did not distinguish resource exhaustion from invalid data.' );
+$GLOBALS['receipt_memory_pressure'] = false;
+check_receipt( ps_pen_paper_valid_program_sequence_receipt( $receipt ), 'Resource exhaustion changed the frozen receipt.' );
 $symbols[0]['value'] = 'item:' . $item_id . ':property:Anders';
 check_receipt( ps_pen_paper_valid_program_sequence_receipt( $receipt ), 'A later live-index change invalidated a frozen receipt.' );
 $bad = $receipt; $bad['symbols'][0]['value'] = 'actor:other';

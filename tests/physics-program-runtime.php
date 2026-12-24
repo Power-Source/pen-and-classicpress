@@ -319,4 +319,40 @@ $tampered_roll = $rolled['chain_runs']; $tampered_roll[0]['result']['trace'][1][
 check_runtime( is_wp_error( ps_pen_paper_physics_program_chain_preview( $initial, array( $first_id => $rolling ), $chain_triggers,
 	array(), array( '6' ), null, $chain_symbols, array( 'sum' ), $tampered_roll ) ), 'A tampered chained die roll was accepted.' );
 
+require dirname( __DIR__ ) . '/includes/physics-applicability.php';
+require dirname( __DIR__ ) . '/includes/table-actions.php';
+function ps_pen_paper_get_universe_link( $id ) { return array( 'universe_id' => 1, 'chapter' => '' ); }
+function ps_pen_paper_play_round( $id ) { return array( 'source_id' => 2 ); }
+function ps_pen_paper_universe_document( $id ) { return $GLOBALS['action_catalog_document']; }
+function ps_pen_paper_physics_campaign_document( $campaign, $document ) { return $document; }
+function ps_pen_paper_scoped_physics( $id ) { return array( 'selection' => array() ); }
+
+$trigger_id = 'd0000001-0000-4000-8000-000000000001';
+$rule_id = 'd0000002-0000-4000-8000-000000000001';
+$private_id = 'd0000002-0000-4000-8000-000000000002';
+$inactive_id = 'd0000002-0000-4000-8000-000000000003';
+$trigger = array( 'name' => 'Zaubern', 'event' => 'game_action', 'tags' => array( 'Zauber' ),
+	'property' => '', 'operator' => 'any', 'value' => 0, 'any_tags' => array( 'Feuer', 'Eis', 'Gift' ),
+	'exclude_tags' => array( 'Gift' ), 'kind' => 'spell' );
+$rule = array( 'name' => 'Zauber', 'player_action' => true, 'steps' => array(
+	array( 'type' => 'global', 'enabled' => true, 'trigger' => $trigger_id, 'priority' => 'before' ) ) );
+$private = $rule; unset( $private['player_action'] );
+$GLOBALS['action_catalog_document'] = array( 'physics_triggers' => array( $trigger_id => $trigger ),
+	'physics_programs' => array( $rule_id => $rule, $private_id => $private, $inactive_id => $rule ),
+	'physics_applicability' => array( $inactive_id => array( 'mode' => 'campaigns', 'chapters' => array() ) ) );
+$campaign = (object) array( 'ID' => 3 );
+$catalog = ps_pen_paper_table_action_catalog( $campaign );
+check_runtime( array( $rule_id ) === array_keys( $catalog ) && array( 'Feuer', 'Eis' ) === $catalog[ $rule_id ]['variants'] &&
+	'spell' === $catalog[ $rule_id ]['kind'] && '' === $catalog[ $rule_id ]['issue'],
+	'The action catalog exposed private or inactive rules, or offered an excluded variant.' );
+$event = ps_pen_paper_physics_program_action_event( array( 'kind' => $catalog[ $rule_id ]['kind'], 'tags' => array( 'Zauber', 'Eis' ) ) );
+check_runtime( true === ps_pen_paper_physics_trigger_matches_event( $trigger, $catalog[ $rule_id ]['event_tags'], $event ),
+	'A chosen variant did not satisfy its actual physics trigger.' );
+$GLOBALS['action_catalog_document']['physics_triggers'][ $trigger_id ]['exclude_tags'][] = 'Zauber';
+$catalog = ps_pen_paper_table_action_catalog( $campaign );
+check_runtime( '' !== $catalog[ $rule_id ]['issue'], 'Contradictory action conditions were offered without an explanation.' );
+$GLOBALS['action_catalog_document']['physics_triggers'][ $trigger_id ]['exclude_tags'] = array( 'Feuer', 'Eis', 'Gift' );
+$catalog = ps_pen_paper_table_action_catalog( $campaign );
+check_runtime( '' !== $catalog[ $rule_id ]['issue'], 'An action with no possible variant was offered without an explanation.' );
+
 echo "Physics program runtime passed.\n";

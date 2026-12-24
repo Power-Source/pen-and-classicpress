@@ -103,6 +103,122 @@ function ps_pen_paper_valid_npc_inventory( $inventory, $slots ) {
 	return true;
 }
 
+function ps_pen_paper_valid_scene_object_inventory( $inventory, $root ) {
+	if ( ! is_string( $root ) || ! wp_is_uuid( $root ) ||
+		! ps_pen_paper_valid_npc_inventory( $inventory, array() ) || ! isset( $inventory['items'][ $root ] ) ||
+		isset( $inventory['placements'][ $root ] ) ) { return false; }
+	foreach ( $inventory['items'] as $id => $instance ) {
+		if ( $id === $root ) { continue; }
+		$parent = $id;
+		while ( isset( $inventory['placements'][ $parent ] ) ) {
+			$parent = $inventory['placements'][ $parent ]['container'];
+			if ( $root === $parent ) { continue 2; }
+		}
+		return false;
+	}
+	return true;
+}
+
+function ps_pen_paper_transfer_scene_object_item( $object, $root, $item_id, $gear ) {
+	if ( ! ps_pen_paper_valid_scene_object_inventory( $object, $root ) || ! is_string( $item_id ) ||
+		$root === $item_id || ! isset( $object['items'][ $item_id ], $object['placements'][ $item_id ] ) ||
+		! is_array( $gear ) || ! isset( $gear['revision'], $gear['active'] ) || ! array_key_exists( 'pending', $gear ) ) {
+		return new WP_Error( 'invalid_transfer_source', __( 'Der ausgewählte Inhalt oder das Zielinventar ist nicht mehr verfügbar.', 'ps-pen-paper' ) );
+	}
+	$empty_gear = 0 === $gear['revision'] && array( 'revision', 'active', 'pending' ) === array_keys( $gear ) &&
+		array( 'items' => array(), 'slots' => array() ) === $gear['active'] && null === $gear['pending'];
+	if ( ! $empty_gear ) {
+		$gear = ps_pen_paper_validate_gear_state( $gear );
+		if ( is_wp_error( $gear ) ) { return $gear; }
+	}
+	$moved = array( $item_id => true );
+	do {
+		$changed = false;
+		foreach ( $object['placements'] ?? array() as $id => $location ) {
+			if ( isset( $moved[ $location['container'] ] ) && ! isset( $moved[ $id ] ) ) {
+				$moved[ $id ] = true; $changed = true;
+			}
+		}
+	} while ( $changed );
+	$moved_ids = array_keys( $moved );
+	if ( count( $gear['active']['items'] ) + count( $moved_ids ) > 100 ||
+		( $gear['pending'] && count( $gear['pending']['items'] ) + count( $moved_ids ) > 100 ) ) {
+		return new WP_Error( 'inventory_full', __( 'Das Charakterinventar kann diese Inhalte nicht vollständig aufnehmen.', 'ps-pen-paper' ) );
+	}
+	$occupied = array_fill_keys( array_merge( array_keys( $gear['active']['items'] ),
+		$gear['pending'] ? array_keys( $gear['pending']['items'] ) : array() ), true );
+	$id_map = array();
+	foreach ( $moved_ids as $id ) {
+		$new_id = '';
+		for ( $attempt = 0; $attempt < 5; $attempt++ ) {
+			$candidate = wp_generate_uuid4();
+			if ( ! isset( $occupied[ $candidate ] ) ) { $new_id = $candidate; break; }
+		}
+		if ( '' === $new_id ) { return new WP_Error( 'inventory_uuid_collision', __( 'Für das übernommene Exemplar konnte keine eindeutige Inventarkennung erzeugt werden.', 'ps-pen-paper' ) ); }
+		$occupied[ $new_id ] = true; $id_map[ $id ] = $new_id;
+	}
+	$after_object = $object;
+	foreach ( $moved_ids as $id ) {
+		unset( $after_object['items'][ $id ], $after_object['placements'][ $id ] );
+	}
+	if ( isset( $after_object['placements'] ) && ! $after_object['placements'] ) { unset( $after_object['placements'] ); }
+	if ( ! ps_pen_paper_valid_scene_object_inventory( $after_object, $root ) ) {
+		return new WP_Error( 'invalid_scene_after_transfer', __( 'Das Kartenobjekt bleibt nach der Inventarübernahme nicht in einem gültigen Zustand.', 'ps-pen-paper' ) );
+	}
+	$after_gear = $gear; $after_gear['revision']++;
+	foreach ( $moved_ids as $id ) {
+		$instance = $object['items'][ $id ];
+		$instance['item']['binding'] = ps_pen_paper_item_binding( $instance['item'] );
+		$after_gear['active']['items'][ $id_map[ $id ] ] = $instance;
+		if ( null !== $after_gear['pending'] ) { $after_gear['pending']['items'][ $id_map[ $id ] ] = $instance; }
+		if ( $id !== $item_id ) {
+			$location = $object['placements'][ $id ];
+			$placement = array( 'container' => $id_map[ $location['container'] ], 'slot' => $location['slot'] );
+			$after_gear['active']['placements'][ $id_map[ $id ] ] = $placement;
+			if ( null !== $after_gear['pending'] ) { $after_gear['pending']['placements'][ $id_map[ $id ] ] = $placement; }
+		}
+	}
+	if ( empty( $after_gear['active']['placements'] ) ) { unset( $after_gear['active']['placements'] ); }
+	if ( null !== $after_gear['pending'] && empty( $after_gear['pending']['placements'] ) ) { unset( $after_gear['pending']['placements'] ); }
+	$after_gear = ps_pen_paper_validate_gear_state( $after_gear );
+	if ( is_wp_error( $after_gear ) ) { return $after_gear; }
+	return array( 'object' => $after_object, 'gear' => $after_gear, 'id_map' => $id_map );
+}
+
+function ps_pen_paper_copy_scene_object_ids( &$value, &$ids ) {
+	if ( ! is_array( $ids ) ) { return ps_pen_paper_inventory_error(); }
+	if ( ! is_array( $value ) ) { return true; }
+	if ( isset( $value['tokens'] ) && is_array( $value['tokens'] ) ) {
+		foreach ( $value['tokens'] as &$token ) {
+			if ( ! isset( $token['object'] ) ) { continue; }
+			$root = $token['id'] ?? '';
+			if ( ! ps_pen_paper_valid_scene_object_inventory( $token['object'], $root ) ) { return ps_pen_paper_inventory_error(); }
+			$inventory = $token['object'];
+			foreach ( $inventory['items'] as $id => $instance ) {
+				if ( isset( $ids[ $id ] ) ) { continue; }
+				$replacement = wp_generate_uuid4();
+				if ( isset( $inventory['items'][ $replacement ] ) || in_array( $replacement, $ids, true ) ) { return ps_pen_paper_inventory_error(); }
+				$ids[ $id ] = $replacement;
+			}
+			$copy = array( 'items' => array(), 'slots' => array() );
+			foreach ( $inventory['items'] as $id => $instance ) { $copy['items'][ $ids[ $id ] ] = $instance; }
+			foreach ( $inventory['slots'] as $slot => $id ) { $copy['slots'][ $slot ] = $ids[ $id ]; }
+			foreach ( $inventory['placements'] ?? array() as $id => $location ) {
+				$copy['placements'][ $ids[ $id ] ] = array( 'container' => $ids[ $location['container'] ], 'slot' => $location['slot'] );
+			}
+			$token['id'] = $ids[ $root ]; $token['object'] = $copy;
+		}
+		unset( $token );
+	}
+	foreach ( $value as &$part ) {
+		if ( ! is_array( $part ) ) { continue; }
+		$result = ps_pen_paper_copy_scene_object_ids( $part, $ids );
+		if ( is_wp_error( $result ) ) { return $result; }
+	}
+	unset( $part );
+	return true;
+}
+
 function ps_pen_paper_prepare_npc_inventory( $scope, $input, $before, $slots ) {
 	$inventory = $before['inventory'] ?? array( 'items' => array(), 'slots' => array() );
 	if ( isset( $input['inventory_move'] ) ) {

@@ -177,7 +177,7 @@ function ps_pen_paper_narration_state( $campaign ) {
 
 // Gemeinsamer Weg für Tisch-Ereignisse (Erzählwahl, Kartenhinweis, Markierung): Passende globale Regeln der
 // einen Physik-Engine laufen in derselben Transaktion wie der Beleg; schlägt eine Regel fehl, wird nichts übernommen.
-function ps_pen_paper_apply_table_event( $campaign, $event_name, $tags, $write, $atomic_id = 0 ) {
+function ps_pen_paper_apply_table_event( $campaign, $event_name, $tags, $write, $atomic_id = 0, $actor_user_id = 0 ) {
 	// Ohne Physik läuft der Beleg in einer eigenen Transaktion, falls der Aufrufer eine verlangt.
 	$plain = static function () use ( $write, $atomic_id ) { return $atomic_id ? ps_pen_paper_atomic_event( $atomic_id, $write ) : $write(); };
 	$link = ps_pen_paper_get_universe_link( (int) $campaign->ID );
@@ -187,10 +187,31 @@ function ps_pen_paper_apply_table_event( $campaign, $event_name, $tags, $write, 
 	$round = ps_pen_paper_play_round( (int) $campaign->ID );
 	if ( is_wp_error( $round ) ) { return $round; }
 	$character = null;
-	foreach ( $characters as $candidate ) {
-		if ( $round ) {
-			foreach ( $round['participants'] as $participant ) { if ( $participant['active'] && (int) $participant['character_id'] === (int) $candidate->ID ) { $character = $candidate; } }
-		} elseif ( ! $character ) { $character = $candidate; }
+	if ( $actor_user_id ) {
+		if ( $actor_user_id !== get_current_user_id() ) {
+			return new WP_Error( 'table_event_actor_unavailable', __( 'Die handelnde Figur konnte nicht zugeordnet werden. Deine Wahl wurde nicht gespeichert.', 'ps-pen-paper' ), array( 'status' => 409 ) );
+		}
+		$participant = $round ? ps_pen_paper_play_participant( $round, $actor_user_id ) : null;
+		if ( $round && ! $participant ) {
+			return new WP_Error( 'table_event_actor_unavailable', __( 'Du nimmst nicht mit einer aktiven Figur an dieser Runde teil. Deine Wahl wurde nicht gespeichert.', 'ps-pen-paper' ), array( 'status' => 409 ) );
+		}
+		foreach ( $characters as $candidate ) {
+			if ( (int) $candidate->post_author !== $actor_user_id ||
+				( $participant && (int) $candidate->ID !== $participant['character_id'] ) ) { continue; }
+			if ( $character ) {
+				return new WP_Error( 'table_event_actor_ambiguous', __( 'Du hast mehrere Figuren in dieser Kampagne. Wähle zunächst eine Runde mit deiner Figur; deine Wahl wurde nicht gespeichert.', 'ps-pen-paper' ), array( 'status' => 409 ) );
+			}
+			$character = $candidate;
+		}
+		if ( $participant && ! $character ) {
+			return new WP_Error( 'table_event_actor_unavailable', __( 'Deine Figur ist nicht mehr verfügbar. Deine Wahl wurde nicht gespeichert.', 'ps-pen-paper' ), array( 'status' => 409 ) );
+		}
+	} else {
+		foreach ( $characters as $candidate ) {
+			if ( $round ) {
+				foreach ( $round['participants'] as $participant ) { if ( $participant['active'] && (int) $participant['character_id'] === (int) $candidate->ID ) { $character = $candidate; } }
+			} elseif ( ! $character ) { $character = $candidate; }
+		}
 	}
 	if ( ! $character ) { return $plain(); }
 	$context = ps_pen_paper_adventure_physics_context( $campaign, (int) $character->ID );
@@ -208,7 +229,7 @@ function ps_pen_paper_apply_table_event( $campaign, $event_name, $tags, $write, 
 function ps_pen_paper_apply_narration_choice( $campaign, $choice, $payload ) {
 	return ps_pen_paper_apply_table_event( $campaign, 'narration_choice', $choice['tags'], static function () use ( $campaign, $payload ) {
 		return ps_pen_paper_write_narration_event( $campaign, 'narration_response', $payload, get_current_user_id() );
-	} );
+	}, 0, $payload['user_id'] );
 }
 
 function ps_pen_paper_narration_request( $request ) {

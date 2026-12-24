@@ -34,7 +34,7 @@ function ps_pen_paper_render_rule_snapshot( $rules ) {
 function ps_pen_paper_render_event_details( $event, $scope = null ) {
 	if ( 'physics_executed' === $event['kind'] ) {
 		$physics = $event['physics'];
-		$runs = in_array( $physics['version'], array( 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 ), true ) ? array_column( $physics['sequence']['global_runs'], 'result' ) : array();
+		$runs = in_array( $physics['version'], array( 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 ), true ) ? array_column( $physics['sequence']['global_runs'], 'result' ) : array();
 		$runs[] = $physics['result'];
 		if ( isset( $physics['sequence']['chain_runs'] ) ) { $runs = array_merge( $runs, array_column( $physics['sequence']['chain_runs'], 'result' ) ); }
 		foreach ( $runs as $run ) {
@@ -242,11 +242,12 @@ function ps_pen_paper_render_event_details( $event, $scope = null ) {
 	<?php
 }
 
-function ps_pen_paper_render_journal( $campaign, $page_id = 0 ) {
-	$page = ps_pen_paper_frontend_id( 'pspp_log_page' );
+function ps_pen_paper_render_journal( $campaign, $page_id = 0, $base_url = null, $player_view = null, $log = null, $page = null ) {
+	if ( null === $page ) { $page = ps_pen_paper_frontend_id( 'pspp_log_page' ); }
 	$page = $page ? $page : 1;
-	$log = is_wp_error( $page ) ? $page : ps_pen_paper_get_events( $campaign, $page, ! ps_pen_paper_management_view( $page_id ) );
-	$base_url = $page_id ? ps_pen_paper_game_url( $page_id, $campaign->ID ) : ps_pen_paper_admin_url( $campaign->ID );
+	if ( null === $player_view ) { $player_view = ! ps_pen_paper_management_view( $page_id ); }
+	if ( null === $log ) { $log = is_wp_error( $page ) ? $page : ps_pen_paper_get_events( $campaign, $page, $player_view ); }
+	if ( null === $base_url ) { $base_url = $page_id ? ps_pen_paper_game_url( $page_id, $campaign->ID ) : ps_pen_paper_admin_url( $campaign->ID ); }
 	$labels = ps_pen_paper_event_labels();
 	$visibility_labels = ps_pen_paper_roll_visibility_labels();
 	?>
@@ -259,7 +260,7 @@ function ps_pen_paper_render_journal( $campaign, $page_id = 0 ) {
 	<?php else : ?>
 		<ol class="pspp-roll-log">
 			<?php foreach ( $log['events'] as $event ) : ?>
-				<li class="pspp-card">
+				<li class="pspp-card" data-journal-event-id="<?php echo esc_attr( $event['id'] ); ?>">
 					<p><strong><?php echo esc_html( $event['actor_name'] ); ?></strong> · <?php echo esc_html( $event['date'] ); ?><br>
 						<?php echo esc_html( 'owner' === $event['visibility'] ? __( 'Privat: Charakterbesitzer und Spielleiter', 'ps-pen-paper' ) : $visibility_labels[ $event['visibility'] ] ); ?></p>
 					<?php if ( 'roll' === $event['kind'] ) : ?>
@@ -280,6 +281,14 @@ function ps_pen_paper_render_journal( $campaign, $page_id = 0 ) {
 						<?php if ( $event['narration_response']['choice_id'] ) : ?><p><?php esc_html_e( 'Eine Auswahl wurde getroffen.', 'ps-pen-paper' ); ?></p><?php endif; ?>
 					<?php elseif ( 'narration_closed' === $event['kind'] ) : ?>
 						<p><strong><?php echo esc_html( $labels['narration_closed'] ); ?></strong></p>
+					<?php elseif ( 'table_action_requested' === $event['kind'] ) : ?>
+						<p><strong><?php echo esc_html( $labels['table_action_requested'] ); ?></strong></p>
+						<?php if ( isset( $event['table_action']['rule_name'] ) ) : ?><p><?php echo esc_html( $event['table_action']['rule_name'] ); ?></p><?php endif; ?>
+						<p><?php echo nl2br( esc_html( $event['table_action']['description'] ) ); ?></p>
+					<?php elseif ( 'table_action_decided' === $event['kind'] ) :
+						$action_statuses = array( 'executed' => __( 'Übernommen', 'ps-pen-paper' ),
+							'rejected' => __( 'Abgelehnt', 'ps-pen-paper' ), 'withdrawn' => __( 'Zurückgezogen', 'ps-pen-paper' ) ); ?>
+						<p><strong><?php echo esc_html( $labels['table_action_decided'] ); ?></strong> · <?php echo esc_html( $action_statuses[ $event['table_action']['status'] ] ); ?></p>
 					<?php else : ?>
 						<p><strong><?php echo esc_html( $labels[ $event['kind'] ] ); ?></strong></p>
 						<?php

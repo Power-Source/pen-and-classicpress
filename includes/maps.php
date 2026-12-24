@@ -38,7 +38,7 @@ function ps_pen_paper_validate_scene_snapshot( $value, $draft = false ) {
 		( array_key_exists( 'markers', $value ) && ! ps_pen_paper_valid_scene_markers( $value['markers'] ) ) ) {
 		return ps_pen_paper_scene_error();
 	}
-	$ids = array();
+	$ids = array(); $entities = array();
 	foreach ( $value['tokens'] as $token ) {
 		if ( ! is_array( $token ) || ! isset( $token['id'], $token['name'], $token['type'], $token['owner_id'], $token['x'], $token['y'], $token['color'] ) ||
 			! is_string( $token['id'] ) || ! wp_is_uuid( $token['id'] ) || isset( $ids[ $token['id'] ] ) ||
@@ -46,10 +46,16 @@ function ps_pen_paper_validate_scene_snapshot( $value, $draft = false ) {
 			! in_array( $token['type'], array( 'player', 'npc', 'object' ), true ) ||
 			! is_int( $token['owner_id'] ) || $token['owner_id'] < 0 || ! is_int( $token['x'] ) || ! is_int( $token['y'] ) ||
 			$token['x'] < 0 || $token['x'] > 10000 || $token['y'] < 0 || $token['y'] > 10000 ||
+			( array_key_exists( 'entity_id', $token ) && ( ! is_int( $token['entity_id'] ) || $token['entity_id'] < 1 ||
+				! in_array( $token['type'], array( 'player', 'npc' ), true ) || isset( $entities[ $token['entity_id'] ] ) ) ) ||
+			( array_key_exists( 'object', $token ) && ( 'object' !== $token['type'] || 0 !== $token['owner_id'] ||
+				! ps_pen_paper_valid_scene_object_inventory( $token['object'], $token['id'] ) ) ) ||
+			( array_key_exists( 'visible', $token ) && ! is_bool( $token['visible'] ) ) ||
 			! is_string( $token['color'] ) || ! preg_match( '/^#[a-f0-9]{6}$/iD', $token['color'] ) ) {
 			return ps_pen_paper_scene_error();
 		}
 		$ids[ $token['id'] ] = true;
+		if ( isset( $token['entity_id'] ) ) { $entities[ $token['entity_id'] ] = true; }
 	}
 	return true;
 }
@@ -111,6 +117,15 @@ function ps_pen_paper_scene_event( $campaign, $id, $before, $after, $kind, $new 
 	), $new );
 }
 
+function ps_pen_paper_scene_event_locked( $campaign, $id, $before, $after, $kind ) {
+	$rules = ps_pen_paper_get_rules( $campaign->ID );
+	if ( is_wp_error( $rules ) || ! isset( $rules['revision'] ) ) { return is_wp_error( $rules ) ? $rules : ps_pen_paper_scene_error(); }
+	return ps_pen_paper_write_document_event( (int) $campaign->ID, $id, '_pspp_scene', $before, $after, array(
+		'kind' => $kind, 'visibility' => 'gm', 'recipient_id' => 0,
+		'fields' => array(), 'rules_revision' => $rules['revision'],
+	), false );
+}
+
 function ps_pen_paper_save_scene( $campaign, $id, $input, $revision, $image_path = null ) {
 	return ps_pen_paper_scope_write( $campaign, function () use ( $campaign, $id, $input, $revision, $image_path ) {
 		return ps_pen_paper_save_scene_locked( $campaign, $id, $input, $revision, $image_path );
@@ -164,6 +179,7 @@ function ps_pen_paper_save_scene_locked( $campaign, $id, $input, $revision, $ima
 			}
 		}
 	}
+	$known_tokens = array_column( $draft['tokens'], null, 'id' );
 	$draft['tokens'] = array();
 	$members = ps_pen_paper_table_members( $campaign );
 	foreach ( isset( $input['tokens'] ) ? $input['tokens'] : array() as $token ) {
@@ -178,10 +194,30 @@ function ps_pen_paper_save_scene_locked( $campaign, $id, $input, $revision, $ima
 		if ( $token['owner_id'] && ! isset( $members[ $token['owner_id'] ] ) ) {
 			return new WP_Error( 'invalid_member', __( 'Marker dürfen nur aktuellen Rundenteilnehmern zugewiesen werden.', 'ps-pen-paper' ) );
 		}
-		$draft['tokens'][] = array(
+		$saved_token = array(
 			'id' => '' === $token['id'] ? wp_generate_uuid4() : $token['id'], 'name' => sanitize_text_field( $token['name'] ),
 			'type' => $token['type'], 'color' => $token['color'], 'owner_id' => $token['owner_id'], 'x' => $token['x'], 'y' => $token['y'],
 		);
+		$known = $known_tokens[ $saved_token['id'] ] ?? null;
+		if ( $known && isset( $known['entity_id'] ) ) {
+			if ( $known['type'] !== $saved_token['type'] || $known['owner_id'] !== $saved_token['owner_id'] ) {
+				return new WP_Error( 'invalid_scene', __( 'Eine verknüpfte Figur behält ihren Typ und ihre zugewiesene Person. Entferne sie von der Karte und füge sie bei Bedarf erneut hinzu.', 'ps-pen-paper' ) );
+			}
+			$saved_token['entity_id'] = $known['entity_id'];
+			$saved_token['visible'] = $known['visible'] ?? true;
+		}
+		if ( $known && isset( $known['object'] ) ) {
+			if ( 'object' !== $saved_token['type'] || 0 !== $saved_token['owner_id'] ) { return ps_pen_paper_scene_error(); }
+			$saved_token['object'] = $known['object'];
+			$saved_token['visible'] = $known['visible'] ?? true;
+		}
+		$draft['tokens'][] = $saved_token;
+	}
+	$remaining = array_column( $draft['tokens'], null, 'id' );
+	foreach ( $known_tokens as $token_id => $token ) {
+		if ( isset( $token['object'] ) && ! isset( $remaining[ $token_id ] ) ) {
+			return new WP_Error( 'object_not_removable', __( 'Ein Gegenstandsexemplar lässt sich nur am Tisch nach ausdrücklicher Bestätigung zusammen mit seinem Inhalt löschen.', 'ps-pen-paper' ) );
+		}
 	}
 	$valid = ps_pen_paper_validate_scene_snapshot( $draft, true );
 	if ( is_wp_error( $valid ) ) { return $valid; }
@@ -240,6 +276,44 @@ function ps_pen_paper_select_scene( $campaign, $id, $revision ) {
 	) );
 }
 
+function ps_pen_paper_map_placement_options( $campaign ) {
+	$round = ps_pen_paper_play_round( (int) $campaign->ID );
+	if ( is_wp_error( $round ) ) { return $round; }
+	$active = null;
+	if ( $round ) {
+		$active = array();
+		foreach ( $round['participants'] as $participant ) {
+			if ( $participant['active'] ) { $active[ $participant['character_id'] ] = true; }
+		}
+	}
+	$members = ps_pen_paper_table_members( $campaign );
+	$options = array();
+	foreach ( ps_pen_paper_get_characters( $campaign ) as $character ) {
+		if ( null !== $active && ! isset( $active[ $character->ID ] ) ) { continue; }
+		$state = ps_pen_paper_raw_character_state( (int) $character->ID );
+		if ( is_wp_error( $state ) ) { return $state; }
+		if ( ! $state['active'] || null !== $state['pending'] ) { continue; }
+		$owner = (int) $character->post_author;
+		$options[ $character->ID ] = array( 'id' => (int) $character->ID, 'name' => $state['active']['name'],
+			'type' => 'player', 'owner_id' => isset( $members[ $owner ] ) ? $owner : 0 );
+	}
+	$npcs = ps_pen_paper_npc_records( $campaign );
+	if ( is_wp_error( $npcs ) ) { return $npcs; }
+	foreach ( $npcs as $id => $state ) {
+		$options[ $id ] = array( 'id' => (int) $id, 'name' => $state['npc']['name'], 'type' => 'npc', 'owner_id' => 0 );
+	}
+	if ( ps_pen_paper_community_available() ) {
+		$items = ps_pen_paper_item_catalogue( $campaign );
+		if ( is_wp_error( $items ) ) { return $items; }
+		foreach ( $items as $id => $item ) {
+			$options[ $id ] = array( 'id' => (int) $id, 'name' => $item['item']['name'], 'type' => 'object', 'owner_id' => 0,
+				'kind' => $item['item']['kind'],
+				'instance' => array( 'source_id' => (int) $id, 'scope_id' => $item['scope_id'], 'revision' => $item['revision'], 'item' => $item['item'] ) );
+		}
+	}
+	return $options;
+}
+
 function ps_pen_paper_map_state( $campaign, $player_view = false ) {
 	if ( ! ps_pen_paper_can_access_site() || ! ps_pen_paper_can_view_campaign( $campaign ) ) { return new WP_Error( 'forbidden', __( 'Diese Karte ist für dich nicht verfügbar.', 'ps-pen-paper' ), array( 'status' => 403 ) ); }
 	$selection = ps_pen_paper_map_selection( $campaign );
@@ -256,14 +330,26 @@ function ps_pen_paper_map_state( $campaign, $player_view = false ) {
 	$scene['markers'] = $state['published']['markers'] ?? array();
 	$scene['can_ping'] = 'interactive' === $scene['mode'] && ( 'all' === $scene['ping_rights'] || ( 'gm' === $scene['ping_rights'] && ! $player_view && ps_pen_paper_can_manage_campaign( $campaign ) ) );
 	$scene['can_mark'] = 'interactive' === $scene['mode'] && ! $player_view && ps_pen_paper_can_manage_campaign( $campaign );
+	if ( $scene['can_mark'] ) {
+		$scene['placement_options'] = ps_pen_paper_map_placement_options( $campaign );
+		if ( is_wp_error( $scene['placement_options'] ) ) { return $scene['placement_options']; }
+		$scene['placement_options'] = array_values( array_map( static function ( $entry ) {
+			return array_intersect_key( $entry, array_flip( array( 'id', 'name', 'type', 'owner_id', 'kind' ) ) );
+		}, $scene['placement_options'] ) );
+	}
 	if ( 'interactive' !== $scene['mode'] ) { $scene['tokens'] = array(); $scene['markers'] = array(); $scene['grid'] = 0; }
 	if ( 'text' === $scene['mode'] ) { $scene['asset_id'] = 0; }
 	$scene['id'] = $selection['scene_id'];
 	$scene['revision'] = $state['revision'];
 	$scene['publication'] = $state['publication'];
 	$members = ps_pen_paper_table_members( $campaign );
+	$scene['tokens'] = array_values( array_filter( $scene['tokens'], static function ( $token ) use ( $scene ) {
+		return $scene['can_mark'] || ( $token['visible'] ?? true );
+	} ) );
 	foreach ( $scene['tokens'] as &$token ) {
-		$token = array_intersect_key( $token, array_flip( array( 'id', 'name', 'type', 'owner_id', 'x', 'y', 'color' ) ) );
+		$keys = array( 'id', 'name', 'type', 'owner_id', 'x', 'y', 'color', 'entity_id', 'visible' );
+		if ( $scene['can_mark'] ) { $keys[] = 'object'; }
+		$token = array_intersect_key( $token, array_flip( $keys ) );
 		$token['can_move'] = ( ! $player_view && ps_pen_paper_can_manage_campaign( $campaign ) ) || ( $token['owner_id'] === get_current_user_id() && isset( $members[ $token['owner_id'] ] ) );
 	}
 	unset( $token );
@@ -340,6 +426,86 @@ function ps_pen_paper_map_request( $request ) {
 				} ) :
 				ps_pen_paper_scene_event( $campaign, $scene['id'], $before, $after, 'map_moved' );
 			if ( is_wp_error( $result ) ) { return $result; }
+		} elseif ( in_array( $input['operation'], array( 'figure_add', 'figure_remove', 'figure_visibility' ), true ) ) {
+			if ( ! $scene['can_mark'] ) { return new WP_Error( 'forbidden', __( 'Nur die Spielleitung darf Figuren auf der Karte verwalten.', 'ps-pen-paper' ), array( 'status' => 403 ) ); }
+			$before = ps_pen_paper_get_scene( $campaign, $scene['id'] );
+			if ( is_wp_error( $before ) ) { return $before; }
+			if ( $before['revision'] !== $scene['revision'] ) { return new WP_Error( 'conflict', __( 'Die Karte wurde inzwischen geändert. Bitte versuche es erneut.', 'ps-pen-paper' ), array( 'status' => 409 ) ); }
+			$after = $before;
+			if ( 'figure_add' === $input['operation'] ) {
+				if ( ! is_int( $input['entity_id'] ?? null ) || ! is_bool( $input['visible'] ?? null ) ) { return ps_pen_paper_scene_error(); }
+				$options = ps_pen_paper_map_placement_options( $campaign );
+				if ( is_wp_error( $options ) ) { return $options; }
+				$entity = $options[ $input['entity_id'] ] ?? null;
+				if ( ! $entity ) { return new WP_Error( 'figure_unavailable', __( 'Diese Figur ist in der Runde nicht mehr verfügbar.', 'ps-pen-paper' ), array( 'status' => 409 ) ); }
+				foreach ( array( 'draft', 'published' ) as $slot ) {
+					foreach ( $after[ $slot ]['tokens'] as $token ) {
+						if ( 'object' !== $entity['type'] && ( $token['entity_id'] ?? 0 ) === $entity['id'] ) {
+							return new WP_Error( 'figure_already_placed', __( 'Diese Figur steht bereits auf der Karte oder im Szenenentwurf.', 'ps-pen-paper' ), array( 'status' => 409 ) );
+						}
+					}
+				}
+				$token = array( 'id' => wp_generate_uuid4(), 'name' => $entity['name'], 'type' => $entity['type'],
+					'owner_id' => $entity['owner_id'], 'x' => $input['x'], 'y' => $input['y'],
+					'color' => 'player' === $entity['type'] ? '#d6a858' : ( 'object' === $entity['type'] ? '#6d9c8b' : '#c76b73' ),
+					'visible' => $input['visible'] );
+				if ( 'object' === $entity['type'] ) {
+					$token['object'] = array( 'items' => array( $token['id'] => $entity['instance'] ), 'slots' => array() );
+				} else { $token['entity_id'] = $entity['id']; }
+				foreach ( array( 'x' => 'width', 'y' => 'height' ) as $axis => $dimension ) {
+					if ( $scene['grid'] && $scene['snap'] ) {
+						$token[ $axis ] = (int) max( 0, min( 10000, round( $token[ $axis ] * $scene[ $dimension ] / 10000 / $scene['grid'] ) * $scene['grid'] / $scene[ $dimension ] * 10000 ) );
+					}
+				}
+				$after['published']['tokens'][] = $token;
+				$after['draft']['tokens'][] = $token;
+			} else {
+				if ( ! is_string( $input['token_id'] ?? null ) || ! wp_is_uuid( $input['token_id'] ) ||
+					( 'figure_visibility' === $input['operation'] && ! is_bool( $input['visible'] ?? null ) ) ) { return ps_pen_paper_scene_error(); }
+				$found = false;
+				foreach ( array( 'published', 'draft' ) as $slot ) {
+					foreach ( $after[ $slot ]['tokens'] as $index => &$token ) {
+						if ( $token['id'] !== $input['token_id'] || ( ! isset( $token['entity_id'] ) && ! isset( $token['object'] ) ) ) { continue; }
+						if ( isset( $token['object'] ) && 'figure_remove' === $input['operation'] && true !== ( $input['confirm_delete'] ?? null ) ) {
+							return new WP_Error( 'confirmation_required', __( 'Bitte bestätige das Löschen des Gegenstandsexemplars und seines gesamten Inhalts.', 'ps-pen-paper' ), array( 'status' => 409 ) );
+						}
+						if ( 'published' === $slot ) { $found = true; }
+						if ( 'figure_remove' === $input['operation'] ) { unset( $after[ $slot ]['tokens'][ $index ] ); }
+						else { $token['visible'] = $input['visible']; }
+					}
+					unset( $token );
+					$after[ $slot ]['tokens'] = array_values( $after[ $slot ]['tokens'] );
+				}
+				if ( ! $found ) { return ps_pen_paper_scene_error(); }
+			}
+			if ( is_wp_error( ps_pen_paper_validate_scene_snapshot( $after['draft'], true ) ) ||
+				is_wp_error( ps_pen_paper_validate_scene_snapshot( $after['published'] ) ) ) {
+				return new WP_Error( 'map_full', __( 'Auf der Karte oder im Szenenentwurf ist kein Platz mehr für weitere Figuren.', 'ps-pen-paper' ), array( 'status' => 409 ) );
+			}
+			$after['revision']++;
+			$result = ps_pen_paper_scope_write( $campaign, function () use ( $campaign, $scene, $before, $after, $input, $player_view ) {
+				$current = ps_pen_paper_map_state( $campaign, $player_view );
+				if ( is_wp_error( $current ) ) { return $current; }
+				if ( ! $current['scene'] || ! $current['scene']['can_mark'] || $current['scene']['id'] !== $scene['id'] ||
+					$current['scene']['publication'] !== $scene['publication'] || $current['scene']['revision'] !== $scene['revision'] ) {
+					return new WP_Error( 'conflict', __( 'Die Karte oder deine Berechtigung wurde geändert. Bitte versuche es erneut.', 'ps-pen-paper' ), array( 'status' => 409 ) );
+				}
+				if ( 'figure_add' === $input['operation'] ) {
+					$options = ps_pen_paper_map_placement_options( $campaign );
+					if ( is_wp_error( $options ) ) { return $options; }
+					$placed = end( $after['published']['tokens'] );
+					$option = $options[ $input['entity_id'] ] ?? null;
+					if ( ! $option || $option['name'] !== $placed['name'] || $option['type'] !== $placed['type'] || $option['owner_id'] !== $placed['owner_id'] ||
+						( 'object' === $option['type'] && $option['instance'] !== $placed['object']['items'][ $placed['id'] ] ) ) {
+						return new WP_Error( 'figure_unavailable', __( 'Diese Figur wurde inzwischen geändert. Bitte wähle sie erneut.', 'ps-pen-paper' ), array( 'status' => 409 ) );
+					}
+				}
+				return ps_pen_paper_scene_event( $campaign, $scene['id'], $before, $after, 'map_moved' );
+			} );
+			if ( is_wp_error( $result ) ) { return $result; }
+		} elseif ( in_array( $input['operation'], array( 'object_content_add', 'object_content_delete', 'object_property_set' ), true ) ) {
+			$result = ps_pen_paper_map_object_change( $campaign, $scene, $input, $player_view );
+			if ( is_wp_error( $result ) ) { return $result; }
 		} elseif ( 'move' === $input['operation'] ) {
 			$before = ps_pen_paper_get_scene( $campaign, $scene['id'] );
 			if ( is_wp_error( $before ) ) { return $before; }
@@ -354,10 +520,18 @@ function ps_pen_paper_map_request( $request ) {
 				foreach ( array( 'x' => 'width', 'y' => 'height' ) as $axis => $dimension ) {
 					$token[ $axis ] = $scene['grid'] && $scene['snap'] ? (int) max( 0, min( 10000, round( $input[ $axis ] * $scene[ $dimension ] / 10000 / $scene['grid'] ) * $scene['grid'] / $scene[ $dimension ] * 10000 ) ) : $input[ $axis ];
 				}
+				$token_position = array( 'x' => $token['x'], 'y' => $token['y'] );
 				$found = true;
 			}
 			unset( $token );
 			if ( ! $found ) { return ps_pen_paper_scene_error(); }
+			foreach ( $after['draft']['tokens'] as &$draft_token ) {
+				if ( $draft_token['id'] === $input['token_id'] ) {
+					$draft_token['x'] = $token_position['x'];
+					$draft_token['y'] = $token_position['y'];
+				}
+			}
+			unset( $draft_token );
 			$after['revision']++;
 			$result = ps_pen_paper_scene_event( $campaign, $scene['id'], $before, $after, 'map_moved' );
 			if ( is_wp_error( $result ) ) { return $result; }
@@ -368,6 +542,73 @@ function ps_pen_paper_map_request( $request ) {
 	$response = rest_ensure_response( $state );
 	$response->header( 'Cache-Control', 'no-store, private' );
 	return $response;
+}
+
+function ps_pen_paper_map_object_change( $campaign, $scene, $input, $player_view ) {
+	if ( ! $scene['can_mark'] || ! is_string( $input['token_id'] ?? null ) || ! wp_is_uuid( $input['token_id'] ) ||
+		! is_string( $input['instance_id'] ?? null ) || ! wp_is_uuid( $input['instance_id'] ) ) {
+		return new WP_Error( 'forbidden', __( 'Nur die Spielleitung darf Gegenstände auf dieser Karte bearbeiten.', 'ps-pen-paper' ), array( 'status' => 403 ) );
+	}
+	return ps_pen_paper_scope_write( $campaign, static function () use ( $campaign, $scene, $input, $player_view ) {
+		$current = ps_pen_paper_map_state( $campaign, $player_view );
+		if ( is_wp_error( $current ) ) { return $current; }
+		if ( ! $current['scene'] || ! $current['scene']['can_mark'] || $current['scene']['id'] !== $scene['id'] ||
+			$current['scene']['revision'] !== $scene['revision'] || $current['scene']['publication'] !== $scene['publication'] ) {
+			return new WP_Error( 'conflict', __( 'Die Karte wurde inzwischen geändert. Bitte versuche es erneut.', 'ps-pen-paper' ), array( 'status' => 409 ) );
+		}
+		$before = ps_pen_paper_get_scene( $campaign, $scene['id'] );
+		if ( is_wp_error( $before ) ) { return $before; }
+		$published = array_column( $before['published']['tokens'], null, 'id' );
+		$draft = array_column( $before['draft']['tokens'], null, 'id' );
+		$id = $input['token_id']; $instance_id = $input['instance_id'];
+		if ( ! isset( $published[ $id ]['object'], $draft[ $id ]['object'] ) ||
+			$published[ $id ]['object'] !== $draft[ $id ]['object'] ||
+			! isset( $published[ $id ]['object']['items'][ $instance_id ] ) ) {
+			return new WP_Error( 'conflict', __( 'Der Gegenstand oder sein Szenenentwurf wurde geändert. Bitte prüfe die Szene erneut.', 'ps-pen-paper' ), array( 'status' => 409 ) );
+		}
+		$inventory = $published[ $id ]['object'];
+		if ( 'object_content_add' === $input['operation'] ) {
+			if ( ! is_int( $input['item_id'] ?? null ) || ! is_string( $input['slot'] ?? null ) ) { return ps_pen_paper_scene_error(); }
+			$options = ps_pen_paper_map_placement_options( $campaign );
+			if ( is_wp_error( $options ) ) { return $options; }
+			$item = $options[ $input['item_id'] ] ?? null;
+			if ( ! $item || 'object' !== $item['type'] || count( $inventory['items'] ) >= 100 ) { return ps_pen_paper_inventory_error(); }
+			$new_id = wp_generate_uuid4();
+			if ( isset( $inventory['items'][ $new_id ] ) ) { return ps_pen_paper_inventory_error(); }
+			$inventory['items'][ $new_id ] = $item['instance'];
+			$inventory = ps_pen_paper_inventory_move( $inventory, array( 'instance' => $new_id,
+				'destination' => $instance_id . ':' . $input['slot'] ), array() );
+			if ( is_wp_error( $inventory ) ) { return $inventory; }
+		} elseif ( 'object_content_delete' === $input['operation'] ) {
+			if ( $id === $instance_id || true !== ( $input['confirm_delete'] ?? null ) ) {
+				return new WP_Error( 'confirmation_required', __( 'Bitte bestätige das Löschen dieses Gegenstands und seines gesamten Inhalts.', 'ps-pen-paper' ), array( 'status' => 409 ) );
+			}
+			$remove = array( $instance_id => true );
+			do {
+				$count = count( $remove );
+				foreach ( $inventory['placements'] ?? array() as $child => $location ) {
+					if ( isset( $remove[ $location['container'] ] ) ) { $remove[ $child ] = true; }
+				}
+			} while ( count( $remove ) > $count );
+			foreach ( $remove as $child => $unused ) {
+				unset( $inventory['items'][ $child ], $inventory['placements'][ $child ] );
+			}
+			if ( empty( $inventory['placements'] ) ) { unset( $inventory['placements'] ); }
+		} else {
+			$property = $input['property'] ?? null; $value = $input['value'] ?? null;
+			if ( ! is_string( $property ) || ! is_string( $value ) ||
+				! array_key_exists( $property, $inventory['items'][ $instance_id ]['item']['properties'] ) ) { return ps_pen_paper_scene_error(); }
+			$inventory['items'][ $instance_id ]['item']['properties'][ $property ] = sanitize_text_field( $value );
+		}
+		if ( ! ps_pen_paper_valid_scene_object_inventory( $inventory, $id ) ) { return ps_pen_paper_inventory_error(); }
+		$after = $before;
+		foreach ( array( 'published', 'draft' ) as $slot ) {
+			foreach ( $after[ $slot ]['tokens'] as &$token ) { if ( $token['id'] === $id ) { $token['object'] = $inventory; } }
+			unset( $token );
+		}
+		$after['revision']++;
+		return ps_pen_paper_scene_event( $campaign, $scene['id'], $before, $after, 'map_moved' );
+	} );
 }
 
 function ps_pen_paper_map_image_request( $request ) {

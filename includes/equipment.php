@@ -631,7 +631,16 @@ function ps_pen_paper_validate_gear_state( $state ) {
 		}
 		if ( array_key_exists( 'placements', $snapshot ) && ! ps_pen_paper_valid_inventory_placements( $snapshot ) ) { return ps_pen_paper_inventory_error(); }
 	}
-	if ( array_key_exists( 'uses', $state ) && ! ps_pen_paper_validate_item_uses( $state['uses'] ) ) { return ps_pen_paper_equipment_error( 'invalid_item_uses' ); }
+	if ( array_key_exists( 'uses', $state ) ) {
+		$resource_error = null;
+		if ( ! ps_pen_paper_validate_item_uses( $state['uses'], $resource_error ) ) {
+			if ( is_wp_error( $resource_error ) ) {
+				return new WP_Error( 'physics_receipt_unavailable', __( 'Ein gespeicherter Physikbeleg konnte wegen fehlender Zeit oder fehlendem Arbeitsspeicher nicht geprüft werden. Bitte versuche es erneut oder informiere die Administration.', 'ps-pen-paper' ),
+					array( 'status' => 503, 'reason' => $resource_error->get_error_data()['reason'] ) );
+			}
+			return ps_pen_paper_equipment_error( 'invalid_item_uses' );
+		}
+	}
 	foreach ( $state['uses']['pending'] ?? array() as $uuid => $request ) {
 		if ( ! isset( $state['active']['items'][ $uuid ]['item']['use_rule'] ) || isset( $state['uses']['receipts'][ $uuid ] ) ) { return ps_pen_paper_equipment_error( 'invalid_item_uses' ); }
 		if ( 'game' === $request['context'] ? $request['condition'] !== $state['active']['items'][ $uuid ]['item']['use_rule']['condition'] : 'approval' !== $request['condition'] ) { return ps_pen_paper_equipment_error( 'invalid_item_uses' ); }

@@ -342,7 +342,7 @@ function ps_pen_paper_with_item_character_locks( $scope, $characters, $callback 
 	return ps_pen_paper_with_character_locks( $ids, function () use ( $lock_scopes ) { return $lock_scopes( 0 ); } );
 }
 
-function ps_pen_paper_validate_item_uses( $uses ) {
+function ps_pen_paper_validate_item_uses( $uses, &$resource_error = null ) {
 	if ( ! is_array( $uses ) || array_keys( $uses ) !== array( 'pending', 'effects', 'receipts' ) ) { return false; }
 	foreach ( $uses as $rows ) { if ( ! is_array( $rows ) || count( $rows ) > 1000 ) { return false; } }
 	foreach ( $uses['pending'] as $uuid => $request ) {
@@ -388,7 +388,7 @@ function ps_pen_paper_validate_item_uses( $uses ) {
 				'before' => array( 'revision' => 0 ), 'after' => array( 'revision' => 0 ),
 				'fields' => array(), 'rules_revision' => $physics['rules']['revision'] ?? null, 'physics' => $physics );
 			if ( 'applied' !== $receipt['outcome'] ||
-				! ps_pen_paper_valid_physics_execution_event( $event ) ) { return false; }
+				! ps_pen_paper_valid_physics_execution_event( $event, $resource_error ) ) { return false; }
 		}
 		if ( array_key_exists( 'result', $receipt ) ) {
 			$result = $receipt['result'];

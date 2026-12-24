@@ -14,7 +14,23 @@
 .pspp-game .pspp-map-heading h2 { margin: 8px 0; font-size: clamp(24px, 3vw, 40px); overflow-wrap: anywhere; }
 .pspp-map-heading p { max-width: 85ch; }
 .pspp-map-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 16px; }
-.pspp-map-tools span { flex: 1 1 180px; font-size: 13px; overflow-wrap: anywhere; }
+.pspp-map-tools [data-map-selection] { font-size: 13px; overflow-wrap: anywhere; }
+.pspp-map-tools button { display: inline-flex; align-items: center; gap: .3rem; }
+.pspp-map-tools button svg { width: 18px; height: 18px; flex: none; }
+.pspp-map-tools[hidden], .pspp-map-tools [hidden] { display: none; }
+.pspp-map-figures { position: relative; }
+.pspp-map-figures summary { display: flex; flex-direction: column; align-items: center; padding: 2px 8px; cursor: pointer; font-size: 10px; list-style: none; }
+.pspp-map-figures summary svg { width: 18px; height: 18px; }
+.pspp-map-figure-panel { position: absolute; z-index: 5; top: 100%; left: 0; width: min(320px, 80vw); max-height: 45vh; overflow: auto; padding: 12px; background: var(--pspp-surface); border: 1px solid var(--pspp-border); box-shadow: 0 5px 16px #0005; }
+.pspp-map-figure-panel p { margin: 0 0 8px; font-size: 13px; }
+.pspp-map-figure-panel [data-map-figure-list] { display: grid; gap: 4px; margin-block: 8px; }
+.pspp-map-figure-panel[data-map-object-info] section { display: grid; gap: 8px; padding: 8px; border-inline-start: 2px solid var(--pspp-border); }
+.pspp-map-figure-panel[data-map-object-info] form { display: flex; flex-wrap: wrap; align-items: end; gap: 6px; margin: 0; }
+.pspp-map-figure-panel[data-map-object-info] label { display: grid; gap: 3px; flex: 1 1 140px; min-width: 0; }
+.pspp-map-figure-panel[data-map-object-info] input,
+.pspp-map-figure-panel[data-map-object-info] select { max-width: 100%; }
+.pspp-game .pspp-table-ready .pspp-map-figure-panel button { flex-direction: row; justify-content: flex-start; font-size: 13px; }
+.pspp-map [data-map-tokens] .is-hidden-figure { opacity: .48; }
 .pspp-map-viewport { height: clamp(320px, 65svh, 800px); overflow: hidden; background: radial-gradient(ellipse at center, #253641, #101b22); border-block: 1px solid var(--pspp-border); }
 .pspp-map-viewport svg { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; cursor: grab; }
 .pspp-map-viewport svg:active { cursor: grabbing; }
@@ -40,49 +56,65 @@
 .pspp-map-token-row button { align-self: end; }
 .pspp-game .pspp-table-ready .pspp-scene.pspp-has-map {
 	position: relative;
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	justify-content: flex-start;
+	gap: 0;
 	height: 100%;
 	min-height: 0;
+	overflow: hidden;
 }
-.pspp-table-ready .pspp-map { height: 100%; background: var(--pspp-background); }
-.pspp-table-ready .pspp-map-viewport { height: 100%; border: 0; }
+.pspp-table-ready .pspp-map { display: flex; flex: 0 0 70%; flex-direction: column; min-height: 0; background: var(--pspp-background); }
+.pspp-table-ready .pspp-map[hidden] { display: none; }
+.pspp-table-ready .pspp-map-viewport { flex: 1 1 auto; min-height: 80px; height: auto; border: 0; }
 .pspp-table-ready .pspp-map-heading {
-	position: absolute;
-	z-index: 2;
-	top: 16px;
-	inset-inline-start: 16px;
-	width: min(440px, 65%);
-	max-height: 40%;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0 10px;
+	flex: none;
+	max-height: 12rem;
 	overflow: auto;
-	padding: 14px 18px;
-	border-radius: 10px;
-	box-shadow: 0 4px 18px #0005;
+	padding: 8px 16px;
 }
-.pspp-game .pspp-table-ready .pspp-map-heading h2 { font-size: clamp(20px, 2vw, 28px); }
+.pspp-game .pspp-table-ready .pspp-map-heading h2 { display: inline; margin: 0; font-size: 17px; }
+.pspp-table-ready .pspp-map-heading .pspp-eyebrow { margin-inline-end: .6rem; }
+.pspp-table-ready .pspp-map-description { margin-inline-start: auto; }
+.pspp-table-ready .pspp-map-description summary { cursor: pointer; font-size: 13px; }
 .pspp-table-ready .pspp-map-heading p { margin: 8px 0 0; font-size: 14px; }
 .pspp-table-ready .pspp-map-tools,
 .pspp-table-ready .pspp-map-movement,
 .pspp-table-ready .pspp-map-help,
 .pspp-table-ready .pspp-map [data-map-feedback]:not(:empty) {
-	position: absolute;
-	z-index: 2;
+	flex: none;
 	margin: 0;
 	padding: 6px 10px;
-	border-radius: 8px;
 	background: var(--pspp-surface);
-	box-shadow: 0 4px 18px #0004;
 }
-.pspp-table-ready .pspp-map-tools { bottom: 16px; inset-inline-start: 16px; max-width: calc(100% - 32px); }
-.pspp-table-ready .pspp-map-movement { top: 16px; inset-inline-end: 16px; max-width: 30%; }
-.pspp-table-ready .pspp-map-help { top: 68px; inset-inline-end: 16px; max-width: min(320px, 30%); }
+.pspp-table-ready .pspp-map-tools { gap: 4px; }
+.pspp-game .pspp-table-ready .pspp-map-tools button {
+	display: inline-flex;
+	flex-direction: column;
+	justify-content: center;
+	gap: 1px;
+	min-height: 38px;
+	padding: 2px 8px;
+	border: 0;
+	background: transparent;
+	color: var(--pspp-text);
+	font-size: 10px;
+	line-height: 1.1;
+}
+.pspp-game .pspp-table-ready .pspp-map-tools button:hover,
+.pspp-game .pspp-table-ready .pspp-map-tools button[aria-pressed="true"] { background: var(--pspp-background); }
+.pspp-table-ready .pspp-map-assistance { display: flex; flex: 0 1 auto; flex-wrap: wrap; max-height: 8rem; overflow: auto; background: var(--pspp-surface); }
+.pspp-table-ready .pspp-map [data-map-feedback]:empty { display: none; }
 .pspp-table-ready .pspp-map-movement summary,
 .pspp-table-ready .pspp-map-help summary { cursor: pointer; }
-.pspp-table-ready .pspp-map [data-map-feedback]:not(:empty) { bottom: 76px; inset-inline-end: 16px; }
 @media (max-width: 760px) {
-	.pspp-table-ready .pspp-map-heading { top: 8px; inset-inline-start: 8px; width: calc(100% - 16px); max-height: 32%; }
+	.pspp-table-ready .pspp-map-tools button { padding: .3rem .4rem; }
 	.pspp-table-ready .pspp-map-heading p { font-size: 13px; }
-	.pspp-table-ready .pspp-map-tools { bottom: 8px; inset-inline-start: 8px; }
-	.pspp-table-ready .pspp-map-movement { top: auto; bottom: 76px; inset-inline-end: 8px; max-width: 50%; }
-	.pspp-table-ready .pspp-map-help { top: auto; bottom: 120px; inset-inline-end: 8px; max-width: 60%; }
 }
 #pspp-story > form { margin-block: 20px; }
 #pspp-story > form > label { display: block; margin-block: 12px; }

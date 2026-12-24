@@ -25,7 +25,7 @@ function ps_pen_paper_is_frontend_page() {
 }
 
 function ps_pen_paper_page_templates( $templates ) {
-	$templates['pspp-game'] = __( 'PS Pen & Desktop – Spielbereich', 'ps-pen-paper' );
+	$templates['pspp-game'] = __( 'Pen & Desktop – Vollbild', 'ps-pen-paper' );
 	return $templates;
 }
 
@@ -288,7 +288,8 @@ function ps_pen_paper_frontend_shortcode() {
 	require_once ABSPATH . 'wp-admin/includes/template.php';
 	ob_start();
 	?>
-	<div class="pspp-game<?php echo $campaign ? ' pspp-workspace' : ''; ?>" style="<?php echo esc_attr( ps_pen_paper_style_variables( $style['colors'] ) ); ?>">
+	<?php echo ps_pen_paper_style_markup( $style, $style_scope ); ?>
+	<div class="pspp-game<?php echo $campaign ? ' pspp-workspace' : ''; ?>" style="<?php echo esc_attr( ps_pen_paper_style_variables( $style['colors'] ) ); ?>" data-pspp-style-scope="<?php echo esc_attr( $style_scope ); ?>">
 		<?php ps_pen_paper_render_workspace_navigation( $page_id, $campaign, $round ); ?>
 		<?php if ( ! $campaign ) : ?>
 			<?php ps_pen_paper_render_notice(); ?>

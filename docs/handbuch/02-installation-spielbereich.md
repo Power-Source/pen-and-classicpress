@@ -11,11 +11,25 @@
 1. Plugin auf der gewünschten Website aktivieren. In einem Netzwerk auf die
    richtige Unterwebsite achten.
 2. Eine normale Seite anlegen und genau einmal `[ps_pen_paper]` einfügen.
-3. Optional die Seitenvorlage **„PS Pen & Desktop – Spielbereich“** auswählen,
-   wenn kein Theme-Layout verwendet werden soll.
+3. Standardmäßig erscheint der Spielbereich im normalen Inhaltsbereich des
+   Theme-Seitenlayouts. Optional im Seiteneditor die Vorlage
+   **„Pen & Desktop – Vollbild“** auswählen, wenn der Spielbereich unabhängig
+   vom Theme als Vollbild laufen soll.
 4. Die Seite veröffentlichen und angemeldet öffnen.
 5. Bei Seiten-Caches oder CDNs die Seite **einschließlich ihrer
    Abfrageparameter vom Caching ausschließen**.
+
+### Seitenlayout auswählen
+
+Die Auswahl findest du im Seiteneditor unter **Seitenattribute → Vorlagen**:
+
+- **Standardvorlage** zeigt den Spielbereich im normalen Inhaltsbereich des
+  aktiven Themes.
+- **Pen & Desktop – Vollbild** verwendet stattdessen das eigenständige
+  Vollbildlayout des Plugins.
+
+Die Einstellung gilt nur für die jeweilige Spielbereich-Seite. Sie verändert
+weder die Kampagne noch den Spielstand.
 
 Auf unserer Entwicklungswebsite besteht der
 [Spielbereich](http://ps-dev.local/pen-paper/spielbereich/) bereits.

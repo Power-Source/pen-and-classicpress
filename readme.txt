@@ -28,7 +28,7 @@ Funktionen umfassen:
 * Spieltisch mit optionaler Karte, Gruppenmarkierungen und interaktiven Erzählungen.
 * Freigaben und getrennte Verwaltungsansichten für Spielleitung und Spieler.
 * Spielrunden, Solo- und Gruppenabenteuer sowie optionale Wirtschaft und Handel.
-* Frontend-Spielbereich, der unabhängig vom verwendeten Theme nutzbar ist.
+* Frontend-Spielbereich im Theme-Seitenlayout oder optional als Plugin-Vollbild.
 
 Wirtschaft, Inventar, Handel und bestimmte Profilfunktionen benötigen das optionale Plugin PS Community. Ohne diese Integration bleiben die übrigen Kampagnen- und Spielwerkzeuge verfügbar.
 
@@ -42,7 +42,7 @@ Automatische Kämpfe sind nicht enthalten. Das Plugin ist ein Baukasten und lief
 
 1. Das Plugin-Verzeichnis `pen-and-classicpress` in das Verzeichnis `/wp-content/plugins/` hochladen oder das Plugin-ZIP über die Plugin-Verwaltung installieren.
 2. PS Pen & Desktop in der Plugin-Verwaltung aktivieren.
-3. Eine Seite mit dem Shortcode `[ps_pen_paper]` als Spielbereich veröffentlichen.
+3. Eine Seite mit dem Shortcode `[ps_pen_paper]` als Spielbereich veröffentlichen. Standardmäßig wird das Theme-Seitenlayout verwendet; für Plugin-Vollbild im Seiteneditor die Vorlage „Pen & Desktop – Vollbild“ auswählen.
 4. Berechtigungen, Universen und Kampagnen in der Plugin-Verwaltung einrichten.
 
 Für optionale Freundes-, Profil-, Inventar-, Wirtschafts- und Handelsintegrationen PS Community installieren und die jeweils benötigten Module aktivieren.

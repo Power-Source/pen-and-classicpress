@@ -172,7 +172,7 @@ function ps_pen_paper_render_settings_directory( $page_id = 0 ) {
 						<?php ps_pen_paper_render_universe_time( $group['universe'], $group['document'], $page_id ); ?>
 					</details>
 				</details>
-				<details class="pspp-fold" <?php if ( $open_universe === (int) $universe_id && 'style' === $panel ) { echo 'open'; } ?>><summary><?php esc_html_e( 'UI-Farben des Universums (optional)', 'ps-pen-paper' ); ?></summary>
+				<details class="pspp-fold" <?php if ( $open_universe === (int) $universe_id && 'style' === $panel ) { echo 'open'; } ?>><summary><?php esc_html_e( 'Universumsdesign', 'ps-pen-paper' ); ?></summary>
 					<?php ps_pen_paper_render_style_settings( $group['universe'], $page_id ); ?>
 				</details>
 				<details class="pspp-fold" <?php if ( $open_universe === (int) $universe_id && in_array( $panel, array( 'characters', 'conditions' ), true ) ) { echo 'open'; } ?>><summary><?php esc_html_e( 'Charaktervorgaben, Einladungen und Porträts', 'ps-pen-paper' ); ?></summary>

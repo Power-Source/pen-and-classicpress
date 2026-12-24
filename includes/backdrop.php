@@ -69,9 +69,9 @@ function ps_pen_paper_render_image_view_fields( $view = null, $image = '' ) {
 }
 
 function ps_pen_paper_save_backdrop_view( $campaign_id, $revision, $view ) {
-	$campaign = ps_pen_paper_get_campaign( $campaign_id );
-	if ( ! ps_pen_paper_can_access_site() || ! ps_pen_paper_can_manage_campaign( $campaign ) ) { return new WP_Error( 'forbidden', __( 'Nur die Spielleitung darf den Hintergrund ändern.', 'ps-pen-paper' ) ); }
-	return ps_pen_paper_scope_write( $campaign, function () use ( $campaign_id, $revision, $view ) {
+	$scope = ps_pen_paper_get_character_scope( $campaign_id );
+	if ( ! ps_pen_paper_can_access_site() || ! $scope || ! ps_pen_paper_can_manage_character_scope( $scope ) ) { return new WP_Error( 'forbidden', __( 'Nur die zuständige Spielleitung darf den Hintergrund ändern.', 'ps-pen-paper' ) ); }
+	return ps_pen_paper_scope_write( $scope, function () use ( $campaign_id, $revision, $view ) {
 		$before = ps_pen_paper_get_backdrop( $campaign_id );
 		if ( is_wp_error( $before ) ) { return $before; }
 		if ( ! is_string( $revision ) || (string) $before['revision'] !== $revision || ! ps_pen_paper_valid_image_view( $view ) || ! $before['asset_id'] ) {
@@ -83,15 +83,30 @@ function ps_pen_paper_save_backdrop_view( $campaign_id, $revision, $view ) {
 	} );
 }
 
+function ps_pen_paper_effective_backdrop( $campaign ) {
+	if ( ! $campaign || 'pspp_campaign' !== $campaign->post_type ) { return new WP_Error( 'invalid_backdrop', __( 'Die Kampagne für diesen Hintergrund ist nicht verfügbar.', 'ps-pen-paper' ) ); }
+	$local = ps_pen_paper_get_backdrop( $campaign->ID );
+	if ( is_wp_error( $local ) ) { return $local; }
+	if ( $local['asset_id'] ) { return array( 'scope' => $campaign, 'state' => $local, 'inherited' => false ); }
+	$link = ps_pen_paper_get_universe_link( $campaign->ID );
+	if ( is_wp_error( $link ) ) { return $link; }
+	if ( ! $link['universe_id'] ) { return array( 'scope' => $campaign, 'state' => $local, 'inherited' => false ); }
+	$universe = ps_pen_paper_get_universe( $link['universe_id'] );
+	if ( ! $universe ) { return new WP_Error( 'invalid_backdrop', __( 'Das Universum für diesen Hintergrund ist nicht verfügbar.', 'ps-pen-paper' ) ); }
+	$inherited = ps_pen_paper_get_backdrop( $universe->ID );
+	if ( is_wp_error( $inherited ) ) { return $inherited; }
+	return $inherited['asset_id']
+		? array( 'scope' => $universe, 'state' => $inherited, 'inherited' => true )
+		: array( 'scope' => $campaign, 'state' => $local, 'inherited' => false );
+}
+
 function ps_pen_paper_backdrop_image( $campaign ) {
 	if ( ! ps_pen_paper_can_view_campaign( $campaign ) || ! current_user_can( 'read' ) ) {
 		return new WP_Error( 'forbidden', __( 'Du darfst diesen Hintergrund nicht ansehen.', 'ps-pen-paper' ) );
 	}
-	$state = ps_pen_paper_get_backdrop( $campaign->ID );
-	if ( is_wp_error( $state ) || ! $state['asset_id'] ) {
-		return is_wp_error( $state ) ? $state : '';
-	}
-	return ps_pen_paper_private_image( $campaign, $state['asset_id'] );
+	$backdrop = ps_pen_paper_effective_backdrop( $campaign );
+	if ( is_wp_error( $backdrop ) || ! $backdrop['state']['asset_id'] ) { return is_wp_error( $backdrop ) ? $backdrop : ''; }
+	return ps_pen_paper_private_image_data( $backdrop['scope'], $backdrop['state']['asset_id'] );
 }
 
 function ps_pen_paper_private_image( $campaign, $asset_id ) {
@@ -108,7 +123,7 @@ function ps_pen_paper_private_image_data( $campaign, $asset_id ) {
 		metadata_exists( 'post', $asset_id, '_pspp_handout_asset' ) ||
 		! in_array( $asset->post_mime_type, array( 'image/png', 'image/jpeg', 'image/webp' ), true ) ||
 		! preg_match( '/^[A-Za-z0-9+\/]+=*$/D', $asset->post_content ) ) {
-		return new WP_Error( 'invalid_backdrop', __( 'Der Hintergrund ist nicht mehr verfügbar. Bitte lade ihn in den Rundeneinstellungen erneut hoch.', 'ps-pen-paper' ) );
+		return new WP_Error( 'invalid_backdrop', __( 'Der Hintergrund ist nicht mehr verfügbar. Bitte lade ihn in den Gestaltungseinstellungen erneut hoch.', 'ps-pen-paper' ) );
 	}
 	return 'data:' . $asset->post_mime_type . ';base64,' . $asset->post_content;
 }
@@ -189,9 +204,9 @@ function ps_pen_paper_store_private_image( $campaign_id, $path, $character_id = 
 }
 
 function ps_pen_paper_save_backdrop( $campaign_id, $path, $revision ) {
-	$campaign = ps_pen_paper_get_campaign( $campaign_id );
-	if ( ! current_user_can( 'read' ) || ! $campaign || ! ps_pen_paper_can_manage_campaign( $campaign ) ) {
-		return new WP_Error( 'forbidden', __( 'Nur die Spielleitung darf den Hintergrund ändern.', 'ps-pen-paper' ) );
+	$scope = ps_pen_paper_get_character_scope( $campaign_id );
+	if ( ! current_user_can( 'read' ) || ! $scope || ! ps_pen_paper_can_manage_character_scope( $scope ) ) {
+		return new WP_Error( 'forbidden', __( 'Nur die zuständige Spielleitung darf den Hintergrund ändern.', 'ps-pen-paper' ) );
 	}
 	$previous = ps_pen_paper_get_backdrop( $campaign_id );
 	if ( is_wp_error( $previous ) ) {
@@ -202,7 +217,7 @@ function ps_pen_paper_save_backdrop( $campaign_id, $path, $revision ) {
 	}
 	$asset_id = 0;
 	if ( null !== $path ) {
-		$asset_id = ps_pen_paper_store_private_image( $campaign_id, $path );
+		$asset_id = ps_pen_paper_store_private_image( $scope->ID, $path );
 		if ( is_wp_error( $asset_id ) ) { return $asset_id; }
 	}
 	$after = array( 'revision' => $previous['revision'] + 1, 'asset_id' => $asset_id );
@@ -217,11 +232,77 @@ function ps_pen_paper_save_backdrop( $campaign_id, $path, $revision ) {
 	}
 	if ( $previous['asset_id'] ) {
 		$old = ps_pen_paper_record_post( $previous['asset_id'] );
-		if ( $old && ( 'pspp_asset' !== $old->post_type || (int) $old->post_parent !== (int) $campaign_id || ! wp_delete_post( $old->ID, true ) ) ) {
+		if ( $old && ( 'pspp_asset' !== $old->post_type || (int) $old->post_parent !== (int) $scope->ID || ! wp_delete_post( $old->ID, true ) ) ) {
 			return new WP_Error( 'cleanup_failed', __( 'Der neue Hintergrund ist gespeichert, aber der alte konnte nicht entfernt werden. Bitte informiere den Administrator.', 'ps-pen-paper' ) );
 		}
 	}
 	return $after;
+}
+
+function ps_pen_paper_render_universe_backdrop_settings( $universe, $page_id = 0 ) {
+	if ( ! $universe || ! ps_pen_paper_can_manage_universe( $universe ) ) { return; }
+	$state = ps_pen_paper_get_backdrop( $universe->ID );
+	if ( is_wp_error( $state ) ) { echo '<p role="alert">' . esc_html( $state->get_error_message() ) . '</p>'; return; }
+	$section_id = 'pspp-universe-backdrop-' . (int) $universe->ID;
+	$file_id = $section_id . '-file';
+	?>
+	<section class="pspp-settings-section" id="<?php echo esc_attr( $section_id ); ?>">
+		<h3><?php esc_html_e( 'Universumshintergrund', 'ps-pen-paper' ); ?></h3>
+		<p><?php esc_html_e( 'Kampagnen dieses Universums übernehmen das Bild, sofern sie keinen eigenen Spieltischhintergrund haben. Kampagnenbilder haben Vorrang.', 'ps-pen-paper' ); ?></p>
+		<?php ps_pen_paper_form_start( 'save_universe_backdrop', 'pspp_universe_' . $universe->ID, $universe->ID, $page_id, true ); ?>
+			<input type="hidden" name="settings_revision" value="<?php echo esc_attr( $state['revision'] ); ?>">
+			<input type="hidden" name="MAX_FILE_SIZE" value="<?php echo esc_attr( 2 * MB_IN_BYTES ); ?>">
+			<label for="<?php echo esc_attr( $file_id ); ?>"><?php esc_html_e( 'PNG, JPEG oder WebP · höchstens 2 MiB und 3000 × 3000 Pixel', 'ps-pen-paper' ); ?></label>
+			<input id="<?php echo esc_attr( $file_id ); ?>" type="file" name="backdrop" accept="image/png,image/jpeg,image/webp">
+			<p>
+				<button type="submit" name="backdrop_action" value="upload"><?php esc_html_e( 'Universumshintergrund speichern', 'ps-pen-paper' ); ?></button>
+				<?php if ( $state['asset_id'] ) : ?><button type="submit" name="backdrop_action" value="remove"><?php esc_html_e( 'Universumshintergrund entfernen', 'ps-pen-paper' ); ?></button><?php endif; ?>
+			</p>
+		</form>
+		<?php if ( $state['asset_id'] ) :
+			$preview = ps_pen_paper_private_image_data( $universe, $state['asset_id'] );
+			if ( is_wp_error( $preview ) ) : ?>
+				<p role="alert"><?php echo esc_html( $preview->get_error_message() ); ?></p>
+			<?php else :
+				ps_pen_paper_form_start( 'save_universe_backdrop', 'pspp_universe_' . $universe->ID, $universe->ID, $page_id ); ?>
+				<input type="hidden" name="settings_revision" value="<?php echo esc_attr( $state['revision'] ); ?>">
+				<?php ps_pen_paper_render_image_view_fields( $state['view'] ?? null, $preview ); ?>
+				<button type="submit" name="backdrop_action" value="view"><?php esc_html_e( 'Bildausschnitt speichern', 'ps-pen-paper' ); ?></button>
+			</form>
+			<?php endif; ?>
+		<?php endif; ?>
+	</section>
+	<?php
+}
+
+function ps_pen_paper_handle_universe_backdrop_action() {
+	$id = ps_pen_paper_posted_id( 'campaign_id' );
+	$page_id = ps_pen_paper_posted_id( 'pspp_frontend_page' );
+	$universe = ps_pen_paper_get_universe( $id );
+	if ( ! $universe || ! ps_pen_paper_can_manage_universe( $universe ) ||
+		( isset( $_POST['pspp_frontend_page'] ) && ! ps_pen_paper_frontend_page( $page_id ) ) ) {
+		ps_pen_paper_fail( __( 'Diese Universumsverwaltung ist nicht verfügbar.', 'ps-pen-paper' ) );
+	}
+	check_admin_referer( 'pspp_universe_' . $id );
+	$mode = ps_pen_paper_posted_text( 'backdrop_action' );
+	$revision = ps_pen_paper_posted_text( 'settings_revision' );
+	if ( 'view' === $mode ) {
+		$view = ps_pen_paper_posted_image_view();
+		$result = is_wp_error( $view ) ? $view : ps_pen_paper_save_backdrop_view( $id, $revision, $view );
+	} elseif ( in_array( $mode, array( 'upload', 'remove' ), true ) ) {
+		$file = isset( $_FILES['backdrop'] ) ? $_FILES['backdrop'] : null;
+		if ( 'upload' === $mode && ( ! is_array( $file ) || ! isset( $file['error'], $file['tmp_name'] ) ||
+			UPLOAD_ERR_OK !== $file['error'] || ! is_string( $file['tmp_name'] ) || ! is_uploaded_file( $file['tmp_name'] ) ) ) {
+			ps_pen_paper_fail( __( 'Das Bild wurde nicht vollständig hochgeladen. Bitte prüfe die Dateigröße und wähle es erneut aus.', 'ps-pen-paper' ) );
+		}
+		$result = ps_pen_paper_save_backdrop( $id, 'remove' === $mode ? null : $file['tmp_name'], $revision );
+	} else {
+		ps_pen_paper_fail( __( 'Die Hintergrundaktion ist ungültig.', 'ps-pen-paper' ) );
+	}
+	if ( is_wp_error( $result ) ) { ps_pen_paper_fail( $result->get_error_message() ); }
+	$return_url = $page_id ? ps_pen_paper_settings_return_url( $id, $page_id, 'style' ) : '';
+	wp_safe_redirect( add_query_arg( 'pspp_notice', 'style_saved', $return_url ?: ps_pen_paper_dashboard_url( 'universes', $page_id ) ) );
+	exit;
 }
 
 function ps_pen_paper_delete_campaign_assets( $post_id, $post ) {

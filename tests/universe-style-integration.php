@@ -12,6 +12,7 @@ ps_pen_paper_register_universe_type();
 $original_user = get_current_user_id();
 $users = array();
 $posts = array();
+$temp_image = '';
 $check = function ( $condition, $message ) { if ( ! $condition ) { throw new RuntimeException( $message ); } };
 try {
 	foreach ( array( 'gm', 'outsider' ) as $role ) {
@@ -21,7 +22,7 @@ try {
 	}
 	wp_set_current_user( $users['gm'] );
 	foreach ( array( 'pspp_universe', 'pspp_universe', 'pspp_campaign' ) as $type ) {
-		$id = wp_insert_post( array( 'post_type' => $type, 'post_status' => 'private', 'post_author' => $users['gm'], 'post_title' => 'Universe style fixture' ), true );
+		$id = wp_insert_post( array( 'post_type' => $type, 'post_status' => 'private', 'post_author' => $users['gm'], 'post_title' => 'PS Pen & Paper Universe' ), true );
 		$check( is_int( $id ) && $id > 0, 'Style scope fixture failed.' );
 		$posts[] = $id;
 		if ( 'pspp_universe' === $type ) { update_post_meta( $id, '_pspp_universe', array( 'revision' => 1, 'name' => 'Universe style fixture', 'description' => '' ) ); }
@@ -39,23 +40,57 @@ try {
 	$colors['background'] = '#182635';
 	$colors['accent'] = '#e3b45f';
 	$check( ! is_wp_error( ps_pen_paper_save_style( $world_id, $colors, '0' ) ), 'GM could not save universe colors.' );
+	$css = ':root { --pspp-accent: #d97706; } .pspp-card { border-radius: 12px; }';
+	$check( ! is_wp_error( ps_pen_paper_save_style( $world_id, $colors, '1', $css ) ), 'GM could not save custom CSS.' );
 	$check( ps_pen_paper_effective_style( $campaign_id )['colors'] === $colors &&
+		ps_pen_paper_effective_style( $campaign_id )['custom_css'] === ps_pen_paper_validate_custom_css( $css ) &&
 		ps_pen_paper_effective_style( $other_id )['colors'] !== $colors &&
 		ps_pen_paper_get_style( $campaign_id )['colors'] === $legacy, 'Inheritance leaked into another world or rewrote legacy colors.' );
-	$check( is_wp_error( ps_pen_paper_save_style( $campaign_id, $legacy, '1' ) ), 'Campaign overwrote inherited universe colors.' );
+	$universe_meta = ps_pen_paper_prepare_import_type_meta()['pspp_universe'];
+	$import_record = array( 'parent_id' => 0, 'type' => 'pspp_universe' );
+	$check( in_array( '_pspp_backdrop', $universe_meta, true ) &&
+		ps_pen_paper_prepare_import_validate_known( '_pspp_style', array( 'revision' => 1, 'colors' => $colors, 'custom_css' => $css ), $import_record, array() ) &&
+		! ps_pen_paper_prepare_import_validate_known( '_pspp_style', array( 'revision' => 1, 'colors' => $colors, 'custom_css' => '.pspp-card { background: url(https://example.invalid); }' ), $import_record, array() ),
+		'Universe style/backdrop imports did not validate custom CSS and metadata.' );
+	$check( is_wp_error( ps_pen_paper_save_style( $campaign_id, $legacy, '1' ) ) &&
+		is_wp_error( ps_pen_paper_save_style( $world_id, $colors, '2', '.pspp-card { background-image: url(https://example.invalid/x); }' ) ),
+		'Campaign overwrote inherited styling or unsafe CSS was accepted.' );
+	$scoped = ps_pen_paper_scoped_custom_css( $css, $world_id );
+	$check( ! is_wp_error( $scoped ) && false !== strpos( $scoped, '[data-pspp-style-scope="' . $world_id . '"] .pspp-card' ) &&
+		false !== strpos( $scoped, '[data-pspp-style-scope="' . $world_id . '"] { --pspp-accent: #d97706; }' ),
+		'Custom CSS escaped or failed to scope to the universe.' );
+	$temp_image = tempnam( sys_get_temp_dir(), 'pspp-style-' );
+	$check( is_string( $temp_image ) && file_put_contents( $temp_image, base64_decode( 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l3sAAAAASUVORK5CYII=', true ) ),
+		'Backdrop image fixture could not be created.' );
+	$world_backdrop = ps_pen_paper_save_backdrop( $world_id, $temp_image, '0' );
+	$view = array( 'x' => 25, 'y' => 75, 'fit' => 'contain' );
+	$check( ! is_wp_error( $world_backdrop ) &&
+		true === ps_pen_paper_save_backdrop_view( $world_id, '1', $view ) &&
+		ps_pen_paper_get_backdrop( $world_id )['view'] === $view &&
+		ps_pen_paper_effective_backdrop( get_post( $campaign_id ) )['inherited'] &&
+		false !== strpos( ps_pen_paper_backdrop_image( get_post( $campaign_id ) ), 'data:image/png;base64,' ),
+		'Campaign did not inherit the protected universe backdrop.' );
+	$campaign_backdrop = ps_pen_paper_save_backdrop( $campaign_id, $temp_image, '0' );
+	$check( ! is_wp_error( $campaign_backdrop ) && ! ps_pen_paper_effective_backdrop( get_post( $campaign_id ) )['inherited'],
+		'Campaign backdrop did not override the universe image.' );
+	$check( ! is_wp_error( ps_pen_paper_save_backdrop( $campaign_id, null, '1' ) ) &&
+		ps_pen_paper_effective_backdrop( get_post( $campaign_id ) )['inherited'],
+		'Removing the campaign backdrop did not restore universe inheritance.' );
 	ob_start();
 	ps_pen_paper_render_style_settings( get_post( $world_id ) );
 	ps_pen_paper_render_style_settings( get_post( $other_id ) );
 	$html = ob_get_clean();
-	$document = new DOMDocument(); @$document->loadHTML( '<?xml encoding="UTF-8">' . $html );
-	$ids = array();
-	foreach ( $document->getElementsByTagName( '*' ) as $element ) {
-		if ( $element->hasAttribute( 'id' ) && 0 === strpos( $element->getAttribute( 'id' ), 'pspp-style-' ) ) { $ids[] = $element->getAttribute( 'id' ); }
-	}
-	$check( count( $ids ) === count( array_unique( $ids ) ), 'Multiple universe editors generated duplicate IDs.' );
-	$xpath = new DOMXPath( $document );
-	$check( 2 === $xpath->query( '//input[@name="pspp_operation" and @value="save_universe_style"]' )->length &&
-		12 === $xpath->query( '//input[starts-with(@name,"style_colors[")]' )->length, 'Universe forms do not submit the native color action/fields.' );
+	preg_match_all( '/\bid="(pspp-style-[^"]+)"/', $html, $id_matches );
+	preg_match_all( '/name="pspp_operation" value="save_universe_style"/', $html, $operation_matches );
+	preg_match_all( '/name="style_colors\[[^\]]+\]"/', $html, $color_matches );
+	preg_match_all( '/\bid="pspp-universe-backdrop-\d+"/', $html, $backdrop_section_ids );
+	preg_match_all( '/\bid="pspp-universe-backdrop-\d+-file"/', $html, $backdrop_file_ids );
+	$check( count( $id_matches[1] ) === count( array_unique( $id_matches[1] ) ), 'Multiple universe editors generated duplicate IDs.' );
+	$check( 2 === count( $operation_matches[0] ) && 12 === count( $color_matches[0] ) &&
+		false !== strpos( $html, '<h3>Universe style fixture</h3>' ) &&
+		2 === count( $backdrop_section_ids[0] ) && 2 === count( array_unique( $backdrop_section_ids[0] ) ) &&
+		2 === count( $backdrop_file_ids[0] ) && 2 === count( array_unique( $backdrop_file_ids[0] ) ),
+		'Universe forms or backdrop settings did not render unique IDs.' );
 	wp_set_current_user( $users['outsider'] );
 	$check( is_wp_error( ps_pen_paper_save_style( $world_id, $legacy, '1' ) ) &&
 		ps_pen_paper_get_style( $world_id )['colors'] === $colors, 'Outsider changed universe colors.' );
@@ -64,6 +99,7 @@ try {
 	$errors = array();
 	foreach ( $posts as $id ) { if ( ! wp_delete_post( $id, true ) ) { $errors[] = 'Style fixture cleanup failed.'; } }
 	foreach ( $users as $id ) { if ( ! ( is_multisite() ? wpmu_delete_user( $id ) : wp_delete_user( $id ) ) ) { $errors[] = 'Style user cleanup failed.'; } }
+	if ( $temp_image && file_exists( $temp_image ) && ! unlink( $temp_image ) ) { $errors[] = 'Style image fixture cleanup failed.'; }
 	if ( $errors ) { WP_CLI::error( implode( ' ', $errors ) ); }
 }
-WP_CLI::success( 'Universe colors inherit without rewriting legacy styles; editor forms and ownership passed.' );
+WP_CLI::success( 'Universe styles inherit; CSS stays scoped and protected backdrops inherit, override, and restore correctly.' );

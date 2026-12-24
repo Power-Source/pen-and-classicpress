@@ -98,8 +98,9 @@ function ps_pen_paper_render_lounge_campaign( $row, $page_id ) {
 	$campaign = $row['post'];
 	$style = ps_pen_paper_effective_style( (int) $campaign->ID );
 	if ( is_wp_error( $style ) ) { echo '<p role="alert">' . esc_html( $style->get_error_message() ) . '</p>'; return; }
+	echo ps_pen_paper_style_markup( $style, (int) $campaign->ID );
 	?>
-	<article class="pspp-card" style="<?php echo esc_attr( ps_pen_paper_style_variables( $style['colors'] ) ); ?>" data-lounge-campaign="<?php echo esc_attr( $campaign->ID ); ?>">
+	<article class="pspp-card" style="<?php echo esc_attr( ps_pen_paper_style_variables( $style['colors'] ) ); ?>" data-lounge-campaign="<?php echo esc_attr( $campaign->ID ); ?>" data-pspp-style-scope="<?php echo esc_attr( $campaign->ID ); ?>">
 		<h3><?php echo esc_html( $campaign->post_title ); ?></h3>
 		<?php if ( ! $row['accessible'] ) : ?>
 			<p><?php esc_html_e( 'Du bist eingeladen. Nimm die Einladung an, um mitzuspielen.', 'ps-pen-paper' ); ?></p>

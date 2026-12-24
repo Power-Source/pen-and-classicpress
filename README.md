@@ -383,10 +383,12 @@ Frontend-Formulare werden direkt auf der veröffentlichten Spielseite verarbeite
 damit Backend-Weiterleitungen anderer Plugins Spieleraktionen nicht abfangen.
 Nonce-, Mitgliedschafts- und Bearbeitungsprüfungen bleiben dabei unverändert.
 
-Der Shortcode verwendet normalerweise das Layout der Seite. Optional steht
-die Seitenvorlage **„PS Pen & Desktop – Spielbereich“** zur Verfügung. Sie
-benötigt kein eingerichtetes Theme-Layout und wird nur für die gewählte Seite
-verwendet. Eine Seite wird nicht automatisch angelegt.
+Der Shortcode verwendet standardmäßig das Theme-Seitenlayout und erscheint im
+normalen Inhaltsbereich des Themes. Für einen unabhängigen Vollbild-Spielbereich
+kann im Seiteneditor die Vorlage **„Pen & Desktop – Vollbild“** gewählt werden.
+Sie ersetzt nur auf dieser Seite das
+Theme-Seitenlayout und benötigt kein eingerichtetes Theme-Layout. Eine
+Spielbereich-Seite wird nicht automatisch angelegt.
 
 Neue und bisher nicht konfigurierte Kampagnen bleiben geschlossen. Gäste
 erhalten eine Anmeldeaufforderung, Nichtmitglieder keine internen Inhalte.

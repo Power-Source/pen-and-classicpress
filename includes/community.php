@@ -114,7 +114,8 @@ function ps_pen_paper_community_content( $html, $tab, $user_id, $atts ) {
 			$colors = $style['colors'];
 		}
 	}
-	echo '<div class="pspp-game pspp-profile" style="' . esc_attr( ps_pen_paper_style_variables( $colors ) ) . '"><h2>' . esc_html__( 'Meine Charaktere', 'ps-pen-paper' ) . '</h2>';
+	if ( $style_scope ) { echo ps_pen_paper_style_markup( $style, $style_scope ); }
+	echo '<div class="pspp-game pspp-profile" style="' . esc_attr( ps_pen_paper_style_variables( $colors ) ) . '"' . ( $style_scope ? ' data-pspp-style-scope="' . esc_attr( $style_scope ) . '"' : '' ) . '><h2>' . esc_html__( 'Meine Charaktere', 'ps-pen-paper' ) . '</h2>';
 	ps_pen_paper_render_notice();
 	$args = array( 'tab' => 'pspp' );
 	if ( get_option( 'cpccom_profile_permalinks' ) ) { $args['user_id'] = get_current_user_id(); }

@@ -234,6 +234,7 @@ function ps_pen_paper_handle_admin_action() {
 	if ( in_array( $operation, array( 'save_physics_applicability', 'save_campaign_rule_selection', 'promote_physics_rule' ), true ) ) {
 		ps_pen_paper_handle_physics_applicability_action( $operation );
 	}
+	if ( 'save_universe_backdrop' === $operation ) { ps_pen_paper_handle_universe_backdrop_action(); }
 	if ( in_array( $operation, array( 'request_membership', 'review_membership', 'save_access', 'save_backdrop', 'invite_user', 'revoke_invitation', 'accept_invitation', 'decline_invitation' ), true ) ) {
 		ps_pen_paper_handle_access_action( $operation );
 	}

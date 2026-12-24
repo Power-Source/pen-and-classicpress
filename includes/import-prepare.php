@@ -34,7 +34,7 @@ function ps_pen_paper_prepare_import_type_meta() {
 		'_pspp_style', '_pspp_sheet_style', '_pspp_equipment_schema', '_pspp_currency', '_pspp_trade_policy',
 		'_pspp_import_epoch', '_pspp_import_receipt', '_pspp_import_backup', '_pspp_import_archive', '_pspp_member_invitations', '_pspp_game_round', '_pspp_item_action_policy',
 		'_pspp_play_options', '_pspp_play_round', '_pspp_play_token' );
-	$universe = array( '_pspp_condition_policy', '_pspp_rulebook', '_pspp_rules', '_pspp_universe', '_pspp_style', '_pspp_sheet_style', '_pspp_equipment_schema',
+	$universe = array( '_pspp_condition_policy', '_pspp_rulebook', '_pspp_rules', '_pspp_universe', '_pspp_backdrop', '_pspp_style', '_pspp_sheet_style', '_pspp_equipment_schema',
 		'_pspp_currency', '_pspp_trade_policy', '_pspp_wiki', '_pspp_import_epoch', '_pspp_import_receipt',
 		'_pspp_import_backup', '_pspp_import_archive', '_pspp_character_policy', '_pspp_member_invitations', '_pspp_universe_members', '_pspp_item_action_policy' );
 	return array(
@@ -725,7 +725,9 @@ function ps_pen_paper_prepare_import_validate_known( $key, $value, $record, $par
 			return true;
 		case '_pspp_style':
 			return is_array( $value ) && isset( $value['revision'], $value['colors'] ) &&
-				is_int( $value['revision'] ) && $value['revision'] > 0 && ! is_wp_error( ps_pen_paper_validate_colors( $value['colors'] ) );
+				is_int( $value['revision'] ) && $value['revision'] > 0 &&
+				! is_wp_error( ps_pen_paper_validate_colors( $value['colors'] ) ) &&
+				( ! isset( $value['custom_css'] ) || ( is_string( $value['custom_css'] ) && ! is_wp_error( ps_pen_paper_validate_custom_css( $value['custom_css'] ) ) ) );
 		case '_pspp_access':
 			return is_array( $value ) && isset( $value['revision'], $value['visibility'], $value['admission'], $value['teaser'] ) &&
 				is_int( $value['revision'] ) && $value['revision'] > 0 &&

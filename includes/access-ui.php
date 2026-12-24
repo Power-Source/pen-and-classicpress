@@ -117,9 +117,10 @@ function ps_pen_paper_render_access_settings( $campaign, $page_id = 0 ) {
 	}
 	$access = ps_pen_paper_get_access( $campaign->ID );
 	$backdrop = ps_pen_paper_get_backdrop( $campaign->ID );
+	$effective_backdrop = ps_pen_paper_effective_backdrop( $campaign );
 	$membership = ps_pen_paper_membership_revision( $campaign->ID );
 	$invitations = ps_pen_paper_invitations( $campaign->ID );
-	foreach ( array( $access, $backdrop, $membership, $invitations ) as $error ) {
+	foreach ( array( $access, $backdrop, $effective_backdrop, $membership, $invitations ) as $error ) {
 		if ( is_wp_error( $error ) ) {
 			echo '<p role="alert">' . esc_html( $error->get_error_message() ) . '</p>';
 			return;
@@ -206,7 +207,9 @@ function ps_pen_paper_render_access_settings( $campaign, $page_id = 0 ) {
 	<section class="pspp-settings-section">
 		<h3><?php esc_html_e( 'Bild für den Spieltisch', 'ps-pen-paper' ); ?></h3>
 		<p><?php esc_html_e( 'Nur Mitglieder sehen das Bild. Es wird geschützt in der Datenbank gespeichert, nicht unter einer öffentlichen Mediathek-Adresse. Verwende nur Bilder, für die du die nötigen Rechte besitzt.', 'ps-pen-paper' ); ?></p>
-		<p><?php echo esc_html( $backdrop['asset_id'] ? __( 'Ein eigenes Hintergrundbild ist aktiv.', 'ps-pen-paper' ) : __( 'Aktuell wird der bildfreie Spieltisch verwendet.', 'ps-pen-paper' ) ); ?></p>
+		<p><?php echo esc_html( $backdrop['asset_id'] ? __( 'Ein kampagneneigenes Hintergrundbild ist aktiv.', 'ps-pen-paper' ) :
+			( $effective_backdrop['inherited'] ? __( 'Der Spieltisch übernimmt aktuell den Hintergrund des Universums.', 'ps-pen-paper' ) : __( 'Aktuell wird kein Hintergrundbild verwendet.', 'ps-pen-paper' ) ) ); ?></p>
+		<?php if ( $effective_backdrop['inherited'] ) : ?><p><?php esc_html_e( 'Ein hier hochgeladenes Bild überschreibt den Universumshintergrund nur für diese Kampagne. Das Entfernen des eigenen Bildes stellt die Vererbung wieder her.', 'ps-pen-paper' ); ?></p><?php endif; ?>
 		<?php ps_pen_paper_form_start( 'save_backdrop', 'pspp_campaign_' . $campaign->ID, $campaign->ID, $page_id, true ); ?>
 			<input type="hidden" name="settings_revision" value="<?php echo esc_attr( $backdrop['revision'] ); ?>">
 			<input type="hidden" name="MAX_FILE_SIZE" value="<?php echo esc_attr( 2 * MB_IN_BYTES ); ?>">

@@ -95,6 +95,7 @@ function ps_pen_paper_render_table( $campaign, $page_id, $character_id ) {
 	if ( is_wp_error( $state ) || is_wp_error( $epoch ) ) { echo '<p role="alert">' . esc_html( is_wp_error( $state ) ? $state->get_error_message() : $epoch->get_error_message() ) . '</p>'; return; }
 	$is_gm = ps_pen_paper_can_manage_campaign( $campaign ) && ps_pen_paper_management_view( $page_id );
 	$backdrop = ps_pen_paper_backdrop_image( $campaign );
+	$effective_backdrop = is_wp_error( $backdrop ) ? null : ps_pen_paper_effective_backdrop( $campaign );
 	$labels = array(
 		'online' => __( 'Am Tisch', 'ps-pen-paper' ), 'offline' => __( 'Offline', 'ps-pen-paper' ),
 		'afk' => __( 'Kurze Pause', 'ps-pen-paper' ), 'unreported' => __( 'Nicht gemeldet', 'ps-pen-paper' ),
@@ -219,7 +220,7 @@ function ps_pen_paper_render_table( $campaign, $page_id, $character_id ) {
 				</aside>
 				<div class="pspp-table-separator pspp-group-separator" data-table-resize="group" role="separator" aria-label="<?php esc_attr_e( 'Breite der Gruppe ändern', 'ps-pen-paper' ); ?>" aria-orientation="vertical" aria-valuemin="180" aria-valuemax="500" aria-valuenow="240" tabindex="0"></div>
 				<section id="pspp-play" class="pspp-table-panel pspp-table-stage pspp-scene" data-table-panel="play"<?php if ( ! is_wp_error( $backdrop ) && $backdrop ) :
-					$backdrop_state = ps_pen_paper_get_backdrop( $campaign->ID );
+					$backdrop_state = $effective_backdrop['state'];
 					$view_style = ps_pen_paper_image_view_style( $backdrop_state['view'] ?? null, true );
 					?> style="<?php echo esc_attr( '--pspp-table-image:url("' . $backdrop . '");' . $view_style ); ?>"<?php endif; ?>>
 					<?php if ( ! $automatic ) { ps_pen_paper_render_map( $campaign, ps_pen_paper_map_state( $campaign, ! $is_gm ), false, $page_id ); } ?>

@@ -29,16 +29,139 @@ function ps_pen_paper_validate_colors( $colors ) {
 	return $colors;
 }
 
+function ps_pen_paper_split_css_parts( $value, $separator ) {
+	$parts = array();
+	$start = 0;
+	$round = 0;
+	$square = 0;
+	$quote = '';
+	for ( $i = 0, $length = strlen( $value ); $i < $length; $i++ ) {
+		$char = $value[ $i ];
+		if ( '' !== $quote ) {
+			if ( $char === $quote ) { $quote = ''; }
+			continue;
+		}
+		if ( '"' === $char || "'" === $char ) { $quote = $char; continue; }
+		if ( '(' === $char ) { $round++; continue; }
+		if ( ')' === $char ) { if ( ! $round ) { return false; } $round--; continue; }
+		if ( '[' === $char ) { $square++; continue; }
+		if ( ']' === $char ) { if ( ! $square ) { return false; } $square--; continue; }
+		if ( $separator === $char && ! $round && ! $square ) {
+			$parts[] = trim( substr( $value, $start, $i - $start ) );
+			$start = $i + 1;
+		}
+	}
+	if ( '' !== $quote || $round || $square ) { return false; }
+	$parts[] = trim( substr( $value, $start ) );
+	return $parts;
+}
+
+function ps_pen_paper_parse_custom_css( $css ) {
+	if ( ! is_string( $css ) || strlen( $css ) > 12000 ||
+		preg_match( '~[<\\\\@]|/\*|\*/|\burl\s*\(|expression\s*\(|javascript\s*:|vbscript\s*:|behavior\s*:|-moz-binding~i', $css ) ) {
+		return new WP_Error( 'invalid_style_css', __( 'Das CSS ist zu lang oder enthält nicht erlaubte Zeichen, externe URLs oder @-Regeln.', 'ps-pen-paper' ) );
+	}
+	$css = trim( $css );
+	if ( '' === $css ) { return array(); }
+	if ( ! preg_match_all( '/([^{}]+)\{([^{}]*)\}/', $css, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE ) || count( $matches ) > 100 ) {
+		return new WP_Error( 'invalid_style_css', __( 'Bitte verwende höchstens 100 vollständige CSS-Regeln ohne verschachtelte Blöcke.', 'ps-pen-paper' ) );
+	}
+	$rules = array();
+	$cursor = 0;
+	foreach ( $matches as $match ) {
+		$whole = $match[0][0];
+		$offset = $match[0][1];
+		if ( '' !== trim( substr( $css, $cursor, $offset - $cursor ) ) ) {
+			return new WP_Error( 'invalid_style_css', __( 'Zwischen CSS-Regeln ist nur Leerraum erlaubt.', 'ps-pen-paper' ) );
+		}
+		$selectors = ps_pen_paper_split_css_parts( trim( $match[1][0] ), ',' );
+		$declarations = ps_pen_paper_split_css_parts( trim( $match[2][0] ), ';' );
+		if ( false === $selectors || false === $declarations || ! $selectors || ! $declarations ) {
+			return new WP_Error( 'invalid_style_css', __( 'Eine CSS-Regel enthält ungültige Selektoren oder Eigenschaften.', 'ps-pen-paper' ) );
+		}
+		foreach ( $selectors as $selector ) {
+			if ( '' === $selector || strlen( $selector ) > 240 ||
+				! preg_match( '/^[a-zA-Z0-9_\-\s.#*:>\[\]="\'^$~+|()]+$/D', $selector ) ) {
+				return new WP_Error( 'invalid_style_css', __( 'CSS-Selektoren dürfen nur Elemente innerhalb des Spielbereichs gestalten.', 'ps-pen-paper' ) );
+			}
+		}
+		$valid_declarations = array();
+		foreach ( $declarations as $declaration ) {
+			if ( '' === $declaration ) { continue; }
+			$colon = strpos( $declaration, ':' );
+			if ( false === $colon ) { return new WP_Error( 'invalid_style_css', __( 'Jede CSS-Eigenschaft benötigt einen Wert.', 'ps-pen-paper' ) ); }
+			$property = trim( substr( $declaration, 0, $colon ) );
+			$value = trim( substr( $declaration, $colon + 1 ) );
+			if ( ! preg_match( '/^(?:--[a-zA-Z0-9_-]+|[a-zA-Z][a-zA-Z0-9-]*)$/D', $property ) ||
+				'' === $value || strlen( $value ) > 500 ||
+				preg_match( '~[<>{}\\\\@]|/\*|\*/|\burl\s*\(|expression\s*\(|javascript\s*:|vbscript\s*:|behavior\s*:|-moz-binding~i', $value ) ) {
+				return new WP_Error( 'invalid_style_css', __( 'Eine CSS-Eigenschaft enthält einen ungültigen oder nicht erlaubten Wert.', 'ps-pen-paper' ) );
+			}
+			$valid_declarations[] = strtolower( $property ) . ': ' . $value;
+		}
+		if ( ! $valid_declarations ) { return new WP_Error( 'invalid_style_css', __( 'Jede CSS-Regel benötigt mindestens eine Eigenschaft.', 'ps-pen-paper' ) ); }
+		$rules[] = array( 'selectors' => $selectors, 'declarations' => $valid_declarations );
+		$cursor = $offset + strlen( $whole );
+	}
+	if ( '' !== trim( substr( $css, $cursor ) ) ) {
+		return new WP_Error( 'invalid_style_css', __( 'Das CSS enthält Text außerhalb vollständiger Regeln.', 'ps-pen-paper' ) );
+	}
+	return $rules;
+}
+
+function ps_pen_paper_validate_custom_css( $css ) {
+	$rules = ps_pen_paper_parse_custom_css( $css );
+	if ( is_wp_error( $rules ) ) { return $rules; }
+	$normalized = array();
+	foreach ( $rules as $rule ) {
+		$normalized[] = implode( ', ', $rule['selectors'] ) . ' { ' . implode( '; ', $rule['declarations'] ) . '; }';
+	}
+	return implode( "\n", $normalized );
+}
+
+function ps_pen_paper_scoped_custom_css( $css, $scope_id ) {
+	$rules = ps_pen_paper_parse_custom_css( $css );
+	if ( is_wp_error( $rules ) ) { return $rules; }
+	$root = '[data-pspp-style-scope="' . (int) $scope_id . '"]';
+	$scoped = array();
+	foreach ( $rules as $rule ) {
+		$selectors = array();
+		foreach ( $rule['selectors'] as $selector ) {
+			$selectors[] = preg_match( '/^:root(?:$|[\s.#:\[>+~])/', $selector )
+				? $root . substr( $selector, 5 )
+				: $root . ' ' . $selector;
+		}
+		$scoped[] = implode( ', ', $selectors ) . ' { ' . implode( '; ', $rule['declarations'] ) . '; }';
+	}
+	return implode( "\n", $scoped );
+}
+
+function ps_pen_paper_style_markup( $style, $scope_id ) {
+	if ( empty( $style['custom_css'] ) ) { return ''; }
+	static $rendered = array();
+	$scope_id = (int) $scope_id;
+	if ( isset( $rendered[ $scope_id ] ) ) { return ''; }
+	$css = ps_pen_paper_scoped_custom_css( $style['custom_css'], $scope_id );
+	if ( is_wp_error( $css ) ) { return '<p role="alert">' . esc_html( $css->get_error_message() ) . '</p>'; }
+	$rendered[ $scope_id ] = true;
+	return '<style data-pspp-universe-css="' . esc_attr( $scope_id ) . '">' . $css . '</style>';
+}
+
 function ps_pen_paper_get_style( $campaign_id ) {
 	$style = get_post_meta( $campaign_id, '_pspp_style', true );
 	if ( '' === $style ) {
-		return array( 'revision' => 0, 'colors' => ps_pen_paper_style_defaults() );
+		return array( 'revision' => 0, 'colors' => ps_pen_paper_style_defaults(), 'custom_css' => '' );
 	}
 	if ( ! is_array( $style ) || ! isset( $style['revision'], $style['colors'] ) || ! is_int( $style['revision'] ) || $style['revision'] < 1 ) {
 		return new WP_Error( 'invalid_style', __( 'Die gespeicherte Gestaltung ist beschädigt. Bitte informiere den Administrator.', 'ps-pen-paper' ) );
 	}
 	$colors = ps_pen_paper_validate_colors( $style['colors'] );
-	return is_wp_error( $colors ) ? $colors : $style;
+	$custom_css = ps_pen_paper_validate_custom_css( $style['custom_css'] ?? '' );
+	if ( is_wp_error( $colors ) ) { return $colors; }
+	if ( is_wp_error( $custom_css ) ) { return $custom_css; }
+	$style['colors'] = $colors;
+	$style['custom_css'] = $custom_css;
+	return $style;
 }
 
 function ps_pen_paper_effective_style( $scope_id ) {
@@ -55,7 +178,7 @@ function ps_pen_paper_effective_style( $scope_id ) {
 	return ps_pen_paper_get_style( $scope_id );
 }
 
-function ps_pen_paper_save_style( $campaign_id, $colors, $revision ) {
+function ps_pen_paper_save_style( $campaign_id, $colors, $revision, $custom_css = null ) {
 	$campaign = ps_pen_paper_get_character_scope( $campaign_id );
 	if ( ! ps_pen_paper_can_access_site() || ! $campaign || ! ps_pen_paper_can_manage_character_scope( $campaign ) ) {
 		return new WP_Error( 'forbidden', __( 'Nur die zuständige Spielleitung darf die Farben ändern.', 'ps-pen-paper' ) );
@@ -76,7 +199,9 @@ function ps_pen_paper_save_style( $campaign_id, $colors, $revision ) {
 	if ( is_wp_error( $colors ) ) {
 		return $colors;
 	}
-	$style = array( 'revision' => $previous['revision'] + 1, 'colors' => $colors );
+	$custom_css = ps_pen_paper_validate_custom_css( null === $custom_css ? $previous['custom_css'] : $custom_css );
+	if ( is_wp_error( $custom_css ) ) { return $custom_css; }
+	$style = array( 'revision' => $previous['revision'] + 1, 'colors' => $colors, 'custom_css' => $custom_css );
 	$saved = 0 === $previous['revision']
 		? add_post_meta( $campaign_id, '_pspp_style', $style, true )
 		: update_post_meta( $campaign_id, '_pspp_style', $style, $previous );
@@ -128,6 +253,12 @@ function ps_pen_paper_render_style_settings( $campaign, $page_id = 0 ) {
 	if ( is_wp_error( $style ) ) {
 		ps_pen_paper_fail( $style->get_error_message() );
 	}
+	$preview_title = $campaign->post_title;
+	if ( 'pspp_universe' === $campaign->post_type ) {
+		$document = ps_pen_paper_universe_document( $campaign->ID );
+		if ( is_wp_error( $document ) ) { echo '<p role="alert">' . esc_html( $document->get_error_message() ) . '</p>'; return; }
+		$preview_title = $document['name'];
+	}
 	$labels = array(
 		'background' => __( 'Hintergrund', 'ps-pen-paper' ),
 		'surface'    => __( 'Flächen und Karten', 'ps-pen-paper' ),
@@ -139,7 +270,7 @@ function ps_pen_paper_render_style_settings( $campaign, $page_id = 0 ) {
 	$prefix = 'pspp-style-' . $campaign->ID;
 	?>
 	<section id="<?php echo esc_attr( $prefix ); ?>" class="pspp-rules" aria-labelledby="<?php echo esc_attr( $prefix . '-heading' ); ?>">
-		<h2 id="<?php echo esc_attr( $prefix . '-heading' ); ?>"><?php esc_html_e( 'UI-Farben', 'ps-pen-paper' ); ?></h2>
+		<h2 id="<?php echo esc_attr( $prefix . '-heading' ); ?>"><?php echo esc_html( 'pspp_universe' === $campaign->post_type ? __( 'Universumsdesign', 'ps-pen-paper' ) : __( 'UI-Farben', 'ps-pen-paper' ) ); ?></h2>
 		<p><?php echo esc_html( 'pspp_universe' === $campaign->post_type ? __( 'Optional: Diese Farben gelten für die Kampagnen und Charakteransichten dieses Universums, auch im Profil. Ohne eigene Auswahl gelten die Standardfarben.', 'ps-pen-paper' ) : __( 'Diese Farben gelten für diese noch nicht zugeordnete Kampagne. Nach der Universumszuordnung werden die Universumsfarben verwendet.', 'ps-pen-paper' ) ); ?></p>
 		<?php ps_pen_paper_form_start( 'pspp_universe' === $campaign->post_type ? 'save_universe_style' : 'save_style', 'pspp_campaign_' . $campaign->ID, $campaign->ID, $page_id ); ?>
 			<div data-style-editor>
@@ -155,12 +286,16 @@ function ps_pen_paper_render_style_settings( $campaign, $page_id = 0 ) {
 						</div>
 					<?php endforeach; ?>
 				</div>
+				<p><label for="<?php echo esc_attr( $prefix . '-css' ); ?>"><?php esc_html_e( 'Eigenes CSS', 'ps-pen-paper' ); ?></label>
+					<textarea id="<?php echo esc_attr( $prefix . '-css' ); ?>" name="style_custom_css" rows="10" maxlength="12000" class="large-text code"><?php echo esc_textarea( $style['custom_css'] ); ?></textarea></p>
+				<p class="description"><?php esc_html_e( 'CSS-Regeln gelten nur in diesem Spielbereich, den zugehörigen Kampagnenkarten und Charakteransichten – nicht im Theme oder in anderen Universen. Externe URLs, @-Regeln und verschachtelte Blöcke sind nicht erlaubt. Bilder bitte über den geschützten Hintergrund-Upload hinzufügen.', 'ps-pen-paper' ); ?></p>
 				<p id="<?php echo esc_attr( $prefix . '-help' ); ?>"><?php esc_html_e( 'Sechsstellige Hex-Farben verwenden. Die Schriftfarbe auf Schaltflächen wird automatisch schwarz oder weiß gewählt.', 'ps-pen-paper' ); ?></p>
 				<button type="button" class="button" data-style-defaults hidden><?php esc_html_e( 'Standardfarben laden', 'ps-pen-paper' ); ?></button>
 				<p role="alert" data-style-error hidden><?php esc_html_e( 'Bitte korrigiere die Farbwerte. Die Vorschau zeigt noch die letzte gültige Kombination.', 'ps-pen-paper' ); ?></p>
 				<h3><?php esc_html_e( 'Live-Vorschau', 'ps-pen-paper' ); ?></h3>
-				<div class="pspp-game pspp-style-preview" style="<?php echo esc_attr( ps_pen_paper_style_variables( $style['colors'] ) ); ?>" data-style-preview>
-					<h3><?php echo esc_html( $campaign->post_title ); ?></h3>
+				<style><?php echo ps_pen_paper_scoped_custom_css( $style['custom_css'], $campaign->ID ); ?></style>
+				<div class="pspp-game pspp-style-preview" style="<?php echo esc_attr( ps_pen_paper_style_variables( $style['colors'] ) ); ?>" data-style-preview data-pspp-style-scope="<?php echo esc_attr( $campaign->ID ); ?>">
+					<h3><?php echo esc_html( $preview_title ); ?></h3>
 					<p><?php esc_html_e( 'So wirken Hintergrund und Text deines Spielbereichs.', 'ps-pen-paper' ); ?></p>
 					<div class="pspp-card">
 						<h4><?php esc_html_e( 'Charakterbogen', 'ps-pen-paper' ); ?></h4>
@@ -188,6 +323,7 @@ function ps_pen_paper_render_style_settings( $campaign, $page_id = 0 ) {
 			</div>
 		</form>
 	</section>
+	<?php if ( 'pspp_universe' === $campaign->post_type ) { ps_pen_paper_render_universe_backdrop_settings( $campaign, $page_id ); } ?>
 	<?php
 }
 
@@ -199,7 +335,8 @@ function ps_pen_paper_handle_universe_style_action() {
 		ps_pen_paper_fail( __( 'Diese Universumsverwaltung ist nicht verfügbar.', 'ps-pen-paper' ) );
 	}
 	if ( 'complete' !== ps_pen_paper_posted_text( 'style_complete' ) ) { ps_pen_paper_fail( __( 'Das Formular wurde nicht vollständig übertragen.', 'ps-pen-paper' ) ); }
-	$result = ps_pen_paper_save_style( $id, isset( $_POST['style_colors'] ) ? wp_unslash( $_POST['style_colors'] ) : null, ps_pen_paper_posted_text( 'style_revision' ) );
+	$result = ps_pen_paper_save_style( $id, isset( $_POST['style_colors'] ) ? wp_unslash( $_POST['style_colors'] ) : null,
+		ps_pen_paper_posted_text( 'style_revision' ), isset( $_POST['style_custom_css'] ) ? wp_unslash( $_POST['style_custom_css'] ) : null );
 	if ( is_wp_error( $result ) ) { ps_pen_paper_fail( $result->get_error_message() ); }
 	$return_url = ps_pen_paper_settings_return_url( $id, $page_id, 'style' );
 	wp_safe_redirect( add_query_arg( 'pspp_notice', 'style_saved', $return_url ?: ps_pen_paper_dashboard_url( 'universes', $page_id ) ) );

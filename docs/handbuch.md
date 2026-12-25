@@ -11,6 +11,7 @@ Wähle ein Thema. Jede Seite enthält einen Rückweg zur Übersicht und Links zu
 - <a id="1-ist-das-schon-spielbar"></a>[Ist das schon spielbar?](handbuch/01-ueberblick.md)
 - <a id="2-installation-und-spielbereich"></a>[Installation und Spielbereich](handbuch/02-installation-spielbereich.md)
 - <a id="3-kampagnen-und-mitglieder"></a>[Kampagnen und Mitglieder](handbuch/03-universen-kampagnen.md)
+- [Sturmlicht: Demo und Testvorbereitung](handbuch/27-sturmlicht-demo.md)
 
 ## Regeln und Spielen
 

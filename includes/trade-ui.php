@@ -106,8 +106,23 @@ function ps_pen_paper_render_character_trade( $campaign, $character, $page_id, $
 	if ( is_wp_error( $policy ) || is_wp_error( $records ) || is_wp_error( $gear ) ) { echo '<p role="alert">' . esc_html( ps_pen_paper_trade_error()->get_error_message() ) . '</p>'; return; }
 	$actor = get_current_user_id(); $gm = 'profile' !== $context && ps_pen_paper_management_view( $page_id ) && ps_pen_paper_can_manage_campaign( $campaign ); $p = $policy['policy'];
 	?>
-	<section id="pspp-trade-<?php echo esc_attr( $character->ID ); ?>" data-character-trade="<?php echo esc_attr( $character->ID ); ?>"><h3><?php esc_html_e( 'Handel', 'ps-pen-paper' ); ?></h3>
-	<p><?php esc_html_e( 'Nur handelbare, weder aktiv noch in einem Antrag angelegte Exemplare. Angebote reservieren Gegenstände, nicht Geld. Fremde Inventare und Guthaben bleiben privat. Bei einem Tausch wählt die Gegenseite ihre Exemplare; erst danach bestätigt der Anbieter die konkreten Bedingungen.', 'ps-pen-paper' ); ?></p>
+	<section id="pspp-trade-<?php echo esc_attr( $character->ID ); ?>" data-character-trade="<?php echo esc_attr( $character->ID ); ?>">
+	<div class="pspp-character-section-heading"><h3><?php esc_html_e( 'Handel', 'ps-pen-paper' ); ?></h3><div class="pspp-character-help">
+	<?php ps_pen_paper_catalogue_popup_start( __( 'Hilfe zum Handel', 'ps-pen-paper' ), ps_pen_paper_universe_toolbar_icon( 'help' ) ); ?>
+	<h3><?php esc_html_e( 'Handel', 'ps-pen-paper' ); ?></h3>
+	<?php if ( ! ps_pen_paper_community_available() ) : ?>
+		<p><?php esc_html_e( 'Handel ist ohne PS Community derzeit nicht verfügbar.', 'ps-pen-paper' ); ?></p>
+	<?php endif; ?>
+	<?php if ( $p['kinds'] ) : ?>
+		<p><?php echo esc_html( sprintf( __( 'Erlaubte Handelsarten: %s.', 'ps-pen-paper' ), implode( ', ', array_intersect_key( ps_pen_paper_trade_kinds(), array_flip( $p['kinds'] ) ) ) ) ); ?></p>
+		<p><?php echo esc_html( $p['approval'] ? __( 'Nach Zustimmung beider Besitzer ist zusätzlich die Freigabe der Spielleitung erforderlich.', 'ps-pen-paper' ) : __( 'Nach Zustimmung beider Besitzer wird der Handel direkt abgeschlossen.', 'ps-pen-paper' ) ); ?></p>
+		<p><?php esc_html_e( 'Angebotene Gegenstände müssen handelbar und abgelegt sein. Sie werden reserviert, Geld dagegen nicht. Bei einem Tausch bestätigt zuerst die Gegenseite ihr Gegenangebot und danach der ursprüngliche Anbieter.', 'ps-pen-paper' ); ?></p>
+	<?php else : ?>
+		<p><?php esc_html_e( 'Für diese Kampagne sind keine Handelsarten freigegeben.', 'ps-pen-paper' ); ?></p>
+	<?php endif; ?>
+	<?php ps_pen_paper_render_context_help_additions( $campaign, 'trade' ); ?>
+	<p><a href="<?php echo esc_url( ps_pen_paper_handbook_url( '20-handel.md' ) ); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e( 'Mehr im Handbuch', 'ps-pen-paper' ); ?></a></p>
+	</div></details></div></div>
 	<?php foreach ( $records as $id => $state ) : $o = $state['offer']; if ( ! in_array( (int) $character->ID, array( $o['from'], $o['to'] ), true ) ) { continue; } ?>
 		<article data-trade-id="<?php echo esc_attr( $id ); ?>">
 		<?php ps_pen_paper_render_trade_snapshot( $state );
@@ -134,7 +149,7 @@ function ps_pen_paper_render_character_trade( $campaign, $character, $page_id, $
 		endif; ?></article>
 	<?php endforeach;
 	if ( ! ps_pen_paper_community_available() ) : ?><p><?php esc_html_e( 'Ohne PS Community bleibt der Handel inaktiv; vorhandene Angebote bleiben gespeichert.', 'ps-pen-paper' ); ?></p>
-	<?php elseif ( ! $p['kinds'] ) : ?><p><?php esc_html_e( 'Die zuständige Spielleitung hat keine Handelsarten erlaubt.', 'ps-pen-paper' ); ?></p>
+	<?php elseif ( ! $p['kinds'] ) : ?><p><?php esc_html_e( 'Handel ist für diese Kampagne nicht freigegeben.', 'ps-pen-paper' ); ?></p>
 	<?php elseif ( (int) $character->post_author === $actor ) :
 		ps_pen_paper_form_start( 'offer_trade', 'pspp_campaign_' . $campaign->ID, $campaign->ID, $page_id ); ?>
 		<h4><?php esc_html_e( 'Neues Angebot', 'ps-pen-paper' ); ?></h4>

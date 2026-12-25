@@ -252,7 +252,6 @@
 		}
 		if (narration ? narration.is_gm : state.can_publish) {
 			const details = element('details');
-			details.open = !narration;
 			details.append(element('summary', labels.newTitle), composer(state.library, state.can_universe));
 			nodes.push(details);
 		}

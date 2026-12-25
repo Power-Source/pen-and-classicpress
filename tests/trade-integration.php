@@ -40,10 +40,19 @@ try {
 	$check( true === ps_pen_paper_change_wallet( $campaign, $b, 'grant', '20', 'Fixture', '0', '1' ), 'Funds failed.' );
 	$policy = array( 'kinds' => array( 'gift', 'sale', 'swap' ), 'approval' => '1' );
 	wp_set_current_user( $users['a'] );
+	ob_start(); ps_pen_paper_render_character_trade( $campaign, get_post( $a ), 0 ); $disabled_html = ob_get_clean();
+	$check( preg_match( '~<details data-pspp-popup[^>]*>.*?</details>~s', $disabled_html, $disabled_help ) === 1 &&
+		false !== strpos( $disabled_help[0], 'keine Handelsarten freigegeben' ) &&
+		false === strpos( $disabled_help[0], 'Erlaubte Handelsarten:' ), 'Disabled trade help reported enabled trades.' );
 	$check( is_wp_error( ps_pen_paper_offer_trade( $campaign, $a, $b, 'gift', $give, '0', '2', '0', wp_generate_uuid4() ) ) &&
 		is_wp_error( ps_pen_paper_save_trade_policy( $campaign, $policy, '0' ) ), 'Default-disabled/GM-only policy bypassed.' );
 	wp_set_current_user( $users['gm'] ); $check( true === ps_pen_paper_save_trade_policy( $campaign, $policy, '0' ), 'Policy failed.' );
 	wp_set_current_user( $users['a'] ); $token = wp_generate_uuid4();
+	ob_start(); ps_pen_paper_render_character_trade( $campaign, get_post( $a ), 0 ); $enabled_html = ob_get_clean();
+	$check( preg_match( '~<details data-pspp-popup[^>]*>.*?</details>~s', $enabled_html, $enabled_help ) === 1 &&
+		false !== strpos( $enabled_help[0], 'Geschenk, Verkauf, Tausch' ) &&
+		false === strpos( $enabled_help[0], 'Geldgeschenk' ) &&
+		false !== strpos( $enabled_help[0], 'Freigabe der Spielleitung erforderlich' ), 'Trade help did not reflect the enabled policy.' );
 	$trade = ps_pen_paper_offer_trade( $campaign, $a, $b, 'sale', $give, '5', '2', '1', $token ); $check( is_int( $trade ), 'Offer failed.' );
 	wp_set_current_user( $users['gm'] );
 	$target = ps_pen_paper_save_universe( 0, array( 'name' => 'Trade association target', 'description' => '' ), '0' );
@@ -106,6 +115,9 @@ try {
 	$check( is_wp_error( ps_pen_paper_change_trade( $campaign, $trade, 'approve', '2', 'confirmed' ) ), 'Completed trade replayed.' );
 	$policy['approval'] = '0'; $check( true === ps_pen_paper_save_trade_policy( $campaign, $policy, '1' ), 'Direct policy failed.' );
 	wp_set_current_user( $users['a'] );
+	ob_start(); ps_pen_paper_render_character_trade( $campaign, get_post( $a ), 0 ); $direct_html = ob_get_clean();
+	$check( false !== strpos( $direct_html, 'Handel direkt abgeschlossen' ) &&
+		false === strpos( $direct_html, 'Freigabe der Spielleitung erforderlich' ), 'Trade help did not reflect direct completion.' );
 	$swap = ps_pen_paper_offer_trade( $campaign, $a, $b, 'swap', $other_item, '0', (string) ps_pen_paper_gear_state( $a )['revision'], '2', wp_generate_uuid4() ); $check( is_int( $swap ), 'Swap offer failed.' );
 	wp_set_current_user( $users['b'] );
 	$check( is_wp_error( ps_pen_paper_change_trade( $campaign, $swap, 'accept', '1', 'confirmed' ) ), 'Unknown swap consideration accepted.' );

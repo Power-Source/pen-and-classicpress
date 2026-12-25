@@ -880,7 +880,8 @@ function ps_pen_paper_physics_program_event_replay( $program, $programs, $trigge
 
 function ps_pen_paper_physics_program_libraries( $index ) {
 	$fields = array_filter( $index['fields'], static function ( $field ) {
-		return in_array( $field['type'], array( 'number', 'attribute', 'resource' ), true );
+		return in_array( $field['type'], array( 'number', 'attribute', 'resource', 'choice' ), true ) ||
+			( 'text' === $field['type'] && ! empty( $field['choices'] ) );
 	} );
 	$items = array_filter( $index['items'], static function ( $item ) { return ! empty( $item['entry_tag'] ); } );
 	$npcs = array_filter( $index['npcs'], static function ( $npc ) { return ! empty( $npc['entry_tag'] ); } );
@@ -1033,6 +1034,11 @@ function ps_pen_paper_physics_symbol_candidates( $index, $document ) {
 	foreach ( array_keys( $object_tags ) as $tag ) { $source( 'target:map:object:tag:' . $tag, __( 'Kartenobjekt · Tag: ', 'ps-pen-paper' ) . $tag ); }
 	foreach ( array_keys( $object_categories ) as $category ) { $source( 'target:map:object:category:' . $category, __( 'Kartenobjekt · Kategorie: ', 'ps-pen-paper' ) . $category ); }
 	foreach ( $index['fields'] as $field ) {
+		if ( ps_pen_paper_physics_choice_field( $field ) ) {
+			$source( 'choice:actor:' . $field['id'], __( 'Handelnde Figur · Auswahl · ', 'ps-pen-paper' ) . $field['label'] );
+			$source( 'choice:target:' . $field['id'], __( 'Betroffene Figur · Auswahl · ', 'ps-pen-paper' ) . $field['label'] );
+			continue;
+		}
 		if ( ! in_array( $field['type'], array( 'number', 'attribute', 'resource' ), true ) ) { continue; }
 		$source( 'actor:' . $field['id'], __( 'Handelnde Figur · ', 'ps-pen-paper' ) . $field['label'] );
 		$source( 'target:' . $field['id'], __( 'Betroffene Figur · ', 'ps-pen-paper' ) . $field['label'] );
@@ -1874,6 +1880,7 @@ function ps_pen_paper_physics_player_preview( $campaign_id, $epoch, $program, $d
 			}
 		}
 		$facts = array(); $slots = ps_pen_paper_equipment_display_slots( $schema );
+		$choice_fields = array_column( array_filter( $rules['fields'], 'ps_pen_paper_physics_choice_field' ), null, 'id' );
 		$inventory_sources = array();
 		foreach ( $gear['active']['items'] as $instance ) {
 			$item = $instance['item'];
@@ -1882,7 +1889,15 @@ function ps_pen_paper_physics_player_preview( $campaign_id, $epoch, $program, $d
 			if ( ! empty( $item['entry_tag'] ) ) { $inventory_sources[ 'actor:inventory:entry:' . $item['entry_tag'] ] = true; }
 		}
 		foreach ( $keys as $key => $_ ) {
-			if ( 'actor:name' === $key ) { $facts[ $key ] = $state['active']['name']; }
+			if ( 0 === strpos( $key, 'choice:actor:' ) ) {
+				$id = substr( $key, strlen( 'choice:actor:' ) );
+				$value = $state['active']['values'][ $id ] ?? null;
+				if ( ! isset( $choice_fields[ $id ] ) || ! ps_pen_paper_physics_choice_value_valid( $choice_fields[ $id ], $value ) ) {
+					return ps_pen_paper_physics_program_error( __( 'Ein Auswahlwert ist für die Physik nicht verfügbar.', 'ps-pen-paper' ) );
+				}
+				$facts[ $key ] = $value;
+			}
+			elseif ( 'actor:name' === $key ) { $facts[ $key ] = $state['active']['name']; }
 			elseif ( array_key_exists( $key, $resource_maxima ) ) { $facts[ $key ] = $resource_maxima[ $key ]; }
 			elseif ( 'actor:avatar:present' === $key ) {
 				$portrait_id = 'shared' === ( $state['context']['mode'] ?? '' ) ? $state['context']['source_id'] : $current->ID;
@@ -2505,7 +2520,7 @@ function ps_pen_paper_physics_program_character_preview( $universe_id, $revision
 			ps_pen_paper_physics_context_keys( $program, $relevant, $symbols ), $map_tokens, $action );
 		if ( is_wp_error( $runtime_context ) ) { return $runtime_context; }
 		if ( null !== $runtime_context ) {
-			$runtime_facts = ps_pen_paper_physics_context_facts( $runtime_context );
+			$runtime_facts = ps_pen_paper_physics_context_facts( $runtime_context, $rules );
 			if ( is_wp_error( $runtime_facts ) ) { return $runtime_facts; }
 			$facts = array_merge( $facts, $runtime_facts );
 		}

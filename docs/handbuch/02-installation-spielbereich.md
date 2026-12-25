@@ -39,11 +39,6 @@ Standardmäßig erhalten Gäste eine Anmeldeaufforderung. Die Spielleitung kann
 einen separaten Teaser ausdrücklich freigeben; der Spieltisch bleibt trotzdem
 geschützt. Eine öffentliche Spielseite macht interne Kampagnendaten nicht öffentlich.
 
-![Automatisches Soloabenteuer auf dem Holztisch mit Szenenkarte, Maras Antwort und zwei Aktionen](../images/35-solo-spieltisch.png)
-
-*Ausschnitt aus Maras echter Spieleransicht. Zusätzliche Einstellungen für
-Spielleiter sind dort nicht eingeblendet.*
-
 ### Der Spieltisch
 
 Der Einstieg ist die **Game-Lounge**. Bei mehreren Universen wählst du eine Welt
@@ -73,7 +68,6 @@ Altansichten, weiterführende Automatik und die beiden weiteren
 vereinfachten Spielerwege sind noch offen. Der direkte Soloeinstieg, Freundesgruppen und die
 ansichtsbezogene Chatmoderation sowie vorbereitete NPC-Reaktionen sind umgesetzt;
 siehe [Roadmap](../../ROADMAP.md).
-Die älteren Abbildungen weiter unten zeigen teilweise noch die gemischte Ansicht.
 
 #### Gemeinsame Spielfläche
 
@@ -107,12 +101,6 @@ in anderen Inventarformularen müssen vor einer Inventaraktion gespeichert werde
 Andere Formulare speichern noch nicht alle inline. Bleibt nach dem Speichern eine
 Antwort aus, prüfe den aktuellen Stand, bevor du den Vorgang wiederholst.
 
-![Spieleransicht der geleiteten Sturmlicht-Runde mit Juna, zwei Testpersonen und der Hafenszene](../images/46-sturmlicht-spieltisch.png)
-
-*Frühere Browseraufnahme der lokalen Proberunde: Die Spielleitung hat die Hafenszene
-angezeigt und eine Ausdauerwirkung für Juna bestätigt. Die abgebildeten
-Spielerkonten sind Testkonten.*
-
 **Mein Bogen** öffnet direkt die bereits gewählte Rundenfigur mit ihrem
 Porträtbereich und den eingerichteten Ausrüstungsslots. Eine erneute
 Charakterauswahl ist nicht nötig. **Bogen schließen** führt unmittelbar zum
@@ -121,15 +109,7 @@ Ohne hinterlegtes Porträt erscheint ein Platzhalter; leere Slots bleiben als
 solche erkennbar. Berechtigte können im Leitungsbereich weiterhin fremde
 Charaktere auswählen.
 
-![Direkt geöffnete Rundenfigur mit Bogen-schließen-Schaltfläche und sechs leeren Ausrüstungsslots; Jona hat noch kein Porträt](../images/37-rundencharakter.png)
-
-Bei schmalerem Browser stehen die eigenen Werte als kompakte Leiste über dem
-Tisch; die Teilnehmerliste lässt sich über **Mitspieler** öffnen.
-Die folgende Aufnahme zeigt den unveränderten Demostand bei 767 Pixeln
-Browserbreite. Globale Debug-Einblendungen wurden nur für die Aufnahmen
-ausgeblendet, nicht am Plugin oder an der Website abgeschaltet.
-
-![Schmale Spieltischansicht mit kompakter Charakterleiste und getrennten Szenen- und Aktionskarten](../images/36-solo-spieltisch-schmal.png)
+Bei schmalem Browser sind die Bereiche über die untere Werkzeugleiste erreichbar.
 
 #### Ein Spiel beginnen
 
@@ -203,10 +183,6 @@ oder Escape kehrst du zum Tisch zurück. „Bogen öffnen / bearbeiten“ führt
 privaten Detailbogen.
 Das eigentliche Eingabeformular wird dort erst über „Bogen bearbeiten“ geöffnet.
 
-![Spielleitungsansicht der Sturmlicht-Runde mit eingeblendetem Regelhandbuch](../images/47-sturmlicht-desktop.png)
-
-*Die Aufnahme zeigt die frühere Anordnung der Werkzeugleiste.*
-
 Die Spielleitung bestimmt unter „Wer ist am Zug?“ einen Teilnehmer oder
 „Freies Spiel“. Der Zugmarker wird für die Gruppe aktualisiert und im
 Protokoll festgehalten. Er ist keine automatische Initiativeberechnung.
@@ -228,16 +204,14 @@ verzögern.
 
 ### Rundenchat
 
-„Rundenchat“ öffnet die Chatbox in der Bildschirmecke. Auf breiten Bildschirmen
-kannst du sie mit „Chat in die Sitzung einfügen“ in die Sitzungsleiste verschieben
-und anschließend wieder auf die Spielfläche legen. Nachrichten und
+Auf breiten Bildschirmen liegt der Rundenchat zunächst in der Sitzungsleiste.
+Mit „Chat auf die Spielfläche“ kannst du ihn verschieben und anschließend
+mit „Chat in die Sitzung einfügen“ wieder zurückholen. Nachrichten und
 Moderation stammen aus PS Chat. Leitungskonten moderieren ihren Raum nur im
 bewusst geöffneten Bereich **Spielleitung**, nicht unter **Spielen**. Das gilt
 auch bei nachgeladenen Nachrichten; der gemeinsame Raum bleibt unverändert.
 Zugang haben nur aktuelle Kampagnenmitglieder sowie Website-Administratoren.
 Eine getrennte Anmeldung zu einzelnen Sitzungen gibt es noch nicht.
-
-![Echte Spielernachricht im eingebetteten PS Chat](../images/11-rundenchat.png)
 
 Erforderlich ist PS Chat mit den im
 [technischen Überblick](../../README.md#optionaler-rundenchat-mit-ps-chat)

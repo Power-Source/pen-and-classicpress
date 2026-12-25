@@ -178,6 +178,8 @@ function ps_pen_paper_scenario_progress( $campaign, $owner_id ) {
 }
 
 function ps_pen_paper_scenario_access( $campaign, $id, $snapshot, $character, $mode, $current_group = 0 ) {
+	$campaign_access = ps_pen_paper_campaign_prerequisite_access( $campaign, (int) $character['post']->post_author );
+	if ( is_wp_error( $campaign_access ) ) { return $campaign_access; }
 	$scenario = $snapshot['scenario'] ?? null;
 	if ( null === $scenario ) { return array( 'attempt' => 0, 'met' => true, 'messages' => array() ); }
 	if ( ! ps_pen_paper_valid_scenario( $scenario ) ) { return ps_pen_paper_scenario_error(); }

@@ -2,12 +2,8 @@
 
 [← Handbuchübersicht](../handbuch.md) · [← Farben anpassen](09-gestaltung.md) · [Probleme und Grenzen →](11-probleme-grenzen.md)
 
-Die Oberfläche nutzt responsive Anordnung und große Bedienelemente.
-Auf schmalen Ansichten wechseln „Spiel“, „Mein Bogen“, „Würfel“ und „Gruppe“
-den sichtbaren Bereich. Der Zugstatus bleibt in der Bereichsnavigation sichtbar.
-Die Abbildung wurde bei 390 Pixeln Browserbreite aufgenommen.
-
-![Persönlicher Charakterbogen auf dem Handy](../images/10-spieltisch-mobil.png)
+Die Oberfläche passt sich schmalen Bildschirmen an. Die untere Werkzeugleiste
+öffnet unter anderem Tisch, Bogen, Würfel und Gruppe.
 
 ![Gespeichertes Würfelergebnis bei 390 Pixeln Browserbreite](../images/07-mobil.png)
 

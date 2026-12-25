@@ -85,6 +85,7 @@ require_once __DIR__ . '/includes/character-contexts-ui.php';
 require_once __DIR__ . '/includes/universes-ui.php';
 require_once __DIR__ . '/includes/universe-help.php';
 require_once __DIR__ . '/includes/universe-toolbar.php';
+require_once __DIR__ . '/includes/context-help.php';
 require_once __DIR__ . '/includes/dashboard.php';
 require_once __DIR__ . '/includes/export.php';
 require_once __DIR__ . '/includes/permanent-delete.php';

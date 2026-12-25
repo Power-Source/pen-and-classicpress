@@ -93,6 +93,7 @@ function ps_pen_paper_render_map( $campaign, $state, $preview = false, $page_id 
 		data-map-view="<?php echo ps_pen_paper_management_view( $page_id ) ? 'lead' : 'overview'; ?>"
 		data-map-nonce="<?php echo esc_attr( wp_create_nonce( 'wp_rest' ) ); ?>" data-map-preview="<?php echo $preview ? 'true' : 'false'; ?>"
 		data-map-state="<?php echo esc_attr( wp_json_encode( $state ) ); ?>" data-map-labels="<?php echo esc_attr( wp_json_encode( $labels ) ); ?>"<?php if ( ! $scene ) { echo ' hidden'; } ?>>
+		<?php if ( ! $preview ) { ps_pen_paper_render_context_help( $campaign, 'map' ); } ?>
 		<header class="pspp-map-heading"><span class="pspp-eyebrow"><?php echo esc_html( $preview ? __( 'Private Spielervorschau – gespeicherter Entwurf', 'ps-pen-paper' ) : __( 'Aktuelle Szene', 'ps-pen-paper' ) ); ?></span>
 			<h2 data-map-title><?php echo $scene ? esc_html( $scene['title'] ) : ''; ?></h2>
 			<?php if ( ! $preview && $scene ) { ps_pen_paper_render_wiki_target_link( $campaign, 'scene:' . $scene['id'] ); } ?>

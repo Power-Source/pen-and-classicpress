@@ -167,7 +167,7 @@
 			}
 		});
 		table.addEventListener('keydown', function (event) {
-			if (event.key !== 'Escape' || !table.classList.contains('pspp-table-drawer-open')) return;
+			if (event.key !== 'Escape' || event.defaultPrevented || !table.classList.contains('pspp-table-drawer-open')) return;
 			event.preventDefault();
 			showView('play');
 			window.location.hash = '#pspp-play';
@@ -702,7 +702,7 @@
 			if (chatOnScreen()) clearChatUnread();
 		});
 		dock.addEventListener('keydown', function (event) {
-			if (event.key === 'Escape' && dock.open && !(desktopLayout && desktopLayout.matches && !table.classList.contains('pspp-chat-floating'))) {
+			if (event.key === 'Escape' && !event.defaultPrevented && dock.open && !(desktopLayout && desktopLayout.matches && !table.classList.contains('pspp-chat-floating'))) {
 				dock.open = false;
 				dock.querySelector('summary').focus();
 			}

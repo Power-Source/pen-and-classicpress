@@ -453,6 +453,10 @@ try {
 	$cost_base_before = ps_pen_paper_raw_character_state( $cost_base_id );
 
 	wp_set_current_user( $users['gm'] );
+	$reward_input = array( 'kind' => 'fixed', 'timing' => 'decision', 'table_id' => '0', 'item_id' => '0', 'quantity' => '0', 'money' => '3' );
+	$check( is_wp_error( ps_pen_paper_prepare_adventure_reward( $campaign, $reward_input ) ), 'Reward bypassed missing Community.' );
+	define( 'CPC_CORE_PLUGINS', 'core-profile,core-activity' );
+	require_once dirname( __DIR__, 2 ) . '/ps-community/activity/cpc_profile_tabs.php';
 	$physics_campaign = $context_campaigns['shared'];
 	$physics_base = $cost_base_id; $physics_character = $context_characters['shared'];
 	$physics_fixture = $cost_base_before; $physics_fixture['revision']++; $physics_fixture['active']['values'][ $base_resource ]['current'] = 4;
@@ -812,9 +816,6 @@ try {
 
 	wp_set_current_user( $users['gm'] );
 	$reward_input = array( 'kind' => 'fixed', 'timing' => 'decision', 'table_id' => '0', 'item_id' => '0', 'quantity' => '0', 'money' => '3' );
-	$check( is_wp_error( ps_pen_paper_prepare_adventure_reward( $campaign, $reward_input ) ), 'Reward bypassed missing Community.' );
-	define( 'CPC_CORE_PLUGINS', 'core-profile,core-activity' );
-	require_once dirname( __DIR__, 2 ) . '/ps-community/activity/cpc_profile_tabs.php';
 	$reward_universe_id = ps_pen_paper_save_universe( 0, array( 'name' => 'Adventure catalogue fixture', 'description' => '' ), '0' );
 	$check( is_int( $reward_universe_id ), 'Adventure catalogue universe failed.' );
 	$parents[] = $reward_universe_id;

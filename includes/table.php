@@ -456,6 +456,9 @@ function ps_pen_paper_table_inventory_request( $request ) {
 			ob_start();
 			ps_pen_paper_render_character_equipment( $campaign, $character, (int) $input['pspp_frontend_page'], false, 'game', ! $player_view, true );
 			$html = ob_get_clean();
+			ob_start();
+			ps_pen_paper_render_character_loadout( $campaign, $character, $state['active'] ? $state['active']['name'] : __( 'Neu', 'ps-pen-paper' ), (int) $input['pspp_frontend_page'], 'game', ! $player_view );
+			$loadout_html = ob_get_clean();
 		} finally {
 			if ( ! $player_view ) { remove_action( 'pspp_form_context', $view_context ); }
 		}
@@ -463,9 +466,7 @@ function ps_pen_paper_table_inventory_request( $request ) {
 		if ( is_wp_error( $response ) ) { return $response; }
 		$data = $response->get_data();
 		$data['inventory_html'] = $html;
-		ob_start();
-		ps_pen_paper_render_character_loadout( $campaign, $character, $state['active'] ? $state['active']['name'] : __( 'Neu', 'ps-pen-paper' ) );
-		$data['loadout_html'] = ob_get_clean();
+		$data['loadout_html'] = $loadout_html;
 		$data['message'] = __( 'Die Inventaraktion wurde gespeichert.', 'ps-pen-paper' );
 		$response->set_data( $data );
 		return $response;

@@ -293,7 +293,7 @@ function ps_pen_paper_render_inventory_move( $snapshot, $slots, $prefix ) {
 			echo '<option value="' . esc_attr( $id . ':' . $key ) . '">' . esc_html( $instance['item']['name'] . ' · ' . substr( $id, 0, 8 ) . ' / ' . $slot['label'] ) . '</option>';
 		}
 	}
-	echo '</select></label><p>' . esc_html__( 'Belegte Slots zuerst leeren. Umpacken verleiht keine zusätzlichen Ausrüstungsboni; Inhalte bleiben eigene Exemplare.', 'ps-pen-paper' ) . '</p></fieldset>';
+	echo '</select></label></fieldset>';
 }
 
 function ps_pen_paper_inventory_location_label( $snapshot, $slots, $id ) {

@@ -107,8 +107,6 @@ werden nicht still überschrieben.
 
 ### Gemeinsam auf der Karte spielen
 
-![Kartentisch mit Figuren, Raster, Zoom und geteiltem Ping](../images/16-kartentisch.png)
-
 - **+**, **−** und **Einpassen** steuern den Ausschnitt. Die Karte lässt sich
   ziehen; Mausrad oder zwei Finger verändern den Zoom.
 - Eine zugewiesene Figur wählen und ihr Ziel antippen oder die Figur ziehen.

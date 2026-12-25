@@ -130,7 +130,7 @@ function ps_pen_paper_render_table( $campaign, $page_id, $character_id ) {
 		'action_rule_empty' => __( 'Keine passenden Aktionen gefunden.', 'ps-pen-paper' ),
 	);
 	?>
-	<div class="pspp-table pspp-chat-floating"<?php $design_style = ps_pen_paper_table_design_style( (int) $campaign->ID ); if ( '' !== $design_style ) : ?> style="<?php echo esc_attr( $design_style ); ?>"<?php endif; ?> data-table-initial-view="<?php echo $character_id ? 'sheet' : 'play'; ?>" data-table-player-view="<?php echo $player_view ? '1' : '0'; ?>" data-table-endpoint="<?php echo esc_url( rest_url( 'ps-pen-paper/v1/campaigns/' . $campaign->ID . '/table' ) ); ?>" data-character-endpoint="<?php echo esc_url( rest_url( 'ps-pen-paper/v1/campaigns/' . $campaign->ID . '/character-save' ) ); ?>" data-character-context-endpoint="<?php echo esc_url( rest_url( 'ps-pen-paper/v1/campaigns/' . $campaign->ID . '/character-context' ) ); ?>" data-character-review-endpoint="<?php echo esc_url( rest_url( 'ps-pen-paper/v1/campaigns/' . $campaign->ID . '/character-review' ) ); ?>" data-inventory-endpoint="<?php echo esc_url( rest_url( 'ps-pen-paper/v1/campaigns/' . $campaign->ID . '/inventory' ) ); ?>" data-table-epoch="<?php echo esc_attr( $epoch ); ?>" data-table-nonce="<?php echo esc_attr( wp_create_nonce( 'wp_rest' ) ); ?>" data-table-user="<?php echo esc_attr( get_current_user_id() ); ?>" data-table-labels="<?php echo esc_attr( wp_json_encode( $labels ) ); ?>" data-inline-labels="<?php echo esc_attr( wp_json_encode( array( 'saved' => __( 'Gespeichert.', 'ps-pen-paper' ), 'failed' => __( 'Die Aktion konnte nicht gesendet werden. Deine Eingaben bleiben erhalten.', 'ps-pen-paper' ), 'unknown' => __( 'Die Antwort war unklar. Bitte lade den Tisch neu und prüfe den Stand, bevor du erneut sendest.', 'ps-pen-paper' ), 'reload' => __( 'Gespeichert oder abgelehnt, aber dieser Bereich ist nicht mehr sichtbar. Bitte lade den Tisch neu.', 'ps-pen-paper' ), 'refresh' => __( 'Der Bereich wurde aktualisiert.', 'ps-pen-paper' ), 'editorDirty' => __( 'Im Physikeditor gibt es ungespeicherte Änderungen. Speichere oder verwirf sie zuerst.', 'ps-pen-paper' ) ) ) ); ?>">
+	<div class="pspp-table"<?php $design_style = ps_pen_paper_table_design_style( (int) $campaign->ID ); if ( '' !== $design_style ) : ?> style="<?php echo esc_attr( $design_style ); ?>"<?php endif; ?> data-table-initial-view="<?php echo $character_id ? 'sheet' : 'play'; ?>" data-table-player-view="<?php echo $player_view ? '1' : '0'; ?>" data-table-endpoint="<?php echo esc_url( rest_url( 'ps-pen-paper/v1/campaigns/' . $campaign->ID . '/table' ) ); ?>" data-character-endpoint="<?php echo esc_url( rest_url( 'ps-pen-paper/v1/campaigns/' . $campaign->ID . '/character-save' ) ); ?>" data-character-context-endpoint="<?php echo esc_url( rest_url( 'ps-pen-paper/v1/campaigns/' . $campaign->ID . '/character-context' ) ); ?>" data-character-review-endpoint="<?php echo esc_url( rest_url( 'ps-pen-paper/v1/campaigns/' . $campaign->ID . '/character-review' ) ); ?>" data-inventory-endpoint="<?php echo esc_url( rest_url( 'ps-pen-paper/v1/campaigns/' . $campaign->ID . '/inventory' ) ); ?>" data-table-epoch="<?php echo esc_attr( $epoch ); ?>" data-table-nonce="<?php echo esc_attr( wp_create_nonce( 'wp_rest' ) ); ?>" data-table-user="<?php echo esc_attr( get_current_user_id() ); ?>" data-table-labels="<?php echo esc_attr( wp_json_encode( $labels ) ); ?>" data-inline-labels="<?php echo esc_attr( wp_json_encode( array( 'saved' => __( 'Gespeichert.', 'ps-pen-paper' ), 'failed' => __( 'Die Aktion konnte nicht gesendet werden. Deine Eingaben bleiben erhalten.', 'ps-pen-paper' ), 'unknown' => __( 'Die Antwort war unklar. Bitte lade den Tisch neu und prüfe den Stand, bevor du erneut sendest.', 'ps-pen-paper' ), 'reload' => __( 'Gespeichert oder abgelehnt, aber dieser Bereich ist nicht mehr sichtbar. Bitte lade den Tisch neu.', 'ps-pen-paper' ), 'refresh' => __( 'Der Bereich wurde aktualisiert.', 'ps-pen-paper' ), 'editorDirty' => __( 'Im Physikeditor gibt es ungespeicherte Änderungen. Speichere oder verwirf sie zuerst.', 'ps-pen-paper' ) ) ) ); ?>">
 		<header class="pspp-table-header">
 			<div><span class="pspp-eyebrow"><?php echo esc_html( $is_gm ? __( 'PS Pen & Desktop / Spielleitung', 'ps-pen-paper' ) : __( 'PS Pen & Desktop / Spieltisch', 'ps-pen-paper' ) ); ?></span>
 				<h2><?php echo esc_html( $round ? get_post_field( 'post_title', $round['source_id'] ) . ' · ' . $campaign->post_title : $campaign->post_title ); ?></h2>
@@ -147,6 +147,7 @@ function ps_pen_paper_render_table( $campaign, $page_id, $character_id ) {
 			</div>
 		</header>
 		<nav class="pspp-table-tools" aria-label="<?php esc_attr_e( 'Spieltisch', 'ps-pen-paper' ); ?>">
+			<?php ps_pen_paper_render_context_help( $campaign, 'table' ); ?>
 			<a href="<?php echo esc_url( ps_pen_paper_game_url( $page_id ) ); ?>"><?php esc_html_e( 'Spiele wechseln', 'ps-pen-paper' ); ?></a>
 			<?php if ( $is_gm ) : ?><a href="#pspp-log"><?php esc_html_e( 'Verlauf', 'ps-pen-paper' ); ?></a><?php endif; ?>
 			<?php if ( $character_id ) : ?><a href="#pspp-play" data-table-view="play"><?php esc_html_e( 'Zurück zum Spieltisch', 'ps-pen-paper' ); ?></a><?php endif; ?>
@@ -182,6 +183,7 @@ function ps_pen_paper_render_table( $campaign, $page_id, $character_id ) {
 				<aside id="pspp-group" class="pspp-table-panel pspp-table-group<?php echo $participant ? ' pspp-table-has-character' : ''; ?>" data-table-panel="group">
 					<?php ps_pen_paper_render_table_character_status( $campaign, $participant ); ?>
 					<div class="pspp-party-heading"><h2><?php esc_html_e( 'Am Spieltisch', 'ps-pen-paper' ); ?></h2>
+						<?php ps_pen_paper_render_context_help( $campaign, 'group' ); ?>
 						<a href="#pspp-group" data-group-toggle data-table-view="group"><?php esc_html_e( 'Anwesenheit & Pause', 'ps-pen-paper' ); ?></a>
 					</div>
 					<ul class="pspp-party" data-table-members>
@@ -224,11 +226,22 @@ function ps_pen_paper_render_table( $campaign, $page_id, $character_id ) {
 					$view_style = ps_pen_paper_image_view_style( $backdrop_state['view'] ?? null, true );
 					?> style="<?php echo esc_attr( '--pspp-table-image:url("' . $backdrop . '");' . $view_style ); ?>"<?php endif; ?>>
 					<?php if ( ! $automatic ) { ps_pen_paper_render_map( $campaign, ps_pen_paper_map_state( $campaign, ! $is_gm ), false, $page_id ); } ?>
+					<?php if ( ! $automatic ) : ?>
+					<div class="pspp-scene-caption" data-map-fallback>
+						<details class="pspp-stage-story"><summary><?php echo esc_html( $campaign->post_title ); ?></summary>
+							<div class="pspp-table-intro pspp-multiline"><?php echo esc_html( $campaign->post_content ); ?></div>
+							<div class="pspp-table-prompts">
+								<a href="#pspp-sheet"><?php echo esc_html( $is_gm ? __( 'Bögen & Freigaben', 'ps-pen-paper' ) : __( 'Meinen Charakterbogen öffnen', 'ps-pen-paper' ) ); ?></a>
+								<a href="#pspp-dice"><?php esc_html_e( 'Probe würfeln', 'ps-pen-paper' ); ?></a>
+								<a href="#pspp-log"><?php esc_html_e( 'Was bisher geschah', 'ps-pen-paper' ); ?></a>
+							</div>
+						</details>
+						<?php if ( '1' === get_post_meta( $campaign->ID, '_pspp_archived', true ) ) : ?><p><?php esc_html_e( 'Diese Kampagne ist als archiviert gekennzeichnet.', 'ps-pen-paper' ); ?></p><?php endif; ?>
+					</div>
+					<?php endif; ?>
 					<div class="pspp-table-feed">
 					<section class="pspp-table-outputs" aria-label="<?php esc_attr_e( 'Physiknachrichten', 'ps-pen-paper' ); ?>">
-						<ul data-physics-messages aria-live="polite">
-							<?php foreach ( $state['physics_messages'] as $message ) : ?><li data-physics-message-id="<?php echo esc_attr( $message['id'] ); ?>"><?php echo nl2br( esc_html( $message['text'] ) ); ?></li><?php endforeach; ?>
-						</ul>
+						<ul data-physics-messages aria-live="polite"><?php foreach ( $state['physics_messages'] as $message ) : ?><li data-physics-message-id="<?php echo esc_attr( $message['id'] ); ?>"><?php echo nl2br( esc_html( $message['text'] ) ); ?></li><?php endforeach; ?></ul>
 					</section>
 					<section class="pspp-narration" data-narration data-narration-endpoint="<?php echo esc_url( rest_url( 'ps-pen-paper/v1/campaigns/' . $campaign->ID . '/narration' ) ); ?>" data-narration-labels="<?php echo esc_attr( wp_json_encode( array(
 						'title' => __( 'Erzählung', 'ps-pen-paper' ), 'reply' => __( 'Deine Antwort (optional)', 'ps-pen-paper' ), 'send' => __( 'Antwort senden', 'ps-pen-paper' ),
@@ -246,6 +259,7 @@ function ps_pen_paper_render_table( $campaign, $page_id, $character_id ) {
 					<?php if ( $round && 'completed' === $round['status'] ) { ps_pen_paper_render_play_result( $campaign, $round, $page_id ); } ?>
 					<?php if ( $automatic ) : ?>
 						<div class="pspp-table-adventure" aria-label="<?php esc_attr_e( 'Laufendes Abenteuer', 'ps-pen-paper' ); ?>">
+						<?php ps_pen_paper_render_context_help( $campaign, 'adventure' ); ?>
 						<?php if ( 'lobby' === $round['status'] ) { echo '<p class="pspp-table-story-card" role="status">' . esc_html__( 'Diese Runde wartet noch auf den Spielstart. Öffne „Runde & Teilnahme“, um zum Wartebereich zu gelangen.', 'ps-pen-paper' ) . '</p>'; }
 						elseif ( 'group' === $round['mode'] ) { ps_pen_paper_render_adventure_groups( $campaign, $page_id, true ); }
 						elseif ( $participant || $is_gm ) {
@@ -268,6 +282,7 @@ function ps_pen_paper_render_table( $campaign, $page_id, $character_id ) {
 					<?php if ( $round && 'guided' === $round['mode'] && 'active' === $round['status'] && ( $participant || $is_gm ) ) : ?>
 						<details class="pspp-fold" data-table-actions data-action-gm="<?php echo $is_gm ? '1' : '0'; ?>">
 							<summary><?php esc_html_e( 'Spielaktionen', 'ps-pen-paper' ); ?></summary>
+							<?php ps_pen_paper_render_context_help( $campaign, 'actions' ); ?>
 							<?php if ( $participant ) :
 								$action_gear = ps_pen_paper_gear_state( $participant['character_id'] );
 								if ( is_wp_error( $action_gear ) ) : ?><p role="alert"><?php echo esc_html( $action_gear->get_error_message() ); ?></p>
@@ -309,29 +324,12 @@ function ps_pen_paper_render_table( $campaign, $page_id, $character_id ) {
 							<p data-action-feedback role="status"></p>
 						</details>
 					<?php endif; ?>
-					<div class="pspp-scene-caption" data-map-fallback>
-					<span class="pspp-eyebrow"><?php esc_html_e( 'Eure Welt. Eure Geschichte.', 'ps-pen-paper' ); ?></span>
-					<h2><?php echo esc_html( $campaign->post_title ); ?></h2>
-					<p class="pspp-scene-lead"><?php echo esc_html( wp_html_excerpt( $campaign->post_content, 220, '…' ) ); ?></p>
-					<details class="pspp-stage-story"><summary><?php esc_html_e( 'Vollständige Rundeneinleitung lesen', 'ps-pen-paper' ); ?></summary>
-						<div class="pspp-table-intro pspp-multiline"><?php echo esc_html( $campaign->post_content ); ?></div>
-					</details>
-					<?php if ( '1' === get_post_meta( $campaign->ID, '_pspp_archived', true ) ) : ?><p><?php esc_html_e( 'Diese Kampagne ist als archiviert gekennzeichnet.', 'ps-pen-paper' ); ?></p><?php endif; ?>
-					<div class="pspp-table-prompts">
-						<?php if ( ! $is_gm && ps_pen_paper_can_edit_character( $campaign ) && ! ps_pen_paper_get_characters( $campaign ) ) : ?>
-							<a href="#pspp-sheet"><?php esc_html_e( 'Ersten Charakter erstellen', 'ps-pen-paper' ); ?></a>
-						<?php else : ?>
-							<a href="#pspp-sheet"><?php echo esc_html( $is_gm ? __( 'Bögen & Freigaben', 'ps-pen-paper' ) : __( 'Meinen Charakterbogen öffnen', 'ps-pen-paper' ) ); ?></a>
-						<?php endif; ?>
-						<a href="#pspp-dice"><?php esc_html_e( 'Probe würfeln', 'ps-pen-paper' ); ?></a>
-						<a href="#pspp-log"><?php esc_html_e( 'Was bisher geschah', 'ps-pen-paper' ); ?></a>
-					</div>
-					</div>
 					<?php if ( ! $round ) : ?><div id="pspp-group-adventures" class="pspp-table-adventure">
 						<?php ps_pen_paper_render_scenario_character_links( $campaign, $page_id ); ps_pen_paper_render_adventure_groups( $campaign, $page_id, true ); ?>
 					</div><?php endif; ?>
 					<?php endif; ?>
 					<?php $journal_page = ps_pen_paper_frontend_id( 'pspp_log_page' ); ?>
+					<?php ps_pen_paper_render_context_help( $campaign, 'history' ); ?>
 					<section class="pspp-table-journal" data-journal-page="<?php echo is_wp_error( $journal_page ) ? '0' : esc_attr( $journal_page ? $journal_page : 1 ); ?>" data-journal-page-id="<?php echo esc_attr( $page_id ); ?>" data-journal-head="<?php echo esc_attr( $state['journal_head'] ); ?>" aria-label="<?php esc_attr_e( 'Spielverlauf', 'ps-pen-paper' ); ?>">
 						<?php
 						$journal_url = $round && $page_id ? ps_pen_paper_play_url( $page_id, $round['source_id'], 'choose', $campaign->ID ) : null;
@@ -339,10 +337,6 @@ function ps_pen_paper_render_table( $campaign, $page_id, $character_id ) {
 						?>
 					</section>
 					</div>
-				</section>
-				<section id="pspp-sheet" class="pspp-table-panel pspp-table-character pspp-table-drawer" data-table-panel="sheet" aria-label="<?php esc_attr_e( 'Charakterbögen', 'ps-pen-paper' ); ?>">
-					<div class="pspp-table-sheet-tools"><a class="button" href="#pspp-play" data-table-view="play" data-table-drawer-close><?php esc_html_e( 'Bogen schließen', 'ps-pen-paper' ); ?></a></div>
-					<?php ps_pen_paper_render_table_sheet( $campaign, $page_id, $character_id ); ?>
 				</section>
 				<?php if ( $is_gm ) : ?>
 					<section id="pspp-folio" class="pspp-table-panel pspp-table-stage" data-table-panel="folio"><?php ps_pen_paper_render_folio( $campaign, $page_id ); ?></section>
@@ -363,13 +357,14 @@ function ps_pen_paper_render_table( $campaign, $page_id, $character_id ) {
 					<a href="#pspp-log"><?php echo ps_pen_paper_universe_section_icon( 'history' ); ?><span><?php esc_html_e( 'Verlauf', 'ps-pen-paper' ); ?></span></a>
 					<a href="#pspp-group" data-table-view="group"><?php echo ps_pen_paper_universe_section_icon( 'group' ); ?><span><?php esc_html_e( 'Gruppe', 'ps-pen-paper' ); ?></span></a>
 				</nav>
-				<button type="button" class="pspp-chat-placement" data-chat-placement aria-pressed="true" data-floating-label="<?php esc_attr_e( 'Chat auf die Spielfläche', 'ps-pen-paper' ); ?>" data-inline-label="<?php esc_attr_e( 'Chat in die Sitzung einfügen', 'ps-pen-paper' ); ?>"><?php esc_html_e( 'Chat in die Sitzung einfügen', 'ps-pen-paper' ); ?></button>
+				<button type="button" class="pspp-chat-placement" data-chat-placement aria-pressed="false" data-floating-label="<?php esc_attr_e( 'Chat auf die Spielfläche', 'ps-pen-paper' ); ?>" data-inline-label="<?php esc_attr_e( 'Chat in die Sitzung einfügen', 'ps-pen-paper' ); ?>"><?php esc_html_e( 'Chat auf die Spielfläche', 'ps-pen-paper' ); ?></button>
 				<div class="pspp-session-content">
 				<p class="pspp-chat-floating-hint"><?php esc_html_e( 'Der Rundenchat liegt auf der Spielfläche.', 'ps-pen-paper' ); ?></p>
 				<?php ps_pen_paper_render_chat( $campaign, $page_id ); ?>
-				<section class="pspp-table-panel pspp-table-stage pspp-table-drawer" data-table-panel="dice" aria-label="<?php esc_attr_e( 'Würfel', 'ps-pen-paper' ); ?>"><div class="pspp-table-sheet-tools"><a href="#pspp-play" data-table-view="play" data-table-drawer-close><?php esc_html_e( 'Schließen', 'ps-pen-paper' ); ?></a></div><?php ps_pen_paper_render_dice( $campaign, $page_id, false ); ?></section>
+				<section class="pspp-table-panel pspp-table-stage pspp-table-drawer" data-table-panel="dice" aria-label="<?php esc_attr_e( 'Würfel', 'ps-pen-paper' ); ?>"><div class="pspp-table-sheet-tools"><a href="#pspp-play" data-table-view="play" data-table-drawer-close><?php esc_html_e( 'Schließen', 'ps-pen-paper' ); ?></a></div><?php ps_pen_paper_render_context_help( $campaign, 'dice' ); ps_pen_paper_render_dice( $campaign, $page_id, false ); ?></section>
 				<section id="pspp-rulebook" class="pspp-table-panel pspp-table-stage pspp-table-drawer" data-table-panel="rules" aria-label="<?php esc_attr_e( 'Spielregel-Handbuch', 'ps-pen-paper' ); ?>">
 					<div class="pspp-table-sheet-tools"><a href="#pspp-play" data-table-view="play" data-table-drawer-close><?php esc_html_e( 'Handbuch schließen', 'ps-pen-paper' ); ?></a></div>
+					<?php ps_pen_paper_render_context_help( $campaign, 'handbook' ); ?>
 					<?php ps_pen_paper_render_game_rulebook( $campaign, $page_id ); ?>
 					<?php if ( $is_gm ) : ?>
 						<?php $rules = ps_pen_paper_get_rules( $campaign->ID ); ?>
@@ -381,10 +376,15 @@ function ps_pen_paper_render_table( $campaign, $page_id, $character_id ) {
 						</details>
 					<?php else : ps_pen_paper_render_rules( $campaign, false, $page_id ); endif; ?>
 				</section>
-				<section id="pspp-handouts" class="pspp-table-panel pspp-table-stage pspp-table-drawer" data-table-panel="handouts" aria-label="<?php esc_attr_e( 'Handouts', 'ps-pen-paper' ); ?>"><div class="pspp-table-sheet-tools"><a href="#pspp-play" data-table-view="play" data-table-drawer-close><?php esc_html_e( 'Schließen', 'ps-pen-paper' ); ?></a></div><?php ps_pen_paper_render_handouts( $campaign, $page_id ); ?></section>
+				<section id="pspp-handouts" class="pspp-table-panel pspp-table-stage pspp-table-drawer" data-table-panel="handouts" aria-label="<?php esc_attr_e( 'Handouts', 'ps-pen-paper' ); ?>"><div class="pspp-table-sheet-tools"><a href="#pspp-play" data-table-view="play" data-table-drawer-close><?php esc_html_e( 'Schließen', 'ps-pen-paper' ); ?></a></div><?php ps_pen_paper_render_context_help( $campaign, 'handouts' ); ps_pen_paper_render_handouts( $campaign, $page_id ); ?></section>
 				</div>
 			</aside>
 		</div>
+		<section id="pspp-sheet" class="pspp-table-panel pspp-table-character pspp-table-drawer" data-table-panel="sheet" aria-label="<?php esc_attr_e( 'Charakterbögen', 'ps-pen-paper' ); ?>">
+			<div class="pspp-table-sheet-tools"><a class="button" href="#pspp-play" data-table-view="play" data-table-drawer-close><?php esc_html_e( 'Bogen schließen', 'ps-pen-paper' ); ?></a></div>
+			<?php ps_pen_paper_render_context_help( $campaign, 'character' ); ?>
+			<?php ps_pen_paper_render_table_sheet( $campaign, $page_id, $character_id ); ?>
+		</section>
 			<noscript><p><?php esc_html_e( 'Ohne JavaScript stehen die Bereiche untereinander zur Verfügung. Anwesenheit und Zugsteuerung benötigen JavaScript.', 'ps-pen-paper' ); ?></p></noscript>
 	</div>
 	<?php

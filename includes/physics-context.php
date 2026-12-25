@@ -15,10 +15,21 @@ function ps_pen_paper_physics_slot_item_sources( $role, $slot, $item ) {
 
 function ps_pen_paper_physics_context_keys( $program, $programs, $symbols ) {
 	$keys = ps_pen_paper_physics_program_source_keys( $program, $programs, $symbols,
-		'/^(?:(?:actor|target):(?:name$|avatar:present$|npc:|inventory:|slot:|map:)|table:map:)/D' );
+		'/^(?:choice:(?:actor|target):|(?:actor|target):(?:name$|avatar:present$|npc:|inventory:|slot:|map:)|table:map:)/D' );
 	$keys = array_values( array_unique( array_merge( $keys, ps_pen_paper_physics_context_effect_targets( $program, $programs, $symbols ) ) ) );
 	sort( $keys, SORT_STRING );
 	return $keys;
+}
+
+function ps_pen_paper_physics_choice_field( $field ) {
+	return is_array( $field ) && ( 'choice' === ( $field['type'] ?? null ) ||
+		( 'text' === ( $field['type'] ?? null ) && ! empty( $field['choices'] ) ) );
+}
+
+function ps_pen_paper_physics_choice_value_valid( $field, $value ) {
+	return ps_pen_paper_physics_choice_field( $field ) && is_array( $field['choices'] ?? null ) &&
+		is_string( $value ) && ps_pen_paper_physics_program_scalar( $value ) &&
+		( '' === $value ? empty( $field['required'] ) : in_array( $value, $field['choices'], true ) );
 }
 
 function ps_pen_paper_physics_inventory_effect_target( $key ) {
@@ -453,6 +464,8 @@ function ps_pen_paper_physics_context_snapshot( $scope, $participants, $keys, $m
 	}
 	if ( ! $keys && ! isset( $action['item'] ) ) { return null; }
 	$snapshot = array( 'keys' => $keys, 'actors' => array(), 'map' => null, 'tokens' => array( 'actor' => '', 'target' => '' ) );
+	$rules = ps_pen_paper_get_rules( $scope->ID );
+	$fields = array_column( $rules['fields'] ?? array(), null, 'id' );
 	if ( isset( $action['item'] ) ) { $snapshot['action'] = $action; }
 	foreach ( $participants as $role => $id ) {
 		if ( ! $id ) { continue; }
@@ -476,6 +489,16 @@ function ps_pen_paper_physics_context_snapshot( $scope, $participants, $keys, $m
 		if ( is_wp_error( $portrait ) ) { return $portrait; }
 		$snapshot['actors'][ $role ] = array( 'name' => $state['active']['name'], 'avatar' => $portrait['active']['asset_id'] > 0,
 			'gear' => array( 'revision' => $gear['revision'], 'active' => $gear['active'], 'pending' => null ) );
+		foreach ( $keys as $key ) {
+			$prefix = 'choice:' . $role . ':';
+			if ( 0 !== strpos( $key, $prefix ) ) { continue; }
+			$field_id = substr( $key, strlen( $prefix ) );
+			$value = $state['active']['values'][ $field_id ] ?? null;
+			if ( ! isset( $fields[ $field_id ] ) || ! ps_pen_paper_physics_choice_value_valid( $fields[ $field_id ], $value ) ) {
+				return ps_pen_paper_physics_conflict();
+			}
+			$snapshot['actors'][ $role ]['choices'][ $field_id ] = $value;
+		}
 	}
 	$uses_map = (bool) array_filter( $keys, static function ( $key ) { return false !== strpos( $key, ':map:' ); } );
 	if ( $uses_map ) {
@@ -518,12 +541,12 @@ function ps_pen_paper_physics_context_snapshot( $scope, $participants, $keys, $m
 			unset( $token );
 		}
 	}
-	$facts = ps_pen_paper_physics_context_facts( $snapshot );
+	$facts = ps_pen_paper_physics_context_facts( $snapshot, $rules );
 	return is_wp_error( $facts ) ? $facts : $snapshot;
 }
 
-function ps_pen_paper_physics_context_facts( $snapshot ) {
-	$error = new WP_Error( 'physics_context_invalid', __( 'Eine verwendete Inventar- oder Rasterquelle ist nicht verfügbar. Wähle die passenden Figuren und bei Rasterquellen eindeutige Marker.', 'ps-pen-paper' ) );
+function ps_pen_paper_physics_context_facts( $snapshot, $rules = null ) {
+	$error = new WP_Error( 'physics_context_invalid', __( 'Eine verwendete Figuren-, Inventar- oder Rasterquelle ist nicht verfügbar. Wähle die passenden Figuren und bei Rasterquellen eindeutige Marker.', 'ps-pen-paper' ) );
 	if ( ! is_array( $snapshot ) || ! in_array( array_keys( $snapshot ),
 		array( array( 'keys', 'actors', 'map', 'tokens' ), array( 'keys', 'actors', 'map', 'tokens', 'action' ),
 			array( 'keys', 'actors', 'map', 'tokens', 'map_ref' ), array( 'keys', 'actors', 'map', 'tokens', 'action', 'map_ref' ),
@@ -533,7 +556,8 @@ function ps_pen_paper_physics_context_facts( $snapshot ) {
 		array( 'actor', 'target' ) !== array_keys( $snapshot['tokens'] ) ) { return $error; }
 	foreach ( $snapshot['actors'] as $role => $actor ) {
 		if ( ! in_array( $role, array( 'actor', 'target' ), true ) || ! is_array( $actor ) ||
-			! in_array( array_keys( $actor ), array( array( 'name', 'avatar', 'gear' ), array( 'name', 'avatar', 'gear', 'npc' ) ), true ) ||
+			! in_array( array_keys( $actor ), array( array( 'name', 'avatar', 'gear' ), array( 'name', 'avatar', 'gear', 'npc' ),
+				array( 'name', 'avatar', 'gear', 'choices' ) ), true ) ||
 			! is_string( $actor['name'] ) || '' === trim( $actor['name'] ) || strlen( $actor['name'] ) > 200 ||
 			! is_bool( $actor['avatar'] ) || ! is_array( $actor['gear'] ) ||
 			array( 'revision', 'active', 'pending' ) !== array_keys( $actor['gear'] ) || null !== $actor['gear']['pending'] ||
@@ -545,6 +569,14 @@ function ps_pen_paper_physics_context_facts( $snapshot ) {
 			'' !== $actor['npc']['npc']['description'] || '' !== $actor['npc']['npc']['secret'] ||
 			$actor['name'] !== $actor['npc']['npc']['name'] || $actor['avatar'] !== ( $actor['npc']['npc']['asset_id'] > 0 ) ||
 			$actor['gear'] !== ps_pen_paper_physics_npc_gear( $actor['npc'] ) ) ) { return $error; }
+		if ( isset( $actor['choices'] ) ) {
+			if ( ! is_array( $rules ) || ! is_array( $rules['fields'] ?? null ) || ! is_array( $actor['choices'] ) || ! $actor['choices'] ) { return $error; }
+			$fields = array_column( $rules['fields'], null, 'id' );
+			foreach ( $actor['choices'] as $id => $value ) {
+				if ( ! in_array( 'choice:' . $role . ':' . $id, $snapshot['keys'], true ) ||
+					! isset( $fields[ $id ] ) || ! ps_pen_paper_physics_choice_value_valid( $fields[ $id ], $value ) ) { return $error; }
+			}
+		}
 	}
 	if ( isset( $snapshot['action'] ) ) {
 		$action = $snapshot['action'];
@@ -582,7 +614,11 @@ function ps_pen_paper_physics_context_facts( $snapshot ) {
 			$facts[ $key ] = isset( $snapshot['action']['item'] ) ? 1 : 0;
 			continue;
 		}
-		if ( preg_match( '/^(actor|target):(.+)$/D', $key, $match ) && 0 !== strpos( $match[2], 'map:' ) ) {
+		if ( preg_match( '/^choice:(actor|target):(.+)$/D', $key, $choice ) ) {
+			$actor = $snapshot['actors'][ $choice[1] ] ?? null;
+			if ( ! $actor || ! array_key_exists( $choice[2], $actor['choices'] ?? array() ) ) { return $error; }
+			$facts[ $key ] = $actor['choices'][ $choice[2] ];
+		} elseif ( preg_match( '/^(actor|target):(.+)$/D', $key, $match ) && 0 !== strpos( $match[2], 'map:' ) ) {
 			$actor = $snapshot['actors'][ $match[1] ] ?? null;
 			if ( ! $actor ) { return $error; }
 			$source = $match[2];

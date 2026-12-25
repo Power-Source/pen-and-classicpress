@@ -101,6 +101,7 @@ function ps_pen_paper_render_chat( $campaign, $page_id = 0 ) {
 	<details class="pspp-chat-dock" data-table-chat data-chat-view="<?php echo ps_pen_paper_management_view( $page_id ) ? 'lead' : 'overview'; ?>">
 		<summary><?php esc_html_e( 'Rundenchat', 'ps-pen-paper' ); ?> <span data-chat-unread hidden></span></summary>
 		<div class="pspp-chat-body">
+			<?php ps_pen_paper_render_context_help( $campaign, 'chat' ); ?>
 			<section aria-label="<?php esc_attr_e( 'Öffentliche Gruppenwürfe', 'ps-pen-paper' ); ?>">
 				<h2><?php esc_html_e( 'Gruppenwürfe', 'ps-pen-paper' ); ?></h2>
 				<p><?php esc_html_e( 'Die letzten 20 öffentlichen Würfe dieser Runde. Private und verdeckte Würfe erscheinen hier nicht.', 'ps-pen-paper' ); ?></p>

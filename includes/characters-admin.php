@@ -23,11 +23,13 @@ function ps_pen_paper_render_character_snapshot( $snapshot, $rules, $campaign = 
 	<h4><?php echo esc_html( $snapshot['name'] ); ?></h4>
 	<dl class="pspp-character-values">
 		<?php foreach ( $rules['fields'] as $field ) : ?>
+			<div class="pspp-character-value">
 			<dt><?php echo esc_html( $field['label'] ); ?><?php if ( $campaign && 'pspp_campaign' === $campaign->post_type ) { echo ' '; ps_pen_paper_render_wiki_target_link( $campaign, 'field:' . $field['id'] ); } ?></dt>
 			<dd class="pspp-multiline"><?php
 				$value = $snapshot['values'][ $field['id'] ];
 				echo esc_html( is_array( $value ) ? $value['current'] . ' / ' . $value['maximum'] : $value );
 			?></dd>
+			</div>
 		<?php endforeach; ?>
 	</dl>
 	<?php
@@ -211,12 +213,12 @@ function ps_pen_paper_render_characters( $campaign, $character_id = 0, $page_id 
 	$management = ! $profile && ps_pen_paper_management_view( $page_id );
 	?>
 	<section id="pspp-characters" class="pspp-rules" aria-labelledby="pspp-characters-heading">
-		<h2 id="pspp-characters-heading"><?php echo esc_html( $profile ? __( 'Dein Charakter', 'ps-pen-paper' ) : ( 'pspp_universe' === $campaign->post_type ? __( 'Basischaraktere', 'ps-pen-paper' ) : __( 'Charaktere', 'ps-pen-paper' ) ) ); ?></h2>
+		<h2 id="pspp-characters-heading"<?php echo $on_table ? ' class="pspp-visually-hidden"' : ''; ?>><?php echo esc_html( $profile ? __( 'Dein Charakter', 'ps-pen-paper' ) : ( 'pspp_universe' === $campaign->post_type ? __( 'Basischaraktere', 'ps-pen-paper' ) : __( 'Charaktere', 'ps-pen-paper' ) ) ); ?></h2>
 		<?php if ( ! $character_id && 'pspp_campaign' === $campaign->post_type ) { ps_pen_paper_render_campaign_base_requests( $campaign, $page_id ); } ?>
 		<?php if ( ! $profile && ( ! $character_id || 'pspp_universe' === $campaign->post_type ) ) : ?>
 			<p><?php echo esc_html( 'pspp_universe' === $campaign->post_type ? __( 'Eigene Basisbögen können im Profil erstellt werden. Neue Spielerbögen benötigen die Universumsfreigabe; bestehende Änderungen richten sich nach den Feldrechten. Eine Kampagnenaufnahme erfolgt gesondert und ausdrücklich.', 'ps-pen-paper' ) : ps_pen_paper_character_modes()[ ps_pen_paper_character_mode( $rules ) ] ); ?></p>
 		<?php endif; ?>
-		<?php if ( ! $profile ) : ?><p class="description"><?php esc_html_e( 'Kampagnenbögen sind nur für ihren Besitzer und die Spielleiter sichtbar.', 'ps-pen-paper' ); ?></p><?php endif; ?>
+		<?php if ( ! $profile && ! $on_table ) : ?><p class="description"><?php esc_html_e( 'Kampagnenbögen sind nur für ihren Besitzer und die Spielleiter sichtbar.', 'ps-pen-paper' ); ?></p><?php endif; ?>
 		<?php if ( $character_id ) : ?>
 			<?php
 			$character = ps_pen_paper_get_character( $campaign, $character_id );
@@ -244,16 +246,17 @@ function ps_pen_paper_render_characters( $campaign, $character_id = 0, $page_id 
 				echo '</section>';
 				return;
 			}
-			if ( ! $profile && 'pspp_campaign' === $campaign->post_type ) {
+			if ( ! $profile && ! $on_table && 'pspp_campaign' === $campaign->post_type ) {
 				echo '<p>' . esc_html( isset( $state['context'] ) && 'shared' === $state['context']['mode'] ? ps_pen_paper_character_context_modes()['shared'] : ps_pen_paper_character_modes()[ ps_pen_paper_character_mode( $rules ) ] ) . '</p>';
 			}
 			$owner = get_userdata( (int) $character->post_author );
 			?>
 			<?php if ( ! $on_table ) : ?><p class="pspp-navigation"><a href="<?php echo esc_url( $overview_url ? $overview_url : ( 'pspp_universe' === $campaign->post_type ? ps_pen_paper_universe_url( $campaign->ID, $page_id, 0, 'rules' ) . ( $page_id ? '#pspp-universe-rules' : '' ) : ( $page_id ? ps_pen_paper_game_url( $page_id, $campaign->ID ) : ps_pen_paper_admin_url( $campaign->ID ) ) ) ); ?>"><?php esc_html_e( 'Zur Bogenübersicht', 'ps-pen-paper' ); ?></a></p><?php endif; ?>
-			<p><strong><?php esc_html_e( 'Besitzer:', 'ps-pen-paper' ); ?></strong> <?php echo esc_html( $owner ? $owner->display_name : __( 'Gelöschter Benutzer', 'ps-pen-paper' ) ); ?></p>
+			<?php if ( ! $on_table || $management ) : ?><p><strong><?php esc_html_e( 'Besitzer:', 'ps-pen-paper' ); ?></strong> <?php echo esc_html( $owner ? $owner->display_name : __( 'Gelöschter Benutzer', 'ps-pen-paper' ) ); ?></p><?php endif; ?>
 			<?php $tab_id = 'pspp-character-' . $character->ID; ?>
 			<div class="pspp-character-tabs" data-character-tabs>
 			<p data-character-review-status role="status" aria-live="polite" data-network-error="<?php esc_attr_e( 'Die Antwort ist ausgeblieben. Die Freigabe könnte bereits gespeichert sein; prüfe den Stand vor einem erneuten Versuch.', 'ps-pen-paper' ); ?>" data-refresh-warning="<?php esc_attr_e( 'Andere offene Bearbeitungsformulare können einen veralteten Stand enthalten. Sichere deine Eingaben und lade den Bogen vor dem Speichern neu.', 'ps-pen-paper' ); ?>"></p>
+			<p data-inventory-status role="status" aria-live="polite" data-network-error="<?php esc_attr_e( 'Die Antwort ist ausgeblieben. Die Aktion könnte bereits gespeichert sein; prüfe Inventar und Verlauf vor einem erneuten Versuch.', 'ps-pen-paper' ); ?>" data-dirty-error="<?php esc_attr_e( 'Ein anderes Inventarformular enthält ungespeicherte Eingaben. Speichere oder verwirf diese zuerst.', 'ps-pen-paper' ); ?>" data-refresh-warning="<?php esc_attr_e( 'Andere offene Formulare vor dem Speichern neu laden.', 'ps-pen-paper' ); ?>"></p>
 			<nav class="pspp-character-tab-nav" aria-label="<?php esc_attr_e( 'Charakterbereiche', 'ps-pen-paper' ); ?>">
 				<?php foreach ( array(
 					'overview' => __( 'Charakter', 'ps-pen-paper' ), 'stats' => __( 'Werte', 'ps-pen-paper' ),
@@ -271,22 +274,33 @@ function ps_pen_paper_render_characters( $campaign, $character_id = 0, $page_id 
 					<p class="pspp-character-level" data-character-live-level<?php echo $state['active'] ? '' : ' hidden'; ?>><strong><?php echo $state['active'] ? esc_html( $fields[ $level_id ]['label'] . ': ' . $state['active']['values'][ $level_id ] ) : ''; ?></strong></p>
 				<?php endif; ?>
 				<p data-character-live-pending<?php echo $state['pending'] ? '' : ' hidden'; ?>><?php esc_html_e( 'Freigabe ausstehend – die gültigen Werte bleiben unverändert.', 'ps-pen-paper' ); ?></p>
-				<div data-character-live-loadout><?php ps_pen_paper_render_character_loadout( $campaign, $character, $state['active'] ? $state['active']['name'] : __( 'Neu', 'ps-pen-paper' ) ); ?></div>
+				<div data-character-live-loadout><?php ps_pen_paper_render_character_loadout( $campaign, $character, $state['active'] ? $state['active']['name'] : __( 'Neu', 'ps-pen-paper' ), $page_id, $item_context, $management ); ?></div>
+				<div class="pspp-character-overview-values" data-character-live-overview-stats>
+					<h3><?php esc_html_e( 'Gültiger Stand', 'ps-pen-paper' ); ?></h3>
+					<?php ps_pen_paper_render_character_snapshot( $state['active'], $rules, $campaign ); ?>
+					<?php if ( isset( $state['equipment'] ) && $state['equipment']['bonuses'] ) : ?><p><?php esc_html_e( 'Angezeigte Werte enthalten freigegebene Ausrüstungsboni.', 'ps-pen-paper' ); ?></p><?php endif; ?>
+				</div>
 				<?php ps_pen_paper_render_character_conditions( $campaign, $character, $page_id, false, $management ); ?>
-				<?php ps_pen_paper_render_portrait_presets( $campaign, $character, $page_id, $profile ); ?>
-				<?php ps_pen_paper_render_portrait_presentation( $campaign, $character, $page_id ); ?>
+				<?php if ( ! $on_table ) : ?>
+					<?php ps_pen_paper_render_portrait_presets( $campaign, $character, $page_id, $profile ); ?>
+					<?php ps_pen_paper_render_portrait_presentation( $campaign, $character, $page_id ); ?>
+				<?php endif; ?>
 			</section>
 			<div id="<?php echo esc_attr( $tab_id . '-stats' ); ?>" class="pspp-grid" data-character-panel="stats">
+				<?php ps_pen_paper_render_context_help( $campaign, 'stats' ); ?>
 				<?php ps_pen_paper_render_character_stats( $campaign, $character, $state, $rules, $page_id, $management ); ?>
 			</div>
 			<section id="<?php echo esc_attr( $tab_id . '-inventory' ); ?>" data-character-panel="inventory">
-				<p data-inventory-status role="status" aria-live="polite" data-network-error="<?php esc_attr_e( 'Die Antwort ist ausgeblieben. Die Aktion könnte bereits gespeichert sein; prüfe Inventar und Verlauf vor einem erneuten Versuch.', 'ps-pen-paper' ); ?>" data-dirty-error="<?php esc_attr_e( 'Ein anderes Inventarformular enthält ungespeicherte Eingaben. Speichere oder verwirf diese zuerst.', 'ps-pen-paper' ); ?>" data-refresh-warning="<?php esc_attr_e( 'Andere offene Bearbeitungsformulare können einen veralteten Stand enthalten. Sichere deine Eingaben und lade den Bogen vor dem Speichern neu.', 'ps-pen-paper' ); ?>"></p>
 				<?php ps_pen_paper_render_character_equipment( $campaign, $character, $page_id, false, $item_context ); ?>
 			</section>
 			<?php if ( ! $profile && ! $on_table ) : ?><section id="<?php echo esc_attr( $tab_id . '-adventures' ); ?>" data-character-panel="adventures">
 				<?php ps_pen_paper_render_character_adventures( $campaign, $character, $page_id ); ?>
 			</section><?php endif; ?>
 			<section id="<?php echo esc_attr( $tab_id . '-edit' ); ?>" data-character-panel="edit">
+			<?php if ( $on_table ) : ?>
+				<?php ps_pen_paper_render_portrait_presets( $campaign, $character, $page_id, $profile ); ?>
+				<?php ps_pen_paper_render_portrait_presentation( $campaign, $character, $page_id ); ?>
+			<?php endif; ?>
 			<?php ps_pen_paper_render_portrait_form( $campaign, $character, $page_id, $profile ); ?>
 			<?php if ( ! $profile && 'pspp_campaign' === $campaign->post_type ) { ps_pen_paper_render_character_context( $campaign, $character, $state, $page_id ); } ?>
 			<?php if ( isset( $state['context'] ) && 'shared' === $state['context']['mode'] ) : ?>

@@ -280,7 +280,7 @@ function ps_pen_paper_valid_program_sequence_receipt( $data, $runtime_context = 
 		$runtime_keys = ps_pen_paper_physics_context_keys( $data['result']['program'], $relevant, $symbols );
 		if ( ( ! $runtime_keys && ! isset( $runtime_context['action'] ) ) ||
 			( $runtime_context['keys'] ?? null ) !== $runtime_keys ) { return false; }
-		$runtime_facts = ps_pen_paper_physics_context_facts( $runtime_context );
+		$runtime_facts = ps_pen_paper_physics_context_facts( $runtime_context, $data['rules'] );
 		if ( is_wp_error( $runtime_facts ) ) { return false; }
 		foreach ( ps_pen_paper_physics_context_effect_targets( $data['result']['program'], $relevant, $symbols ) as $key ) {
 			if ( isset( $runtime_facts[ $key ] ) && is_int( $runtime_facts[ $key ] ) ) {
@@ -801,7 +801,7 @@ function ps_pen_paper_execute_physics_game_event_locked( $scope, $universe, $cha
 		$adventure_map['scene'] ?? null, $adventure_map['ref'] ?? null );
 	if ( is_wp_error( $runtime_context ) ) { return $runtime_context; }
 	if ( null !== $runtime_context ) {
-		$runtime_facts = ps_pen_paper_physics_context_facts( $runtime_context );
+		$runtime_facts = ps_pen_paper_physics_context_facts( $runtime_context, $rules );
 		if ( is_wp_error( $runtime_facts ) ) { return $runtime_facts; }
 		$facts = array_merge( $facts, $runtime_facts );
 	}

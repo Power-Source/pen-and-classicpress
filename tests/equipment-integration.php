@@ -62,6 +62,13 @@ try {
 	$check( ps_pen_paper_community_available(), 'Real profile API not recognized.' );
 	$schema = array( 'slots' => "kopf | Kopf | hut\nhand | Hand | hut\nbrust | Brust | ruestung", 'rarities' => "normal | Normal | #718096\nepisch | Episch | #805ad5" );
 	$check( true === ps_pen_paper_save_equipment_schema( $campaign, $schema, '0' ), 'Schema save failed.' );
+	ob_start(); ps_pen_paper_render_character_equipment( $campaign, $character, 0 ); $equipment_html = ob_get_clean();
+	$check( preg_match( '~<details class="pspp-fold"><summary>Ausrüstung verwalten und umpacken</summary>.*?name="pspp_operation" value="equip_items".*?</form></details>~s', $equipment_html ) === 1,
+		'The combined equipment and packing form is not available in its compact disclosure.' );
+	$check( preg_match( '~<details data-pspp-popup[^>]*>.*?</details>~s', $equipment_html, $equipment_help ) === 1 &&
+		false !== strpos( $equipment_help[0], 'Kopf, Hand, Brust' ) &&
+		false !== strpos( $equipment_help[0], ps_pen_paper_character_modes()['approval'] ),
+		'Equipment help did not show the current slots and character rule inside its popup.' );
 	$bad_schema = $schema; $bad_schema['slots'] = 'kopf | Kopf | ruestung';
 	$check( is_wp_error( ps_pen_paper_save_equipment_schema( $campaign, $bad_schema, '1' ) ), 'Existing slots removed/retyped.' );
 	wp_get_current_user()->add_cap( 'ps_pen_paper_create_campaigns' );
@@ -142,11 +149,29 @@ try {
 	$check( is_wp_error( ps_pen_paper_save_gear( $campaign, $character_id, 'equip_items', array( 'slots' => array( 'kopf' => wp_generate_uuid4() ) ), '1' ) ), 'Forged item equipped.' );
 	$check( is_wp_error( ps_pen_paper_save_gear( $campaign, $character_id, 'equip_items', array( 'slots' => array( 'kopf' => $instance, 'hand' => $instance ) ), '1' ) ), 'Same instance equipped twice.' );
 	$check( is_wp_error( ps_pen_paper_save_gear( $campaign, $character_id, 'equip_items', array( 'slots' => array( 'brust' => $instance ) ), '1' ) ), 'Incompatible slot accepted.' );
+	ob_start(); ps_pen_paper_render_character_loadout( $campaign, $character, 'PRIVATE_HERO', $game_page->ID, 'game', false ); $loadout_html = ob_get_clean();
+	$check( preg_match( '~data-equipment-slot="kopf".*?name="equipment\[slots\]\[kopf\]" value="' . preg_quote( $instance, '~' ) . '"~s', $loadout_html ) === 1 &&
+		false !== strpos( $loadout_html, 'name="equipment_revision" value="1"' ) &&
+		false === strpos( $loadout_html, 'name="equipment[slots][brust]" value="' . esc_attr( $instance ) . '"' ),
+		'The loadout did not offer the fitting item using the current equipment revision.' );
+	$check( preg_match( '~name="equipment\[slots\]\[kopf\]" value="' . preg_quote( $instance, '~' ) . '".*?data:image/png;base64,~s', $loadout_html ) === 1,
+		'The slot choice did not show the image from the issued universe catalogue item.' );
+	ob_start(); ps_pen_paper_render_character_equipment( $campaign, $character, 0 ); $item_inventory_html = ob_get_clean();
+	$check( preg_match( '~<details class="pspp-inventory-entry"><summary>.*?data:image/png;base64,.*?PRIVATE_HAT.*?</summary>~s', $item_inventory_html ) === 1,
+		'The inventory tile did not show the issued universe catalogue item image.' );
 	$old_token = ps_pen_paper_character_token( $character, ps_pen_paper_character_state( $campaign, $character ) );
 	$equip = array( 'slots' => array( 'kopf' => $instance ) );
 	$check( true === ps_pen_paper_save_gear( $campaign, $character_id, 'equip_items', $equip, '1' ) && 5 === ps_pen_paper_character_state( $campaign, $character )['active']['values'][ $field ], 'Pending equip altered effective values.' );
+	ob_start(); ps_pen_paper_render_character_loadout( $campaign, $character, 'PRIVATE_HERO', $game_page->ID, 'game', false ); $pending_loadout = ob_get_clean();
+	$check( false !== strpos( $pending_loadout, 'Beantragt: PRIVATE_HAT' ) &&
+		preg_match( '~data-equipment-slot="hand".*?</li>~s', $pending_loadout, $hand_slot ) === 1 &&
+		false === strpos( $hand_slot[0], 'name="equipment[slots][hand]" value="' . esc_attr( $instance ) . '"' ),
+		'The loadout hid the pending request or offered an item already assigned to another slot.' );
 	wp_set_current_user( $users['gm'] );
 	$check( true === ps_pen_paper_save_gear( $campaign, $character_id, 'review_gear', array( 'decision' => 'approve' ), '2' ), 'Equipment approval failed.' );
+	ob_start(); ps_pen_paper_render_character_loadout( $campaign, $character, 'PRIVATE_HERO', $game_page->ID, 'game', true ); $equipped_loadout = ob_get_clean();
+	$check( preg_match( '~data-equipment-slot="kopf".*?data:image/png;base64,.*?PRIVATE_HAT.*?</li>~s', $equipped_loadout ) === 1,
+		'The equipped slot did not show the issued universe catalogue item image.' );
 	$state = ps_pen_paper_character_state( $campaign, $character );
 	$check( 7 === $state['active']['values'][ $field ] && $raw === get_post_meta( $character_id, '_pspp_character', true ), 'Effective bonuses changed base state or were not applied.' );
 	foreach ( array( 'experience_field', 'level_field' ) as $progression_field ) {
@@ -212,6 +237,8 @@ try {
 	$check( true === ps_pen_paper_save_gear( $campaign, $character_id, 'equip_items', $equip, '6' ) && 7 === ps_pen_paper_character_state( $campaign, $character )['active']['values'][ $field ], 'Direct equipment policy failed.' );
 	$direct_rules['character_mode'] = 'gm_only';
 	update_post_meta( $campaign->ID, '_pspp_rules', $direct_rules );
+	ob_start(); ps_pen_paper_render_character_loadout( $campaign, $character, 'PRIVATE_HERO', $game_page->ID, 'game', false ); $locked_loadout = ob_get_clean();
+	$check( false === strpos( $locked_loadout, 'value="equip_items"' ), 'GM-only policy exposed editable player slots.' );
 	$check( is_wp_error( ps_pen_paper_save_portrait( $campaign, $character_id, '3', 'upload', $path ) ) && is_wp_error( ps_pen_paper_save_gear( $campaign, $character_id, 'equip_items', array(), '7' ) ), 'GM-only policy allowed owner changes.' );
 	update_post_meta( $campaign->ID, '_pspp_rules', $rules );
 	wp_set_current_user( $users['outsider'] );

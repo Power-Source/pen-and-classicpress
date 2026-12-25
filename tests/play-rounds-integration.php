@@ -117,6 +117,50 @@ try {
 	$success( ps_pen_paper_save_adventure_scenario( $source, $next_adventure, $next_input, '2' ), 'Prerequisite fixture failed' );
 	$success( ps_pen_paper_publish_adventure( $source, $next_adventure, '3', 'confirmed' ), 'Dependent publication failed' );
 	$success( ps_pen_paper_save_play_options( $source, array( 'guided', 'solo', 'group' ), true, '0' ), 'Mode options failed' );
+	$campaign_two_id = $success( wp_insert_post( array( 'post_type' => 'pspp_campaign', 'post_status' => 'private',
+		'post_author' => $users['gm'], 'post_title' => 'Following campaign' ), true ), 'Second campaign fixture failed' );
+	$parents[] = $campaign_two_id;
+	foreach ( array( 'player', 'other' ) as $owner ) { add_post_meta( $campaign_two_id, '_pspp_player', (string) $users[ $owner ] ); }
+	$campaign_two = ps_pen_paper_get_campaign( $campaign_two_id );
+	$document = ps_pen_paper_universe_document( $universe_id );
+	$success( ps_pen_paper_save_universe_link( $campaign_two_id, $universe_id, '0', (string) $document['revision'], 'confirmed' ), 'Second campaign link failed' );
+	$success( ps_pen_paper_adopt_universe_rules( $campaign_two_id, '1', 'confirmed' ), 'Second campaign rules failed' );
+	$second_scene = $success( ps_pen_paper_save_scene( $campaign_two, 0, array( 'title' => 'Next campaign', 'text' => 'Next', 'secret' => '', 'grid' => '0' ), '0' ), 'Second campaign scene failed' );
+	$success( ps_pen_paper_publish_scene( $campaign_two, $second_scene, '1', 'confirmed' ), 'Second campaign scene publication failed' );
+	$second_story = $success( ps_pen_paper_save_adventure( $campaign_two, 0, 'Next campaign story', (string) $second_scene, '0' ), 'Second campaign adventure failed' );
+	$success( ps_pen_paper_save_adventure_edge( $campaign_two, $second_story, array( 'from_scene' => (string) $second_scene, 'choice' => 'Finish',
+		'expression' => '', 'attribute' => '', 'threshold' => '0', 'success_scene' => '0', 'failure_scene' => '0' ), '1' ), 'Second campaign edge failed' );
+	$success( ps_pen_paper_publish_adventure( $campaign_two, $second_story, '2', 'confirmed' ), 'Second campaign publication failed' );
+	$prerequisites = array( array( 'campaign_id' => (string) $source_id, 'adventure_id' => (string) $adventure_id, 'result' => 'completed' ) );
+	$success( ps_pen_paper_save_play_options( $campaign_two, array( 'solo', 'group' ), true, '0', $prerequisites ), 'Cross-campaign prerequisite failed' );
+	$cycle = array( array( 'campaign_id' => (string) $campaign_two_id, 'adventure_id' => (string) $second_story, 'result' => 'completed' ) );
+	$check( is_wp_error( ps_pen_paper_save_play_options( $source, array( 'guided', 'solo', 'group' ), true, '1', $cycle ) ),
+		'A cycle across campaigns was accepted.' );
+	$check( is_wp_error( ps_pen_paper_campaign_prerequisite_access( $campaign_two, $users['player'] ) ) &&
+		is_wp_error( ps_pen_paper_campaign_prerequisite_access( $campaign_two, $users['other'] ) ), 'Players bypassed an unfinished prerequisite.' );
+	wp_set_current_user( $users['other'] );
+	$before_blocked_rounds = $success( ps_pen_paper_play_rounds( $campaign_two ), 'Second campaign round listing failed' );
+	$check( is_wp_error( ps_pen_paper_create_play_round( $campaign_two, 'solo', $second_story, wp_generate_uuid4(), '1',
+		$characters['other'], (string) ps_pen_paper_raw_character_state( $characters['other'] )['revision'] ) ) &&
+		$before_blocked_rounds === ps_pen_paper_play_rounds( $campaign_two ), 'Blocked direct start retained a round or bypassed its prerequisite.' );
+	wp_set_current_user( $users['gm'] );
+	$import_options = ps_pen_paper_play_options( $campaign_two_id );
+	$record = array( 'id' => $campaign_two_id, 'type' => 'pspp_campaign', 'parent_id' => 0 );
+	$parsed = array( 'records' => array(
+		$source_id => array( 'id' => $source_id, 'type' => 'pspp_campaign', 'parent_id' => 0 ),
+		$adventure_id => array( 'id' => $adventure_id, 'type' => 'pspp_adventure', 'parent_id' => $source_id ),
+	) );
+	$archive = array( 'references' => array(), 'warnings' => array() );
+	$mapped_options = $import_options;
+	$success( ps_pen_paper_prepare_import_remap_value( '_pspp_play_options', $mapped_options, $record, $parsed, array(),
+		array( $source_id => 901, $adventure_id => 902 ), $archive ), 'Campaign prerequisite import remap failed' );
+	$check( 901 === $mapped_options['prerequisites'][0]['campaign_id'] && 902 === $mapped_options['prerequisites'][0]['adventure_id'],
+		'Import did not remap both campaign prerequisite references.' );
+	$unresolved = $import_options; $archive = array( 'references' => array(), 'warnings' => array() );
+	$success( ps_pen_paper_prepare_import_remap_value( '_pspp_play_options', $unresolved, $record, $parsed, array(), array(), $archive ),
+		'Missing prerequisite import handling failed' );
+	$check( 0 === $unresolved['prerequisites'][0]['campaign_id'] && 0 === $unresolved['prerequisites'][0]['adventure_id'] &&
+		! empty( $archive['warnings'] ), 'An unresolved imported prerequisite did not remain explicitly locked.' );
 	$token = wp_generate_uuid4();
 	add_post_meta( $source_id, '_pspp_booking_links', array( 'revision' => 1, 'events' => array( 123 ) ) );
 	$a = $success( ps_pen_paper_create_play_round( $source, 'guided', 0, $token, '1' ), 'First guided round failed' ); $parents[] = $a;
@@ -183,13 +227,15 @@ try {
 	}
 	wp_set_current_user( $users['player'] );
 	$guided_table = $render_round( $source, $round_a );
-	$check( 1 === substr_count( $guided_table, 'class="pspp-table pspp-chat-floating"' ) &&
+	$check( 1 === substr_count( $guided_table, 'class="pspp-table"' ) &&
 		false !== strpos( $guided_table, 'data-table-panel="play"' ) &&
 		false !== strpos( $guided_table, '<details class="pspp-table-round-controls">' ) &&
 		false !== strpos( $guided_table, 'class="pspp-table-character-status"' ) &&
 		false === strpos( $guided_table, 'SECRET_ROUND_NOTE' ), 'Guided play lost its shared table, compact own character or private projection.' );
-	$check( preg_match( '~data-table-panel="play"[^>]*>.*?data-map-endpoint=.*?class="pspp-table-feed".*?data-physics-messages.*?class="pspp-table-journal".*?id="pspp-log"~s', $guided_table ) &&
+	$check( preg_match( '~data-table-panel="play"[^>]*>.*?data-map-endpoint=.*?data-map-fallback.*?class="pspp-table-feed".*?data-physics-messages.*?class="pspp-table-journal".*?id="pspp-log"~s', $guided_table ) &&
 		1 === substr_count( $guided_table, 'id="pspp-log"' ), 'The guided table did not place the map above its outputs and journal.' );
+	$check( false !== strpos( $guided_table, 'data-chat-placement aria-pressed="false"' ),
+		'The chat should initially be in the session sidebar, not over the play area.' );
 	$alias_id = ps_pen_paper_play_round( $a )['participants'][0]['character_id'];
 	$table_request = new WP_REST_Request( 'GET', '/ps-pen-paper/v1/campaigns/' . $a . '/table' );
 	$table_request->set_param( 'id', $a );
@@ -491,7 +537,7 @@ try {
 		$check( 'active' === $state['status'] && $state['run_id'] && $state['adventure_id'] !== $adventure_id, 'Automatic round did not start a separate snapshot.' );
 		$table = $render_round( $source, $round );
 		$run_anchor = 'id="pspp-adventure-' . ( 'solo' === $mode ? 'run-' : 'group-' ) . $state['run_id'] . '"';
-		$check( 1 === substr_count( $table, 'class="pspp-table pspp-chat-floating"' ) && 1 === substr_count( $table, $run_anchor ) &&
+		$check( 1 === substr_count( $table, 'class="pspp-table"' ) && 1 === substr_count( $table, $run_anchor ) &&
 			preg_match( '~data-table-panel="play"[^>]*>.*?' . preg_quote( $run_anchor, '~' ) . '.*?id="pspp-sheet"~s', $table ) &&
 			false === strpos( $table, 'data-table-panel="adventures"' ) &&
 			false !== strpos( $table, 'Visible story' ) && false === strpos( $table, 'SECRET_ROUND_NOTE' ) &&
@@ -515,7 +561,7 @@ try {
 		}
 		$success( ps_pen_paper_change_play_round( $round, 'pause', (string) ps_pen_paper_play_round( $id )['revision'] ), 'Automatic table pause failed' );
 		$paused_table = $render_round( $source, $round );
-		$check( false !== strpos( $paused_table, 'class="pspp-table pspp-chat-floating"' ) &&
+		$check( false !== strpos( $paused_table, 'class="pspp-table"' ) &&
 			false !== strpos( $paused_table, 'class="pspp-table-character-status"' ) &&
 			false !== strpos( $paused_table, 'name="play_action" value="start"' ) &&
 			false === strpos( $paused_table, 'value="advance_adventure"' ) &&
@@ -566,6 +612,23 @@ try {
 				'active' === ps_pen_paper_play_round( $id )['status'], 'Failed statement save retained resource costs, progress or partial snapshots.' );
 			$success( ps_pen_paper_advance_adventure_run( $round, $state['run_id'], $edge, '1' ), 'Solo decision failed' );
 			$check( ps_pen_paper_scenario_access( $round, $next['id'], $next['snapshot'], $hero, 'solo' )['met'], 'Completed adventure did not unlock its copied successor.' );
+			$check( true === ps_pen_paper_campaign_prerequisite_access( $campaign_two, $users['player'] ) &&
+				is_wp_error( ps_pen_paper_campaign_prerequisite_access( $campaign_two, $users['other'] ) ),
+				'Solo completion did not unlock the next campaign only for its participant.' );
+			$next_round_id = $success( ps_pen_paper_create_play_round( $campaign_two, 'solo', $second_story, wp_generate_uuid4(), '1',
+				$characters['player'], (string) ps_pen_paper_raw_character_state( $characters['player'] )['revision'] ), 'Unlocked direct entry failed' );
+			$parents[] = $next_round_id;
+			$next_round = ps_pen_paper_get_campaign( $next_round_id ); $next_state = ps_pen_paper_play_round( $next_round_id );
+			$next_run = get_post_meta( $next_state['run_id'], '_pspp_adventure_run', true );
+			$success( ps_pen_paper_advance_adventure_run( $next_round, $next_state['run_id'], $next_run['snapshot']['edges'][0]['id'], '1' ), 'Unlocked campaign completion failed' );
+			$locked_group_id = $success( ps_pen_paper_create_play_round( $campaign_two, 'group', $second_story, wp_generate_uuid4(), '1' ), 'Dependent group lobby failed' );
+			$parents[] = $locked_group_id; $locked_group = ps_pen_paper_get_campaign( $locked_group_id );
+			$success( ps_pen_paper_change_play_round( $locked_group, 'join', '1', $characters['player'],
+				(string) ps_pen_paper_raw_character_state( $characters['player'] )['revision'] ), 'Eligible group participant could not join' );
+			wp_set_current_user( $users['other'] );
+			$check( is_wp_error( ps_pen_paper_change_play_round( $locked_group, 'join', '2', $characters['other'],
+				(string) ps_pen_paper_raw_character_state( $characters['other'] )['revision'] ) ), 'A group participant bypassed the campaign prerequisite.' );
+			wp_set_current_user( $users['player'] );
 			$check( is_wp_error( ps_pen_paper_advance_adventure_run( $round, $state['run_id'], $edge, '1' ) ), 'Solo decision replay was accepted.' );
 		} else {
 			$from = $state['participants'][0]['character_id']; $to = $state['participants'][1]['character_id'];
@@ -587,6 +650,14 @@ try {
 				array( 'character_id' => $state['participants'][0]['character_id'], 'edge_id' => $group['snapshot']['edges'][0]['id'] ) ), 'Single-click group decision failed' );
 			$group = get_post_meta( $state['run_id'], '_pspp_adventure_group', true );
 			$check( 1 === count( $group['history'] ) && null === $group['proposal'] && 'completed' === $group['status'], 'Group action still needed a second execute click.' );
+			$check( true === ps_pen_paper_campaign_prerequisite_access( $campaign_two, $users['other'] ) &&
+				is_wp_error( ps_pen_paper_campaign_prerequisite_access( $campaign_two, $users['outsider'] ) ),
+				'Group completion did not unlock only participants present at its conclusion.' );
+			wp_set_current_user( $users['other'] );
+			$success( ps_pen_paper_change_play_round( $locked_group, 'join', '2', $characters['other'],
+				(string) ps_pen_paper_raw_character_state( $characters['other'] )['revision'] ), 'Unlocked group participant could not join' );
+			wp_set_current_user( $users['player'] );
+			$success( ps_pen_paper_change_play_round( $locked_group, 'complete', '3' ), 'Dependent lobby cleanup failed' );
 			$check( 10 === ps_pen_paper_raw_character_state( $characters['other'] )['active']['values'][ $field ]['current'], 'Executing player spent another participant resource.' );
 			$check( 'cancelled' === get_post_meta( $open_gift, '_pspp_trade', true )['status'] &&
 				! ps_pen_paper_equipment_reserved_items( $world, $characters['player'] ) &&
@@ -624,7 +695,7 @@ try {
 			$check( null === ps_pen_paper_own_play_result( $round, $closed ), 'GM player projection received a foreign personal statement.' );
 			wp_set_current_user( $users['player'] );
 		}
-		$check( false !== strpos( $completed_table, 'class="pspp-table pspp-chat-floating"' ) &&
+		$check( false !== strpos( $completed_table, 'class="pspp-table"' ) &&
 			false !== strpos( $completed_table, '<details class="pspp-table-history">' ) &&
 			preg_match( '~class="pspp-table-result".*?Watcher waits.*?</aside>~s', $completed_table ) &&
 			false === strpos( $completed_table, 'value="advance_adventure"' ) &&

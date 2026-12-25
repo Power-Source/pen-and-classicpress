@@ -25,6 +25,7 @@ function ps_pen_paper_event_labels() {
 		'access_saved'        => __( 'Zugangseinstellungen geändert', 'ps-pen-paper' ),
 		'membership_saved'    => __( 'Mitgliedschaft oder Beitrittsanfrage geändert', 'ps-pen-paper' ),
 		'universe_saved'      => __( 'Universum gespeichert', 'ps-pen-paper' ),
+		'context_help_saved'  => __( 'Hilfetexte geändert', 'ps-pen-paper' ),
 		'universe_linked'     => __( 'Universumszuordnung geändert', 'ps-pen-paper' ),
 		'character_created'   => __( 'Charakter angelegt', 'ps-pen-paper' ),
 		'character_saved'     => __( 'Charakter gespeichert', 'ps-pen-paper' ),
@@ -308,6 +309,12 @@ function ps_pen_paper_get_event( $campaign, $id, $player_view = false ) {
 		return $error;
 	}
 	$event['id'] = $post->ID;
+	if ( 'context_help_saved' === $event['kind'] && ( $event['object_id'] !== (int) $campaign->ID ||
+		'gm' !== $event['visibility'] || 0 !== $event['recipient_id'] ||
+		! ps_pen_paper_valid_context_help( $event['before'] ) || ! ps_pen_paper_valid_context_help( $event['after'] ) ||
+		$event['after']['revision'] !== $event['before']['revision'] + 1 ) ) {
+		return new WP_Error( 'invalid_event', __( 'Der Beleg der Hilfetexte ist beschädigt.', 'ps-pen-paper' ) );
+	}
 	if ( 'rulebook_saved' === $event['kind'] && ( $event['object_id'] !== (int) $campaign->ID ||
 		'gm' !== $event['visibility'] || 0 !== $event['recipient_id'] ||
 		! ps_pen_paper_valid_rulebook( $event['before'] ) || ! ps_pen_paper_valid_rulebook( $event['after'] ) ||

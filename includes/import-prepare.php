@@ -14,7 +14,7 @@ function ps_pen_paper_prepare_import_known_meta() {
 		'_pspp_play_result',
 		'_pspp_gm', '_pspp_player', '_pspp_access', '_pspp_membership', '_pspp_archived', '_pspp_rules', '_pspp_campaign_lifecycle',
 		'_pspp_universe_link', '_pspp_universe', '_pspp_turn', '_pspp_scene_selection', '_pspp_backdrop',
-		'_pspp_style', '_pspp_sheet_style', '_pspp_equipment_schema', '_pspp_currency', '_pspp_wallet',
+		'_pspp_style', '_pspp_sheet_style', '_pspp_equipment_schema', '_pspp_currency', '_pspp_wallet', '_pspp_context_help',
 		'_pspp_trade_policy', '_pspp_character', '_pspp_gear', '_pspp_portrait', '_pspp_event', '_pspp_roll',
 		'_pspp_visibility', '_pspp_recipient', '_pspp_actor', '_pspp_scene', '_pspp_folio', '_pspp_npc',
 		'_pspp_wiki', '_pspp_wiki_entry', '_pspp_wiki_owner', '_pspp_item', '_pspp_loot_table',
@@ -31,11 +31,11 @@ function ps_pen_paper_prepare_import_known_meta() {
 function ps_pen_paper_prepare_import_type_meta() {
 	$campaign = array( '_pspp_condition_policy', '_pspp_physics', '_pspp_rulebook', '_pspp_gm', '_pspp_player', '_pspp_access', '_pspp_membership', '_pspp_archived', '_pspp_campaign_lifecycle',
 		'_pspp_rules', '_pspp_invitations', '_pspp_wiki_links', '_pspp_universe_link', '_pspp_turn', '_pspp_scene_selection', '_pspp_backdrop',
-		'_pspp_style', '_pspp_sheet_style', '_pspp_equipment_schema', '_pspp_currency', '_pspp_trade_policy',
+		'_pspp_style', '_pspp_sheet_style', '_pspp_equipment_schema', '_pspp_currency', '_pspp_trade_policy', '_pspp_context_help',
 		'_pspp_import_epoch', '_pspp_import_receipt', '_pspp_import_backup', '_pspp_import_archive', '_pspp_member_invitations', '_pspp_game_round', '_pspp_item_action_policy',
 		'_pspp_play_options', '_pspp_play_round', '_pspp_play_token' );
 	$universe = array( '_pspp_condition_policy', '_pspp_rulebook', '_pspp_rules', '_pspp_universe', '_pspp_backdrop', '_pspp_style', '_pspp_sheet_style', '_pspp_equipment_schema',
-		'_pspp_currency', '_pspp_trade_policy', '_pspp_wiki', '_pspp_import_epoch', '_pspp_import_receipt',
+		'_pspp_currency', '_pspp_trade_policy', '_pspp_context_help', '_pspp_wiki', '_pspp_import_epoch', '_pspp_import_receipt',
 		'_pspp_import_backup', '_pspp_import_archive', '_pspp_character_policy', '_pspp_member_invitations', '_pspp_universe_members', '_pspp_item_action_policy' );
 	return array(
 		'pspp_campaign' => $campaign,
@@ -417,7 +417,7 @@ function ps_pen_paper_prepare_import_event_snapshot_valid( $kind, $snapshot, $ev
 		'equipment_schema' => '_pspp_equipment_schema', 'item_saved' => '_pspp_item', 'gear_saved' => '_pspp_gear',
 		'character_policy_saved' => '_pspp_character_policy', 'member_invitation_saved' => '_pspp_member_invitations', 'universe_members_saved' => '_pspp_universe_members',
 		'game_round' => '_pspp_game_round', 'item_action_policy' => '_pspp_item_action_policy',
-		'play_options' => '_pspp_play_options', 'play_round' => '_pspp_play_round',
+		'play_options' => '_pspp_play_options', 'play_round' => '_pspp_play_round', 'context_help_saved' => '_pspp_context_help',
 	);
 	if ( ! isset( $document_key[ $kind ] ) ) { return false; }
 	$key = $document_key[ $kind ];
@@ -428,6 +428,9 @@ function ps_pen_paper_prepare_import_event_snapshot_valid( $kind, $snapshot, $ev
 		$defaults = ps_pen_paper_character_policy_defaults();
 		$legacy_defaults = $defaults; $legacy_defaults['creation_access'] = 'members';
 		return $snapshot === $defaults || $snapshot === $legacy_defaults;
+	}
+	if ( '_pspp_context_help' === $key && 0 === ( $snapshot['revision'] ?? -1 ) ) {
+		return array( 'revision' => 0, 'texts' => array() ) === $snapshot;
 	}
 	if ( '_pspp_rules' === $key && isset( $snapshot['revision'] ) && 0 === $snapshot['revision'] ) {
 		return array( 'revision', 'name', 'description', 'dice', 'fields' ) === array_keys( $snapshot ) &&
@@ -601,7 +604,7 @@ function ps_pen_paper_prepare_import_validate_event( $event, $record, $parsed ) 
 		'invitation_saved' => 'gm', 'wiki_links_saved' => 'gm', 'campaign_lifecycle_saved' => 'gm',
 		'character_policy_saved' => 'gm', 'member_invitation_saved' => 'gm', 'universe_members_saved' => 'gm',
 		'game_round' => 'group', 'item_action_policy' => 'gm',
-		'play_options' => 'gm', 'play_round' => 'group',
+		'play_options' => 'gm', 'play_round' => 'group', 'context_help_saved' => 'gm',
 	);
 	if ( array_key_exists( $kind, $checks ) ) {
 		$visibility = $checks[ $kind ];
@@ -627,6 +630,8 @@ function ps_pen_paper_prepare_import_validate_event( $event, $record, $parsed ) 
 		! ps_pen_paper_valid_policy_event( $event ) ) { return false; }
 	if ( in_array( $kind, array( 'character_condition_changed', 'condition_policy_saved' ), true ) && ! ps_pen_paper_valid_condition_event( $event ) ) { return false; }
 	if ( 'play_result' === $kind && ! ps_pen_paper_valid_play_result_event( $event ) ) { return false; }
+	if ( 'context_help_saved' === $kind && ( $event['object_id'] !== $record['parent_id'] ||
+		0 !== $event['recipient_id'] || $event['after']['revision'] !== $event['before']['revision'] + 1 ) ) { return false; }
 	if ( in_array( $kind, array( 'game_round', 'item_action_policy', 'play_options', 'play_round' ), true ) &&
 		( 0 !== $event['recipient_id'] || $event['after']['revision'] !== $event['before']['revision'] + 1 ) ) { return false; }
 	if ( in_array( $kind, array( 'turn_changed', 'access_saved', 'universe_saved', 'universe_linked', 'character_created',
@@ -727,7 +732,8 @@ function ps_pen_paper_prepare_import_validate_known( $key, $value, $record, $par
 			return is_array( $value ) && isset( $value['revision'], $value['colors'] ) &&
 				is_int( $value['revision'] ) && $value['revision'] > 0 &&
 				! is_wp_error( ps_pen_paper_validate_colors( $value['colors'] ) ) &&
-				( ! isset( $value['custom_css'] ) || ( is_string( $value['custom_css'] ) && ! is_wp_error( ps_pen_paper_validate_custom_css( $value['custom_css'] ) ) ) );
+				( ! isset( $value['custom_css'] ) || ( is_string( $value['custom_css'] ) && ! is_wp_error( ps_pen_paper_validate_custom_css( $value['custom_css'] ) ) ) ) &&
+				( ! array_key_exists( 'font_size', $value ) || ps_pen_paper_valid_style_font_size( $value['font_size'] ) );
 		case '_pspp_access':
 			return is_array( $value ) && isset( $value['revision'], $value['visibility'], $value['admission'], $value['teaser'] ) &&
 				is_int( $value['revision'] ) && $value['revision'] > 0 &&
@@ -772,6 +778,7 @@ function ps_pen_paper_prepare_import_validate_known( $key, $value, $record, $par
 		case '_pspp_member_invitations': return ps_pen_paper_valid_member_invitations( $value );
 		case '_pspp_character_policy': return ps_pen_paper_valid_character_policy( $value ) && $value['revision'] > 0;
 		case '_pspp_game_round': return ps_pen_paper_validate_game_round( $value );
+		case '_pspp_context_help': return ps_pen_paper_valid_context_help( $value ) && $value['revision'] > 0;
 		case '_pspp_play_options': return ps_pen_paper_valid_play_options( $value );
 		case '_pspp_play_round': return ps_pen_paper_valid_play_round( $value );
 		case '_pspp_play_token': return is_string( $value ) && preg_match( '/^[a-f0-9]{64}$/D', $value );
@@ -1162,6 +1169,22 @@ function ps_pen_paper_prepare_import_remap_value( $key, &$value, $record, $parse
 				$value['users'][ $index ] = $user;
 			}
 			return ps_pen_paper_valid_invitations( $value ) ? true : ps_pen_paper_prepare_import_error();
+		case '_pspp_play_options':
+			foreach ( $value['prerequisites'] ?? array() as $index => $row ) {
+				$campaign_id = $row['campaign_id']; $adventure_id = $row['adventure_id'];
+				if ( isset( $records[ $campaign_id ], $records[ $adventure_id ], $id_map[ $campaign_id ], $id_map[ $adventure_id ] ) &&
+					'pspp_campaign' === $records[ $campaign_id ]['type'] && 'pspp_adventure' === $records[ $adventure_id ]['type'] &&
+					(int) $records[ $adventure_id ]['parent_id'] === $campaign_id ) {
+					$value['prerequisites'][ $index ]['campaign_id'] = (int) $id_map[ $campaign_id ];
+					$value['prerequisites'][ $index ]['adventure_id'] = (int) $id_map[ $adventure_id ];
+				} else {
+					$archive['references'][] = array( 'kind' => 'campaign_prerequisite', 'campaign_id' => $campaign_id, 'adventure_id' => $adventure_id );
+					$archive['warnings'][] = __( 'Eine Kampagnenvoraussetzung muss nach dem Import erneut zugeordnet werden. Bis dahin bleibt der automatische Zugang gesperrt.', 'ps-pen-paper' );
+					$value['prerequisites'][ $index ]['campaign_id'] = 0;
+					$value['prerequisites'][ $index ]['adventure_id'] = 0;
+				}
+			}
+			return ps_pen_paper_valid_play_options( $value ) ? true : ps_pen_paper_prepare_import_error();
 		case '_pspp_item_origin': return true;
 		case '_pspp_handout_asset': return true;
 		case '_pspp_npc':
@@ -1398,7 +1421,8 @@ function ps_pen_paper_prepare_import_remap_value( $key, &$value, $record, $parse
 			}
 			$policy_documents = array( 'character_policy_saved' => '_pspp_character_policy',
 				'member_invitation_saved' => '_pspp_member_invitations', 'universe_members_saved' => '_pspp_universe_members',
-				'gear_saved' => '_pspp_gear', 'item_saved' => '_pspp_item', 'equipment_schema' => '_pspp_equipment_schema' );
+				'gear_saved' => '_pspp_gear', 'item_saved' => '_pspp_item', 'equipment_schema' => '_pspp_equipment_schema',
+				'play_options' => '_pspp_play_options' );
 			if ( isset( $policy_documents[ $value['kind'] ] ) ) {
 				foreach ( array( 'before', 'after' ) as $side ) {
 					$remapped = ps_pen_paper_prepare_import_remap_value( $policy_documents[ $value['kind'] ], $value[ $side ], $record, $parsed, $options, $id_map, $archive );

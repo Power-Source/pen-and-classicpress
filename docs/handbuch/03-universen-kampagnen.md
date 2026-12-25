@@ -5,6 +5,7 @@
 ## Auf dieser Seite
 
 - [Übersichtliche Verwaltungsbereiche](#übersichtliche-verwaltungsbereiche)
+- [Hilfetexte für den Spielbereich](#hilfetexte-für-den-spielbereich)
 - [Universum anlegen und Kampagnen zuordnen](#universum-anlegen-und-kampagnen-zuordnen)
 - [Regelvorlage und Basisbögen verwenden](#regelvorlage-und-basisbögen-verwenden)
 - [Kampagnenbezogene Handicaps und Stufen](#kampagnenbezogene-handicaps-und-stufen)
@@ -127,6 +128,27 @@ Ungespeicherte Eingaben bleiben beim Wechsel zwischen den Bereichen erhalten.
 Regelwerk und Basisbögen sowie Slots, Seltenheiten und Gegenstandsaktionen
 liegen weiterhin in ihren jeweiligen Universumsbereichen und sind verlinkt.
 Ohne JavaScript erscheinen alle Einstellungsbereiche untereinander.
+
+### Hilfetexte für den Spielbereich
+
+Unter **Einstellungen → Allgemein & Gestaltung → Hilfetexte für den
+Spielbereich** kann die Universumsleitung für einzelne Bereiche eigene
+Hinweise eintragen. In den **Kampagneneinstellungen** kann die jeweilige
+Spielleitung zusätzliche Hinweise für ihre Kampagne ergänzen. Jeder Text
+ist auf 4000 Bytes begrenzt; Umlaute benötigen mehrere Bytes.
+
+![Aufgeklapptes Eingabefeld für die Inventarhilfe](../images/54-spielbereich-hilfetexte.png)
+
+Die Hilfe erscheint am jeweiligen Spielbereich über ein kleines Hilfesymbol,
+sobald ein eigener Hinweis für diesen Bereich hinterlegt ist. Universums-
+und Kampagnentext werden zusammen angezeigt. Inventar und Handel zeigen dort
+zusätzlich automatisch die jeweils geltenden Einstellungen. Eigene Hinweise
+werden nicht automatisch an geänderte Regeln angepasst.
+
+Die Texte sind für Spieler sichtbar und nicht für geheime Notizen geeignet.
+Laufende Spielrunden übernehmen Änderungen ihrer Ausgangskampagne. Beim Export
+einer einzelnen Runde wird deren aktueller Kampagnentext für die spätere
+eigenständige Wiederherstellung mitgesichert.
 
 Die Universums-Toolbar durchsucht Kapitel, sichtbare Kampagnennamen,
 Gegenstände, Bestiarium, Regelwerk, Einstellungen, Weltlexikon und

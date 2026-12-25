@@ -298,7 +298,24 @@ function ps_pen_paper_render_item_form( $scope, $schema, $page_id, $id = 0, $sta
 	<?php
 }
 
-function ps_pen_paper_render_character_loadout( $campaign, $character, $name ) {
+function ps_pen_paper_equipment_edit_access( $campaign, $character, $context, $is_gm, $scope_permission ) {
+	if ( is_wp_error( $scope_permission ) ) { return $scope_permission; }
+	if ( ! $is_gm && 'gm_only' === ps_pen_paper_character_mode( ps_pen_paper_get_rules( $campaign->ID ) ) ) { return false; }
+	if ( 'profile' === $context ) {
+		$permission = ps_pen_paper_item_action_permission( $campaign, $context, 'equip', array(), (int) $character->ID );
+		if ( is_wp_error( $permission ) ) { return $permission; }
+	}
+	return true;
+}
+
+function ps_pen_paper_equipment_item_graphic( $instance, $source ) {
+	if ( empty( $instance['item']['asset_id'] ) ) { return ''; }
+	$image = $source ? ps_pen_paper_private_image_data( $source, $instance['item']['asset_id'] ) : ps_pen_paper_equipment_error();
+	if ( is_wp_error( $image ) ) { return '<span role="alert">' . esc_html( $image->get_error_message() ) . '</span>'; }
+	return '<img class="pspp-equipment-graphic" src="' . esc_attr( $image ) . '" alt="" loading="lazy">';
+}
+
+function ps_pen_paper_render_character_loadout( $campaign, $character, $name, $page_id = 0, $context = 'game', $management = null ) {
 	if ( ! ps_pen_paper_can_access_site() || ! ps_pen_paper_get_character( $campaign, $character->ID ) ) {
 		echo '<p role="alert">' . esc_html__( 'Du darfst diesen Charakter nicht ansehen.', 'ps-pen-paper' ) . '</p>';
 		return;
@@ -313,12 +330,17 @@ function ps_pen_paper_render_character_loadout( $campaign, $character, $name ) {
 		echo '<p role="alert">' . esc_html( ( is_wp_error( $gear ) ? $gear : $schema )->get_error_message() ) . '</p>';
 		return;
 	}
+	if ( null === $management ) { $management = ps_pen_paper_management_view( $page_id ); }
+	$is_gm = 'profile' !== $context && $management && ps_pen_paper_can_manage_character_scope( $campaign );
+	$scope_permission = ps_pen_paper_require_equipment_character_scope( $campaign, $character, $context );
+	$can_edit = true === ps_pen_paper_equipment_edit_access( $campaign, $character, $context, $is_gm, $scope_permission );
+	$snapshot = null !== $gear['pending'] ? $gear['pending'] : $gear['active'];
 	$columns = array( 'left' => array(), 'right' => array() );
 	foreach ( ps_pen_paper_equipment_display_slots( $schema ) as $id => $slot ) {
 		if ( ! empty( $slot['hidden'] ) ) { continue; }
 		$columns[ ps_pen_paper_equipment_slot_side( $schema, $id ) ][ $id ] = $slot;
 	}
-	echo '<div class="pspp-character-loadout">';
+	echo '<div class="pspp-character-loadout" data-character-inventory>';
 	foreach ( $columns as $side => $slots ) {
 		if ( 'right' === $side ) {
 			echo '<div class="pspp-loadout-character">';
@@ -337,17 +359,56 @@ function ps_pen_paper_render_character_loadout( $campaign, $character, $name ) {
 		foreach ( $slots as $id => $slot ) {
 			$instance_id = isset( $gear['active']['slots'][ $id ] ) ? $gear['active']['slots'][ $id ] : null;
 			$instance = $instance_id ? $gear['active']['items'][ $instance_id ] : null;
-			echo '<li class="pspp-loadout-slot" data-equipment-slot="' . esc_attr( $id ) . '"><strong>' . esc_html( $slot['label'] ) . '</strong>';
-			$image = '';
-			if ( $instance && $instance['item']['asset_id'] ) {
+			echo '<li class="pspp-loadout-slot" data-equipment-slot="' . esc_attr( $id ) . '">';
+			if ( $can_edit ) { echo '<details><summary>'; }
+			echo '<strong>' . esc_html( $slot['label'] ) . '</strong>';
+			echo '<span class="pspp-loadout-icon">';
+			if ( $instance && ! empty( $instance['item']['asset_id'] ) ) {
 				$source = ps_pen_paper_get_character_scope( $instance['scope_id'] );
-				$image = $source ? ps_pen_paper_private_image_data( $source, $instance['item']['asset_id'] ) : ps_pen_paper_equipment_error();
+				echo ps_pen_paper_equipment_item_graphic( $instance, $source );
 			}
-			elseif ( ! empty( $slot['asset_id'] ) ) { $image = ps_pen_paper_slot_image( $campaign, $slot['asset_id'] ); }
-			if ( is_wp_error( $image ) ) { echo '<p role="alert">' . esc_html( $image->get_error_message() ) . '</p>'; }
-			elseif ( $image ) { echo '<img class="pspp-loadout-icon" src="' . esc_attr( $image ) . '" alt="' . esc_attr( $instance ? $instance['item']['name'] : $slot['label'] ) . '" loading="lazy">'; }
-			else { echo '<span class="pspp-loadout-icon pspp-loadout-icon-empty" aria-hidden="true"></span>'; }
-			echo '<span>' . esc_html( $instance ? $instance['item']['name'] : __( 'Leer', 'ps-pen-paper' ) ) . '</span></li>';
+			elseif ( ! empty( $slot['asset_id'] ) ) {
+				$image = ps_pen_paper_slot_image( $campaign, $slot['asset_id'] );
+				if ( is_wp_error( $image ) ) { echo '<span role="alert">' . esc_html( $image->get_error_message() ) . '</span>'; }
+				elseif ( $image ) { echo '<img class="pspp-equipment-graphic" src="' . esc_attr( $image ) . '" alt="" loading="lazy">'; }
+			}
+			echo '</span><span class="pspp-loadout-name">' . esc_html( $instance ? $instance['item']['name'] : __( 'Leer', 'ps-pen-paper' ) ) . '</span>';
+			if ( $can_edit ) {
+				echo '</summary>';
+				$selected = $snapshot['slots'][ $id ] ?? '';
+				if ( null !== $gear['pending'] && $selected !== ( $instance_id ?: '' ) ) {
+					echo '<p>' . esc_html( sprintf( __( 'Beantragt: %s', 'ps-pen-paper' ),
+						$selected ? $snapshot['items'][ $selected ]['item']['name'] : __( 'Leer', 'ps-pen-paper' ) ) ) . '</p>';
+				}
+				ps_pen_paper_equipment_form_start( $campaign, 'equip_items', $gear['revision'], $page_id, $character->ID );
+				foreach ( array_keys( $schema['slots'] ) as $other_id ) {
+					if ( $other_id === $id ) { continue; }
+					echo '<input type="hidden" name="equipment[slots][' . esc_attr( $other_id ) . ']" value="' . esc_attr( $snapshot['slots'][ $other_id ] ?? '' ) . '">';
+				}
+				$choices = 0;
+				if ( $selected ) {
+					echo '<button type="submit" name="equipment[slots][' . esc_attr( $id ) . ']" value="">' . esc_html__( 'Ablegen', 'ps-pen-paper' ) . '</button>';
+					++$choices;
+				}
+				$candidates = array();
+				foreach ( $snapshot['items'] as $candidate_id => $candidate ) {
+					if ( $candidate_id === $selected || in_array( $candidate_id, $snapshot['slots'], true ) ||
+						! ps_pen_paper_item_fits_slot( $candidate['item'], $id, $slot ) ) { continue; }
+					$candidates[ $candidate_id ] = $candidate;
+				}
+				$names = array_count_values( array_column( array_column( $candidates, 'item' ), 'name' ) );
+				foreach ( $candidates as $candidate_id => $candidate ) {
+					$label = $candidate['item']['name'];
+					if ( $names[ $label ] > 1 ) { $label .= ' · ' . substr( $candidate_id, 0, 8 ); }
+					$source = ps_pen_paper_get_character_scope( $candidate['scope_id'] );
+					echo '<button type="submit" name="equipment[slots][' . esc_attr( $id ) . ']" value="' . esc_attr( $candidate_id ) . '">' .
+						'<span class="pspp-choice-icon">' . ps_pen_paper_equipment_item_graphic( $candidate, $source ) . '</span><span>' . esc_html( $label ) . '</span></button>';
+					++$choices;
+				}
+				if ( ! $choices ) { echo '<p>' . esc_html__( 'Keine passenden Gegenstände verfügbar.', 'ps-pen-paper' ) . '</p>'; }
+				echo '</form></details>';
+			}
+			echo '</li>';
 		}
 		echo '</ul>';
 	}
@@ -375,12 +436,36 @@ function ps_pen_paper_render_character_equipment( $campaign, $character, $page_i
 	$is_gm = 'profile' !== $context && $management && ps_pen_paper_can_manage_character_scope( $campaign );
 	$scope_permission = ps_pen_paper_require_equipment_character_scope( $campaign, $character, $context );
 	echo '<div data-character-inventory>';
-	echo '<h3>' . esc_html__( 'Inventar & Ausrüstung', 'ps-pen-paper' ) . '</h3>';
+	echo '<div class="pspp-character-section-heading"><h3>' . esc_html__( 'Inventar & Ausrüstung', 'ps-pen-paper' ) . '</h3><div class="pspp-character-help">';
+	ps_pen_paper_catalogue_popup_start( __( 'Hilfe zu Inventar und Ausrüstung', 'ps-pen-paper' ), ps_pen_paper_universe_toolbar_icon( 'help' ) );
+	echo '<h3>' . esc_html__( 'Inventar und Ausrüstung', 'ps-pen-paper' ) . '</h3>';
+	$slots = array();
+	foreach ( $schema['slots'] as $slot ) {
+		if ( empty( $slot['hidden'] ) ) { $slots[] = $slot['label']; }
+	}
+	echo '<p>' . esc_html( $slots
+		? sprintf( __( 'Verfügbare Ausrüstungsplätze: %s.', 'ps-pen-paper' ), implode( ', ', $slots ) )
+		: __( 'Für diesen Charakter sind keine sichtbaren Ausrüstungsplätze eingerichtet.', 'ps-pen-paper' ) ) . '</p>';
+	$mode = ps_pen_paper_character_mode( ps_pen_paper_get_rules( $campaign->ID ) );
+	$modes = ps_pen_paper_character_modes();
+	if ( isset( $modes[ $mode ] ) ) { echo '<p>' . esc_html( $modes[ $mode ] ) . '.</p>'; }
+	else { echo '<p role="alert">' . esc_html__( 'Die Bearbeitungsregel ist nicht verfügbar.', 'ps-pen-paper' ) . '</p>'; }
+	echo '<p>' . esc_html__( 'Nur passende Exemplare können angelegt werden. Leere belegte Plätze vor dem Umpacken. Inhalte von Behältern bleiben eigenständig und geben keine zusätzlichen Ausrüstungsboni.', 'ps-pen-paper' ) . '</p>';
+	if ( 'profile' === $context ) {
+		echo '<p>' . esc_html__( 'Im Profil können für Gegenstände und Plätze zusätzliche Einschränkungen oder Freigaben gelten.', 'ps-pen-paper' ) . '</p>';
+	}
+	ps_pen_paper_render_context_help_additions( $campaign, 'inventory' );
+	echo '<p><a href="' . esc_url( ps_pen_paper_handbook_url( '15-gegenstaende-ausruestung.md' ) ) . '" target="_blank" rel="noopener noreferrer">' . esc_html__( 'Mehr im Handbuch', 'ps-pen-paper' ) . '</a></p>';
+	echo '</div></details></div></div>';
+	echo '<div class="pspp-inventory-grid">';
 	foreach ( $gear['active']['items'] as $instance_id => $instance ) {
 		$source = ps_pen_paper_get_character_scope( $instance['scope_id'] );
 		if ( ! $source ) { echo '<p role="alert">' . esc_html__( 'Der Gegenstandsursprung fehlt.', 'ps-pen-paper' ) . '</p>'; continue; }
+		echo '<details class="pspp-inventory-entry"><summary>';
+		echo '<span class="pspp-inventory-icon">' . ps_pen_paper_equipment_item_graphic( $instance, $source ) . '</span>';
+		echo '<strong>' . esc_html( $instance['item']['name'] ) . '</strong><small>' .
+			esc_html( ps_pen_paper_inventory_location_label( $gear['active'], $schema['slots'], $instance_id ) ) . '</small></summary>';
 		ps_pen_paper_render_item_card( $instance['item'], $source );
-		echo '<p>' . esc_html( ps_pen_paper_inventory_location_label( $gear['active'], $schema['slots'], $instance_id ) ) . '</p>';
 		if ( $is_gm ) {
 			ps_pen_paper_equipment_form_start( $campaign, 'set_item_outside', $gear['revision'], $page_id, $character->ID );
 			echo '<input type="hidden" name="equipment[instance_id]" value="' . esc_attr( $instance_id ) . '">';
@@ -388,15 +473,15 @@ function ps_pen_paper_render_character_equipment( $campaign, $character, $page_i
 			echo '<button>' . esc_html__( 'Profilregel für dieses Exemplar speichern', 'ps-pen-paper' ) . '</button></form>';
 		}
 		if ( ! is_wp_error( $scope_permission ) && ( $is_campaign || 'profile' === $context ) ) { ps_pen_paper_render_item_use_actions( $campaign, $character, $instance_id, $gear, $page_id, $context, $management ); }
+		echo '</details>';
 	}
+	echo '</div>';
 	ps_pen_paper_render_item_effects( $campaign, $character, $gear, $page_id, $context, $management );
-	$can_edit = $is_gm || 'gm_only' !== ps_pen_paper_character_mode( ps_pen_paper_get_rules( $campaign->ID ) );
-	if ( is_wp_error( $scope_permission ) ) { echo '<p>' . esc_html( $scope_permission->get_error_message() ) . '</p>'; $can_edit = false; }
-	if ( 'profile' === $context ) {
-		$permission = ps_pen_paper_item_action_permission( $campaign, $context, 'equip', array(), (int) $character->ID );
-		if ( is_wp_error( $permission ) ) { echo '<p>' . esc_html( $permission->get_error_message() ) . '</p>'; $can_edit = false; }
-	}
+	$access = ps_pen_paper_equipment_edit_access( $campaign, $character, $context, $is_gm, $scope_permission );
+	if ( is_wp_error( $access ) ) { echo '<p>' . esc_html( $access->get_error_message() ) . '</p>'; }
+	$can_edit = true === $access;
 	if ( $can_edit ) {
+		echo '<details class="pspp-fold"><summary>' . esc_html__( 'Ausrüstung verwalten und umpacken', 'ps-pen-paper' ) . '</summary>';
 		ps_pen_paper_equipment_form_start( $campaign, 'equip_items', $gear['revision'], $page_id, $character->ID );
 		$snapshot = null !== $gear['pending'] ? $gear['pending'] : $gear['active'];
 		foreach ( $schema['slots'] as $slot_id => $slot ) {
@@ -412,7 +497,7 @@ function ps_pen_paper_render_character_equipment( $campaign, $character, $page_i
 			echo '</select></label>';
 		}
 		ps_pen_paper_render_inventory_move( $snapshot, $schema['slots'], 'equipment' );
-		echo '<p>' . esc_html__( 'Ein Exemplar belegt höchstens einen passenden Slot. Boni werden addiert; die erlaubten Feldgrenzen bleiben verbindlich. Im Freigabemodus bleibt bis zur Zustimmung die bisherige Belegung wirksam.', 'ps-pen-paper' ) . '</p><button type="submit">' . esc_html__( 'Ausrüstung speichern / einreichen', 'ps-pen-paper' ) . '</button></form>';
+		echo '<button type="submit">' . esc_html__( 'Ausrüstung speichern / einreichen', 'ps-pen-paper' ) . '</button></form></details>';
 	}
 	if ( null !== $gear['pending'] ) {
 		echo '<p>' . esc_html__( 'Ausrüstungsfreigabe ausstehend. Die Auswahl oben zeigt den Antrag, nicht die wirksame Belegung.', 'ps-pen-paper' ) . '</p>';

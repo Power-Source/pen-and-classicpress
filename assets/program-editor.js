@@ -90,6 +90,11 @@
 				addEffectSource(`${role}:${field.id}`);
 			});
 		});
+		Object.values(config.index.fields).filter((field) => field.type === 'choice' || (field.type === 'text' && field.choices?.length)).forEach((field) => {
+			[['actor', 'Handelnde Figur'], ['target', 'Betroffene Figur']].forEach(([role, caption], index) => {
+				addSource(index, `choice:${role}:${field.id}`, `${caption} · Auswahl · ${field.label} (Text)`);
+			});
+		});
 		Object.values(config.index.items).forEach((item) => {
 			if (!item.entry_tag) return;
 			addSource(2, `item:${item.entry_tag}:entry_tag`, `${item.name} · Eintrags-Tag`);
@@ -145,7 +150,7 @@
 				if (counts.get(option[1]) > 1) {
 					const source = symbols.find((symbol) => symbol.id === option[0]);
 					const identity = source?.value || option[0];
-					option[1] += ` · Kennung ${identity.split(':')[1] || identity}`;
+					option[1] += ` · Kennung ${identity.replace(/^(?:choice:)?(actor|target):/, '')}`;
 				}
 			});
 		});
@@ -628,6 +633,9 @@
 			addPalette(playerPanel, field.label.toLocaleLowerCase('de') === role.slice(3).toLocaleLowerCase('de') ? field.label : `${field.label}${role}`, playerSource(`actor:${field.id}`));
 			if (field.type === 'resource') addPalette(playerPanel, `${field.label} · Maximum`, playerSource(`actor:resource:${field.id}:maximum`));
 		});
+		Object.values(config.index.fields).filter((field) => field.type === 'choice' || (field.type === 'text' && field.choices?.length)).forEach((field) => {
+			addPalette(playerPanel, `${field.label} · Auswahl (Text)`, playerSource(`choice:actor:${field.id}`));
+		});
 		Object.entries(config.index.player_slots || {}).forEach(([id, slot]) => {
 			addPalette(playerPanel, `Slot „${slot.label}“ belegt`, playerSource(`actor:slot:${id}:occupied`));
 		});
@@ -875,8 +883,8 @@
 		}));
 		const sourceCaption = (key, selection = { actor, target }) => {
 			let caption = sourceLabels.get(key) || key;
-			if (key.startsWith('actor:') && config.characters[selection.actor]) caption = caption.replace('Handelnde Figur ·', `${config.characters[selection.actor]} (handelnd) ·`);
-			if (key.startsWith('target:') && config.characters[selection.target]) caption = caption.replace('Betroffene Figur ·', `${config.characters[selection.target]} (betroffen) ·`);
+			if ((key.startsWith('actor:') || key.startsWith('choice:actor:')) && config.characters[selection.actor]) caption = caption.replace('Handelnde Figur ·', `${config.characters[selection.actor]} (handelnd) ·`);
+			if ((key.startsWith('target:') || key.startsWith('choice:target:')) && config.characters[selection.target]) caption = caption.replace('Betroffene Figur ·', `${config.characters[selection.target]} (betroffen) ·`);
 			return caption;
 		};
 		const displayState = (state, selection) => Object.entries(state).map(([key, value]) => ({ Quelle: sourceCaption(key, selection), Wert: value }));

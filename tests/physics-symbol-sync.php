@@ -96,7 +96,8 @@ function ps_pen_paper_check_character_gear( $scope, $character, $snapshot, $inte
 function ps_pen_paper_resolve_character_state( $campaign, $character ) {
 	return array( 'active' => $GLOBALS['character_state']['active'] ?? array( 'values' => array( 'strength' => 4 ) ) );
 }
-function ps_pen_paper_gear_state( $id ) { return array( 'active' => array( 'items' => $GLOBALS['gear_items'] ?? array(), 'slots' => array() ) ); }
+function ps_pen_paper_gear_state( $id ) { return array( 'revision' => 0, 'active' => array( 'items' => $GLOBALS['gear_items'] ?? array(), 'slots' => array() ), 'pending' => null ); }
+function ps_pen_paper_portrait_state( $id ) { return array( 'active' => array( 'asset_id' => 0 ) ); }
 function sanitize_textarea_field( $text ) { return $text; }
 function ps_pen_paper_atomic_event( $id, $callback ) {
 	$before = $GLOBALS['document'];
@@ -1105,5 +1106,98 @@ check_sync( true === $result && '5' === $GLOBALS['items'][21]['item']['propertie
 	'11' === $GLOBALS['items'][25]['item']['properties']['Schaden'] && $original_group_npcs === $GLOBALS['npcs'] &&
 	ps_pen_paper_valid_physics_execution_event( $GLOBALS['execution_events'][0] ),
 	'Item groups did not modify and replay the selected item properties.' );
+
+$GLOBALS['items'] = array(); $GLOBALS['npcs'] = array();
+$GLOBALS['rules']['fields'] = array(
+	array( 'id' => 'strength', 'label' => 'Kraft', 'type' => 'attribute', 'min' => 0, 'max' => 20 ),
+	array( 'id' => 'origin', 'label' => 'Herkunft', 'type' => 'choice', 'choices' => array( '1', 'Andere' ), 'required' => false ),
+	array( 'id' => 'profession', 'label' => 'Beruf', 'type' => 'text', 'choices' => array( 'Heiler', 'Forscher' ), 'required' => false ),
+	array( 'id' => 'note', 'label' => 'Notiz', 'type' => 'text' ),
+);
+$GLOBALS['character_state'] = array( 'revision' => 1, 'active' => array( 'name' => 'Figur',
+	'values' => array( 'strength' => 4, 'origin' => '1', 'profession' => 'Heiler', 'note' => 'Privat' ) ), 'pending' => null );
+$index = ps_pen_paper_sync_physics_symbol_index( 1, (string) $GLOBALS['document']['revision'], 'epoch' );
+$origin = find_source( $index, 'choice:actor:origin' );
+$target_origin = find_source( $index, 'choice:target:origin' );
+check_sync( $origin && $target_origin && find_source( $index, 'choice:actor:profession' ) &&
+	! find_source( $index, 'choice:actor:note' ), 'Choice sources were not correctly indexed for both roles.' );
+$choice_program = array( 'version' => 2, 'name' => 'Auswahl', 'description' => 'Prüft eine Auswahl.', 'steps' => array(
+	array( 'type' => 'value', 'operand' => array( 'type' => 'symbol', 'value' => $origin['id'] ) ),
+	array( 'type' => 'condition', 'operator' => 'eq', 'operand' => array( 'type' => 'literal', 'value' => '1' ), 'then' => array(
+		array( 'type' => 'value', 'operand' => array( 'type' => 'literal', 'value' => 2 ) ),
+		array( 'type' => 'effect', 'target' => 'actor:strength', 'operator' => 'add' ),
+	), 'else' => array() ),
+) );
+$player = ps_pen_paper_physics_player_preview( 2, 'epoch', $choice_program, null );
+check_sync( is_array( $player ) && '1' === $player['facts']['choice:actor:origin'] && 6 === $player['state']['actor:strength'],
+	'The player preview did not treat a numeric-looking choice as text.' );
+$numeric_comparison = $choice_program; $numeric_comparison['steps'][1]['operand']['value'] = 1;
+$player_numeric = ps_pen_paper_physics_player_preview( 2, 'epoch', $numeric_comparison, null );
+check_sync( is_array( $player_numeric ) && 4 === $player_numeric['state']['actor:strength'],
+	'A text selection was incorrectly equal to a number.' );
+$text_choice = $choice_program;
+$text_choice['steps'] = array( array( 'type' => 'value', 'operand' => array(
+	'type' => 'symbol', 'value' => find_source( $index, 'choice:actor:profession' )['id'] ) ) );
+$player_text = ps_pen_paper_physics_player_preview( 2, 'epoch', $text_choice, null );
+check_sync( is_array( $player_text ) && 'Heiler' === $player_text['value'], 'A constrained text field was not available as a choice.' );
+$GLOBALS['document']['physics_programs'] = array();
+$program_id = ps_pen_paper_save_universe_physics_program( 1, '', $choice_program, (string) $GLOBALS['document']['revision'], 'epoch' );
+check_sync( is_string( $program_id ) && $GLOBALS['document']['physics_programs'][ $program_id ] === $choice_program,
+	'A rule referencing a choice source could not be saved.' );
+$revision = (string) $GLOBALS['document']['revision'];
+$participants = array( 'actor' => 7, 'target' => 0 );
+$target_program = $choice_program;
+$target_program['steps'][0]['operand']['value'] = $target_origin['id'];
+check_sync( is_wp_error( ps_pen_paper_physics_program_character_preview( 1, $revision, '', $target_program,
+	$participants, 'epoch', null ) ), 'A missing target supplied a choice value.' );
+$target_preview = ps_pen_paper_physics_program_character_preview( 1, $revision, '', $target_program,
+	array( 'actor' => 7, 'target' => 8 ), 'epoch', null );
+check_sync( is_array( $target_preview ) && '1' === $target_preview['facts']['choice:target:origin'] &&
+	! isset( $target_preview['facts']['choice:actor:origin'] ), 'The target choice was not isolated from the actor.' );
+$bad_effect = $choice_program;
+$bad_effect['steps'] = array(
+	array( 'type' => 'value', 'operand' => array( 'type' => 'literal', 'value' => 2 ) ),
+	array( 'type' => 'effect', 'target' => $origin['id'], 'operator' => 'set' ),
+);
+check_sync( is_wp_error( ps_pen_paper_physics_player_preview( 2, 'epoch', $bad_effect, null ) ) &&
+	is_wp_error( ps_pen_paper_physics_program_character_preview( 1, $revision, '', $bad_effect, $participants, 'epoch', null ) ),
+	'A text choice was accepted as an effect target.' );
+$prepared = ps_pen_paper_prepare_program_character_execution( 1, $revision, $program_id, $choice_program, $participants, 'epoch', null );
+check_sync( is_array( $prepared ), 'Choice-based execution could not be prepared.' );
+$GLOBALS['character_state']['active']['values']['origin'] = 'Andere';
+check_sync( is_wp_error( ps_pen_paper_execute_program_character_preview( 1, $prepared['token'], $choice_program, $participants, null, $program_id ) ),
+	'A changed selection did not invalidate the prepared execution.' );
+$GLOBALS['character_state']['active']['values']['origin'] = '1';
+$prepared = ps_pen_paper_prepare_program_character_execution( 1, $revision, $program_id, $choice_program, $participants, 'epoch', null );
+check_sync( is_array( $prepared ), 'Choice-based execution could not be prepared again.' );
+$GLOBALS['execution_events'] = array();
+$result = ps_pen_paper_execute_program_character_preview( 1, $prepared['token'], $choice_program, $participants, null, $program_id );
+check_sync( true === $result && 6 === $GLOBALS['character_state']['active']['values']['strength'] &&
+	ps_pen_paper_valid_physics_execution_event( $GLOBALS['execution_events'][0] ),
+	'Choice-based execution or its receipt failed.' );
+$receipt = $GLOBALS['execution_events'][0];
+check_sync( array( 'origin' => '1' ) === $receipt['physics']['runtime_context']['actors']['actor']['choices'],
+	'The receipt included unrelated character fields.' );
+$tampered = $receipt; $tampered['physics']['runtime_context']['actors']['actor']['choices']['origin'] = 'Andere';
+check_sync( ! ps_pen_paper_valid_physics_execution_event( $tampered ), 'A changed choice was accepted in the receipt.' );
+$tampered = $receipt; $tampered['physics']['runtime_context']['actors']['actor']['choices']['note'] = 'Privat';
+check_sync( ! ps_pen_paper_valid_physics_execution_event( $tampered ), 'An unrelated field was accepted in the receipt.' );
+$GLOBALS['character_state']['active']['values']['origin'] = '';
+$player = ps_pen_paper_physics_player_preview( 2, 'epoch', $choice_program, null );
+check_sync( is_array( $player ) && '' === $player['facts']['choice:actor:origin'], 'An optional empty selection was not available as text.' );
+$GLOBALS['character_state']['active']['values']['origin'] = 'Ungültig';
+check_sync( is_wp_error( ps_pen_paper_physics_player_preview( 2, 'epoch', $choice_program, null ) ),
+	'An invalid selection was accepted.' );
+$GLOBALS['character_state']['active']['values']['origin'] = '1';
+$GLOBALS['character_state']['active']['values']['strength'] = 4;
+$global_choice = $choice_program;
+array_unshift( $global_choice['steps'], array( 'type' => 'global', 'enabled' => true,
+	'trigger' => 'a10a0001-0000-4000-8000-000000000001', 'priority' => 'before' ) );
+$GLOBALS['document']['physics_programs'] = array( $global_id => $global_choice );
+$GLOBALS['execution_events'] = array(); $GLOBALS['catalogue_events'] = array();
+$game_result = $run_game( $event, true );
+check_sync( true === $game_result && 6 === $GLOBALS['character_state']['active']['values']['strength'] &&
+	ps_pen_paper_valid_physics_execution_event( $GLOBALS['execution_events'][0] ),
+	'An automatic game event did not use and record the selected choice.' );
 
 echo "Physics symbol synchronization passed.\n";

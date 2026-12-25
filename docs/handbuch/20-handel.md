@@ -29,6 +29,8 @@ Standardmäßig sind **alle Arten ausgeschaltet** und die zusätzliche Freigabe
 ist voreingestellt. Jede gespeicherte Regeländerung macht bisher offene
 Angebote nicht mehr ausführbar, auch wenn dieselben Arten gewählt bleiben.
 Diese Angebote zuerst zurückziehen oder ablehnen und bei Bedarf neu erstellen.
+Der Hilfeknopf neben **Handel** zeigt die aktuell erlaubten Handelsarten und
+ob eine zusätzliche Freigabe nötig ist.
 
 ![Unabhängig aktivierte Handelsarten und zusätzliche Spielleiterfreigabe in der Demo](../images/33-handelsregeln.png)
 

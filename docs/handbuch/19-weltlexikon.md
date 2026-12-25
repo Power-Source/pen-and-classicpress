@@ -220,3 +220,9 @@ und Fehlermeldungen gehören nicht ins Spielbackup.
 Die öffentliche Demo **Tessa Wolkensteg – Hafenlotsin** gehört zum getrennten
 **Nebelhafen – Wiki-Demouniversum**. Die bestehende Nebelhafen-Kampagne mit
 ihren Charakteren und Guthaben wurde dafür nicht umgehängt.
+
+Für das Demouniversum **Sturmlicht** gibt es auf der lokalen Testseite ein
+eigenes Weltlexikon mit spoilerfreien Artikeln über das Wolkenmeer, den Hafen
+Sturmlicht, Kapitänin Mira Sturmfeder und den Wartungsautomaten Funkel. Die
+Artikel über Mira und Funkel sind mit ihren Universumsvorlagen verknüpft;
+vertrauliche Angaben werden dabei nicht veröffentlicht.

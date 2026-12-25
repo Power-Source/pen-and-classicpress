@@ -6,15 +6,22 @@ Als Universumsleitung unter **„Vorbereiten & verwalten“ → „Universen“ 
 „Universumsdesign“**:
 
 1. Hintergrund, Flächen, Text, Schaltflächen, Links und Rahmen auswählen.
-2. Im Feld **„Eigenes CSS“** bei Bedarf zusätzliche Gestaltung ergänzen.
+2. Für das Plugin-Seitenlayout **„Pen & Desktop – Vollbild“** optional die
+   Schriftgröße zwischen 14 und 22 Pixeln wählen (Standard: 16). Kampagnen
+   übernehmen die Einstellung ihres Universums; nicht zugeordnete ältere
+   Kampagnen können sie in ihren eigenen Stil-Einstellungen setzen.
+   Im Theme-Layout gelten stattdessen die Schriftgrößen des Themes.
+3. Im Feld **„Eigenes CSS“** bei Bedarf zusätzliche Gestaltung ergänzen.
    Selektoren gelten nur innerhalb dieses Spielbereichs. Externe URLs,
    `@`-Regeln und verschachtelte Blöcke sind nicht erlaubt.
-3. Live-Vorschau und Kontrasthinweise prüfen.
-4. **„Gestaltung speichern“** drücken.
+4. Farbvorschau und Kontrasthinweise prüfen.
+5. **„Gestaltung speichern“** drücken.
 
 ![Kampagnenfarben mit Live-Vorschau und Kontrastwerten](../images/04-kampagnenfarben.png)
 
 ![Universumsdesign mit CSS-Eingabe und Live-Vorschau](../images/48-universumsdesign-css.png)
+
+![Schriftgröße für das Plugin-Vollbild](../images/55-vollbild-schriftgroesse.png)
 
 Hex-Farben haben sechs Stellen, etwa `#142b36`. Eigenes CSS ist optional und
 wirkt nur im zugehörigen Spielbereich, den Kampagnenkarten und

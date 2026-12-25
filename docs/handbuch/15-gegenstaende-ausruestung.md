@@ -219,7 +219,8 @@ Unter **Eigene Slots & Behälter** erhält eine Gegenstandsvorlage bis zu
 Beispiel: `fach | Innenfach | *`. Der Typ `*` nimmt jeden Gegenstandstyp auf;
 ein bestimmter Typ beschränkt die Belegung. Jeder Slot fasst ein Exemplar.
 
-Im Inventar wählst du unter **Exemplar zuordnen / umpacken** ein vorhandenes
+Im Inventar öffnest du **Ausrüstung verwalten und umpacken** und wählst unter
+**Exemplar zuordnen / umpacken** ein vorhandenes
 Exemplar und seinen neuen Platz. Ein eingesetztes Item kann selbst Slots
 besitzen: Tasche → Beutel → Edelstein ist damit möglich. Der angezeigte
 Lagerpfad zeigt die gesamte Zuordnung. **Loses Inventar** nimmt das Exemplar
@@ -231,6 +232,8 @@ und doppelte Slotbelegung werden abgelehnt. Umpacken folgt derselben
 Freigabe- und Profilpolitik wie Ausrüstung. Bis zur Freigabe bleibt der
 aktive Stand wirksam. Nur die direkt am Charakter angelegte Ausrüstung
 liefert native Boni, nicht der Inhalt ihrer Behälter.
+Einen belegten Slot musst du vor dem Umverpacken eines anderen Exemplars
+zuerst leeren; enthaltene Gegenstände bleiben eigenständige Exemplare.
 
 Vor Verbrauch, Weitergabe oder Entfernen muss ein Exemplar aus seinem
 Behälter genommen und seine eigene Slotbelegung geleert werden. Reservierte
@@ -335,12 +338,21 @@ ein frei übermitteltes Kontextfeld vergibt keine Rechte.
 
 ### Ausrüstung auswählen und freigeben
 
-Im Charakter unter **Inventar & Ausrüstung** bei jedem Slot ein passendes
-eigenes Exemplar oder **Leer** wählen. Über **Ausrüstung speichern /
-einreichen** speichern. Im Freigabemodus bleibt die bisherige Belegung
-wirksam, bis die Spielleitung **Ausrüstung freigeben** wählt. Die
-Auswahlfelder zeigen bei offenem Antrag den beantragten Stand; die Übersicht
-darunter zeigt die gültige Belegung. Ein neuer Antrag ersetzt den bisherigen.
+Im Charaktertab einen Ausrüstungsplatz neben dem Porträt öffnen und ein
+passendes Exemplar auswählen. Über **Ablegen** wird ein belegter Platz geleert.
+Bei mehreren gleichnamigen Exemplaren unterscheidet eine kurze Kennung die
+Auswahl. Alternativ lassen sich im Inventar unter **Ausrüstung verwalten und
+umpacken** mehrere Plätze gemeinsam bearbeiten und über **Ausrüstung speichern /
+einreichen** speichern.
+
+Welche Änderungen erlaubt sind, bestimmen die Regeln des Universums und des
+jeweiligen Charakterbereichs. Im Freigabemodus bleibt die bisherige Belegung
+wirksam, bis die Spielleitung **Ausrüstung freigeben** wählt. Am Platz steht
+zusätzlich der beantragte Stand; die Auswahlfelder zeigen bei offenem Antrag
+ebenfalls den Antrag, die Übersicht darunter die gültige Belegung. Ein neuer
+Antrag ersetzt den bisherigen.
+Der Hilfeknopf neben **Inventar & Ausrüstung** zeigt die verfügbaren Plätze und
+die geltende Bearbeitungsregel des aktuellen Charakterbereichs.
 
 ![Maras eigenes Inventar im privaten Community-Profil mit Kopf-, Arm- und Brustslot](../images/21-inventar-profiltab.png)
 

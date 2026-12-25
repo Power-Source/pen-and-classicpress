@@ -28,7 +28,19 @@ function ps_pen_paper_handle_play_action( $operation, $page_id, $id ) {
 	}
 	if ( 'save_play_options' === $operation ) {
 		$modes = isset( $_POST['play_modes'] ) ? wp_unslash( $_POST['play_modes'] ) : array();
-		$result = ps_pen_paper_save_play_options( $campaign, $modes, 'yes' === ps_pen_paper_posted_text( 'player_starts' ), ps_pen_paper_posted_text( 'play_revision' ) );
+		$prerequisites = null;
+		if ( 'complete' === ps_pen_paper_posted_text( 'play_prerequisites_complete' ) ) {
+			$input = isset( $_POST['play_prerequisites'] ) ? wp_unslash( $_POST['play_prerequisites'] ) : array();
+			if ( ! is_array( $input ) || count( $input ) > 20 ) { ps_pen_paper_fail( ps_pen_paper_play_error()->get_error_message() ); }
+			$prerequisites = array();
+			foreach ( $input as $row ) {
+				if ( ! is_array( $row ) || ! isset( $row['target'], $row['result'] ) || ! is_string( $row['target'] ) ||
+					! preg_match( '/^(0|[1-9]\d{0,18}):(0|[1-9]\d{0,18})$/D', $row['target'] ) ) { ps_pen_paper_fail( ps_pen_paper_play_error()->get_error_message() ); }
+				list( $campaign_id, $adventure_id ) = explode( ':', $row['target'] );
+				$prerequisites[] = array( 'campaign_id' => $campaign_id, 'adventure_id' => $adventure_id, 'result' => $row['result'] );
+			}
+		}
+		$result = ps_pen_paper_save_play_options( $campaign, $modes, 'yes' === ps_pen_paper_posted_text( 'player_starts' ), ps_pen_paper_posted_text( 'play_revision' ), $prerequisites );
 		$url = ps_pen_paper_play_url( $page_id, $id );
 	} elseif ( in_array( $operation, array( 'create_play_round', 'begin_solo_play', 'begin_group_play' ), true ) ) {
 		$direct = 'create_play_round' !== $operation; $friends = null;
@@ -57,10 +69,49 @@ function ps_pen_paper_handle_play_action( $operation, $page_id, $id ) {
 	wp_safe_redirect( $url ); exit;
 }
 
+function ps_pen_paper_render_campaign_prerequisite( $choices, $index, $row = null ) {
+	$selected = $row ? $row['campaign_id'] . ':' . $row['adventure_id'] : '0:0';
+	?>
+	<div data-condition-row>
+		<label><?php esc_html_e( 'Vorherige Kampagne und Abenteuer', 'ps-pen-paper' ); ?><select name="play_prerequisites[<?php echo esc_attr( $index ); ?>][target]">
+			<option value="0:0"><?php esc_html_e( 'Keine Voraussetzung', 'ps-pen-paper' ); ?></option>
+			<?php if ( $row && ! isset( $choices[ $selected ] ) ) : ?>
+				<option value="missing" selected><?php esc_html_e( 'Nicht verfügbar – bitte neu zuordnen oder entfernen', 'ps-pen-paper' ); ?></option>
+			<?php endif; ?>
+			<?php foreach ( $choices as $value => $label ) : ?><option value="<?php echo esc_attr( $value ); ?>"<?php selected( $selected, $value ); ?>><?php echo esc_html( $label ); ?></option><?php endforeach; ?>
+		</select></label>
+		<label><?php esc_html_e( 'Erforderliches Ergebnis', 'ps-pen-paper' ); ?><select name="play_prerequisites[<?php echo esc_attr( $index ); ?>][result]">
+			<option value="completed"<?php selected( $row['result'] ?? 'completed', 'completed' ); ?>><?php esc_html_e( 'Abgeschlossen, unabhängig vom Ausgang', 'ps-pen-paper' ); ?></option>
+			<option value="success"<?php selected( $row['result'] ?? 'completed', 'success' ); ?>><?php esc_html_e( 'Gewonnen', 'ps-pen-paper' ); ?></option>
+		</select></label>
+		<button type="button" data-remove-condition hidden><?php esc_html_e( 'Voraussetzung entfernen', 'ps-pen-paper' ); ?></button>
+	</div>
+	<?php
+}
+
 function ps_pen_paper_render_play_options( $source, $page_id ) {
 	if ( ! ps_pen_paper_can_manage_campaign( $source ) || ! ps_pen_paper_management_view( $page_id ) ) { return; }
 	$options = ps_pen_paper_play_options( $source->ID );
 	if ( is_wp_error( $options ) ) { echo '<p role="alert">' . esc_html( $options->get_error_message() ) . '</p>'; return; }
+	$link = ps_pen_paper_get_universe_link( $source->ID );
+	if ( is_wp_error( $link ) ) { echo '<p role="alert">' . esc_html( $link->get_error_message() ) . '</p>'; return; }
+	$choices = array();
+	if ( $link['universe_id'] ) {
+		foreach ( get_posts( array( 'post_type' => 'pspp_campaign', 'post_status' => 'private', 'posts_per_page' => -1, 'orderby' => 'title', 'order' => 'ASC' ) ) as $post ) {
+			if ( (int) $post->ID === (int) $source->ID || '' !== get_post_meta( $post->ID, '_pspp_play_round', true ) ) { continue; }
+			$other = ps_pen_paper_get_campaign( (int) $post->ID );
+			if ( ! $other || ! ps_pen_paper_can_manage_campaign( $other ) ) { continue; }
+			$other_link = ps_pen_paper_get_universe_link( $other->ID );
+			if ( is_wp_error( $other_link ) ) { echo '<p role="alert">' . esc_html( $other_link->get_error_message() ) . '</p>'; return; }
+			if ( $other_link['universe_id'] !== $link['universe_id'] ) { continue; }
+			$adventures = ps_pen_paper_adventure_records( $other, false );
+			if ( is_wp_error( $adventures ) ) { echo '<p role="alert">' . esc_html( $adventures->get_error_message() ) . '</p>'; return; }
+			foreach ( $adventures as $id => $adventure ) {
+				if ( 'published' === $adventure['status'] ) { $choices[ $other->ID . ':' . $id ] = $other->post_title . ' – ' . $adventure['published']['title']; }
+			}
+		}
+	}
+	$rows = $options['prerequisites'] ?? array(); $count = max( 2, count( $rows ) );
 	?>
 	<details class="pspp-fold"><summary><?php esc_html_e( 'Spielarten anbieten', 'ps-pen-paper' ); ?></summary>
 		<?php ps_pen_paper_form_start( 'save_play_options', 'pspp_campaign_' . $source->ID, $source->ID, $page_id ); ?>
@@ -70,12 +121,21 @@ function ps_pen_paper_render_play_options( $source, $page_id ) {
 		<?php endforeach; ?>
 		<label><input type="checkbox" name="player_starts" value="yes" <?php checked( $options['player_starts'] ); ?>> <?php esc_html_e( 'Spieler dürfen eigene Solo- und automatische Gruppenrunden anlegen.', 'ps-pen-paper' ); ?></label>
 		<p><?php esc_html_e( 'Solo und automatische Gruppen brauchen ein freigegebenes Abenteuer ohne notwendige Spielleiterentscheidungen. Laufende Runden bleiben beim Abschalten eines Angebots erhalten.', 'ps-pen-paper' ); ?></p>
+		<input type="hidden" name="play_prerequisites_complete" value="complete">
+		<fieldset data-condition-editor data-next-index="<?php echo esc_attr( $count ); ?>"><legend><?php esc_html_e( 'Kampagnenübergreifende Voraussetzungen (alle erforderlich)', 'ps-pen-paper' ); ?></legend>
+			<p><?php esc_html_e( 'Optional: Für Solo- und automatische Gruppenrunden muss jede teilnehmende Person diese Abenteuer selbst abgeschlossen haben. Es zählen eigene Figuren und Gruppen, an deren Abschluss sie teilgenommen hat.', 'ps-pen-paper' ); ?></p>
+			<div data-condition-rows><?php for ( $index = 0; $index < $count; $index++ ) { ps_pen_paper_render_campaign_prerequisite( $choices, $index, $rows[ $index ] ?? null ); } ?></div>
+			<template data-condition-template><?php ps_pen_paper_render_campaign_prerequisite( $choices, '__INDEX__' ); ?></template>
+			<button type="button" data-add-condition hidden><?php esc_html_e( 'Weitere Voraussetzung ergänzen', 'ps-pen-paper' ); ?></button>
+		</fieldset>
 		<button type="submit"><?php esc_html_e( 'Angebot speichern', 'ps-pen-paper' ); ?></button></form>
 	</details>
 	<?php
 }
 
 function ps_pen_paper_render_automatic_entry( $source, $page_id, $options, $mode ) {
+	$access = ps_pen_paper_campaign_prerequisite_access( $source, get_current_user_id() );
+	if ( is_wp_error( $access ) ) { echo '<p role="status">' . esc_html( $access->get_error_message() ) . '</p>'; return; }
 	$adventures = ps_pen_paper_play_adventures( $source, $mode );
 	$choices = ps_pen_paper_play_characters( $source );
 	if ( is_wp_error( $adventures ) || is_wp_error( $choices ) ) {

@@ -51,6 +51,16 @@ Tags für Inventarbedingungen und Ereignisse verwendet werden. Die lokale
 Symboltabelle speichert ihre Kennungen im gewählten Geltungsbereich;
 lokale Quellen verändern nicht die universumsweite Symboltabelle.
 
+### Auswahlfelder von Figuren
+
+Auswahlfelder und Textfelder mit vorgegebenen Auswahlmöglichkeiten stehen
+für die handelnde und die betroffene Figur als Textquellen bereit. Eine
+Physikregel kann ihren Wert etwa mit einer Bedingung auf Gleichheit prüfen.
+Nach Änderungen an den Feldern kann eine Synchronisierung der Symboltabelle
+erforderlich sein. Die Auswahl allein löst keine Regel aus und erzeugt keine
+dauerhaften Wirkungen. Die Quellen benötigen einen passenden Charakterbogen;
+NPCs ohne ein entsprechendes Charakterfeld liefern keinen Ersatzwert.
+
 ### Werte angelegter Gegenstände
 
 Neben **Slot belegt** kann die Physik den Namen, die Eintragskennung,
@@ -152,8 +162,6 @@ Basisberechnungen und Automatisierungen. Am geleiteten Spieltisch öffnet die
 Spielleitung den Generator über das **Universumsphysik-Icon im Spielheader**.
 Geschlossen belegt er keinen Platz auf der Spielfläche. Schließen oder Escape
 blendet ihn aus und erhält die aktuelle Bearbeitung; das ist noch kein Speichern.
-
-![Spielheader mit Regel-Handbuch, Physik-Icon und protokollierter Ausdauerwirkung](../images/43-physik-spielheader.png)
 
 Vor dem Speichern wählst du den **Geltungsbereich**:
 

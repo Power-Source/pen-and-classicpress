@@ -54,15 +54,15 @@
 
 .pspp-game .pspp-table-header h2 {
 	margin: 4px 0 0;
-	font: 700 clamp(18px, 2vw, 25px)/1.2 Georgia, serif;
 }
+.pspp-standalone .pspp-game .pspp-table-header h2 { font: 700 1.25em/1.2 Georgia, serif; }
 
 .pspp-game .pspp-table-header p {
 	margin: 0;
 }
 
 .pspp-eyebrow {
-	font-size: 11px;
+	font-size: .75em;
 	font-weight: 700;
 	text-transform: uppercase;
 	letter-spacing: 0.13em;
@@ -103,7 +103,7 @@
 .pspp-table-tools {
 	margin: 0;
 	padding: 0 24px;
-	font-size: 13px;
+	font-size: .85em;
 	border-bottom: 1px solid var(--pspp-border);
 	background: var(--pspp-surface);
 }
@@ -140,7 +140,7 @@
 	border: 1px solid transparent;
 	color: var(--pspp-primary-text);
 	font-weight: 600;
-	font-size: 11px;
+	font-size: .8em;
 	line-height: 1.2;
 	text-align: center;
 	text-decoration: none;
@@ -167,7 +167,7 @@
 
 .pspp-game .pspp-table-panel {
 	min-width: 0;
-	padding: clamp(16px, 3vw, 40px);
+	padding: clamp(14px, 2vw, 24px);
 	border: 0;
 	border-top: 1px solid var(--pspp-border);
 	border-radius: 0;
@@ -181,13 +181,14 @@
 
 .pspp-game .pspp-table-group { padding: 14px 24px; }
 .pspp-party-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 24px; margin-bottom: 12px; }
-.pspp-game .pspp-party-heading h2 { margin: 0; font: 700 16px system-ui, sans-serif; }
-.pspp-party-heading a { display: inline-flex; align-items: center; min-height: 44px; font-size: 13px; }
+.pspp-game .pspp-party-heading h2 { margin: 0; }
+.pspp-standalone .pspp-game .pspp-party-heading h2 { font: 700 1em system-ui, sans-serif; }
+.pspp-party-heading a { display: inline-flex; align-items: center; min-height: 44px; font-size: .85em; }
 
 .pspp-game .pspp-table-panel h2 {
-	margin: 8px 0 18px;
-	font: 700 24px/1.2 Georgia, serif;
+	margin: 8px 0 14px;
 }
+.pspp-standalone .pspp-game .pspp-table-panel h2 { font: 700 1.35em/1.2 Georgia, serif; }
 
 .pspp-game .pspp-table-panel .pspp-rules {
 	padding: 0;
@@ -231,7 +232,7 @@
 
 .pspp-party small,
 .pspp-party li > div > span {
-	font-size: 12px;
+	font-size: .85em;
 }
 
 .pspp-game .pspp-portrait {
@@ -259,7 +260,7 @@
 .pspp-party [data-member-status="offline"] .pspp-portrait { opacity: 0.5; }
 
 .pspp-table-intro {
-	font: 18px/1.8 Georgia, serif;
+	font: 1em/1.6 Georgia, serif;
 	margin-top: 14px;
 }
 
@@ -316,7 +317,7 @@
 	border-inline-start: 3px solid var(--pspp-accent);
 }
 
-.pspp-scene-lead { font: 18px/1.6 Georgia, serif; }
+.pspp-scene-lead { font: 1em/1.6 Georgia, serif; }
 .pspp-table-adventure {
 	box-sizing: border-box;
 	width: 100%;
@@ -325,12 +326,15 @@
 .pspp-play-result { width: 100%; margin-bottom: 24px; }
 .pspp-game .pspp-table-stage .pspp-play-result > .pspp-grid { grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 12px; }
 .pspp-play-result > .pspp-grid > div { padding: 12px; border: 1px solid var(--pspp-border); border-radius: 8px; }
-.pspp-game .pspp-play-result h3 { margin-top: 0; font-size: 16px; }
+.pspp-game .pspp-play-result h3 { margin-top: 0; }
+.pspp-standalone .pspp-game .pspp-play-result h3 { font-size: 1em; }
 .pspp-play-result .pspp-actions { margin-top: 20px; flex-wrap: wrap; }
 .pspp-play-result .pspp-fold { margin-bottom: 16px; }
-.pspp-game .pspp-table-adventure h4 { width: fit-content; margin: 0 0 18px; padding: 10px 16px; border-radius: 4px; background: var(--pspp-surface); font: 700 14px/1.4 system-ui, sans-serif; }
-.pspp-game .pspp-table-adventure h5 { margin: 0 0 16px; font: 700 clamp(23px, 3vw, 34px)/1.2 Georgia, serif; }
-.pspp-table-adventure .pspp-multiline { font: 17px/1.65 Georgia, serif; }
+.pspp-game .pspp-table-adventure h4 { width: fit-content; margin: 0 0 14px; padding: 8px 12px; border-radius: 4px; background: var(--pspp-surface); }
+.pspp-game .pspp-table-adventure h5 { margin: 0 0 12px; }
+.pspp-standalone .pspp-game .pspp-table-adventure h4 { font: 700 .9em/1.4 system-ui, sans-serif; }
+.pspp-standalone .pspp-game .pspp-table-adventure h5 { font: 700 1.35em/1.2 Georgia, serif; }
+.pspp-table-adventure .pspp-multiline { font: 1em/1.6 Georgia, serif; }
 .pspp-table-adventure-board {
 	display: grid;
 	grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
@@ -349,7 +353,8 @@
 }
 .pspp-table-story-card { grid-area: story; max-height: 65vh; overflow-y: auto; }
 .pspp-table-actions { grid-area: actions; }
-.pspp-game .pspp-table-actions > h6 { margin: 0 0 12px; font: 700 16px/1.4 system-ui, sans-serif; }
+.pspp-game .pspp-table-actions > h6 { margin: 0 0 12px; }
+.pspp-standalone .pspp-game .pspp-table-actions > h6 { font: 700 1em/1.4 system-ui, sans-serif; }
 .pspp-table-adventure-board > .pspp-table-run-info { grid-area: info; }
 .pspp-table-adventure-board > .pspp-table-history { grid-area: history; }
 .pspp-table-adventure .pspp-adventure-group { display: flex; flex-direction: column; }
@@ -364,16 +369,17 @@
 	background: var(--pspp-background);
 }
 .pspp-table-adventure form button { width: 100%; text-align: start; white-space: normal; }
-.pspp-table-adventure form p { margin: 10px 0 0; font-size: 13px; }
+.pspp-table-adventure form p { margin: 10px 0 0; font-size: .9em; }
 .pspp-table-history, .pspp-table-run-info { margin-block: 0; padding: 0 16px; }
 .pspp-table-history > summary, .pspp-table-run-info > summary { cursor: pointer; min-height: 44px; padding-block: 12px; box-sizing: border-box; }
 .pspp-table-result { grid-area: result; margin: 0; padding: 14px 18px; border-inline-start: 3px solid var(--pspp-accent); }
 .pspp-table-result p { margin: 6px 0; }
-.pspp-table-result blockquote { margin: 12px 0 0; padding: 0; border: 0; font: 17px/1.6 Georgia, serif; }
+.pspp-table-result blockquote { margin: 12px 0 0; padding: 0; border: 0; font: 1em/1.6 Georgia, serif; }
 .pspp-table-scene-image { margin: 20px 0; }
 .pspp-table-scene-image img { display: block; width: 100%; height: auto; max-height: 65vh; object-fit: contain; border-radius: 4px; }
 .pspp-table-character-status { padding-bottom: 20px; margin-bottom: 20px; border-bottom: 1px solid var(--pspp-border); }
-.pspp-game .pspp-table-character-status h3 { margin: 0 0 16px; font: 700 21px/1.3 Georgia, serif; }
+.pspp-game .pspp-table-character-status h3 { margin: 0 0 16px; }
+.pspp-standalone .pspp-game .pspp-table-character-status h3 { font: 700 1.2em/1.3 Georgia, serif; }
 .pspp-table-character-status dl { margin: 0; }
 .pspp-table-character-status dl > div { display: grid; grid-template-columns: 1fr auto; gap: 12px; margin-block: 12px; }
 .pspp-table-character-status dd { margin: 0; font-weight: 700; }
@@ -381,10 +387,11 @@
 .pspp-table-round-controls .pspp-play-round { padding: 16px; max-width: 780px; }
 @media (max-width: 1049px) {
 	.pspp-table-character-status { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 24px; margin: 0; padding: 0; border: 0; }
-	.pspp-game .pspp-table-character-status h3 { flex: 1 1 180px; margin: 0; font-size: 16px; }
+	.pspp-game .pspp-table-character-status h3 { flex: 1 1 180px; margin: 0; }
+	.pspp-standalone .pspp-game .pspp-table-character-status h3 { font-size: 1em; }
 	.pspp-table-character-status dl { display: flex; gap: 24px; }
 	.pspp-table-character-status dl > div { display: block; margin: 0; }
-	.pspp-table-character-status dt { font-size: 12px; }
+	.pspp-table-character-status dt { font-size: .85em; }
 	.pspp-table-ready:not(.pspp-table-group-open) .pspp-table-group .pspp-party,
 	.pspp-table-ready:not(.pspp-table-group-open) .pspp-party-heading { display: none; }
 }
@@ -398,10 +405,9 @@
 	.pspp-game .pspp-table-group .pspp-portrait { flex-basis: 34px; width: 34px; height: 34px; font-size: 20px; }
 }
 .pspp-game .pspp-scene h2 {
-	font-size: clamp(27px, 4vw, 52px);
-	line-height: 1.1;
-	margin-block: 14px 24px;
+	margin-block: 12px 18px;
 }
+.pspp-standalone .pspp-game .pspp-scene h2 { font-size: 1.65em; line-height: 1.15; }
 
 .pspp-stage-story > summary {
 	cursor: pointer;
@@ -427,7 +433,12 @@
 	border-radius: 12px;
 	box-shadow: 0 16px 48px rgba(0, 0, 0, .3);
 }
-.pspp-game .pspp-table-ready .pspp-table-drawer .pspp-table-sheet-tools {
+@media (min-width: 761px) {
+	.pspp-game .pspp-table-ready .pspp-table-character:not([hidden]) {
+		width: min(720px, calc(100vw - 32px));
+	}
+}
+.pspp-game .pspp-table-ready .pspp-table-drawer:not(.pspp-table-character) .pspp-table-sheet-tools {
 	position: sticky;
 	top: -1px;
 	z-index: 1;
@@ -443,7 +454,7 @@
 .pspp-game .pspp-sheet {
 	max-width: 1100px;
 	margin: 0 auto 28px;
-	padding: clamp(18px, 4vw, 48px);
+	padding: clamp(16px, 3vw, 28px);
 	border: 1px solid var(--pspp-border);
 	outline: 1px solid var(--pspp-border);
 	outline-offset: -8px;
@@ -453,8 +464,8 @@
 
 .pspp-game .pspp-sheet h3 {
 	margin: 4px 0;
-	font: 700 clamp(26px, 4vw, 40px)/1.3 Georgia, serif;
 }
+.pspp-standalone .pspp-game .pspp-sheet h3 { font: 700 1.5em/1.3 Georgia, serif; }
 
 .pspp-sheet meter { display: block; width: 100%; height: 18px; accent-color: var(--pspp-accent); }
 .pspp-game .pspp-fold { margin-top: 16px; }
@@ -472,7 +483,7 @@
 .pspp-table-settings > * { max-width: 900px; margin-inline: auto; }
 .pspp-admission { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin-block: 16px; }
 .pspp-game input[type="file"] { display: block; max-width: 100%; margin-top: 14px; font: inherit; }
-.pspp-game .pspp-presence-controls button { font-size: 13px; padding-inline: 10px; }
+.pspp-game .pspp-presence-controls button { font-size: .85em; padding-inline: 10px; }
 .pspp-game .pspp-table-stage .pspp-grid { grid-template-columns: 1fr; }
 .pspp-game .pspp-table-stage .pspp-dice-choices { grid-template-columns: repeat(auto-fit, minmax(65px, 1fr)); }
 
@@ -503,7 +514,7 @@
 	padding: 0 14px 14px;
 }
 
-.pspp-game .pspp-chat-body h2 { font-size: 20px; }
+.pspp-standalone .pspp-game .pspp-chat-body h2 { font-size: 1.25em; }
 .pspp-game .pspp-chat-body .psource-chat-box { max-width: 100%; }
 
 .pspp-game .pspp-chat-body .psource-chat-box {
@@ -554,8 +565,8 @@
 		padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
 		gap: 4px;
 	}
-	.pspp-game .pspp-table-tabs a { flex: 0 0 auto; flex-direction: column; justify-content: center; gap: 2px; padding: 6px 10px; font-size: 11px; }
-	.pspp-mobile-turn { display: flex; align-items: center; flex: 0 0 auto; padding: 6px 10px; color: var(--pspp-primary-text); font-size: 12px; font-weight: 700; }
+	.pspp-game .pspp-table-tabs a { flex: 0 0 auto; flex-direction: column; justify-content: center; gap: 2px; padding: 6px 10px; font-size: .8em; }
+	.pspp-mobile-turn { display: flex; align-items: center; flex: 0 0 auto; padding: 6px 10px; color: var(--pspp-primary-text); font-size: .85em; font-weight: 700; }
 	.pspp-game .pspp-table-ready .pspp-table-drawer:not([hidden]) { top: max(48px, env(safe-area-inset-top)); right: 8px; bottom: calc(78px + env(safe-area-inset-bottom)); width: calc(100vw - 16px); }
 	.pspp-game .pspp-chat-dock { right: 12px; bottom: calc(104px + env(safe-area-inset-bottom)); width: min(390px, calc(100vw - 24px)); }
 	.pspp-game .pspp-table-header { gap: 12px; padding: 16px; }
@@ -584,9 +595,10 @@
 }
 .pspp-table-ready .pspp-table-header .pspp-eyebrow,
 .pspp-table-ready .pspp-table-header p { display: none; }
-.pspp-game .pspp-table-ready .pspp-table-header h2 { margin: 0; font: 700 16px/1.3 system-ui, sans-serif; }
+.pspp-game .pspp-table-ready .pspp-table-header h2 { margin: 0; }
+.pspp-standalone .pspp-game .pspp-table-ready .pspp-table-header h2 { font: 700 1em/1.3 system-ui, sans-serif; }
 .pspp-table-ready .pspp-workspace-navigation { padding: 0; }
-.pspp-table-ready .pspp-workspace-navigation a { padding: 4px; font-size: 13px; }
+.pspp-table-ready .pspp-workspace-navigation a { padding: 4px; font-size: .85em; }
 .pspp-game .pspp-table-ready > .pspp-table-tools {
 	flex: none;
 	max-height: 45vh;
@@ -609,6 +621,30 @@
 }
 .pspp-table-ready .pspp-table-feed > .pspp-table-outputs { position: static; max-width: none; pointer-events: auto; }
 .pspp-table-feed { width: 100%; min-width: 0; }
+.pspp-table-ready .pspp-scene:not(.pspp-has-map) { justify-content: flex-start; }
+.pspp-table-ready .pspp-scene:not(.pspp-has-map) > .pspp-table-feed { margin-block: auto; }
+.pspp-table-ready .pspp-scene:not(.pspp-has-map) > .pspp-scene-caption {
+	box-sizing: border-box;
+	flex: 0 0 auto;
+	width: 100%;
+	min-height: min(45svh, 28rem);
+	padding: 1rem;
+	background: transparent;
+	border: 0;
+}
+.pspp-table-ready .pspp-scene:not(.pspp-has-map) > .pspp-scene-caption .pspp-stage-story {
+	width: fit-content;
+	max-width: 100%;
+	padding: .5rem .75rem;
+	background: var(--pspp-surface);
+	color: var(--pspp-text);
+}
+.pspp-table-ready .pspp-scene:not(.pspp-has-map) > .pspp-scene-caption + .pspp-table-feed {
+	margin-block: 0;
+	padding: 12px 16px;
+	background: var(--pspp-surface);
+	color: var(--pspp-text);
+}
 .pspp-table-ready .pspp-scene.pspp-has-map > .pspp-table-feed {
 	flex: 1 1 auto;
 	min-height: 0;
@@ -657,7 +693,7 @@
 @media (max-width: 760px) {
 	.admin-bar .pspp-game .pspp-table-ready { top: 46px; }
 	.pspp-game .pspp-table-ready .pspp-table-header { gap: 4px; padding: 6px 10px; }
-	.pspp-game .pspp-table-ready .pspp-table-header h2 { font-size: 14px; }
+	.pspp-standalone .pspp-game .pspp-table-ready .pspp-table-header h2 { font-size: .9em; }
 	.pspp-table-ready .pspp-table-header-actions { gap: 4px; }
 	.pspp-game .pspp-table-ready .pspp-turn-banner { display: none; }
 	.pspp-table-ready .pspp-table-desktop { padding-bottom: calc(82px + env(safe-area-inset-bottom)); }
@@ -703,6 +739,10 @@
 		background: var(--pspp-primary);
 		color: var(--pspp-primary-text);
 	}
+	.pspp-game .pspp-table-ready .pspp-table-group h2,
+	.pspp-game .pspp-table-ready .pspp-table-group h3 { color: inherit; }
+	.pspp-game .pspp-table-ready .pspp-table-group .pspp-table-character-status dt,
+	.pspp-game .pspp-table-ready .pspp-table-group .pspp-table-character-status dd { color: inherit; }
 	.pspp-game .pspp-table-ready .pspp-table-group a { color: var(--pspp-primary-text); }
 	.pspp-game .pspp-table-ready .pspp-table-group .pspp-party li {
 		background: var(--pspp-surface);
@@ -736,7 +776,7 @@
 		flex: 0 0 auto;
 		min-width: 48px;
 		padding: 6px;
-		font-size: 10px;
+		font-size: .8em;
 	}
 	.pspp-table-ready .pspp-table-tabs svg { width: 20px; height: 20px; }
 	.pspp-table-ready .pspp-session-content { flex: 1; min-height: 0; overflow: auto; }
@@ -755,9 +795,9 @@
 		flex: none;
 		margin: 8px;
 		padding: 6px 10px;
-		font-size: 12px;
+		font-size: .85em;
 	}
-	.pspp-table-ready.pspp-chat-floating .pspp-chat-floating-hint { display: block; margin: 14px; font-size: 13px; }
+	.pspp-table-ready.pspp-chat-floating .pspp-chat-floating-hint { display: block; margin: 14px; font-size: .85em; }
 	.pspp-game .pspp-table-ready.pspp-chat-floating .pspp-session .pspp-chat-dock {
 		position: fixed;
 		z-index: 9990;
@@ -831,15 +871,18 @@
 	box-sizing: border-box;
 	width: 100%;
 	min-width: 0;
-	padding: clamp(12px, 3vw, 28px);
+	padding: clamp(12px, 2vw, 20px);
 	border: 1px solid var(--pspp-border);
 	border-radius: 8px;
 	background: var(--pspp-background);
 	color: var(--pspp-text);
-	font-size: 16px;
-	line-height: 1.6;
 	text-align: start;
 	overflow-wrap: anywhere;
+}
+
+.pspp-standalone .pspp-game {
+	font-size: var(--pspp-fullscreen-font-size, 16px);
+	line-height: 1.5;
 }
 
 .pspp-game.pspp-workspace { padding: 0; overflow: clip; border-radius: 4px; }
@@ -871,7 +914,7 @@
 	border-radius: 6px;
 }
 .pspp-game .pspp-lounge-running > li > span { display: block; }
-.pspp-game.pspp-lobby { max-width: 850px; margin: 6vh auto; padding: clamp(20px, 6vw, 64px); border-block: 4px double var(--pspp-border); }
+.pspp-game.pspp-lobby { max-width: 850px; margin: 4vh auto; padding: clamp(16px, 3vw, 32px); border-block: 4px double var(--pspp-border); }
 .pspp-workspace > .pspp-table > .notice,
 .pspp-workspace .pspp-table-feedback { margin-inline: 24px; }
 
@@ -892,16 +935,16 @@
 	color: var(--pspp-text);
 }
 
-.pspp-game h2 {
-	font-size: clamp(22px, 3vw, 30px);
+.pspp-standalone .pspp-game h2 {
+	font-size: 1.5em;
 }
 
-.pspp-game h3 {
-	font-size: 21px;
+.pspp-standalone .pspp-game h3 {
+	font-size: 1.25em;
 }
 
-.pspp-game h4 {
-	font-size: 18px;
+.pspp-standalone .pspp-game h4 {
+	font-size: 1.1em;
 }
 
 .pspp-game a {
@@ -931,7 +974,7 @@
 .pspp-game .pspp-grid {
 	display: grid;
 	grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
-	gap: 16px;
+	gap: 12px;
 	min-width: 0;
 }
 
@@ -940,7 +983,7 @@
 .pspp-game .pspp-snapshot,
 .pspp-game .pspp-field {
 	min-width: 0;
-	padding: clamp(10px, 2vw, 20px);
+	padding: clamp(10px, 1.5vw, 16px);
 	border: 1px solid var(--pspp-border);
 	border-radius: 6px;
 	background: var(--pspp-surface);
@@ -948,7 +991,7 @@
 }
 
 .pspp-game .pspp-rules {
-	margin-block: 24px;
+	margin-block: 16px;
 }
 
 .pspp-game .pspp-field {
@@ -984,7 +1027,6 @@
 	background: var(--pspp-surface);
 	color: var(--pspp-text);
 	font: inherit;
-	font-size: 16px;
 	line-height: 1.5;
 }
 
@@ -994,10 +1036,11 @@
 	display: inline-flex;
 	justify-content: center;
 	align-items: center;
+	min-width: 44px;
 	min-height: 44px;
 	max-width: 100%;
-	margin: 6px 0;
-	padding: 8px 16px;
+	margin: 4px 0;
+	padding: 6px 12px;
 	border: 1px solid var(--pspp-border);
 	border-radius: 4px;
 	background: var(--pspp-surface);
@@ -1143,7 +1186,7 @@
 	flex-direction: column;
 	align-items: center;
 	gap: 8px;
-	font-size: 13px;
+	font-size: .85em;
 	font-weight: 600;
 }
 
@@ -1163,7 +1206,7 @@
 
 .pspp-game .pspp-roll-total output {
 	color: var(--pspp-text);
-	font-size: clamp(36px, 6vw, 56px);
+	font-size: 2em;
 	font-weight: 800;
 	font-variant-numeric: tabular-nums;
 }

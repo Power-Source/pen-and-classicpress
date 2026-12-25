@@ -4,6 +4,14 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { TextEncoder } = require('node:util');
 const vm = require('node:vm');
+const path = require('node:path');
+
+const enqueues = fs.readdirSync(path.join(__dirname, '../includes')).filter((name) => name.endsWith('.php'))
+	.flatMap((name) => [...fs.readFileSync(path.join(__dirname, '../includes', name), 'utf8')
+		.matchAll(/wp_enqueue_script\(\s*'ps-pen-paper-program-editor'\s*,[^\n]*'assets\/program-editor\.js'[^\n]*?array\(\),\s*'([^']+)'/g)]
+		.map((match) => match[1]));
+assert.equal(enqueues.length, 3, 'Unexpected number of program editor enqueues.');
+assert.equal(new Set(enqueues).size, 1, 'Program editor enqueues use different cache versions.');
 
 class Element {
 	constructor(tag) { this.tag = tag; this.children = []; this.events = {}; this.value = ''; this.hidden = false; }
@@ -59,7 +67,9 @@ const config = { program: { steps: [
 	fields: {
 		a: { id: 'a', label: 'Geschick', type: 'attribute' },
 		b: { id: 'b', label: 'Geschick', type: 'attribute' },
-		c: { id: 'c', label: 'Notiz', type: 'text' }
+		c: { id: 'c', label: 'Notiz', type: 'text' },
+		d: { id: 'd', label: 'Herkunft', type: 'choice', choices: ['1', 'Andere'] },
+		e: { id: 'e', label: 'Beruf', type: 'text', choices: ['Heiler'] }
 	},
 	items: { 12: { entry_tag: '11111111-1111-4111-8111-111111111111', name: 'Elixier', properties: { Stärke: '2', Farbe: 'Blau' }, tags: ['Trank'] } },
 	npcs: { 34: { entry_tag: '22222222-2222-4222-8222-222222222222', name: 'Nebelwache', properties: [], values: [{ label: 'Mut', value: 3 }], tags: ['Wache'] } },
@@ -77,7 +87,10 @@ const config = { program: { steps: [
 		{ id: '99999999-9999-4999-8999-999999999999', kind: 'tag', scope: 'universe', value: 'Wache', active: true },
 		{ id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', kind: 'source', value: 'item:11111111-1111-4111-8111-111111111111:property:Farbe', label: 'Elixier · Eigenschaft: Farbe', active: true },
 		{ id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', kind: 'source', value: 'universe:time:cycle:abc', label: 'Zyklus · Mond', active: true },
-		{ id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', kind: 'source', value: 'universe:time:cycle_count:abc', label: 'Zyklusumlauf · Mond', active: true }
+		{ id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', kind: 'source', value: 'universe:time:cycle_count:abc', label: 'Zyklusumlauf · Mond', active: true },
+		{ id: '17171717-1717-4717-8717-171717171717', kind: 'source', value: 'choice:actor:d', label: 'Herkunft', active: true },
+		{ id: '18181818-1818-4818-8818-181818181818', kind: 'source', value: 'choice:target:d', label: 'Herkunft', active: true },
+		{ id: '19191919-1919-4919-8919-191919191919', kind: 'source', value: 'choice:actor:e', label: 'Beruf', active: true }
 	]
 } };
 const instanceKey = 'actor:inventory:instance:abababab-abab-4bab-8bab-abababababab:property:Haltbarkeit';
@@ -125,6 +138,18 @@ let select = ui.querySelector('select');
 assert.equal(select.value, '33333333-3333-4333-8333-333333333333');
 assert.equal(options(select).find((option) => option.value === select.value).textContent, 'Handelnde Figur · Geschick · Kennung a');
 assert.equal(options(select).some((option) => option.value === 'actor:c'), false);
+assert.match(options(select).find((option) => option.value === '17171717-1717-4717-8717-171717171717').textContent, /Herkunft \(Text\)/);
+assert.equal(options(select).filter((option) => option.value === '17171717-1717-4717-8717-171717171717').length, 1);
+assert.ok(options(select).some((option) => option.value === '18181818-1818-4818-8818-181818181818'));
+assert.ok(options(select).some((option) => option.value === '19191919-1919-4919-8919-191919191919'));
+const choiceOnlySelector = vm.runInNewContext(
+	`(() => { ${helpers} const program = config.program; ${selectors} return sourceSelector; })()`, {
+		config: { ...config, index: { ...config.index, fields: { d: config.index.fields.d } } },
+		localScope: false, document: { createElement: (tag) => new Element(tag) }, TextEncoder
+	}
+);
+assert.ok(options(choiceOnlySelector('Quelle', '', () => {}).querySelector('select'))
+	.some((option) => option.value === '17171717-1717-4717-8717-171717171717'));
 assert.equal(options(select).find((option) => option.value === '66666666-6666-4666-8666-666666666666').textContent, 'Elixier · Eintrags-Tag');
 assert.equal(options(select).find((option) => option.value === '77777777-7777-4777-8777-777777777777').textContent, 'Elixier · Eigenschaft: Stärke');
 assert.equal(options(select).find((option) => option.value === '88888888-8888-4888-8888-888888888888').textContent, 'Nebelwache · Wert: Mut');
@@ -144,6 +169,7 @@ assert.equal(ui.children[1].hidden, false);
 
 selectActor('7');
 assert.equal(displayState({ 'actor:a': 6 })[0].Quelle, 'Mira (handelnd) · Geschick · Kennung a');
+assert.equal(displayState({ 'choice:actor:d': '1' })[0].Quelle, 'Mira (handelnd) · Auswahl · Herkunft (Text)');
 assert.equal(displayTrace([{ target: 'actor:a', after: 7 }])[0].target, 'Mira (handelnd) · Geschick · Kennung a');
 assert.equal(displayMessage('Die benötigte Quelle „actor:a“ ist nicht verfügbar.'), 'Die benötigte Quelle „Mira (handelnd) · Geschick · Kennung a“ ist nicht verfügbar.');
 assert.equal(displayState({ custom: 2 })[0].Quelle, 'custom');
@@ -163,6 +189,8 @@ assert.equal(options(select).some((option) => option.value === '66666666-6666-46
 assert.equal(options(select).some((option) => option.value === 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'), false);
 assert.equal(options(select).some((option) => option.value === 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'), false);
 assert.equal(options(select).some((option) => option.value === 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'), false);
+assert.equal(options(select).some((option) => option.value === '17171717-1717-4717-8717-171717171717'), false);
+assert.equal(options(select).some((option) => option.value === '18181818-1818-4818-8818-181818181818'), false);
 assert.equal(options(select).some((option) => option.value === '77777777-7777-4777-8777-777777777777'), true);
 assert.equal(options(select).some((option) => option.value === '88888888-8888-4888-8888-888888888888'), true);
 select.value = '77777777-7777-4777-8777-777777777777'; select.dispatch('change');

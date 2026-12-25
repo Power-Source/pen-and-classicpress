@@ -42,16 +42,16 @@ function ps_pen_paper_enqueue_admin_assets( $hook ) {
 	}
 	$url = plugin_dir_url( dirname( __DIR__ ) . '/ps-pen-paper.php' );
 	wp_enqueue_style( 'ps-pen-paper-admin', $url . 'assets/admin.css', array(), '0.7.1' );
-	wp_enqueue_style( 'ps-pen-paper-game', $url . 'assets/frontend.css', array(), '0.30.3' );
+	wp_enqueue_style( 'ps-pen-paper-game', $url . 'assets/frontend.css', array(), '0.30.16' );
 	wp_enqueue_script( 'ps-pen-paper-admin', $url . 'assets/admin.js', array(), '1.0.44', true );
-	wp_enqueue_script( 'ps-pen-paper-program-editor', $url . 'assets/program-editor.js', array(), '0.1.40', true );
+	wp_enqueue_script( 'ps-pen-paper-program-editor', $url . 'assets/program-editor.js', array(), '0.1.41', true );
 	wp_enqueue_script( 'ps-pen-paper-style', $url . 'assets/styles.js', array(), '0.7.2', true );
 	wp_enqueue_script( 'ps-pen-paper-dice', $url . 'assets/dice.js', array( 'ps-pen-paper-admin' ), '0.7.2', true );
 	wp_enqueue_style( 'ps-pen-paper-maps', $url . 'assets/maps.css', array( 'ps-pen-paper-game' ), '0.16.5' );
 	wp_enqueue_script( 'ps-pen-paper-maps', $url . 'assets/maps.js', array(), '0.30.7', true );
 	wp_enqueue_style( 'ps-pen-paper-folio', $url . 'assets/folio.css', array( 'ps-pen-paper-game' ), '0.17.0' );
-	wp_enqueue_style( 'ps-pen-paper-equipment', $url . 'assets/equipment.css', array( 'ps-pen-paper-game' ), '1.0.30' );
-	wp_enqueue_script( 'ps-pen-paper-character', $url . 'assets/character.js', array(), '0.1.4', true );
+	wp_enqueue_style( 'ps-pen-paper-equipment', $url . 'assets/equipment.css', array( 'ps-pen-paper-game' ), '1.0.35' );
+	wp_enqueue_script( 'ps-pen-paper-character', $url . 'assets/character.js', array(), '0.1.7', true );
 }
 
 function ps_pen_paper_render_universe_admin_page() {
@@ -190,6 +190,7 @@ function ps_pen_paper_handle_admin_action() {
 		if ( is_wp_error( $result ) ) { ps_pen_paper_fail( $result->get_error_message() ); }
 		wp_safe_redirect( ps_pen_paper_game_url( $page_id ) ); exit;
 	}
+	if ( 'save_context_help' === $operation ) { ps_pen_paper_handle_context_help_action(); }
 	if ( 'save_universe_style' === $operation ) { ps_pen_paper_handle_universe_style_action(); }
 	if ( 'save_universe_time' === $operation ) { ps_pen_paper_handle_universe_time_action(); }
 	if ( in_array( $operation, array( 'save_condition_policy', 'reset_condition_policy', 'change_character_condition' ), true ) ) { ps_pen_paper_handle_condition_action( $operation, $page_id, $scope_id ); }
@@ -384,7 +385,9 @@ function ps_pen_paper_handle_admin_action() {
 		}
 		$colors = isset( $_POST['style_colors'] ) ? wp_unslash( $_POST['style_colors'] ) : null;
 		$revision = isset( $_POST['style_revision'] ) ? $_POST['style_revision'] : null;
-		$result = ps_pen_paper_save_style( $campaign_id, $colors, $revision );
+		$result = ps_pen_paper_save_style( $campaign_id, $colors, $revision,
+			isset( $_POST['style_custom_css'] ) ? wp_unslash( $_POST['style_custom_css'] ) : null,
+			isset( $_POST['style_font_size'] ) ? wp_unslash( $_POST['style_font_size'] ) : null );
 		if ( is_wp_error( $result ) ) {
 			ps_pen_paper_fail( $result->get_error_message() );
 		}
@@ -729,6 +732,7 @@ function ps_pen_paper_render_campaign_settings( $campaign, $page_id = 0 ) {
 			<p><label class="pspp-check"><input type="checkbox" name="archived" value="1" <?php checked( '1', get_post_meta( $campaign->ID, '_pspp_archived', true ) ); ?>> <?php esc_html_e( 'Kampagne archivieren', 'ps-pen-paper' ); ?></label></p>
 			<?php submit_button( __( 'Kampagne speichern', 'ps-pen-paper' ) ); ?>
 		</form>
+		<?php ps_pen_paper_render_context_help_settings( $campaign, $page_id ); ?>
 		<h3><?php esc_html_e( 'Kampagnenstatus', 'ps-pen-paper' ); ?></h3>
 		<p><?php
 			$labels = array( 'active' => __( 'Aktiv', 'ps-pen-paper' ), 'draft' => __( 'Entwurf', 'ps-pen-paper' ), 'trash' => __( 'Papierkorb', 'ps-pen-paper' ) );

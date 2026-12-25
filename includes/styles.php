@@ -15,6 +15,16 @@ function ps_pen_paper_style_defaults() {
 	);
 }
 
+function ps_pen_paper_valid_style_font_size( $size ) {
+	return is_int( $size ) && $size >= 14 && $size <= 22;
+}
+
+function ps_pen_paper_register_game_style() {
+	wp_register_style( 'ps-pen-paper-game', plugin_dir_url( dirname( __DIR__ ) . '/ps-pen-paper.php' ) . 'assets/frontend.css', array(), '0.30.16' );
+}
+add_action( 'wp_enqueue_scripts', 'ps_pen_paper_register_game_style', 9 );
+add_action( 'admin_enqueue_scripts', 'ps_pen_paper_register_game_style', 9 );
+
 function ps_pen_paper_validate_colors( $colors ) {
 	$defaults = ps_pen_paper_style_defaults();
 	if ( ! is_array( $colors ) || count( $colors ) !== count( $defaults ) || array_diff_key( $defaults, $colors ) ) {
@@ -150,7 +160,7 @@ function ps_pen_paper_style_markup( $style, $scope_id ) {
 function ps_pen_paper_get_style( $campaign_id ) {
 	$style = get_post_meta( $campaign_id, '_pspp_style', true );
 	if ( '' === $style ) {
-		return array( 'revision' => 0, 'colors' => ps_pen_paper_style_defaults(), 'custom_css' => '' );
+		return array( 'revision' => 0, 'colors' => ps_pen_paper_style_defaults(), 'custom_css' => '', 'font_size' => 16 );
 	}
 	if ( ! is_array( $style ) || ! isset( $style['revision'], $style['colors'] ) || ! is_int( $style['revision'] ) || $style['revision'] < 1 ) {
 		return new WP_Error( 'invalid_style', __( 'Die gespeicherte Gestaltung ist beschädigt. Bitte informiere den Administrator.', 'ps-pen-paper' ) );
@@ -159,8 +169,12 @@ function ps_pen_paper_get_style( $campaign_id ) {
 	$custom_css = ps_pen_paper_validate_custom_css( $style['custom_css'] ?? '' );
 	if ( is_wp_error( $colors ) ) { return $colors; }
 	if ( is_wp_error( $custom_css ) ) { return $custom_css; }
+	if ( array_key_exists( 'font_size', $style ) && ! ps_pen_paper_valid_style_font_size( $style['font_size'] ) ) {
+		return new WP_Error( 'invalid_style', __( 'Die gespeicherte Schriftgröße ist ungültig.', 'ps-pen-paper' ) );
+	}
 	$style['colors'] = $colors;
 	$style['custom_css'] = $custom_css;
+	$style['font_size'] = $style['font_size'] ?? 16;
 	return $style;
 }
 
@@ -178,7 +192,7 @@ function ps_pen_paper_effective_style( $scope_id ) {
 	return ps_pen_paper_get_style( $scope_id );
 }
 
-function ps_pen_paper_save_style( $campaign_id, $colors, $revision, $custom_css = null ) {
+function ps_pen_paper_save_style( $campaign_id, $colors, $revision, $custom_css = null, $font_size = null ) {
 	$campaign = ps_pen_paper_get_character_scope( $campaign_id );
 	if ( ! ps_pen_paper_can_access_site() || ! $campaign || ! ps_pen_paper_can_manage_character_scope( $campaign ) ) {
 		return new WP_Error( 'forbidden', __( 'Nur die zuständige Spielleitung darf die Farben ändern.', 'ps-pen-paper' ) );
@@ -188,6 +202,7 @@ function ps_pen_paper_save_style( $campaign_id, $colors, $revision, $custom_css 
 		if ( is_wp_error( $link ) ) { return $link; }
 		if ( $link['universe_id'] ) { return new WP_Error( 'universe_style', __( 'Die Farben dieser Kampagne werden im zugeordneten Universum eingestellt.', 'ps-pen-paper' ) ); }
 	}
+	$stored = get_post_meta( $campaign_id, '_pspp_style', true );
 	$previous = ps_pen_paper_get_style( $campaign_id );
 	if ( is_wp_error( $previous ) ) {
 		return $previous;
@@ -201,10 +216,18 @@ function ps_pen_paper_save_style( $campaign_id, $colors, $revision, $custom_css 
 	}
 	$custom_css = ps_pen_paper_validate_custom_css( null === $custom_css ? $previous['custom_css'] : $custom_css );
 	if ( is_wp_error( $custom_css ) ) { return $custom_css; }
-	$style = array( 'revision' => $previous['revision'] + 1, 'colors' => $colors, 'custom_css' => $custom_css );
+	if ( null === $font_size ) {
+		$font_size = $previous['font_size'];
+	} elseif ( is_string( $font_size ) && preg_match( '/^(?:1[4-9]|2[0-2])$/D', $font_size ) ) {
+		$font_size = (int) $font_size;
+	}
+	if ( ! ps_pen_paper_valid_style_font_size( $font_size ) ) {
+		return new WP_Error( 'invalid_style', __( 'Bitte wähle eine Schriftgröße zwischen 14 und 22 Pixeln.', 'ps-pen-paper' ) );
+	}
+	$style = array( 'revision' => $previous['revision'] + 1, 'colors' => $colors, 'custom_css' => $custom_css, 'font_size' => $font_size );
 	$saved = 0 === $previous['revision']
 		? add_post_meta( $campaign_id, '_pspp_style', $style, true )
-		: update_post_meta( $campaign_id, '_pspp_style', $style, $previous );
+		: update_post_meta( $campaign_id, '_pspp_style', $style, $stored );
 	if ( ! $saved ) {
 		return new WP_Error( 'save_failed', __( 'Die Gestaltung konnte nicht gespeichert werden. Prüfe zwischenzeitliche Änderungen durch erneutes Laden.', 'ps-pen-paper' ) );
 	}
@@ -226,13 +249,16 @@ function ps_pen_paper_contrast( $first, $second ) {
 	return ( max( $a, $b ) + 0.05 ) / ( min( $a, $b ) + 0.05 );
 }
 
-function ps_pen_paper_style_variables( $colors ) {
+function ps_pen_paper_style_variables( $colors, $font_size = null ) {
 	$variables = array();
 	foreach ( ps_pen_paper_style_defaults() as $key => $default ) {
 		$variables[] = '--pspp-' . $key . ':' . $colors[ $key ];
 	}
 	$button_text = ps_pen_paper_contrast( $colors['primary'], '#ffffff' ) >= ps_pen_paper_contrast( $colors['primary'], '#000000' ) ? '#ffffff' : '#000000';
 	$variables[] = '--pspp-primary-text:' . $button_text;
+	if ( ps_pen_paper_valid_style_font_size( $font_size ) ) {
+		$variables[] = '--pspp-fullscreen-font-size:' . $font_size . 'px';
+	}
 	return implode( ';', $variables );
 }
 
@@ -241,7 +267,7 @@ function ps_pen_paper_render_style_settings( $campaign, $page_id = 0 ) {
 		$link = ps_pen_paper_get_universe_link( $campaign->ID );
 		if ( is_wp_error( $link ) ) { echo '<p role="alert">' . esc_html( $link->get_error_message() ) . '</p>'; return; }
 		if ( $link['universe_id'] ) {
-			echo '<p>' . esc_html__( 'Diese Kampagne übernimmt die UI-Farben ihres Universums. Änderungen nimmt die Universumsleitung dort vor.', 'ps-pen-paper' ) . '</p>';
+			echo '<p>' . esc_html__( 'Diese Kampagne übernimmt die Gestaltung ihres Universums. Änderungen nimmt die Universumsleitung dort vor.', 'ps-pen-paper' ) . '</p>';
 			$universe = ps_pen_paper_get_universe( $link['universe_id'] );
 			if ( $universe && ps_pen_paper_can_manage_universe( $universe ) ) {
 				echo '<p><a href="' . esc_url( ps_pen_paper_dashboard_url( 'universes', $page_id ) ) . '">' . esc_html__( 'Universumsfarben einstellen', 'ps-pen-paper' ) . '</a></p>';
@@ -275,6 +301,9 @@ function ps_pen_paper_render_style_settings( $campaign, $page_id = 0 ) {
 		<?php ps_pen_paper_form_start( 'pspp_universe' === $campaign->post_type ? 'save_universe_style' : 'save_style', 'pspp_campaign_' . $campaign->ID, $campaign->ID, $page_id ); ?>
 			<div data-style-editor>
 				<input type="hidden" name="style_revision" value="<?php echo esc_attr( $style['revision'] ); ?>">
+				<p><label for="<?php echo esc_attr( $prefix . '-font-size' ); ?>"><?php esc_html_e( 'Schriftgröße im Plugin-Vollbild (Pixel)', 'ps-pen-paper' ); ?></label>
+					<input id="<?php echo esc_attr( $prefix . '-font-size' ); ?>" type="number" name="style_font_size" min="14" max="22" step="1" value="<?php echo esc_attr( $style['font_size'] ); ?>" required></p>
+				<p class="description"><?php esc_html_e( '14–22 Pixel; im Theme-Layout bestimmt das Theme die Schriftgröße.', 'ps-pen-paper' ); ?></p>
 				<div class="pspp-grid">
 					<?php foreach ( $labels as $key => $label ) : ?>
 						<div data-style-color="<?php echo esc_attr( $key ); ?>" data-default="<?php echo esc_attr( ps_pen_paper_style_defaults()[ $key ] ); ?>">
@@ -336,7 +365,8 @@ function ps_pen_paper_handle_universe_style_action() {
 	}
 	if ( 'complete' !== ps_pen_paper_posted_text( 'style_complete' ) ) { ps_pen_paper_fail( __( 'Das Formular wurde nicht vollständig übertragen.', 'ps-pen-paper' ) ); }
 	$result = ps_pen_paper_save_style( $id, isset( $_POST['style_colors'] ) ? wp_unslash( $_POST['style_colors'] ) : null,
-		ps_pen_paper_posted_text( 'style_revision' ), isset( $_POST['style_custom_css'] ) ? wp_unslash( $_POST['style_custom_css'] ) : null );
+		ps_pen_paper_posted_text( 'style_revision' ), isset( $_POST['style_custom_css'] ) ? wp_unslash( $_POST['style_custom_css'] ) : null,
+		isset( $_POST['style_font_size'] ) ? wp_unslash( $_POST['style_font_size'] ) : null );
 	if ( is_wp_error( $result ) ) { ps_pen_paper_fail( $result->get_error_message() ); }
 	$return_url = ps_pen_paper_settings_return_url( $id, $page_id, 'style' );
 	wp_safe_redirect( add_query_arg( 'pspp_notice', 'style_saved', $return_url ?: ps_pen_paper_dashboard_url( 'universes', $page_id ) ) );

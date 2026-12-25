@@ -99,6 +99,15 @@ function ps_pen_paper_export_campaign( $campaign_id, $mode ) {
 		$snapshot_play = ps_pen_paper_export_meta( $root, '_pspp_play_round' );
 		if ( is_wp_error( $snapshot_play ) || $snapshot_play !== $play || ! isset( $records[ $physics_parent ] ) ||
 			'pspp_campaign' !== $records[ $physics_parent ]['type'] || 'private' !== $records[ $physics_parent ]['status'] ) { return ps_pen_paper_export_error(); }
+		$parent_help = ps_pen_paper_export_meta( $records[ $physics_parent ], '_pspp_context_help' );
+		$local_help = ps_pen_paper_export_meta( $root, '_pspp_context_help' );
+		if ( is_wp_error( $parent_help ) || is_wp_error( $local_help ) ||
+			( null !== $parent_help && ( ! ps_pen_paper_valid_context_help( $parent_help ) || $parent_help['revision'] < 1 ) ) ||
+			( null !== $local_help && ( ! ps_pen_paper_valid_context_help( $local_help ) || $local_help['revision'] < 1 ) ) ) { return ps_pen_paper_export_error(); }
+		$records[ $campaign_id ]['meta'] = array_values( array_filter( $records[ $campaign_id ]['meta'], static function ( $entry ) { return '_pspp_context_help' !== $entry['key']; } ) );
+		if ( null !== $parent_help ) {
+			$records[ $campaign_id ]['meta'][] = array( 'key' => '_pspp_context_help', 'value' => maybe_serialize( $parent_help ) );
+		}
 		$parent_physics = ps_pen_paper_export_meta( $records[ $physics_parent ], '_pspp_physics' );
 		$local_physics = ps_pen_paper_export_meta( $root, '_pspp_physics' );
 		if ( is_wp_error( $parent_physics ) || is_wp_error( $local_physics ) ||
@@ -118,7 +127,7 @@ function ps_pen_paper_export_campaign( $campaign_id, $mode ) {
 			}
 			if ( $symbols ) { $physics['symbols'] = $symbols; }
 			if ( ! ps_pen_paper_valid_scoped_physics( $physics ) ) { return ps_pen_paper_export_error(); }
-			$records[ $campaign_id ]['meta'] = array_values( array_filter( $root['meta'], static function ( $entry ) { return '_pspp_physics' !== $entry['key']; } ) );
+			$records[ $campaign_id ]['meta'] = array_values( array_filter( $records[ $campaign_id ]['meta'], static function ( $entry ) { return '_pspp_physics' !== $entry['key']; } ) );
 			$records[ $campaign_id ]['meta'][] = array( 'key' => '_pspp_physics', 'value' => maybe_serialize( $physics ) );
 		}
 		$parent_book = ps_pen_paper_export_meta( $records[ $physics_parent ], '_pspp_rulebook' );

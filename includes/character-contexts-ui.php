@@ -341,6 +341,7 @@ function ps_pen_paper_render_universe_characters( $universe, $page_id ) {
 			<summary><?php esc_html_e( 'UI-Farben des Universums', 'ps-pen-paper' ); ?></summary>
 			<?php ps_pen_paper_render_style_settings( $universe, $page_id ); ?>
 		</details>
+		<?php ps_pen_paper_render_context_help_settings( $universe, $page_id ); ?>
 		</section>
 		<section id="pspp-settings-dice" data-settings-panel="dice">
 			<h3><?php esc_html_e( 'Würfel', 'ps-pen-paper' ); ?></h3>

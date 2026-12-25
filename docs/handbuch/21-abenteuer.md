@@ -47,9 +47,11 @@ gemeinsam geleiteten Spieltisch, kein automatisches Regelwerk und keine
 
 Die aktuelle Umsetzung ist absichtlich begrenzt: höchstens 30 Szenen und
 100 Entscheidungen pro Abenteuer, ohne Zyklen. Proben werten nur die gespeicherten erlaubten
-Würfelgruppen und Zahlenattribute aus. Es gibt keine freie Skriptsprache,
-keine frei programmierten Effekte. Ressourcen werden nur durch ausdrücklich
-konfigurierte Kosten, Bestände nur durch konfigurierte Belohnungen verändert.
+Würfelgruppen und Zahlenattribute aus. Der Abenteuereditor selbst enthält keine
+freie Skriptsprache: Er verändert Ressourcen und Bestände über ausdrücklich
+konfigurierte Kosten und Belohnungen. Zusätzlich können passende Ereignisse,
+etwa NPC-Reaktionen oder die Nutzung von Gegenständen, separat konfigurierte
+Physikregeln auslösen.
 
 ### Mindestwerte für Entscheidungen
 
@@ -237,6 +239,26 @@ Neue über den Editor angelegte Szenarien beginnen ohne Wiederholung und mit
 Erstbelohnung. Bestehende Abenteuer behalten ihr bisheriges Verhalten, bis die
 Spielleitung Szenarioeinstellungen ausdrücklich speichert und veröffentlicht.
 Neue Fassungen verändern weder laufende Durchläufe noch frühere Vergaben.
+
+#### Voraussetzungen zwischen Kampagnen
+
+Unter **Spielarten anbieten → Kampagnenübergreifende Voraussetzungen** kann die
+Leitung abgeschlossene oder gewonnene Abenteuer anderer selbst verwalteter
+Kampagnen desselben Universums auswählen. Alle ausgewählten Voraussetzungen
+müssen erfüllt sein. Ohne Auswahl bleibt der Zugang unverändert; eine feste
+Reihenfolge wird nicht vorgegeben.
+
+Für Solo und automatische Gruppen zählt der Abschluss je Spielerkonto, auch
+mit einer anderen eigenen Figur. Bei Gruppen zählt der Abschluss nur für
+Personen, die bei der abschließenden Entscheidung teilgenommen haben. Vor
+einem Gruppenstart und beim neuen Beitritt wird jede Person einzeln geprüft.
+Geleitete Runden sind von dieser Einstellung nicht betroffen.
+
+Änderungen gelten für neue Starts und neue Beitritte; bereits laufende
+Durchläufe werden nicht abgebrochen. Gelöschte oder nicht mehr zugeordnete
+Vorgänger sperren den automatischen Zugang, bis die Leitung die Einstellung
+aktualisiert. Beim Import werden nicht auflösbare Verweise ebenfalls gesperrt
+und müssen neu zugeordnet oder ausdrücklich entfernt werden.
 
 ### Mehrere Wertebedingungen mit UND oder ODER
 

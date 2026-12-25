@@ -314,6 +314,43 @@ function ps_pen_paper_map_placement_options( $campaign ) {
 	return $options;
 }
 
+function ps_pen_paper_map_token_image( $campaign, $token, $with_image = false ) {
+	if ( 'player' === $token['type'] && ! empty( $token['entity_id'] ) && ! empty( $token['owner_id'] ) ) {
+		$character = ps_pen_paper_record_post( $token['entity_id'] );
+		if ( ! $character || 'pspp_character' !== $character->post_type || 'private' !== $character->post_status ||
+			(int) $character->post_parent !== (int) $campaign->ID || (int) $character->post_author !== $token['owner_id'] ) { return array(); }
+		$round = ps_pen_paper_play_round( $campaign->ID );
+		if ( is_wp_error( $round ) ) { return $round; }
+		$participant = $round ? ps_pen_paper_play_participant( $round, $token['owner_id'] ) : null;
+		if ( $round && ( ! $participant || $participant['character_id'] !== $token['entity_id'] ) ) { return array(); }
+		$identity = ps_pen_paper_table_identity( $campaign, $token['owner_id'], $with_image );
+		if ( is_wp_error( $identity ) ) { return $identity; }
+		if ( empty( $identity['portrait_key'] ) ) { return array(); }
+		return array( 'key' => $identity['portrait_key'], 'image' => $identity['image'] ?? '' );
+	}
+	$scope = null;
+	$asset_id = 0;
+	if ( 'npc' === $token['type'] && ! empty( $token['entity_id'] ) ) {
+		$post = ps_pen_paper_record_post( $token['entity_id'] );
+		if ( ! $post || 'pspp_npc' !== $post->post_type || 'private' !== $post->post_status ||
+			(int) $post->post_parent !== (int) $campaign->ID ) { return array(); }
+		$npc = get_post_meta( $post->ID, '_pspp_npc', true );
+		if ( ! ps_pen_paper_valid_npc_state( $npc ) || 'figure' !== $npc['status'] ) { return ps_pen_paper_npc_error(); }
+		$scope = $campaign;
+		$asset_id = $npc['npc']['asset_id'];
+	} elseif ( 'object' === $token['type'] && isset( $token['object']['items'][ $token['id'] ] ) ) {
+		$instance = $token['object']['items'][ $token['id'] ];
+		$scope = ps_pen_paper_get_character_scope( $instance['scope_id'] );
+		if ( ! $scope ) { return ps_pen_paper_equipment_error(); }
+		$asset_id = $instance['item']['asset_id'];
+	}
+	if ( ! $scope || ! $asset_id ) { return array(); }
+	$key = hash( 'sha256', wp_json_encode( array( $token['id'], $scope->ID, $asset_id ) ) );
+	$image = $with_image ? ps_pen_paper_private_image_data( $scope, $asset_id ) : '';
+	if ( is_wp_error( $image ) ) { return $image; }
+	return array( 'key' => $key, 'image' => $image );
+}
+
 function ps_pen_paper_map_state( $campaign, $player_view = false ) {
 	if ( ! ps_pen_paper_can_access_site() || ! ps_pen_paper_can_view_campaign( $campaign ) ) { return new WP_Error( 'forbidden', __( 'Diese Karte ist für dich nicht verfügbar.', 'ps-pen-paper' ), array( 'status' => 403 ) ); }
 	$selection = ps_pen_paper_map_selection( $campaign );
@@ -347,10 +384,13 @@ function ps_pen_paper_map_state( $campaign, $player_view = false ) {
 		return $scene['can_mark'] || ( $token['visible'] ?? true );
 	} ) );
 	foreach ( $scene['tokens'] as &$token ) {
+		$graphic = ps_pen_paper_map_token_image( $campaign, $token );
+		if ( is_wp_error( $graphic ) ) { return $graphic; }
 		$keys = array( 'id', 'name', 'type', 'owner_id', 'x', 'y', 'color', 'entity_id', 'visible' );
 		if ( $scene['can_mark'] ) { $keys[] = 'object'; }
 		$token = array_intersect_key( $token, array_flip( $keys ) );
 		$token['can_move'] = ( ! $player_view && ps_pen_paper_can_manage_campaign( $campaign ) ) || ( $token['owner_id'] === get_current_user_id() && isset( $members[ $token['owner_id'] ] ) );
+		if ( $graphic ) { $token['image_key'] = $graphic['key']; }
 	}
 	unset( $token );
 	$ping = get_transient( 'pspp_ping_' . $campaign->ID );
@@ -633,7 +673,42 @@ function ps_pen_paper_map_image_request( $request ) {
 	return $response;
 }
 
+function ps_pen_paper_map_token_image_request( $request ) {
+	return ps_pen_paper_scope_write( (int) $request['id'], function () use ( $request ) {
+		return ps_pen_paper_map_token_image_request_locked( $request );
+	}, 1 );
+}
+
+function ps_pen_paper_map_token_image_request_locked( $request ) {
+	$player_view = ps_pen_paper_request_player_view( $request );
+	if ( is_wp_error( $player_view ) ) { return $player_view; }
+	$campaign = ps_pen_paper_get_campaign( (int) $request['id'] );
+	$visible = ps_pen_paper_map_state( $campaign, $player_view );
+	if ( is_wp_error( $visible ) ) { return $visible; }
+	$scene = $visible['scene'];
+	$key = $request->get_param( 'key' );
+	$token_id = $request['token'];
+	$allowed = false;
+	foreach ( $scene['tokens'] ?? array() as $token ) {
+		if ( $token['id'] === $token_id && isset( $token['image_key'] ) && $token['image_key'] === $key ) { $allowed = true; break; }
+	}
+	if ( ! $allowed ) { return new WP_Error( 'image_not_released', __( 'Dieses Figurenbild ist nicht mehr freigegeben.', 'ps-pen-paper' ), array( 'status' => 403 ) ); }
+	$record = ps_pen_paper_get_scene( $campaign, $scene['id'] );
+	if ( is_wp_error( $record ) ) { return $record; }
+	foreach ( $record['published']['tokens'] as $token ) {
+		if ( $token['id'] !== $token_id ) { continue; }
+		$graphic = ps_pen_paper_map_token_image( $campaign, $token, true );
+		if ( is_wp_error( $graphic ) ) { return $graphic; }
+		if ( empty( $graphic['image'] ) || $graphic['key'] !== $key ) { break; }
+		$response = rest_ensure_response( array( 'image' => $graphic['image'] ) );
+		$response->header( 'Cache-Control', 'no-store, private' );
+		return $response;
+	}
+	return new WP_Error( 'image_not_released', __( 'Dieses Figurenbild ist nicht mehr freigegeben.', 'ps-pen-paper' ), array( 'status' => 403 ) );
+}
+
 function ps_pen_paper_register_map_routes() {
 	register_rest_route( 'ps-pen-paper/v1', '/campaigns/(?P<id>[1-9]\d*)/map', array( 'methods' => array( 'GET', 'POST' ), 'callback' => 'ps_pen_paper_map_request', 'permission_callback' => 'ps_pen_paper_table_permission' ) );
 	register_rest_route( 'ps-pen-paper/v1', '/campaigns/(?P<id>[1-9]\d*)/maps/(?P<scene>[1-9]\d*)/images/(?P<asset>[1-9]\d*)', array( 'methods' => 'GET', 'callback' => 'ps_pen_paper_map_image_request', 'permission_callback' => 'ps_pen_paper_table_permission' ) );
+	register_rest_route( 'ps-pen-paper/v1', '/campaigns/(?P<id>[1-9]\d*)/map/tokens/(?P<token>[a-fA-F0-9-]{36})/image', array( 'methods' => 'GET', 'callback' => 'ps_pen_paper_map_token_image_request', 'permission_callback' => 'ps_pen_paper_table_permission' ) );
 }

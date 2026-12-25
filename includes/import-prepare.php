@@ -939,6 +939,15 @@ function ps_pen_paper_prepare_import_adventure_history( &$history, $owner, $scop
 
 function ps_pen_paper_prepare_import_remap_value( $key, &$value, $record, $parsed, $options, $id_map, &$archive ) {
 	$records = $parsed['records']; $scope_id = ps_pen_paper_prepare_import_scope( $record, $records );
+	// Local backups contain the universe link but not the linked universe record.
+	if ( 'bind' === ( $options['universe_mode'] ?? null ) && isset( $options['universe_id'], $parsed['universe_id'], $parsed['archive']['payload']['source']['campaign_id'] ) && ! $parsed['universe_id'] ) {
+		$link = ps_pen_paper_import_meta( $parsed, $parsed['archive']['payload']['source']['campaign_id'], '_pspp_universe_link' );
+		$source_universe = is_array( $link ) ? ( $link['universe_id'] ?? 0 ) : 0;
+		if ( is_int( $source_universe ) && $source_universe > 0 && ! isset( $records[ $source_universe ] ) &&
+			( $id_map[ $source_universe ] ?? 0 ) === $options['universe_id'] ) {
+			$records[ $source_universe ] = array( 'id' => $source_universe, 'type' => 'pspp_universe', 'parent_id' => 0, 'status' => 'private' );
+		}
+	}
 	if ( '_pspp_gm' === $key || '_pspp_player' === $key ) {
 		$user = ps_pen_paper_prepare_import_mapped_user( (int) $value, $options );
 		if ( is_wp_error( $user ) ) { return $user; }

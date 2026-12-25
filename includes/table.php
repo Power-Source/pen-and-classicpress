@@ -137,7 +137,8 @@ function ps_pen_paper_table_action_items( $campaign ) {
 	return $items;
 }
 
-function ps_pen_paper_table_state( $campaign, $player_view = false ) {
+// Initial HTML renders chat separately; null means that its roll feed was not loaded here.
+function ps_pen_paper_table_state( $campaign, $player_view = false, &$journal_page_one = null, $include_chat_rolls = true ) {
 	$epoch = ps_pen_paper_scope_epoch( $campaign->ID );
 	if ( is_wp_error( $epoch ) ) { return $epoch; }
 	if ( ! ps_pen_paper_scope_observe( $campaign->ID ) ) { return new WP_Error( 'scope_changed', __( 'Die Runde wurde wiederhergestellt. Bitte lade den Spieltisch neu.', 'ps-pen-paper' ), array( 'status' => 409 ) ); }
@@ -157,8 +158,13 @@ function ps_pen_paper_table_state( $campaign, $player_view = false ) {
 	$turn['available'] = ! $turn['user_id'] || isset( $members[ $turn['user_id'] ] );
 	$round = ps_pen_paper_game_round( $campaign->ID );
 	if ( is_wp_error( $round ) ) { return $round; }
-	$rolls = ps_pen_paper_chat_rolls( $campaign );
-	if ( is_wp_error( $rolls ) ) { return $rolls; }
+	$rolls = null;
+	if ( $include_chat_rolls ) {
+		$rolls = ps_pen_paper_chat_rolls( $campaign );
+		if ( is_wp_error( $rolls ) ) { return $rolls; }
+	} elseif ( ! ps_pen_paper_can_access_site() || ! ps_pen_paper_can_view_campaign( $campaign ) ) {
+		return new WP_Error( 'forbidden', __( 'Diese Gruppenwürfe sind für dich nicht verfügbar.', 'ps-pen-paper' ) );
+	}
 	$journal = ps_pen_paper_get_events( $campaign, 1, $player_view || ! ps_pen_paper_can_manage_campaign( $campaign ) );
 	if ( is_wp_error( $journal ) ) { return $journal; }
 	$own_conditions = ps_pen_paper_table_own_conditions( $campaign );
@@ -183,6 +189,7 @@ function ps_pen_paper_table_state( $campaign, $player_view = false ) {
 			if ( count( $messages ) >= 5 ) { break; }
 		}
 	}
+	$journal_page_one = $journal;
 	return array( 'members' => array_values( $members ), 'turn' => $turn, 'game_round' => $round, 'chat_rolls' => $rolls, 'physics_messages' => $messages,
 		'journal_head' => $journal['events'][0]['id'] ?? 0,
 		'own_conditions' => $own_conditions, 'action_requests' => $action_requests, 'own_action_items' => $action_items,
@@ -478,7 +485,7 @@ function ps_pen_paper_table_inventory_request( $request ) {
 }
 
 function ps_pen_paper_table_request( $request ) {
-	return ps_pen_paper_scope_write( (int) $request['id'], function () use ( $request ) { return ps_pen_paper_table_request_locked( $request ); } );
+	return ps_pen_paper_scope_write( (int) $request['id'], function () use ( $request ) { return ps_pen_paper_table_request_locked( $request ); }, 1 );
 }
 
 function ps_pen_paper_table_request_locked( $request ) {
@@ -498,7 +505,6 @@ function ps_pen_paper_table_request_locked( $request ) {
 	if ( 'POST' === $request->get_method() ) {
 		$input = $request->get_json_params();
 		$operation = is_array( $input ) && isset( $input['operation'] ) && is_string( $input['operation'] ) ? $input['operation'] : '';
-		$members = ps_pen_paper_table_members( $campaign );
 		if ( 'action_submit' === $operation ) {
 			$result = ps_pen_paper_table_action_submit( $campaign, $input );
 			if ( is_wp_error( $result ) ) { return $result; }
@@ -510,6 +516,7 @@ function ps_pen_paper_table_request_locked( $request ) {
 			if ( ! ps_pen_paper_can_manage_campaign( $campaign ) ) {
 				return new WP_Error( 'forbidden', __( 'Nur die Spielleitung darf den Zug wechseln.', 'ps-pen-paper' ), array( 'status' => 403 ) );
 			}
+			$members = ps_pen_paper_table_members( $campaign );
 			$before = ps_pen_paper_table_turn( $campaign->ID );
 			if ( ! isset( $input['user_id'], $input['revision'] ) || ! is_int( $input['user_id'] ) || ! is_int( $input['revision'] ) || $input['revision'] !== $before['revision'] ) {
 				return new WP_Error( 'conflict', __( 'Der Zugstand ist ungültig oder wurde inzwischen geändert. Bitte aktualisiere die Runde.', 'ps-pen-paper' ), array( 'status' => 409 ) );
@@ -529,6 +536,7 @@ function ps_pen_paper_table_request_locked( $request ) {
 				}
 			}
 		} elseif ( in_array( $operation, array( 'join', 'heartbeat', 'afk', 'back', 'leave' ), true ) ) {
+			$members = ps_pen_paper_table_members( $campaign );
 			if ( ! isset( $members[ get_current_user_id() ] ) ) {
 				return new WP_Error( 'not_member', __( 'Nur eingetragene Rundenteilnehmer können ihre Anwesenheit teilen.', 'ps-pen-paper' ), array( 'status' => 403 ) );
 			}
@@ -570,12 +578,10 @@ function ps_pen_paper_table_request_locked( $request ) {
 		}
 	}
 	$player_view = '1' === $request->get_param( 'player_view' );
-	$state = ps_pen_paper_table_state( $campaign, $player_view );
+	$log = null;
+	$state = ps_pen_paper_table_state( $campaign, $player_view, $log );
 	if ( is_wp_error( $state ) ) { return $state; }
 	if ( null !== $journal_head && (int) $journal_head !== $state['journal_head'] ) {
-		$log = ps_pen_paper_get_events( $campaign, 1, $player_view );
-		if ( is_wp_error( $log ) ) { return $log; }
-		$state['journal_head'] = $log['events'][0]['id'] ?? 0;
 		$round = ps_pen_paper_play_round( (int) $campaign->ID );
 		if ( is_wp_error( $round ) ) { return $round; }
 		$page_id = (int) $journal_page_id;

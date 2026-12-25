@@ -302,7 +302,7 @@ function ps_pen_paper_narration_request( $request ) {
 		$response = rest_ensure_response( $state );
 		$response->header( 'Cache-Control', 'no-store, private' );
 		return $response;
-	} );
+	}, 1 );
 }
 
 function ps_pen_paper_register_narration_routes() {

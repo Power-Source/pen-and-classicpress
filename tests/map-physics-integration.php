@@ -27,6 +27,12 @@ $call = static function ( $campaign_id, $input ) {
 	$request->set_body( wp_json_encode( $input ) );
 	return rest_do_request( $request );
 };
+$image_call = static function ( $campaign_id, $token, $key, $view = 'overview' ) {
+	$request = new WP_REST_Request( 'GET', '/ps-pen-paper/v1/campaigns/' . $campaign_id . '/map/tokens/' . $token . '/image' );
+	$request->set_header( 'X-PSPP-View', $view );
+	$request->set_param( 'key', $key );
+	return rest_do_request( $request );
+};
 $original_user = get_current_user_id(); $users = array(); $parents = array(); $path = '';
 try {
 	foreach ( array( 'gm', 'player' ) as $role ) {
@@ -89,7 +95,7 @@ try {
 
 	$npc_id = $ok( ps_pen_paper_save_npc( $campaign, 0, array( 'kind' => 'enemy', 'name' => 'Verborgene Wache',
 		'description' => '', 'secret' => 'GEHEIME WACHE', 'properties' => '', 'values' => 'Kraft | 9',
-		'scene_id' => '0', 'tags' => '' ), '0' ), 'Create NPC figure' );
+		'scene_id' => '0', 'tags' => '' ), '0', $path ), 'Create NPC figure' );
 	$base['revision'] = $marker->get_data()['scene']['revision'];
 	$character_add = array_merge( $base, array( 'operation' => 'figure_add', 'entity_id' => $character_id, 'visible' => true, 'x' => 2000, 'y' => 3000 ) );
 	$placed = $call( $campaign_id, $character_add );
@@ -102,6 +108,9 @@ try {
 	$placed_npc = $call( $campaign_id, $npc_add );
 	$check( 200 === $placed_npc->get_status(), 'Placing hidden NPC failed: ' . wp_json_encode( $placed_npc->get_data() ) );
 	$npc_token = $placed_npc->get_data()['scene']['tokens'][1];
+	$check( ! empty( $npc_token['image_key'] ) &&
+		200 === $image_call( $campaign_id, $npc_token['id'], $npc_token['image_key'], 'lead' )->get_status(),
+		'The hidden NPC image was unavailable to the game master.' );
 	$base['revision'] = $placed_npc->get_data()['scene']['revision'];
 	$context = $ok( ps_pen_paper_physics_context_snapshot( $campaign, array( 'actor' => $character_id, 'target' => $npc_id ),
 		array( 'actor:map:x', 'target:map:x' ), array( 'actor' => '', 'target' => '' ) ), 'Bind actual figures to map physics' );
@@ -113,6 +122,25 @@ try {
 	$player_scene = $ok( ps_pen_paper_map_state( $campaign ), 'Read player map' )['scene'];
 	$check( 1 === count( $player_scene['tokens'] ) && false === strpos( wp_json_encode( $player_scene ), 'Verborgene Wache' ) &&
 		! isset( $player_scene['placement_options'] ), 'A hidden NPC or private figure catalog leaked to players.' );
+	$check( 403 === $image_call( $campaign_id, $npc_token['id'], $npc_token['image_key'] )->get_status(),
+		'A hidden NPC image was exposed to a player.' );
+	$check( ! isset( $player_scene['tokens'][0]['image_key'] ), 'An unreleased portrait was exposed.' );
+	wp_set_current_user( $users['gm'] );
+	$ok( ps_pen_paper_save_portrait( $campaign, $character_id, '0', 'upload', $path ), 'Upload portrait' );
+	wp_set_current_user( $users['player'] );
+	$portrait_view = array( 'x' => 50, 'y' => 50, 'fit' => 'cover' );
+	$portrait_revision = (string) ps_pen_paper_portrait_state( $character_id )['revision'];
+	$ok( ps_pen_paper_save_portrait( $campaign, $character_id, $portrait_revision, 'presentation', array( 'view' => $portrait_view, 'share' => true ) ), 'Share portrait' );
+	$shared_scene = $ok( ps_pen_paper_map_state( $campaign ), 'Read shared portrait' )['scene'];
+	$portrait_key = $shared_scene['tokens'][0]['image_key'] ?? '';
+	$check( '' !== $portrait_key && 200 === $image_call( $campaign_id, $character_token['id'], $portrait_key )->get_status(),
+		'The shared portrait was unavailable on the map.' );
+	$portrait_revision = (string) ps_pen_paper_portrait_state( $character_id )['revision'];
+	$ok( ps_pen_paper_save_portrait( $campaign, $character_id, $portrait_revision, 'presentation', array( 'view' => $portrait_view, 'share' => false ) ), 'Revoke portrait' );
+	$revoked_scene = $ok( ps_pen_paper_map_state( $campaign ), 'Read revoked portrait' )['scene'];
+	$check( ! isset( $revoked_scene['tokens'][0]['image_key'] ) &&
+		403 === $image_call( $campaign_id, $character_token['id'], $portrait_key )->get_status(),
+		'The revoked portrait remained available on the map.' );
 	$forbidden = $call( $campaign_id, array_merge( $base, array( 'operation' => 'figure_visibility', 'token_id' => $npc_token['id'], 'visible' => true ) ) );
 	$check( 403 === $forbidden->get_status(), 'A player revealed a hidden figure.' );
 	$moved_character = $call( $campaign_id, array_merge( $base, array( 'operation' => 'move', 'token_id' => $character_token['id'], 'x' => 4000, 'y' => 5000 ) ) );
@@ -123,6 +151,12 @@ try {
 	wp_set_current_user( $users['gm'] );
 	$revealed = $call( $campaign_id, array_merge( $base, array( 'operation' => 'figure_visibility', 'token_id' => $npc_token['id'], 'visible' => true ) ) );
 	$check( 200 === $revealed->get_status(), 'Revealing the NPC failed.' );
+	wp_set_current_user( $users['player'] );
+	$npc_image = $image_call( $campaign_id, $npc_token['id'], $npc_token['image_key'] );
+	$check( 200 === $npc_image->get_status() && 0 === strpos( $npc_image->get_data()['image'], 'data:image/png;base64,' ) &&
+		403 === $image_call( $campaign_id, $npc_token['id'], 'wrong-key' )->get_status(),
+		'A revealed NPC image could not be loaded or accepted a stale key.' );
+	wp_set_current_user( $users['gm'] );
 	$base['revision'] = $revealed->get_data()['scene']['revision'];
 	$scene_after = ps_pen_paper_get_scene( $campaign, $scene_id );
 	$check( true === $scene_after['draft']['tokens'][1]['visible'] && true === $scene_after['published']['tokens'][1]['visible'],
@@ -165,7 +199,7 @@ try {
 	$ok( ps_pen_paper_save_equipment_schema( $campaign, array( 'slots' => '', 'rarities' => 'normal | Normal | #abcdef' ), '0' ), 'Create object catalogue' );
 	$item_input = array( 'name' => 'Kiste', 'description' => '', 'kind' => 'supply', 'rarity' => 'normal',
 		'binding' => 'tradeable', 'properties' => 'Zustand | 7', 'slots' => 'inside | Innen | *', 'bonuses' => array() );
-	$container_id = $ok( ps_pen_paper_save_item( $campaign, 0, $item_input, '0' ), 'Create container template' );
+	$container_id = $ok( ps_pen_paper_save_item( $campaign, 0, $item_input, '0', $path ), 'Create container template' );
 	$item_input['name'] = 'Geheimer Inhalt'; $item_input['slots'] = '';
 	$content_id = $ok( ps_pen_paper_save_item( $campaign, 0, $item_input, '0' ), 'Create content template' );
 	$base['revision'] = $removed->get_data()['scene']['revision'];
@@ -174,6 +208,13 @@ try {
 	$object_tokens = $object_response->get_data()['scene']['tokens']; $object = end( $object_tokens ); $object_id = $object['id'];
 	$check( isset( $object['object']['items'][ $object_id ] ) && $container_id === $object['object']['items'][ $object_id ]['source_id'],
 		'The map object was not a concrete item instance.' );
+	wp_set_current_user( $users['player'] );
+	$object_view = ps_pen_paper_map_state( $campaign )['scene']['tokens'];
+	$object_public = end( $object_view );
+	$check( ! empty( $object_public['image_key'] ) && ! isset( $object_public['object'] ) &&
+		200 === $image_call( $campaign_id, $object_id, $object_public['image_key'] )->get_status(),
+		'Visible object image failed or exposed its private inventory.' );
+	wp_set_current_user( $users['gm'] );
 	$base['revision'] = $object_response->get_data()['scene']['revision'];
 	$contents = $call( $campaign_id, array_merge( $base, array( 'operation' => 'object_content_add', 'token_id' => $object_id,
 		'instance_id' => $object_id, 'item_id' => $content_id, 'slot' => 'inside' ) ) );
@@ -287,12 +328,15 @@ try {
 		'Adventure pickup receipt did not bind the transferred instance to the updated map object.' );
 	$object_import = $object_scene['published']; $object_import['asset_id'] = 0;
 	$records[ $campaign_id ]['type'] = 'pspp_campaign';
+	$object_asset = $object_published['object']['items'][ $object_id ]['item']['asset_id'];
+	$records[ $object_asset ] = array( 'id' => $object_asset, 'type' => 'pspp_asset', 'parent_id' => $campaign_id, 'status' => 'private' );
 	$object_archive = array( 'references' => array(), 'warnings' => array() );
 	$ok( ps_pen_paper_prepare_import_remap_scene_snapshot( $object_import, $campaign_id, $records,
-		array( $campaign_id => 90000, $character_id => 90001 ), array( 'universe_mode' => 'copy' ), $object_archive, 'scene' ), 'Remap object instances' );
+		array( $campaign_id => 90000, $character_id => 90001, $object_asset => 90002 ), array( 'universe_mode' => 'copy' ), $object_archive, 'scene' ), 'Remap object instances' );
 	$imported_object = end( $object_import['tokens'] );
 	$check( 90000 === $imported_object['object']['items'][ $object_id ]['scope_id'] &&
-		90000 === $imported_object['object']['items'][ $content_instance ]['scope_id'], 'Object import retained the source scope.' );
+		90000 === $imported_object['object']['items'][ $content_instance ]['scope_id'] &&
+		90002 === $imported_object['object']['items'][ $object_id ]['item']['asset_id'], 'Object import retained the source scope or image.' );
 	$content_delete = array_merge( $base, array( 'operation' => 'object_content_delete', 'token_id' => $object_id, 'instance_id' => $content_instance ) );
 	$unconfirmed_content = $call( $campaign_id, $content_delete );
 	$check( 409 === $unconfirmed_content->get_status() && $object_scene === ps_pen_paper_get_scene( $campaign, $scene_id ),

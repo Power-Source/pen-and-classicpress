@@ -392,7 +392,7 @@ function ps_pen_paper_write_adventure_group_locked( $campaign, $id, $revision, $
 				return $result;
 		} );
 		return is_wp_error( $result ) ? $result : ( $created_id ? $created_id : true );
-	} );
+	}, 1 );
 }
 
 function ps_pen_paper_execute_group_proposal( $campaign, $id, $before, &$after, $locks, &$cache_ids ) {

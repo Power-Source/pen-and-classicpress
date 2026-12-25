@@ -49,6 +49,11 @@ Dateiformat, Struktur, Bilddaten und Kampagnenabgrenzung werden geprüft;
 fehlende Bilder, nicht passende Feldstrukturen oder lokale Guthabenwährungen
 werden nicht still ersetzt beziehungsweise umgerechnet. Zugeordnete bestehende
 Universumsdaten, Basiswerte und gemeinsame Guthaben bleiben unverändert.
+Ein lokaler Export kann Gegenstandsabbilder ohne Bild aus dem verknüpften
+Quelluniversum enthalten, etwa in Abenteuerbedingungen. Beim ausdrücklichen
+Zuordnen eines vorhandenen Universums werden diese Abbilder darauf bezogen.
+Ein aktiver Bildverweis aus dem gebundenen Universum wird nicht still entfernt;
+er muss vor dem Import aufgelöst werden.
 
 Die Originaldatei und Optionen bleiben privat an Konto und Website gebunden.
 Die Vorschau ist höchstens eine Stunde verfügbar; erneutes Prüfen verlängert

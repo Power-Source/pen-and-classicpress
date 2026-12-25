@@ -345,6 +345,8 @@ Auswahl. Alternativ lassen sich im Inventar unter **Ausrüstung verwalten und
 umpacken** mehrere Plätze gemeinsam bearbeiten und über **Ausrüstung speichern /
 einreichen** speichern.
 
+![Geöffneter Ausrüstungsplatz mit einer passenden Kataloggrafik](../images/56-interaktive-ausruestung.png)
+
 Welche Änderungen erlaubt sind, bestimmen die Regeln des Universums und des
 jeweiligen Charakterbereichs. Im Freigabemodus bleibt die bisherige Belegung
 wirksam, bis die Spielleitung **Ausrüstung freigeben** wählt. Am Platz steht

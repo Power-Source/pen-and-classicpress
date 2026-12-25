@@ -6,12 +6,17 @@ const vm = require('vm');
 
 function node() {
 	return {
-		dataset: {}, events: {}, children: [], classList: { toggle() {} },
+		dataset: {}, events: {}, children: [], isConnected: true, classList: { toggle() {} },
 		addEventListener(type, handler) { this.events[type] = handler; },
 		setAttribute(name, value) { this[name] = value; },
 		removeAttribute() {},
-		replaceChildren(...children) { this.children = children; },
-		append(...children) { this.children.push(...children); },
+		replaceChildren(...children) {
+			this.children.forEach(child => { child.isConnected = false; });
+			this.children = children;
+			children.forEach(child => { child.parent = this; });
+		},
+		append(...children) { children.forEach(child => { child.parent = this; }); this.children.push(...children); },
+		replaceWith(child) { this.parent.children.splice(this.parent.children.indexOf(this), 1, child); child.parent = this.parent; },
 		querySelectorAll() { return []; }
 	};
 }
@@ -123,3 +128,94 @@ async function objectControls() {
 	console.log('Object property and content controls passed.');
 }
 objectControls().catch(error => { console.error(error); process.exitCode = 1; });
+
+async function tokenImages() {
+	const imageScene = { ...scene, tokens: [
+		{ ...scene.tokens[0], image_key: 'first' },
+		{ ...scene.tokens[0], id: 'second', image_key: 'second' }
+	] };
+	const elements = {};
+	Object.keys(selectors).forEach(selector => { elements[selector] = node(); });
+	const map = {
+		dataset: { mapState: JSON.stringify({ scene: imageScene, ping: null }), mapLabels: '{}', mapEndpoint: '/map' },
+		querySelector(selector) { return elements[selector] || null; },
+		querySelectorAll() { return []; }, closest() { return null; }, removeAttribute() {}, dispatchEvent() {}
+	};
+	const doc = {
+		hidden: true, querySelectorAll(selector) { return selector === '[data-map]' ? [map] : []; },
+		createElementNS(namespace, name) { const result = node(); result.tagName = name; return result; }
+	};
+	let resolveFirst;
+	const requests = [];
+	const fetch = async url => {
+		requests.push(url);
+		if (requests.length === 1) return { ok: false, status: 500, json: async () => ({ code: 'scope_busy' }) };
+		if (requests.length === 2) await new Promise(resolve => { resolveFirst = resolve; });
+		return { ok: true, json: async () => ({ image: 'data:image/png;base64,test' }) };
+	};
+	const testWindow = {
+		location: { href: 'https://example.test/' }, setInterval() {}, clearInterval() {},
+		setTimeout(callback, delay) { if (delay !== 20000) queueMicrotask(callback); }, clearTimeout() {}
+	};
+	vm.runInNewContext(fs.readFileSync('assets/maps.js', 'utf8'), { document: doc, window: testWindow, CustomEvent, console, fetch, AbortController, URL });
+	await new Promise(resolve => setImmediate(resolve));
+	assert.equal(requests.length, 2, 'Only the first image may load while it is pending; a busy read must be retried.');
+	const oldGroup = elements['[data-map-tokens]'].children[0];
+	elements['[data-map-grid-toggle]'].events.click();
+	const newGroup = elements['[data-map-tokens]'].children[0];
+	resolveFirst();
+	await new Promise(resolve => setImmediate(resolve));
+	assert.equal(requests.length, 3, 'The next image must load after the first finishes.');
+	assert.equal(oldGroup.children.some(child => child.tagName === 'image'), false, 'A stale render received an image.');
+	assert.equal(newGroup.children.some(child => child.tagName === 'image'), true, 'The current marker did not receive its image.');
+	assert.equal(elements['[data-map-tokens]'].children[1].children.some(child => child.tagName === 'image'), true);
+	console.log('Serialized marker images, busy retry and stale render passed.');
+}
+tokenImages().catch(error => { console.error(error); process.exitCode = 1; });
+
+async function unchangedPolls() {
+	let current = { scene: { ...scene, tokens: [{ ...scene.tokens[0], image_key: 'retry-image' }] }, ping: null };
+	const elements = {};
+	Object.keys(selectors).forEach(selector => { elements[selector] = node(); });
+	const map = {
+		dataset: { mapState: JSON.stringify(current), mapLabels: JSON.stringify({ error: 'Fehler' }), mapEndpoint: '/map' },
+		querySelector(selector) { return elements[selector] || null; },
+		querySelectorAll() { return []; }, closest() { return null; }, removeAttribute() {}, dispatchEvent() {}
+	};
+	const doc = {
+		hidden: true, querySelectorAll(selector) { return selector === '[data-map]' ? [map] : []; },
+		createElementNS(namespace, name) { const result = node(); result.tagName = name; return result; }
+	};
+	let tick;
+	let images = 0;
+	const testWindow = {
+		location: { href: 'https://example.test/' }, setInterval(callback) { tick = callback; }, clearInterval() {},
+		setTimeout() {}, clearTimeout() {}
+	};
+	const fetch = async url => {
+		if (String(url).includes('/tokens/')) {
+			images++;
+			return images === 1
+				? { ok: false, status: 500, json: async () => ({ message: 'Bildfehler' }) }
+				: { ok: true, json: async () => ({ image: 'data:image/png;base64,test' }) };
+		}
+		return { ok: true, json: async () => JSON.parse(JSON.stringify(current)) };
+	};
+	vm.runInNewContext(fs.readFileSync('assets/maps.js', 'utf8'), { document: doc, window: testWindow, CustomEvent, console, fetch, AbortController, URL });
+	await new Promise(resolve => setImmediate(resolve));
+	assert.equal(images, 1, 'Initial marker image request was not made.');
+	doc.hidden = false;
+	await tick();
+	await new Promise(resolve => setImmediate(resolve));
+	assert.equal(images, 2, 'An unchanged poll must retry a failed marker image.');
+	const retained = elements['[data-map-tokens]'].children[0];
+	assert.equal(retained.children.some(child => child.tagName === 'image'), true);
+	await tick();
+	assert.equal(elements['[data-map-tokens]'].children[0], retained, 'An unchanged map poll replaced the existing marker.');
+	current = { scene: { ...current.scene, tokens: [{ ...current.scene.tokens[0], name: 'Neue Wache' }] }, ping: null };
+	await tick();
+	assert.notEqual(elements['[data-map-tokens]'].children[0], retained, 'A changed map was not rendered.');
+	assert.equal(elements['[data-map-tokens]'].children[0].children.at(-1).textContent, 'Neue Wache');
+	console.log('Unchanged map polls retain the DOM and retry failed images.');
+}
+unchangedPolls().catch(error => { console.error(error); process.exitCode = 1; });

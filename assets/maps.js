@@ -52,6 +52,7 @@
 		const stage = preview ? null : root.closest('.pspp-scene');
 		const fallback = stage && stage.querySelector('[data-map-fallback]');
 		const pointers = new Map();
+		const tokenImages = new Map();
 		let state = JSON.parse(root.dataset.mapState);
 		let selected = '';
 		let imageKey = state.scene ? state.scene.id + ':' + state.scene.asset_id : '';
@@ -61,6 +62,8 @@
 		let busy = false;
 		let loading = false;
 		let refreshPromise = Promise.resolve();
+		let imageQueue = Promise.resolve();
+		let renderedState = null;
 		let stopped = false;
 		let pingMode = false;
 		let markerMode = false;
@@ -248,10 +251,26 @@
 						const status = document.querySelector('[data-table-feedback]');
 						if (status) status.textContent = data.message || labels.error;
 					}
-					throw new Error(data.message || labels.error);
+					const error = new Error(data.message || labels.error);
+					error.code = data.code;
+					throw error;
 				}
 				return data;
 			} finally {window.clearTimeout(timeout);}
+		}
+		function requestTokenImage(url) {
+			const load = imageQueue.then(async function () {
+				for (let attempt = 0; ; attempt++) {
+					try {
+						return (await request(url)).image;
+					} catch (error) {
+						if (error.code !== 'scope_busy' || attempt >= 3 || stopped) throw error;
+						await new Promise(function (resolve) {window.setTimeout(resolve, 200 * (attempt + 1));});
+					}
+				}
+			});
+			imageQueue = load.then(function () {}, function () {});
+			return load;
 		}
 		async function render(next) {
 			const previous = state.scene;
@@ -267,6 +286,7 @@
 				markerLayer.replaceChildren();
 				pingLayer.replaceChildren();
 				imageKey = '';
+				if (state === next) renderedState = JSON.stringify(next);
 				return;
 			}
 			const changed = !previous || previous.id !== scene.id || previous.publication !== scene.publication;
@@ -347,6 +367,8 @@
 				grid.append(defs, element('rect', {width:scene.width,height:scene.height,fill:'url(#' + id + ')'}));
 			}
 			const radius = Math.max(12, Math.min(scene.width, scene.height) / 30);
+			const currentImages = new Set(scene.tokens.map(function (token) {return token.image_key;}).filter(Boolean));
+			tokenImages.forEach(function (value, key) {if (!currentImages.has(key)) tokenImages.delete(key);});
 			markerLayer.replaceChildren();
 			if (!scene.markers.some(function (item) {return item.id === selectedMarker;})) selectedMarker = '';
 			scene.markers.forEach(function (marker) {
@@ -357,11 +379,34 @@
 				markerLayer.append(group);
 			});
 			tokenLayer.replaceChildren();
-			scene.tokens.forEach(function (token) {
+			scene.tokens.forEach(function (token, index) {
 				const group = element('g', {'data-token-id':token.id,transform:'translate(' + token.x / 10000 * scene.width + ',' + token.y / 10000 * scene.height + ')',tabindex:token.can_move || token.type === 'object' || (token.type === 'npc' && token.entity_id && token.visible !== false) ? 0 : -1,role:'button','aria-label':token.name,'data-movable':token.can_move ? 'true' : 'false',class:token.visible === false ? 'is-hidden-figure' : ''});
 				group.append(element('title', {}, token.name));
 				group.append(element(token.type === 'object' ? 'rect' : 'circle', token.type === 'object' ? {x:-radius,y:-radius,width:radius * 2,height:radius * 2,rx:4,fill:token.color} : {r:radius,fill:token.color}));
-				group.append(element('text', {y:radius * 0.32,'text-anchor':'middle','font-size':radius,'aria-hidden':'true'}, Array.from(token.name)[0]));
+				const initial = element('text', {y:radius * 0.32,'text-anchor':'middle','font-size':radius,'aria-hidden':'true'}, Array.from(token.name)[0]);
+				group.append(initial);
+				if (token.image_key && !preview) {
+					const clipId = 'pspp-map-token-clip-' + mapIndex + '-' + index;
+					const clip = element('clipPath', {id:clipId});
+					clip.append(element(token.type === 'object' ? 'rect' : 'circle', token.type === 'object' ? {x:-radius,y:-radius,width:radius * 2,height:radius * 2,rx:4} : {r:radius}));
+					group.append(clip);
+					if (!tokenImages.has(token.image_key)) {
+						const url = new URL(root.dataset.mapEndpoint, window.location.href);
+						if (url.searchParams.has('rest_route')) url.searchParams.set('rest_route', url.searchParams.get('rest_route').replace(/\/map\/?$/, '/map/tokens/' + token.id + '/image'));
+						else url.pathname = url.pathname.replace(/\/map\/?$/, '/map/tokens/' + token.id + '/image');
+						url.searchParams.set('key', token.image_key);
+						tokenImages.set(token.image_key, requestTokenImage(url.toString()));
+					}
+					const loadingImage = tokenImages.get(token.image_key);
+					loadingImage.then(function (source) {
+						if (stopped || !group.isConnected) return;
+						const graphic = element('image', {x:-radius,y:-radius,width:radius * 2,height:radius * 2,'clip-path':'url(#' + clipId + ')',preserveAspectRatio:'xMidYMid slice',href:source,'pointer-events':'none'});
+						initial.replaceWith(graphic);
+					}).catch(function (error) {
+						if (tokenImages.get(token.image_key) === loadingImage) tokenImages.delete(token.image_key);
+						if (group.isConnected) reportError(error);
+					});
+				}
 				group.append(element('text', {y:radius * 1.8,'text-anchor':'middle','font-size':radius * 0.6,class:'pspp-map-token-name','aria-hidden':'true'}, token.name));
 				tokenLayer.append(group);
 			});
@@ -391,6 +436,7 @@
 				window.clearTimeout(pingTimer);
 				pingTimer = window.setTimeout(function () {pingLayer.replaceChildren();}, state.ping.expires_in * 1000);
 			} else if (changed) {pingLayer.replaceChildren();pingId = '';}
+			if (state === next) renderedState = JSON.stringify(next);
 		}
 		async function refresh() {
 			if (preview || busy || loading || stopped || pointers.size || document.hidden) return;
@@ -398,7 +444,11 @@
 			refreshPromise = (async function () {
 				try {
 					const next = await request(root.dataset.mapEndpoint);
-					if (!pointers.size) await render(next);
+					const missingImage = next.scene && next.scene.tokens.some(function (token) {
+						return token.image_key && !tokenImages.has(token.image_key);
+					});
+					if (!pointers.size && (renderedState !== JSON.stringify(next) ||
+						renderedState !== JSON.stringify(state) || missingImage)) await render(next);
 				}
 				catch (error) {reportError(error);}
 				finally {loading = false;}

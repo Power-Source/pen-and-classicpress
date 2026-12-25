@@ -192,6 +192,15 @@ try {
 	wp_set_current_user( $users['player'] );
 	ob_start(); ps_pen_paper_render_characters( $campaign, $character_id ); $html = ob_get_clean();
 	$check( false !== strpos( $html, 'value="equip_items"' ) && false !== strpos( $html, 'value="save_portrait"' ), 'Approved character without a pending base request has no equipment/portrait controls.' );
+	$normal_portrait_controls = strpos( $html, 'Charakterdarstellung speichern' );
+	$normal_stats_panel = strpos( $html, 'data-character-panel="stats"' );
+	$check( false !== $normal_portrait_controls && false !== $normal_stats_panel && $normal_portrait_controls < $normal_stats_panel,
+		'The normal character view must retain portrait presentation controls in the overview.' );
+	ob_start(); ps_pen_paper_render_characters( $campaign, $character_id, 0, '', 'game', true ); $table_sheet = ob_get_clean();
+	$edit_panel = strpos( $table_sheet, 'data-character-panel="edit"' );
+	$portrait_controls = strpos( $table_sheet, 'Charakterdarstellung speichern' );
+	$check( false !== $edit_panel && false !== $portrait_controls && $portrait_controls > $edit_panel,
+		'The table must retain portrait presentation controls in the edit panel.' );
 	wp_set_current_user( $users['gm'] );
 	$roll_input = array( 'expression' => 'W6', 'visibility' => 'group', 'character' => $old_token, 'attribute' => $field, 'label' => 'Equipment proof' );
 	$check( is_wp_error( ps_pen_paper_roll_dice( $id, $roll_input, '1' ) ), 'Stale equipment token accepted.' );

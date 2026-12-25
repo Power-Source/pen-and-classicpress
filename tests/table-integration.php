@@ -45,6 +45,9 @@ try {
 
 	wp_set_current_user( $users['outsider'] );
 	$check( 403 === $call( 'GET' )->get_status(), 'Nonmember can read table.' );
+	$first_page = null;
+	$check( is_wp_error( ps_pen_paper_table_state( get_post( $campaign_id ), true, $first_page, false ) ),
+		'The initial table state without chat rolls accepted a nonmember.' );
 	$check( ! psource_chat_session_access( $room ) && ! psource_chat_is_moderator( $room ), 'Nonmember can enter or moderate chat.' );
 	wp_set_current_user( 0 );
 	$check( 403 === $call( 'GET' )->get_status() && ! psource_chat_session_access( $room ), 'Guest can read table or chat.' );
@@ -53,6 +56,19 @@ try {
 	$state = $call( 'GET' )->get_data();
 	$check( 3 === count( $state['members'] ) && ! array_diff( array_column( $state['members'], 'status' ), array( 'unreported' ) ), 'Roster leaks outsiders or fabricates online status.' );
 	$check( psource_chat_session_access( $room ) && ! psource_chat_is_moderator( $room ), 'Chat membership failed or client roles grant moderation.' );
+	global $wpdb;
+	$roster_lookups = 0;
+	$owner_role_query = $wpdb->prepare( "SELECT meta_key FROM $wpdb->postmeta WHERE post_id=%d AND meta_value=%s AND meta_key IN ('_pspp_gm','_pspp_player')",
+		$campaign_id, (string) $users['owner'] );
+	$count_roster = static function ( $query ) use ( &$roster_lookups, $owner_role_query ) {
+		if ( $query === $owner_role_query ) { $roster_lookups++; }
+		return $query;
+	};
+	add_filter( 'query', $count_roster );
+	try { $invalid_action = $call( 'POST', array( 'operation' => 'action_submit' ) ); }
+	finally { remove_filter( 'query', $count_roster ); }
+	$check( 409 === $invalid_action->get_status() && 0 === $roster_lookups,
+		'An invalid action was accepted or loaded an unrelated participant roster.' );
 	$check( 403 === $call( 'POST', array( 'operation' => 'turn', 'user_id' => $users['player'], 'revision' => 0 ) )->get_status(), 'Player changed turn.' );
 	$check( 409 === $call( 'POST', array( 'operation' => 'heartbeat' ) )->get_status(), 'Heartbeat enabled presence without consent.' );
 	$check( 400 === $call( 'POST', array( 'operation' => 'unknown' ) )->get_status(), 'Unknown action accepted.' );
@@ -107,12 +123,27 @@ try {
 	}
 	$chat_rolls = ps_pen_paper_chat_rolls( $campaign );
 	$check( array( $public_roll ) === array_column( $chat_rolls, 'id' ), 'GM chat received private or hidden rolls.' );
+	foreach ( array( false, true ) as $player_view ) {
+		$first_page = null;
+		$table_state = ps_pen_paper_table_state( $campaign, $player_view, $first_page );
+		$expected_page = ps_pen_paper_get_events( $campaign, 1, $player_view );
+		$check( ! is_wp_error( $table_state ) && $expected_page === $first_page &&
+			$table_state['journal_head'] === ( $first_page['events'][0]['id'] ?? 0 ),
+			'The reusable journal page differs from the requested GM or player view.' );
+	}
 	wp_set_current_user( $users['player'] );
+	$first_page = null;
+	$table_state = ps_pen_paper_table_state( $campaign, true, $first_page );
+	$check( ! is_wp_error( $table_state ) && $first_page === ps_pen_paper_get_events( $campaign, 1, true ),
+		'The reusable journal page differs for a normal player.' );
 	$check( $chat_rolls === $call( 'GET' )->get_data()['chat_rolls'], 'Player and GM do not receive the same public roll feed.' );
 	wp_set_current_user( $users['gm'] );
 
 	delete_post_meta( $campaign_id, '_pspp_gm', (string) $users['gm'] );
 	$check( ! psource_chat_session_access( $room ) && ! psource_chat_is_moderator( $room ) && 403 === $call( 'GET' )->get_status(), 'Removed GM retained chat or table access.' );
+	$first_page = null;
+	$check( is_wp_error( ps_pen_paper_table_state( $campaign, false, $first_page, false ) ),
+		'The initial table state without chat rolls accepted a removed GM.' );
 	wp_set_current_user( $users['owner'] );
 	delete_post_meta( $campaign_id, '_pspp_player', (string) $users['player'] );
 	$check( false === $call( 'GET' )->get_data()['turn']['available'], 'Removed turn participant still appears available.' );

@@ -225,8 +225,27 @@ try {
 	} finally {
 		ob_end_clean(); restore_error_handler();
 	}
+	$roll_rules = ps_pen_paper_get_rules( $a );
+	$success( ps_pen_paper_roll_dice( $a, array( 'expression' => 'W6', 'visibility' => 'group', 'character' => '',
+		'attribute' => '', 'label' => 'Public table roll fixture' ), (string) $roll_rules['revision'] ), 'Public chat roll failed' );
+	$success( ps_pen_paper_roll_dice( $a, array( 'expression' => 'W6', 'visibility' => 'private', 'character' => '',
+		'attribute' => '', 'label' => 'PRIVATE_TABLE_ROLL_FIXTURE' ), (string) $roll_rules['revision'] ), 'Private chat roll failed' );
 	wp_set_current_user( $users['player'] );
-	$guided_table = $render_round( $source, $round_a );
+	$journal_queries = 0;
+	$chat_roll_queries = 0;
+	$count_journal_queries = static function ( $query ) use ( &$journal_queries, &$chat_roll_queries, $a ) {
+		if ( array( 'pspp_roll', 'pspp_event' ) === $query->get( 'post_type' ) && (int) $query->get( 'post_parent' ) === $a ) { $journal_queries++; }
+		if ( 'pspp_roll' === $query->get( 'post_type' ) && (int) $query->get( 'post_parent' ) === $a &&
+			array( array( 'key' => '_pspp_visibility', 'value' => 'group' ) ) === $query->get( 'meta_query' ) ) { $chat_roll_queries++; }
+	};
+	add_action( 'pre_get_posts', $count_journal_queries );
+	try { $guided_table = $render_round( $source, $round_a ); }
+	finally { remove_action( 'pre_get_posts', $count_journal_queries ); }
+	$check( 1 === $journal_queries, 'The first journal page was loaded more than once for the table.' );
+	$check( 1 === $chat_roll_queries, 'The table loaded public chat rolls ' . $chat_roll_queries . ' times instead of once.' );
+	$check( 1 === preg_match( '~<ol data-chat-rolls[^>]*>(.*?)</ol>~s', $guided_table, $chat_markup ) &&
+		false !== strpos( $chat_markup[1], 'Public table roll fixture' ) &&
+		false === strpos( $chat_markup[1], 'PRIVATE_TABLE_ROLL_FIXTURE' ), 'The chat rendered incorrect roll visibility.' );
 	$check( 1 === substr_count( $guided_table, 'class="pspp-table"' ) &&
 		false !== strpos( $guided_table, 'data-table-panel="play"' ) &&
 		false !== strpos( $guided_table, '<details class="pspp-table-round-controls">' ) &&
@@ -236,6 +255,14 @@ try {
 		1 === substr_count( $guided_table, 'id="pspp-log"' ), 'The guided table did not place the map above its outputs and journal.' );
 	$check( false !== strpos( $guided_table, 'data-chat-placement aria-pressed="false"' ),
 		'The chat should initially be in the session sidebar, not over the play area.' );
+	$saved_get = $_GET;
+	$journal_queries = 0;
+	$_GET['pspp_log_page'] = '2';
+	add_action( 'pre_get_posts', $count_journal_queries );
+	try { $later_journal = $render_round( $source, $round_a ); }
+	finally { remove_action( 'pre_get_posts', $count_journal_queries ); $_GET = $saved_get; }
+	$check( 2 === $journal_queries && false !== strpos( $later_journal, 'data-journal-page="2"' ),
+		'The table did not load the requested later journal page separately.' );
 	$alias_id = ps_pen_paper_play_round( $a )['participants'][0]['character_id'];
 	$table_request = new WP_REST_Request( 'GET', '/ps-pen-paper/v1/campaigns/' . $a . '/table' );
 	$table_request->set_param( 'id', $a );
@@ -248,7 +275,15 @@ try {
 	$table_request->set_param( 'journal_head', '0' );
 	$table_request->set_param( 'journal_page_id', (string) $frontend_page );
 	$table_request->set_param( 'player_view', '1' );
-	$live_journal = $success( ps_pen_paper_table_request( $table_request ), 'Refresh player journal' )->get_data();
+	$journal_queries = 0;
+	$chat_roll_queries = 0;
+	add_action( 'pre_get_posts', $count_journal_queries );
+	try { $live_journal = $success( ps_pen_paper_table_request( $table_request ), 'Refresh player journal' )->get_data(); }
+	finally { remove_action( 'pre_get_posts', $count_journal_queries ); }
+	$check( 1 === $journal_queries, 'A journal refresh loaded the first page more than once.' );
+	$check( 1 === $chat_roll_queries && 1 === count( $live_journal['chat_rolls'] ) &&
+		false !== strpos( $live_journal['chat_rolls'][0]['text'], 'Public table roll fixture' ),
+		'A table refresh omitted or duplicated the public chat roll feed.' );
 	$check( $live_journal['journal_head'] > 0 && false !== strpos( $live_journal['journal_html'] ?? '', 'id="pspp-log"' ) &&
 		false === strpos( $live_journal['journal_html'], 'SECRET_ROUND_NOTE' ), 'Journal refresh omitted events or exposed private preparation.' );
 	$table_request->set_param( 'journal_head', (string) $live_journal['journal_head'] );

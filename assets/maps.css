@@ -29,7 +29,6 @@
 .pspp-map-figure-panel[data-map-object-info] label { display: grid; gap: 3px; flex: 1 1 140px; min-width: 0; }
 .pspp-map-figure-panel[data-map-object-info] input,
 .pspp-map-figure-panel[data-map-object-info] select { max-width: 100%; }
-.pspp-game .pspp-table-ready .pspp-map-figure-panel button { flex-direction: row; justify-content: flex-start; font-size: 13px; }
 .pspp-map [data-map-tokens] .is-hidden-figure { opacity: .48; }
 .pspp-map-viewport { height: clamp(320px, 65svh, 800px); overflow: hidden; background: radial-gradient(ellipse at center, #253641, #101b22); border-block: 1px solid var(--pspp-border); }
 .pspp-map-viewport svg { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; cursor: grab; }
@@ -106,6 +105,15 @@
 	font-size: 10px;
 	line-height: 1.1;
 }
+.pspp-game .pspp-table-ready .pspp-map-tools .pspp-map-figure-panel button {
+	flex-direction: row;
+	justify-content: flex-start;
+	padding: 6px 8px;
+	border: 1px solid var(--pspp-border);
+	font-size: 13px;
+	line-height: 1.3;
+	text-align: start;
+}
 .pspp-game .pspp-table-ready .pspp-map-tools button:hover,
 .pspp-game .pspp-table-ready .pspp-map-tools button[aria-pressed="true"] { background: var(--pspp-background); }
 .pspp-table-ready .pspp-map-assistance { display: flex; flex: 0 1 auto; flex-wrap: wrap; max-height: 8rem; overflow: auto; background: var(--pspp-surface); }
@@ -115,6 +123,7 @@
 @media (max-width: 760px) {
 	.pspp-table-ready .pspp-map-tools button { padding: .3rem .4rem; }
 	.pspp-table-ready .pspp-map-heading p { font-size: 13px; }
+	.pspp-table-ready .pspp-map-figure-panel { position: fixed; left: 8px; right: 8px; top: auto; bottom: 4rem; width: auto; }
 }
 #pspp-story > form { margin-block: 20px; }
 #pspp-story > form > label { display: block; margin-block: 12px; }

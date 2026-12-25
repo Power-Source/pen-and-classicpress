@@ -107,10 +107,10 @@ werden nicht still überschrieben.
 
 ### Gemeinsam auf der Karte spielen
 
-- **+**, **−** und **Einpassen** steuern den Ausschnitt. Die Karte lässt sich
+- **Größer**, **Kleiner** und **Gesamt** steuern den Ausschnitt. Die Karte lässt sich
   ziehen; Mausrad oder zwei Finger verändern den Zoom.
 - Eine zugewiesene Figur wählen und ihr Ziel antippen oder die Figur ziehen.
-  Alternativ **Figur ohne Ziehen bewegen** öffnen und X/Y eingeben.
+  Alternativ **Position** öffnen und X/Y eingeben.
   Per Tastatur lässt sich der Figurenmarker mit Eingabe oder Leertaste auswählen;
   danach sind die Positionsfelder fokussiert.
 - Die Spielleitung bewegt alle Marker. Spieler bewegen ausschließlich ihre
@@ -119,7 +119,10 @@ werden nicht still überschrieben.
   NPCs der Runde auf die Karte: Figur anklicken und auf die Karte klicken oder
   direkt auf die Karte ziehen. Alternativ lässt sich eine gewählte Figur in
   die Kartenmitte setzen und anschließend über **Position** bewegen. Jede
-  dieser Figuren ist mit ihrem tatsächlichen Datensatz verknüpft.
+  dieser Figuren ist mit ihrem tatsächlichen Datensatz verknüpft. Die Marker
+  zeigen verfügbare Bilder aus dem Bestiarium oder Gegenstandskatalog.
+  Spielerporträts erscheinen nur nach ausdrücklicher Freigabe. Ohne verfügbares
+  Bild bleibt der Anfangsbuchstabe sichtbar.
 - Aus demselben Menü kann die Spielleitung eine Gegenstandsvorlage auswählen
   und ein eigenständiges Exemplar auf die Karte setzen. Nach Auswahl des
   Exemplars zeigt **Objekt** seine Eigenschaften und die vorhandenen

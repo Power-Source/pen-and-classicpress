@@ -210,6 +210,45 @@ try {
 	$item = $assert_result( ps_pen_paper_save_item( $universe, 0, array( 'name' => 'One-time reward', 'description' => '', 'kind' => 'tool', 'rarity' => 'normal',
 		'binding' => 'tradeable', 'properties' => '', 'bonuses' => array(),
 		'requirement' => array( 'field' => $world_rules['fields'][0]['id'], 'minimum' => '2' ) ), '0' ), 'Rich item failed' );
+	$local_id = $post( 'pspp_campaign', 0, $users['gm'], 'Local linked item restoration' );
+	$assert_result( ps_pen_paper_save_universe_link( $local_id, $world, '0', (string) ps_pen_paper_preview_universe_link( $local_id, $world )['universe']['revision'], 'confirmed' ), 'Local item link failed' );
+	$assert_result( ps_pen_paper_adopt_universe_rules( $local_id, '1', 'confirmed' ), 'Local item rules failed' );
+	$local_campaign = ps_pen_paper_get_campaign( $local_id );
+	$local_scene = $assert_result( ps_pen_paper_save_scene( $local_campaign, 0, array( 'title' => 'Local item start', 'text' => '', 'secret' => '', 'grid' => '0' ), '0' ), 'Local item scene failed' );
+	$assert_result( ps_pen_paper_publish_scene( $local_campaign, $local_scene, '1', 'confirmed' ), 'Local item scene publication failed' );
+	$local_adventure = $assert_result( ps_pen_paper_save_adventure( $local_campaign, 0, 'Local item adventure', (string) $local_scene, '0' ), 'Local item adventure failed' );
+	$assert_result( ps_pen_paper_save_adventure_edge( $local_campaign, $local_adventure, array(
+		'from_scene' => (string) $local_scene, 'choice' => 'Use item', 'expression' => '', 'attribute' => '', 'threshold' => '0',
+		'success_scene' => '0', 'failure_scene' => '0',
+		'items' => array( 'mode' => 'all', 'rows' => array( array( 'item_id' => (string) $item, 'minimum' => '1' ) ) ),
+	), '1' ), 'Local item condition failed' );
+	$assert_result( ps_pen_paper_publish_adventure( $local_campaign, $local_adventure, '2', 'confirmed' ), 'Local item adventure publication failed' );
+	$local_backup = $assert_result( ps_pen_paper_export_campaign( $local_id, 'local' ), 'Local item export failed' );
+	$local_copy = $preview( $encode( $local_backup ), 'copy', 0, 'bind', $world );
+	$local_world_before = get_post_meta( $world, '_pspp_universe', true );
+	$local_result = $assert_result( ps_pen_paper_restore_campaign( $local_copy[0], $local_copy[1], false, 'private' ), 'Local bound universe item restore failed' );
+	$local_restored = ps_pen_paper_get_campaign( $local_result['campaign_id'] );
+	$local_adventures = get_posts( array( 'post_type' => 'pspp_adventure', 'post_status' => 'private', 'post_parent' => $local_restored->ID, 'posts_per_page' => -1 ) );
+	$local_state = 1 === count( $local_adventures ) ? ps_pen_paper_get_adventure( $local_restored, $local_adventures[0]->ID ) : null;
+	$check( is_array( $local_state ) && $world === $local_state['published']['edges'][0]['items']['rows'][0]['item']['scope_id'],
+		'Local restoration lost the bound universe item provenance.' );
+	$check( $local_world_before === get_post_meta( $world, '_pspp_universe', true ) &&
+		$local_backup['payload_sha256'] === ps_pen_paper_export_campaign( $local_id, 'local' )['payload_sha256'],
+		'Local restoration changed the source campaign or bound universe.' );
+	$mapped = ps_pen_paper_import_identity_map( $local_copy[2], $local_copy[3] );
+	$source_adventure = $local_copy[2]['meta'][ $local_adventure ]['_pspp_adventure'][0];
+	$foreign = $source_adventure;
+	$foreign['draft']['edges'][0]['items']['rows'][0]['item']['scope_id'] = 999999999;
+	$mapped[999999999] = $world;
+	$private_archive = array( 'metadata' => array(), 'warnings' => array(), 'references' => array() );
+	$check( is_wp_error( ps_pen_paper_prepare_import_remap_value( '_pspp_adventure', $foreign, $local_copy[2]['records'][ $local_adventure ],
+		$local_copy[2], $local_copy[3], $mapped, $private_archive ) ), 'A foreign item scope was accepted as the linked universe.' );
+	$with_image = $source_adventure;
+	$with_image['draft']['edges'][0]['items']['rows'][0]['item']['item']['asset_id'] = 999999999;
+	$image_result = ps_pen_paper_prepare_import_remap_value( '_pspp_adventure', $with_image, $local_copy[2]['records'][ $local_adventure ],
+		$local_copy[2], $local_copy[3], $mapped, $private_archive );
+	$check( is_wp_error( $image_result ) && 'unresolved_bound_asset' === $image_result->get_error_code(),
+		'A bound universe image was silently discarded or accepted without resolution.' );
 	$assert_result( ps_pen_paper_save_gear( $rich, $alias, 'grant_item', array( 'item_id' => (string) $item, 'item_revision' => '1' ), '0' ), 'Rich item grant failed' );
 	$assert_result( ps_pen_paper_change_wallet( $rich, $alias, 'grant', '7', 'Restore grant', '0', '1' ), 'Rich wallet grant failed' );
 	$image_path = wp_tempnam( 'pspp-import-write.png' );

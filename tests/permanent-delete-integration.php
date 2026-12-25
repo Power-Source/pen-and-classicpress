@@ -32,6 +32,53 @@ try {
 	$base = wp_insert_post( array( 'post_type' => 'pspp_character', 'post_status' => 'private', 'post_parent' => $world, 'post_title' => 'Fixture base' ), true );
 	$check( is_int( $asset ) && is_int( $base ), 'Child creation failed.' ); $posts[] = $asset; $posts[] = $base;
 	add_post_meta( $asset, '_pspp_test', 'private fixture' ); add_post_meta( $base, '_pspp_test', 'private fixture' );
+	$epoch_scope = wp_insert_post( array( 'post_type' => 'pspp_campaign', 'post_status' => 'private',
+		'post_author' => $users['owner'], 'post_title' => 'Epoch lookup fixture' ), true );
+	$check( is_int( $epoch_scope ), 'Epoch scope creation failed.' ); $posts[] = $epoch_scope;
+	$epoch_child = wp_insert_post( array( 'post_type' => 'pspp_asset', 'post_status' => 'private', 'post_parent' => $epoch_scope,
+		'post_title' => 'Epoch child fixture' ), true );
+	$check( is_int( $epoch_child ), 'Epoch child creation failed.' ); $posts[] = $epoch_child;
+	$unrelated_child = wp_insert_post( array( 'post_type' => 'post', 'post_status' => 'draft', 'post_parent' => $epoch_scope,
+		'post_title' => 'Epoch unrelated fixture' ), true );
+	$check( is_int( $unrelated_child ), 'Unrelated post creation failed.' ); $posts[] = $unrelated_child;
+	add_post_meta( $epoch_child, '_pspp_test', 'old' );
+	$check( 'old' === get_post_meta( $epoch_child, '_pspp_test', true ), 'Epoch fixture metadata failed.' );
+	$check( 1 === $wpdb->update( $wpdb->postmeta, array( 'meta_value' => 'new' ),
+		array( 'post_id' => $epoch_child, 'meta_key' => '_pspp_test' ) ), 'Direct metadata change failed.' );
+	$before_queries = $wpdb->num_queries;
+	$loaded_child = ps_pen_paper_record_post( $epoch_child );
+	$lookup_queries = $wpdb->num_queries - $before_queries;
+	$check( $loaded_child instanceof WP_Post && ! property_exists( $loaded_child, '__pspp_epoch_value' ) && 1 === $lookup_queries &&
+		'new' === get_post_meta( $epoch_child, '_pspp_test', true ), 'Record lookup did not combine the epoch check or refresh metadata.' );
+	$epoch = wp_generate_uuid4();
+	add_post_meta( $epoch_scope, '_pspp_import_epoch', $epoch );
+	$check( ! ps_pen_paper_record_post( $epoch_child ), 'Changed scope epoch was not detected.' );
+	$check( ps_pen_paper_scope_observe( $epoch_scope, true ) && ps_pen_paper_record_post( $epoch_child ) &&
+		ps_pen_paper_record_post( $epoch_scope ), 'Reset epoch was not accepted for both child and scope.' );
+	add_post_meta( $epoch_scope, '_pspp_import_epoch', wp_generate_uuid4() );
+	$check( ! ps_pen_paper_record_post( $epoch_child ) && ps_pen_paper_record_post( $unrelated_child ),
+		'Duplicate epoch was accepted or affected an unrelated post type.' );
+	delete_post_meta( $epoch_scope, '_pspp_import_epoch' );
+	add_post_meta( $epoch_scope, '_pspp_import_epoch', 'invalid' );
+	$check( ! ps_pen_paper_record_post( $epoch_scope ), 'Invalid scope epoch was accepted.' );
+	delete_post_meta( $epoch_scope, '_pspp_import_epoch' );
+	$check( ps_pen_paper_scope_observe( $epoch_scope, true ) && ps_pen_paper_record_post( $epoch_child ),
+		'Record lookup did not recover after the epoch was reset.' );
+	add_post_meta( $epoch_child, '_pspp_import_epoch', 'invalid' );
+	$check( 1 === $wpdb->update( $wpdb->posts, array( 'post_type' => 'pspp_Campaign' ), array( 'ID' => $epoch_child ) ) &&
+		ps_pen_paper_record_post( $epoch_child ), 'Mixed-case child type was treated as a scope root.' );
+	$check( 1 === $wpdb->update( $wpdb->posts, array( 'post_type' => 'pspp_asset' ), array( 'ID' => $epoch_child ) ),
+		'Could not restore the child fixture type.' );
+	delete_post_meta( $epoch_child, '_pspp_import_epoch' );
+	$check( ! ps_pen_paper_record_post( 0 ), 'Missing record was returned.' );
+	$fail_lookup = static function ( $query ) {
+		return false !== strpos( $query, '__pspp_epoch_id' ) ? 'THIS IS AN INTENTIONAL INVALID QUERY' : $query;
+	};
+	add_filter( 'query', $fail_lookup );
+	$old_suppress = $wpdb->suppress_errors( true );
+	try { $failed_lookup = ps_pen_paper_record_post( $epoch_child ); }
+	finally { $wpdb->suppress_errors( $old_suppress ); remove_filter( 'query', $fail_lookup ); }
+	$check( null === $failed_lookup, 'Failed record and epoch lookup returned a record.' );
 	$check( is_wp_error( ps_pen_paper_permanently_delete( $campaign, 'pspp_campaign', '0', 'confirmed' ) ), 'Active campaign could be deleted.' );
 	$check( is_wp_error( ps_pen_paper_permanently_delete( $campaign, 'pspp_campaign', '0', '' ) ), 'Unconfirmed deletion accepted.' );
 	$check( true === ps_pen_paper_change_universe_lifecycle( $world, 'trash', '1', 'keep', 'confirmed' ), 'World trash failed.' );
@@ -156,6 +203,32 @@ try {
 	$check( is_array( $parts ), 'Could not parse test database connection.' );
 	$other_db = new mysqli( $parts[0], DB_USER, DB_PASSWORD, DB_NAME, $parts[1], $parts[2] );
 	$check( ! $other_db->connect_error, 'Second test connection failed.' );
+	$concurrent_epoch = wp_generate_uuid4();
+	$insert_epoch = $other_db->prepare( "INSERT INTO $wpdb->postmeta (post_id, meta_key, meta_value) VALUES (?, '_pspp_import_epoch', ?)" );
+	$check( false !== $insert_epoch && $insert_epoch->bind_param( 'is', $epoch_scope, $concurrent_epoch ) &&
+		$insert_epoch->execute(), 'Concurrent epoch change failed.' );
+	$insert_epoch->close();
+	$check( ! ps_pen_paper_record_post( $epoch_child ) && ps_pen_paper_scope_observe( $epoch_scope, true ) &&
+		ps_pen_paper_record_post( $epoch_child ), 'A concurrent epoch change was missed or could not be reset.' );
+	$restored_epoch = wp_generate_uuid4();
+	$check( $other_db->begin_transaction(), 'Could not start concurrent restoration.' );
+	$committed = false;
+	try {
+		$update_record = $other_db->prepare( "UPDATE $wpdb->posts SET post_title = 'Restored epoch child' WHERE ID = ?" );
+		$update_epoch = $other_db->prepare( "UPDATE $wpdb->postmeta SET meta_value = ? WHERE post_id = ? AND meta_key = '_pspp_import_epoch'" );
+		$check( false !== $update_record && $update_record->bind_param( 'i', $epoch_child ) && $update_record->execute() &&
+			false !== $update_epoch && $update_epoch->bind_param( 'si', $restored_epoch, $epoch_scope ) && $update_epoch->execute(),
+			'Could not stage concurrent restoration.' );
+		$update_record->close(); $update_epoch->close();
+		$before_commit = ps_pen_paper_record_post( $epoch_child );
+		$check( $before_commit && 'Epoch child fixture' === $before_commit->post_title,
+			'Uncommitted restoration was visible.' );
+		$check( $other_db->commit(), 'Could not commit concurrent restoration.' );
+		$committed = true;
+	} finally { if ( ! $committed ) { $other_db->rollback(); } }
+	$check( ! ps_pen_paper_record_post( $epoch_child ) && ps_pen_paper_scope_observe( $epoch_scope, true ) &&
+		'Restored epoch child' === ps_pen_paper_record_post( $epoch_child )->post_title,
+		'Committed restoration was missed or the refreshed record was not returned.' );
 	$lock_name = $other_db->real_escape_string( ps_pen_paper_scope_lock_name( $chat_scope ) );
 	$session = array( 'id' => ps_pen_paper_chat_id( $chat_scope ), 'blog_id' => get_current_blog_id(), 'session_type' => 'page' );
 	if ( ! defined( 'DOING_AJAX' ) ) { define( 'DOING_AJAX', true ); }
@@ -165,7 +238,39 @@ try {
 	ps_pen_paper_chat_release_scopes();
 	$locked = $other_db->query( "SELECT GET_LOCK('$lock_name',0)" )->fetch_row();
 	$check( '1' === $locked[0] && ! ps_pen_paper_chat_access( false, $session ), 'Chat did not refuse a scope held by another request.' );
+	$other_db->query( "SELECT RELEASE_LOCK('$lock_name')" );
+	$check( '1' === $other_db->query( "SELECT GET_LOCK('$lock_name',0)" )->fetch_row()[0], 'Could not reserve scope for waiting test.' );
+	$check( true === $other_db->query( "SELECT SLEEP(0.25), RELEASE_LOCK('$lock_name')", MYSQLI_ASYNC ), 'Could not schedule scope release.' );
+	$called = false;
+	$started = microtime( true );
+	$result = ps_pen_paper_scope_write( $chat_scope, static function () use ( &$called ) { $called = true; return 'ok'; }, 1 );
+	$elapsed = microtime( true ) - $started;
+	$released = $other_db->reap_async_query();
+	$check( $released && '1' === $released->fetch_row()[1] && 'ok' === $result && $called && $elapsed >= 0.15,
+		'The scope request did not wait for a concurrent operation to finish.' );
+	$check( '1' === $other_db->query( "SELECT GET_LOCK('$lock_name',0)" )->fetch_row()[0], 'Could not reserve scope for nested-lock test.' );
+	$started = microtime( true );
+	$nested = ps_pen_paper_scope_write( $single, static function () use ( $chat_scope ) {
+		return ps_pen_paper_scope_write( $chat_scope, static function () { return 'unexpected'; }, 1 );
+	}, 1 );
+	$elapsed = microtime( true ) - $started;
+	$check( is_wp_error( $nested ) && 'scope_busy' === $nested->get_error_code() && $elapsed < 0.9,
+		'A nested scope request waited while holding another scope lock.' );
+	$called = false;
+	$started = microtime( true );
+	$timed_out = ps_pen_paper_scope_write( $chat_scope, static function () use ( &$called ) { $called = true; }, 1 );
+	$elapsed = microtime( true ) - $started;
+	$check( is_wp_error( $timed_out ) && 'scope_busy' === $timed_out->get_error_code() &&
+		409 === $timed_out->get_error_data()['status'] && ! $called && $elapsed >= 0.8,
+		'The scope request did not safely time out without running its operation.' );
 	$other_db->query( "SELECT RELEASE_LOCK('$lock_name')" ); $other_db->close();
+	$fail_scope = static function ( $query ) { return 0 === strpos( $query, 'SELECT GET_LOCK(' ) ? 'SELECT NULL' : $query; };
+	add_filter( 'query', $fail_scope );
+	try {
+		$failed_scope = ps_pen_paper_scope_write( $chat_scope, static function () { return 'unexpected'; }, 1 );
+		$check( is_wp_error( $failed_scope ) && 'scope_lock_failed' === $failed_scope->get_error_code() &&
+			503 === $failed_scope->get_error_data()['status'], 'A database lock failure was reported as ordinary contention.' );
+	} finally { remove_filter( 'query', $fail_scope ); }
 	echo "Permanent deletion integration passed.\n";
 } finally {
 	ps_pen_paper_chat_release_scopes();

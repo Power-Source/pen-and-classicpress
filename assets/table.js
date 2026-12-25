@@ -483,28 +483,38 @@
 			url.searchParams.set('journal_head', journal.dataset.journalHead);
 			url.searchParams.set('journal_page_id', journal.dataset.journalPageId);
 		}
-		const response = await fetch(url, {
-			method: input ? 'POST' : 'GET',
-			credentials: 'same-origin',
-			cache: 'no-store',
-			headers: { 'X-WP-Nonce': table.dataset.tableNonce, 'Content-Type': 'application/json' },
-			body: input ? JSON.stringify(input) : undefined
-		});
-		const data = await response.json();
-		if (!response.ok) {
-			if (data.code === 'presence_inactive') {
-				sharing = false;
-				if (activeControls) activeControls.hidden = true;
-				if (join) join.hidden = false;
+		const controller = input ? null : new AbortController();
+		const timeout = controller ? window.setTimeout(function () { controller.abort(); }, 20000) : null;
+		try {
+			const response = await fetch(url, {
+				method: input ? 'POST' : 'GET',
+				credentials: 'same-origin',
+				cache: 'no-store',
+				signal: controller ? controller.signal : undefined,
+				headers: { 'X-WP-Nonce': table.dataset.tableNonce, 'Content-Type': 'application/json' },
+				body: input ? JSON.stringify(input) : undefined
+			});
+			const data = await response.json();
+			if (!response.ok) {
+				if (data.code === 'presence_inactive') {
+					sharing = false;
+					if (activeControls) activeControls.hidden = true;
+					if (join) join.hidden = false;
+				}
+				if (response.status === 401 || response.status === 403 || data.code === 'scope_changed') {
+					stopped = true;
+					window.clearInterval(timer);
+					table.querySelectorAll('[data-presence], [data-turn-form] button').forEach(function (button) { button.disabled = true; });
+				}
+				throw new Error(data.message || labels.error);
 			}
-			if (response.status === 401 || response.status === 403 || data.code === 'scope_changed') {
-				stopped = true;
-				window.clearInterval(timer);
-				table.querySelectorAll('[data-presence], [data-turn-form] button').forEach(function (button) { button.disabled = true; });
-			}
-			throw new Error(data.message || labels.error);
+			return data;
+		} catch (error) {
+			if (controller && controller.signal.aborted) throw new Error(labels.read_timeout || labels.error);
+			throw error;
+		} finally {
+			if (timeout !== null) window.clearTimeout(timeout);
 		}
-		return data;
 	}
 
 	async function update(input) {
@@ -713,8 +723,11 @@
 		if (busy) refreshPending = true;
 		else update();
 	});
+	document.addEventListener('visibilitychange', function () {
+		if (!document.hidden && !busy) update();
+	});
 	timer = window.setInterval(function () {
 		if (!document.hidden) update(sharing ? { operation: 'heartbeat' } : undefined);
 	}, 30000);
-	update();
+	if (!document.hidden) update();
 }());

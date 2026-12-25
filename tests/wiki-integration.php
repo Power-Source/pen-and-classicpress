@@ -99,6 +99,36 @@ try {
 		null === ps_pen_paper_wiki_link_for_target( $campaign, $scene_target ) &&
 		null === ps_pen_paper_wiki_link_for_target( $campaign, 'physics:' . $rule_id ) &&
 		is_wp_error( ps_pen_paper_wiki_links( $campaign ) ), 'Private scene, rule link or management leaked.' );
+	$snapshot_rules = array( 'fields' => $rules['fields'] );
+	$snapshot = array( 'name' => 'Wiki snapshot', 'values' => array( $rules['fields'][0]['id'] => 'known' ) );
+	for ( $i = 0; $i < 5; $i++ ) {
+		$id = wp_generate_uuid4();
+		$snapshot_rules['fields'][] = array( 'id' => $id, 'label' => 'Unlinked ' . $i );
+		$snapshot['values'][ $id ] = 'value';
+	}
+	$link_reads = 0;
+	$count_link_reads = static function ( $value, $object_id, $key ) use ( &$link_reads, $c ) {
+		if ( $object_id === $c && '_pspp_wiki_links' === $key ) { $link_reads++; }
+		return $value;
+	};
+	add_filter( 'get_post_metadata', $count_link_reads, 10, 3 );
+	ob_start();
+	try { ps_pen_paper_render_character_snapshot( $snapshot, $snapshot_rules, $campaign ); $snapshot_html = ob_get_contents(); }
+	finally { ob_end_clean(); remove_filter( 'get_post_metadata', $count_link_reads, 10 ); }
+	$check( 2 === $link_reads && 1 === substr_count( $snapshot_html, 'Public pilot' ) &&
+		false === strpos( $snapshot_html, 'Lexikonverknüpfung nicht verfügbar' ), 'Character snapshot repeated empty Wiki lookups or lost its public link.' );
+	$wiki_links = get_post_meta( $c, '_pspp_wiki_links', true );
+	update_post_meta( $c, '_pspp_wiki_links', array( 'invalid' ) );
+	ob_start();
+	try { ps_pen_paper_render_character_snapshot( $snapshot, $snapshot_rules, $campaign ); $invalid_links_html = ob_get_contents(); }
+	finally { ob_end_clean(); update_post_meta( $c, '_pspp_wiki_links', $wiki_links ); }
+	$check( 6 === substr_count( $invalid_links_html, 'Lexikonverknüpfung nicht verfügbar' ), 'Invalid Wiki links were silently hidden.' );
+	wp_set_current_user( 0 );
+	ob_start();
+	try { ps_pen_paper_render_character_snapshot( $snapshot, $snapshot_rules, $campaign ); $forbidden_links_html = ob_get_contents(); }
+	finally { ob_end_clean(); wp_set_current_user( $users['other'] ); }
+	$check( 6 === substr_count( $forbidden_links_html, 'Lexikonverknüpfung nicht verfügbar' ) &&
+		false === strpos( $forbidden_links_html, 'Public pilot' ), 'Character snapshot exposed a Wiki link without campaign access.' );
 	wp_set_current_user( $users['gm'] );
 	$check( true === ps_pen_paper_publish_scene( $campaign, $scene, '1', 'confirmed' ) &&
 		true === ps_pen_paper_select_scene( $campaign, $scene, '0' ), 'Scene release failed.' );

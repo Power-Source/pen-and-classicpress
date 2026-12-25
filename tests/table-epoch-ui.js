@@ -4,6 +4,52 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
+function runTableContext(code, context) {
+	context.AbortController = AbortController;
+	if (!context.document.addEventListener) context.document.addEventListener = () => {};
+	if (!context.window.setTimeout) {
+		context.window.setTimeout = () => 1;
+		context.window.clearTimeout = () => {};
+	}
+	vm.runInNewContext(code, context);
+}
+
+async function checkVisibilityPolling() {
+	const listeners = {};
+	const feedback = { textContent: '' };
+	const table = {
+		dataset: { tableEndpoint: 'https://example.test/table', tableLabels: '{"error":"Error"}' },
+		classList: { add() {} },
+		querySelector(selector) { return selector === '[data-table-feedback]' ? feedback : null; },
+		querySelectorAll() { return []; },
+		addEventListener() {}
+	};
+	const document = {
+		hidden: true, querySelector() { return table; },
+		addEventListener(name, callback) { listeners[name] = callback; }
+	};
+	let tick, requests = 0, release;
+	runTableContext(fs.readFileSync(require.resolve('../assets/table.js'), 'utf8'), {
+		URL, document,
+		window: { location: { href: 'https://example.test/game' }, setInterval(callback) { tick = callback; return 1; }, clearInterval() {} },
+		fetch() {
+			requests++;
+			return new Promise(resolve => { release = resolve; });
+		}
+	});
+	assert.equal(requests, 0, 'A hidden table must not initiate an unnecessary read.');
+	tick();
+	assert.equal(requests, 0);
+	document.hidden = false;
+	listeners.visibilitychange();
+	assert.equal(requests, 1, 'The table must refresh as soon as it becomes visible.');
+	document.hidden = true; listeners.visibilitychange();
+	document.hidden = false; listeners.visibilitychange();
+	assert.equal(requests, 1, 'Visibility changes must not overlap a running read.');
+	release({ ok: false, status: 500, json: async () => ({ message: 'Read failed' }) });
+	await new Promise(resolve => setImmediate(resolve));
+}
+
 async function check(epoch) {
 	const feedback = { textContent: '' };
 	const buttons = [{ disabled: false }];
@@ -19,7 +65,7 @@ async function check(epoch) {
 	};
 	let cleared = false;
 	let requested;
-	vm.runInNewContext(fs.readFileSync(require.resolve('../assets/table.js'), 'utf8'), {
+	runTableContext(fs.readFileSync(require.resolve('../assets/table.js'), 'utf8'), {
 		URL,
 		document: { querySelector() { return table; }, hidden: false },
 		window: {
@@ -51,7 +97,7 @@ async function checkQueuedRefresh() {
 	};
 	let release;
 	let requests = 0;
-	vm.runInNewContext(fs.readFileSync(require.resolve('../assets/table.js'), 'utf8'), {
+	runTableContext(fs.readFileSync(require.resolve('../assets/table.js'), 'utf8'), {
 		URL,
 		document: { querySelector() { return table; }, hidden: false },
 		window: { location: { href: 'https://example.test/game' }, setInterval() { return 1; }, clearInterval() {} },
@@ -69,6 +115,65 @@ async function checkQueuedRefresh() {
 	assert.equal(requests, 2, 'A refresh requested during polling must run afterwards.');
 }
 
+async function checkReadTimeout() {
+	const listeners = {};
+	const feedback = { textContent: '' };
+	const buttons = [{ disabled: false }];
+	const timers = new Map();
+	let timerId = 0;
+	const requests = [];
+	const controls = { addEventListener(name, callback) { this[name] = callback; } };
+	let releaseWrite, tick;
+	const table = {
+		dataset: { tableEndpoint: 'https://example.test/table', tableLabels: '{"error":"Error","read_timeout":"Read timed out"}' },
+		classList: { add() {} },
+		querySelector(selector) { return selector === '[data-table-feedback]' ? feedback :
+			selector === '[data-presence-controls]' ? controls : selector === '#pspp-away-note' ? { value: '' } : null; },
+		querySelectorAll(selector) { return selector === '[data-presence], [data-turn-form] button' ? buttons : []; },
+		addEventListener(name, callback) { listeners[name] = callback; }
+	};
+	runTableContext(fs.readFileSync(require.resolve('../assets/table.js'), 'utf8'), {
+		URL, AbortController,
+		document: { querySelector() { return table; }, hidden: false },
+		window: {
+			location: { href: 'https://example.test/game' }, setInterval(callback) { tick = callback; return 1; }, clearInterval() {},
+			setTimeout(callback, delay) { timers.set(++timerId, { callback, delay }); return timerId; },
+			clearTimeout(id) { timers.delete(id); }
+		},
+		fetch(url, options) {
+			requests.push(options);
+			if (requests.length === 1) return new Promise((resolve, reject) => {
+				options.signal.addEventListener('abort', () => reject(new Error('Aborted')));
+			});
+			if (requests.length === 3) return new Promise(resolve => { releaseWrite = resolve; });
+			return Promise.resolve({ ok: false, status: 500, json: async () => ({ message: 'Read failed' }) });
+		}
+	});
+	assert.equal(buttons[0].disabled, true);
+	assert.equal(timers.size, 1, 'A table read must have a timeout.');
+	const timeout = [...timers.values()][0];
+	assert.equal(timeout.delay, 20000);
+	timeout.callback();
+	await new Promise(resolve => setImmediate(resolve));
+	assert.equal(buttons[0].disabled, false);
+	assert.equal(feedback.textContent, 'Read timed out');
+	assert.equal(requests.length, 1, 'A timed-out request must not be repeated automatically.');
+	listeners['pspp:table-refresh']();
+	await new Promise(resolve => setImmediate(resolve));
+	assert.equal(requests.length, 2);
+	assert.equal(requests[1].method, 'GET');
+	assert.equal(timers.size, 0);
+	controls.click({ target: { closest() { return { dataset: { presence: 'join' } }; } } });
+	assert.equal(requests[2].method, 'POST');
+	assert.equal(requests[2].signal, undefined);
+	assert.equal(timers.size, 0, 'Write requests must not be aborted as reads.');
+	tick(); tick();
+	assert.equal(requests.length, 3, 'A pending write must never be repeated by the polling timer.');
+	releaseWrite({ ok: false, status: 500, json: async () => ({ message: 'Write failed' }) });
+	await new Promise(resolve => setImmediate(resolve));
+	assert.equal(feedback.textContent, 'Write failed');
+}
+
 async function checkGroupLink() {
 	const panels = ['play', 'sheet'].map(name => ({ dataset: { tablePanel: name }, hidden: false }));
 	const feedback = { textContent: '' };
@@ -82,7 +187,7 @@ async function checkGroupLink() {
 		contains(node) { return node === target; },
 		addEventListener() {}
 	};
-	vm.runInNewContext(fs.readFileSync(require.resolve('../assets/table.js'), 'utf8'), {
+	runTableContext(fs.readFileSync(require.resolve('../assets/table.js'), 'utf8'), {
 		URL,
 		document: { querySelector() { return table; }, getElementById() { return target; }, hidden: true },
 		window: { location: { hash: '#pspp-adventure-group-42' }, addEventListener() {}, setInterval() { return 1; }, clearInterval() {} },
@@ -111,7 +216,7 @@ async function checkSheetNavigation() {
 		contains(node) { return panels.includes(node); },
 		addEventListener() {}
 	};
-	vm.runInNewContext(fs.readFileSync(require.resolve('../assets/table.js'), 'utf8'), {
+	runTableContext(fs.readFileSync(require.resolve('../assets/table.js'), 'utf8'), {
 		URL,
 		document: { querySelector() { return table; }, getElementById(id) { return panels.find(panel => id === 'pspp-' + panel.dataset.tablePanel); }, hidden: true },
 		window: { location, addEventListener(name, callback) { if (name === 'hashchange') followHash = callback; }, setInterval() { return 1; }, clearInterval() {} },
@@ -186,7 +291,7 @@ async function checkSessionNavigation() {
 	};
 	let followHash;
 	const location = { href: 'https://example.test/game', hash: '#pspp-chat' };
-	vm.runInNewContext(fs.readFileSync(require.resolve('../assets/table.js'), 'utf8'), {
+	runTableContext(fs.readFileSync(require.resolve('../assets/table.js'), 'utf8'), {
 		URL,
 		MutationObserver: class { observe() {} },
 		document: { querySelector() { return table; }, getElementById() { return null; }, hidden: true },
@@ -242,7 +347,7 @@ async function checkPortrait(endpoint) {
 	let tick;
 	let shared = true;
 	const requests = [];
-	vm.runInNewContext(fs.readFileSync(require.resolve('../assets/table.js'), 'utf8'), {
+	runTableContext(fs.readFileSync(require.resolve('../assets/table.js'), 'utf8'), {
 		URL,
 		document: { querySelector() { return table; }, createElement: element, createDocumentFragment: element, hidden: false },
 		window: { location: { href: 'https://example.test/game', hash: '' }, setInterval(callback) { tick = callback; return 1; }, clearInterval() {} },
@@ -292,7 +397,7 @@ async function checkConditions() {
 	};
 	let tick;
 	let ownConditions = [];
-	vm.runInNewContext(fs.readFileSync(require.resolve('../assets/table.js'), 'utf8'), {
+	runTableContext(fs.readFileSync(require.resolve('../assets/table.js'), 'utf8'), {
 		URL,
 		document: { querySelector() { return table; }, createElement: element, createDocumentFragment: element, hidden: false },
 		window: { location: { href: 'https://example.test/game' }, setInterval(callback) { tick = callback; return 1; }, clearInterval() {} },
@@ -364,7 +469,7 @@ async function checkActionItems() {
 	let tick, requests = 0, submitted;
 	let items = [{ id: 'one', name: '<Trank>' }];
 	let choices = [{ id: 'rule-1', name: 'Zauber', variants: ['Feuer', 'Eis'] }];
-	vm.runInNewContext(fs.readFileSync(require.resolve('../assets/table.js'), 'utf8'), {
+	runTableContext(fs.readFileSync(require.resolve('../assets/table.js'), 'utf8'), {
 		URL, Uint8Array, document: { querySelector() { return table; }, createElement: element, hidden: false },
 		window: { location: { href: 'https://example.test/game' }, crypto: { getRandomValues(bytes) { return bytes; } },
 			setInterval(callback) { tick = callback; return 1; }, clearInterval() {} },
@@ -478,7 +583,7 @@ async function checkLiveJournal() {
 	};
 	const requests = [];
 	let tick;
-	vm.runInNewContext(fs.readFileSync(require.resolve('../assets/table.js'), 'utf8'), {
+	runTableContext(fs.readFileSync(require.resolve('../assets/table.js'), 'utf8'), {
 		URL,
 		document: { querySelector() { return table; }, hidden: false },
 		window: { location: { href: 'https://example.test/game' }, setInterval(callback) { tick = callback; return 1; }, clearInterval() {} },
@@ -510,6 +615,8 @@ async function checkLiveJournal() {
 	await check('11111111-1111-4111-8111-111111111111');
 	await check('');
 	await checkQueuedRefresh();
+	await checkReadTimeout();
+	await checkVisibilityPolling();
 	await checkGroupLink();
 	await checkSheetNavigation();
 	await checkSessionNavigation();

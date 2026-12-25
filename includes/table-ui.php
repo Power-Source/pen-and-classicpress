@@ -90,7 +90,8 @@ function ps_pen_paper_render_table( $campaign, $page_id, $character_id ) {
 	$participant = $round ? ps_pen_paper_play_participant( $round, get_current_user_id() ) : null;
 	$automatic = $round && 'guided' !== $round['mode'];
 	$player_view = ! ps_pen_paper_management_view( $page_id );
-	$state = ps_pen_paper_table_state( $campaign, $player_view );
+	$journal_page_one = null;
+	$state = ps_pen_paper_table_state( $campaign, $player_view, $journal_page_one, false );
 	$epoch = ps_pen_paper_scope_epoch( $campaign->ID );
 	if ( is_wp_error( $state ) || is_wp_error( $epoch ) ) { echo '<p role="alert">' . esc_html( is_wp_error( $state ) ? $state->get_error_message() : $epoch->get_error_message() ) . '</p>'; return; }
 	$is_gm = ps_pen_paper_can_manage_campaign( $campaign ) && ps_pen_paper_management_view( $page_id );
@@ -102,6 +103,7 @@ function ps_pen_paper_render_table( $campaign, $page_id, $character_id ) {
 		'free' => __( 'Freies Spiel', 'ps-pen-paper' ), 'turn' => __( 'Am Zug:', 'ps-pen-paper' ),
 		'unavailable' => __( 'Zugzuordnung nicht mehr verfügbar', 'ps-pen-paper' ),
 		'error' => __( 'Die Runde konnte nicht aktualisiert werden. Bitte erneut versuchen.', 'ps-pen-paper' ),
+		'read_timeout' => __( 'Das Laden des Spieltischs dauert zu lange. Bitte versuche die Aktualisierung erneut.', 'ps-pen-paper' ),
 		'sharing' => __( 'Anwesenheit wird geteilt', 'ps-pen-paper' ),
 		'stopped' => __( 'Anwesenheitsanzeige beendet', 'ps-pen-paper' ),
 		'new' => __( 'Neue Nachrichten', 'ps-pen-paper' ),
@@ -333,7 +335,8 @@ function ps_pen_paper_render_table( $campaign, $page_id, $character_id ) {
 					<section class="pspp-table-journal" data-journal-page="<?php echo is_wp_error( $journal_page ) ? '0' : esc_attr( $journal_page ? $journal_page : 1 ); ?>" data-journal-page-id="<?php echo esc_attr( $page_id ); ?>" data-journal-head="<?php echo esc_attr( $state['journal_head'] ); ?>" aria-label="<?php esc_attr_e( 'Spielverlauf', 'ps-pen-paper' ); ?>">
 						<?php
 						$journal_url = $round && $page_id ? ps_pen_paper_play_url( $page_id, $round['source_id'], 'choose', $campaign->ID ) : null;
-						ps_pen_paper_render_journal( $campaign, $page_id, $journal_url );
+						$first_page = ! is_wp_error( $journal_page ) && ( ! $journal_page || 1 === $journal_page );
+						ps_pen_paper_render_journal( $campaign, $page_id, $journal_url, $player_view, $first_page ? $journal_page_one : null );
 						?>
 					</section>
 					</div>

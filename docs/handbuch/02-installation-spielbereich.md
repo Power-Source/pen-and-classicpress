@@ -107,7 +107,8 @@ Charakterauswahl ist nicht nötig. **Bogen schließen** führt unmittelbar zum
 selben Tisch zurück. Werte, Inventar und Bearbeitung bleiben eigene Bogenreiter.
 Ohne hinterlegtes Porträt erscheint ein Platzhalter; leere Slots bleiben als
 solche erkennbar. Berechtigte können im Leitungsbereich weiterhin fremde
-Charaktere auswählen.
+Charaktere auswählen. Porträtauswahl und Freigabe der Darstellung findest du
+am Spieltisch unter **Bearbeiten**.
 
 Bei schmalem Browser sind die Bereiche über die untere Werkzeugleiste erreichbar.
 

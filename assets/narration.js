@@ -8,6 +8,9 @@
 	const endpoint = root.dataset.narrationEndpoint;
 	let signature = '';
 	let busy = false;
+	let polling = false;
+	let generation = 0;
+	let pollError = false;
 	let draftOpen = false;
 
 	function element(tag, text, className) {
@@ -17,11 +20,12 @@
 		return node;
 	}
 
-	async function call(body) {
+	async function call(body, signal) {
 		const response = await fetch(endpoint, {
 			method: body ? 'POST' : 'GET',
 			credentials: 'same-origin',
 			cache: 'no-store',
+			signal: signal,
 			headers: { 'X-WP-Nonce': nonce ? nonce.dataset.tableNonce : '', 'Content-Type': 'application/json' },
 			body: body ? JSON.stringify(body) : undefined
 		});
@@ -31,6 +35,7 @@
 	}
 
 	function status(message) {
+		pollError = false;
 		let live = root.querySelector('[data-narration-status]');
 		if (!live) {
 			live = element('p', '', 'pspp-narration-status');
@@ -44,6 +49,7 @@
 	async function send(body, preserveDraft) {
 		if (busy) return;
 		busy = true;
+		generation++;
 		root.setAttribute('aria-busy', 'true');
 		try {
 			render(await call(body), !preserveDraft);
@@ -259,12 +265,31 @@
 		root.hidden = nodes.length === 0;
 	}
 
-	function poll() {
-		if (document.hidden || busy) return;
-		call().then(function (state) { render(state, false); }).catch(function () {});
+	async function poll(initial) {
+		if ((!initial && document.hidden) || busy || polling) return;
+		polling = true;
+		const current = generation;
+		const controller = new AbortController();
+		const timeout = window.setTimeout(function () { controller.abort(); }, 20000);
+		try {
+			const state = await call(null, controller.signal);
+			if (!busy && current === generation) {
+				if (pollError) status('');
+				render(state, !!initial);
+			}
+		} catch (error) {
+			if (!busy && current === generation) {
+				root.hidden = false;
+				status(error.name === 'AbortError' ? labels.error : (error.message || labels.error));
+				pollError = true;
+			}
+		} finally {
+			window.clearTimeout(timeout);
+			polling = false;
+		}
 	}
 
-	call().then(function (state) { render(state, true); }).catch(function () { root.hidden = true; });
+	poll(true);
 	window.setInterval(poll, 5000);
-	document.addEventListener('visibilitychange', poll);
+	document.addEventListener('visibilitychange', function () { poll(false); });
 })();

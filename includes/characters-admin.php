@@ -19,12 +19,20 @@ function ps_pen_paper_render_character_snapshot( $snapshot, $rules, $campaign = 
 		echo '<p>' . esc_html__( 'Noch kein freigegebener Charakterstand.', 'ps-pen-paper' ) . '</p>';
 		return;
 	}
+	$field_links = null;
+	if ( $campaign && 'pspp_campaign' === $campaign->post_type && ps_pen_paper_can_access_site() && ps_pen_paper_can_view_campaign( $campaign ) ) {
+		$wiki_links = ps_pen_paper_wiki_links_state( $campaign );
+		if ( ! is_wp_error( $wiki_links ) ) { $field_links = $wiki_links['links']; }
+	}
 	?>
 	<h4><?php echo esc_html( $snapshot['name'] ); ?></h4>
 	<dl class="pspp-character-values">
 		<?php foreach ( $rules['fields'] as $field ) : ?>
 			<div class="pspp-character-value">
-			<dt><?php echo esc_html( $field['label'] ); ?><?php if ( $campaign && 'pspp_campaign' === $campaign->post_type ) { echo ' '; ps_pen_paper_render_wiki_target_link( $campaign, 'field:' . $field['id'] ); } ?></dt>
+			<dt><?php echo esc_html( $field['label'] ); ?><?php if ( $campaign && 'pspp_campaign' === $campaign->post_type ) {
+				echo ' '; $target = 'field:' . $field['id'];
+				if ( null === $field_links || isset( $field_links[ $target ] ) ) { ps_pen_paper_render_wiki_target_link( $campaign, $target ); }
+			} ?></dt>
 			<dd class="pspp-multiline"><?php
 				$value = $snapshot['values'][ $field['id'] ];
 				echo esc_html( is_array( $value ) ? $value['current'] . ' / ' . $value['maximum'] : $value );

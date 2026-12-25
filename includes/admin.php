@@ -42,13 +42,13 @@ function ps_pen_paper_enqueue_admin_assets( $hook ) {
 	}
 	$url = plugin_dir_url( dirname( __DIR__ ) . '/ps-pen-paper.php' );
 	wp_enqueue_style( 'ps-pen-paper-admin', $url . 'assets/admin.css', array(), '0.7.1' );
-	wp_enqueue_style( 'ps-pen-paper-game', $url . 'assets/frontend.css', array(), '0.30.16' );
+	wp_enqueue_style( 'ps-pen-paper-game', $url . 'assets/frontend.css', array(), '0.30.28' );
 	wp_enqueue_script( 'ps-pen-paper-admin', $url . 'assets/admin.js', array(), '1.0.44', true );
 	wp_enqueue_script( 'ps-pen-paper-program-editor', $url . 'assets/program-editor.js', array(), '0.1.41', true );
-	wp_enqueue_script( 'ps-pen-paper-style', $url . 'assets/styles.js', array(), '0.7.2', true );
+	wp_enqueue_script( 'ps-pen-paper-style', $url . 'assets/styles.js', array(), '0.7.9', true );
 	wp_enqueue_script( 'ps-pen-paper-dice', $url . 'assets/dice.js', array( 'ps-pen-paper-admin' ), '0.7.2', true );
-	wp_enqueue_style( 'ps-pen-paper-maps', $url . 'assets/maps.css', array( 'ps-pen-paper-game' ), '0.16.6' );
-	wp_enqueue_script( 'ps-pen-paper-maps', $url . 'assets/maps.js', array(), '0.30.10', true );
+	wp_enqueue_style( 'ps-pen-paper-maps', $url . 'assets/maps.css', array( 'ps-pen-paper-game' ), '0.16.8' );
+	wp_enqueue_script( 'ps-pen-paper-maps', $url . 'assets/maps.js', array(), '0.30.11', true );
 	wp_enqueue_style( 'ps-pen-paper-folio', $url . 'assets/folio.css', array( 'ps-pen-paper-game' ), '0.17.0' );
 	wp_enqueue_style( 'ps-pen-paper-equipment', $url . 'assets/equipment.css', array( 'ps-pen-paper-game' ), '1.0.35' );
 	wp_enqueue_script( 'ps-pen-paper-character', $url . 'assets/character.js', array(), '0.1.7', true );
@@ -387,7 +387,8 @@ function ps_pen_paper_handle_admin_action() {
 		$revision = isset( $_POST['style_revision'] ) ? $_POST['style_revision'] : null;
 		$result = ps_pen_paper_save_style( $campaign_id, $colors, $revision,
 			isset( $_POST['style_custom_css'] ) ? wp_unslash( $_POST['style_custom_css'] ) : null,
-			isset( $_POST['style_font_size'] ) ? wp_unslash( $_POST['style_font_size'] ) : null );
+			isset( $_POST['style_font_size'] ) ? wp_unslash( $_POST['style_font_size'] ) : null,
+			isset( $_POST['style_appearance'] ) ? wp_unslash( $_POST['style_appearance'] ) : null );
 		if ( is_wp_error( $result ) ) {
 			ps_pen_paper_fail( $result->get_error_message() );
 		}
@@ -703,7 +704,7 @@ function ps_pen_paper_render_campaign( $campaign ) {
 	$style = ps_pen_paper_get_style( $campaign->ID );
 	if ( is_wp_error( $style ) ) { ps_pen_paper_fail( $style->get_error_message() ); }
 	?>
-	<div class="pspp-game" style="<?php echo esc_attr( ps_pen_paper_style_variables( $style['colors'] ) ); ?>">
+	<div class="pspp-game" style="<?php echo esc_attr( ps_pen_paper_style_variables( $style['colors'], $style['font_size'] ?? null, $style['appearance'] ?? null ) ); ?>">
 		<?php ps_pen_paper_render_dice( $campaign ); ?>
 	</div>
 	<?php ps_pen_paper_render_characters( $campaign ); ?>

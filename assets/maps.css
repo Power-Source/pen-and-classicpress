@@ -50,6 +50,14 @@
 .pspp-map-movement label:first-child { flex-basis: 200px; }
 .pspp-map-help, .pspp-map [data-map-feedback] { margin: 8px 16px 16px; font-size: 13px; }
 .pspp-game button[data-map-ping][aria-pressed="true"] { outline: 3px solid var(--pspp-accent); }
+.pspp-table-ready .pspp-map-viewport { background: var(--pspp-design-stage, radial-gradient(ellipse at center, #253641, #101b22)); }
+.pspp-game .pspp-table-ready .pspp-map-tools { background-color: var(--pspp-design-chrome, var(--pspp-primary)); color: var(--pspp-design-chrome-text, var(--pspp-primary-text)); }
+.pspp-game .pspp-table-desktop .pspp-map-heading { background-color: var(--pspp-design-chrome, var(--pspp-primary)); color: var(--pspp-design-chrome-text, var(--pspp-primary-text)); }
+.pspp-game .pspp-table-ready .pspp-map-figure-panel { color: var(--pspp-text); }
+.pspp-game .pspp-table-ready .pspp-map-assistance { color: var(--pspp-design-chrome-text, var(--pspp-primary-text)); background: transparent; }
+.pspp-game .pspp-table-ready .pspp-map-assistance details { background: transparent; }
+.pspp-game .pspp-table-ready .pspp-map-assistance details[open] { background: var(--pspp-surface); color: var(--pspp-text); }
+.pspp-game .pspp-table-ready .pspp-map-assistance details[open] button { color: var(--pspp-text); }
 .pspp-map-token-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: 12px; margin-block: 16px; }
 .pspp-map-token-row label { display: flex; flex-direction: column; min-width: 0; }
 .pspp-map-token-row button { align-self: end; }
@@ -141,3 +149,8 @@
 @keyframes pspp-map-ping { 50% { opacity: 0.3; } }
 @media (prefers-reduced-motion: reduce) { .pspp-map-ping { animation: none; } }
 [data-marker-id] { cursor: pointer; } [data-marker-id].is-selected circle { stroke-width: 5; } [data-map-marker-label] { max-width: 14rem; }
+.pspp-game .pspp-table-ready .pspp-map-tools button { min-height: 44px; color: var(--pspp-design-chrome-text, var(--pspp-primary-text)); border-radius: var(--pspp-design-radius, 6px); }
+.pspp-game .pspp-table-ready .pspp-map-figures summary { min-width: 44px; min-height: 44px; justify-content: center; }
+.pspp-game .pspp-table-ready .pspp-map-tools button:hover,
+.pspp-game .pspp-table-ready .pspp-map-tools button[aria-pressed="true"],
+.pspp-game .pspp-table-ready .pspp-map-figure-panel button { color: var(--pspp-text); }

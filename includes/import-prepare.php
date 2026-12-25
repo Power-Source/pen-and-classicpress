@@ -733,7 +733,8 @@ function ps_pen_paper_prepare_import_validate_known( $key, $value, $record, $par
 				is_int( $value['revision'] ) && $value['revision'] > 0 &&
 				! is_wp_error( ps_pen_paper_validate_colors( $value['colors'] ) ) &&
 				( ! isset( $value['custom_css'] ) || ( is_string( $value['custom_css'] ) && ! is_wp_error( ps_pen_paper_validate_custom_css( $value['custom_css'] ) ) ) ) &&
-				( ! array_key_exists( 'font_size', $value ) || ps_pen_paper_valid_style_font_size( $value['font_size'] ) );
+				( ! array_key_exists( 'font_size', $value ) || ps_pen_paper_valid_style_font_size( $value['font_size'] ) ) &&
+				( ! array_key_exists( 'appearance', $value ) || ps_pen_paper_valid_style_appearance( $value['appearance'] ) );
 		case '_pspp_access':
 			return is_array( $value ) && isset( $value['revision'], $value['visibility'], $value['admission'], $value['teaser'] ) &&
 				is_int( $value['revision'] ) && $value['revision'] > 0 &&

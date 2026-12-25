@@ -207,6 +207,35 @@ check_runtime( ! ps_pen_paper_physics_program_action_context_valid( array( 'kind
 	! ps_pen_paper_physics_program_action_context_valid( array( 'kind' => 'attack', 'tags' => 'Bad,Tag' ) ),
 	'An invalid action identifier or tag was accepted.' );
 
+$lamp_tag = '00000000-0000-4000-8000-000000000032';
+$lamp_trigger_id = '00000000-0000-4000-8000-000000000033';
+$lamp_rule_id = '00000000-0000-4000-8000-000000000034';
+$lamp_trigger = array( 'name' => 'Prüflampe', 'event' => 'item_use', 'tags' => array(),
+	'property' => '', 'operator' => 'any', 'value' => 0, 'kind' => 'behaelter', 'entry_tag' => $lamp_tag );
+$lamp_rule = array( 'version' => 2, 'name' => 'Prüflampe', 'description' => 'Nachricht bei Verwendung.', 'steps' => array(
+	array( 'type' => 'global', 'enabled' => true, 'trigger' => $lamp_trigger_id, 'priority' => 'before' ),
+	array( 'type' => 'value', 'operand' => array( 'type' => 'literal', 'value' => 1 ) ),
+	array( 'type' => 'message', 'text' => 'Die Prüflampe leuchtet.', 'visibility' => 'group' ),
+) );
+$lamp_event = array( 'event' => 'item_use', 'tags' => array(), 'properties' => array(), 'reaction_total' => null,
+	'success' => null, 'kind' => 'behaelter', 'categories' => array(), 'entry_tag' => $lamp_tag );
+$lamp_main = array( 'version' => 2, 'name' => 'Verwendung', 'description' => 'Verwendet den Gegenstand.', 'steps' => array() );
+$lamp_rules = array( $lamp_rule_id => $lamp_rule );
+$lamp_triggers = array( $lamp_trigger_id => $lamp_trigger );
+$lamp_sequence = ps_pen_paper_physics_program_event_preview( $lamp_main, $lamp_rules, $lamp_triggers, $event_tags, $lamp_event,
+	array(), array(), array(), null, null, null, array( 'sum' ) );
+$lamp_trace = is_wp_error( $lamp_sequence ) ? array() : $lamp_sequence['global_runs'][0]['result']['trace'];
+check_runtime( ! is_wp_error( $lamp_sequence ) && 1 === count( array_filter( $lamp_trace, static function ( $entry ) {
+	return 'message' === $entry['type'] && 'Die Prüflampe leuchtet.' === $entry['message'] && 'group' === $entry['visibility'];
+} ) ) && $lamp_sequence === ps_pen_paper_physics_program_event_replay( $lamp_main, $lamp_rules, $lamp_triggers, $event_tags,
+	$lamp_event, array(), array(), array(), null, $lamp_sequence, null, array( 'sum' ) ),
+	'The specific object message did not run and replay through the shared engine: ' .
+		( is_wp_error( $lamp_sequence ) ? $lamp_sequence->get_error_message() : json_encode( $lamp_sequence['global_runs'] ) ) );
+$other_lamp_event = $lamp_event; $other_lamp_event['entry_tag'] = '00000000-0000-4000-8000-000000000035';
+$other_lamp = ps_pen_paper_physics_program_event_preview( $lamp_main, $lamp_rules, $lamp_triggers, $event_tags, $other_lamp_event,
+	array(), array(), array(), null, null, null, array( 'sum' ) );
+check_runtime( ! is_wp_error( $other_lamp ) && array() === $other_lamp['global_runs'], 'The object rule matched a different item.' );
+
 $item_source = '00000000-0000-4000-8000-000000000020';
 $npc_source = '00000000-0000-4000-8000-000000000021';
 $world_source = '00000000-0000-4000-8000-000000000022';

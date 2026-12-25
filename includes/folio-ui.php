@@ -69,7 +69,7 @@ function ps_pen_paper_render_handouts( $campaign, $page_id ) {
 	foreach ( $handouts as $id => $snapshot ) { ps_pen_paper_render_handout( $campaign, $snapshot, $id ); }
 }
 
-function ps_pen_paper_render_folio( $campaign, $page_id ) {
+function ps_pen_paper_render_folio( $campaign, $page_id, $include_npcs = true ) {
 	$records = ps_pen_paper_folio_records( $campaign );
 	if ( is_wp_error( $records ) ) { echo '<p role="alert">' . esc_html( $records->get_error_message() ) . '</p>'; return; }
 	$id = ps_pen_paper_frontend_id( 'pspp_folio' );
@@ -173,7 +173,7 @@ function ps_pen_paper_render_folio( $campaign, $page_id ) {
 			</form>
 		<?php endforeach; ?>
 	<?php endif;
-	ps_pen_paper_render_npcs( $campaign, $page_id );
+	if ( $include_npcs ) { ps_pen_paper_render_npcs( $campaign, $page_id ); }
 	ps_pen_paper_render_loot( $campaign, $page_id );
 	ps_pen_paper_render_campaign_wiki_links( $campaign, $page_id );
 }

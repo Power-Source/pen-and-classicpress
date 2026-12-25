@@ -269,11 +269,11 @@ function ps_pen_paper_physics_editor_index( $context ) {
 				foreach ( array( 'tags' => 'tag', 'categories' => 'category' ) as $field => $kind ) {
 					foreach ( ps_pen_paper_entity_tags( $item, $field ) as $value ) { $inventory[ $role . ':inventory:' . $kind . ':' . $value ] = true; }
 				}
-				foreach ( $gear['active']['slots'] as $slot => $instance ) {
-					foreach ( array( 'actor', 'target' ) as $role ) {
-						$slot_sources += ps_pen_paper_physics_slot_item_sources( $role, $slot, $gear['active']['items'][ $instance ]['item'] );
-					}
-				}
+			}
+		}
+		foreach ( $gear['active']['slots'] as $slot => $instance ) {
+			foreach ( array( 'actor', 'target' ) as $role ) {
+				$slot_sources += ps_pen_paper_physics_slot_item_sources( $role, $slot, $gear['active']['items'][ $instance ]['item'] );
 			}
 		}
 	}

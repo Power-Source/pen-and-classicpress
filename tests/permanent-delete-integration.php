@@ -239,6 +239,37 @@ try {
 	$locked = $other_db->query( "SELECT GET_LOCK('$lock_name',0)" )->fetch_row();
 	$check( '1' === $locked[0] && ! ps_pen_paper_chat_access( false, $session ), 'Chat did not refuse a scope held by another request.' );
 	$other_db->query( "SELECT RELEASE_LOCK('$lock_name')" );
+	$check( '1' === $other_db->query( "SELECT GET_LOCK('$lock_name',0)" )->fetch_row()[0], 'Could not reserve scope for chat waiting test.' );
+	$check( true === $other_db->query( "SELECT SLEEP(0.25), RELEASE_LOCK('$lock_name')", MYSQLI_ASYNC ), 'Could not schedule chat scope release.' );
+	$started = microtime( true );
+	$chat_allowed = ps_pen_paper_chat_access( false, $session );
+	$elapsed = microtime( true ) - $started;
+	$released = $other_db->reap_async_query();
+	$check( $released && '1' === $released->fetch_row()[1] && $chat_allowed && $elapsed >= 0.15,
+		'Chat did not wait for a short scope conflict.' );
+	ps_pen_paper_chat_release_scopes();
+	$check( '1' === $other_db->query( "SELECT GET_LOCK('$lock_name',0)" )->fetch_row()[0], 'Could not reserve scope for nested chat test.' );
+	$started = microtime( true );
+	$nested_chat = ps_pen_paper_scope_write( $single, static function () use ( $session ) {
+		return ps_pen_paper_chat_access( false, $session );
+	}, 1 );
+	$elapsed = microtime( true ) - $started;
+	$check( false === $nested_chat && $elapsed < 0.9, 'Chat waited while holding another scope lock.' );
+	$other_db->query( "SELECT RELEASE_LOCK('$lock_name')" );
+	$check( ps_pen_paper_chat_access( false, $session ), 'Chat could not reacquire its scope.' );
+	$single_lock = $other_db->real_escape_string( ps_pen_paper_scope_lock_name( $single ) );
+	$check( '1' === $other_db->query( "SELECT GET_LOCK('$single_lock',0)" )->fetch_row()[0], 'Could not reserve scope while chat holds another.' );
+	$started = microtime( true );
+	$nested_chat_lock = ps_pen_paper_chat_hold_scope( $single );
+	$elapsed = microtime( true ) - $started;
+	$check( ! $nested_chat_lock && $elapsed < 0.9, 'Chat waited for another scope while holding a chat scope lock.' );
+	$started = microtime( true );
+	$nested_scope = ps_pen_paper_scope_write( $single, static function () { return 'unexpected'; }, 1 );
+	$elapsed = microtime( true ) - $started;
+	$check( is_wp_error( $nested_scope ) && 'scope_busy' === $nested_scope->get_error_code() && $elapsed < 0.9,
+		'A scope request waited while holding a chat scope lock.' );
+	$other_db->query( "SELECT RELEASE_LOCK('$single_lock')" );
+	ps_pen_paper_chat_release_scopes();
 	$check( '1' === $other_db->query( "SELECT GET_LOCK('$lock_name',0)" )->fetch_row()[0], 'Could not reserve scope for waiting test.' );
 	$check( true === $other_db->query( "SELECT SLEEP(0.25), RELEASE_LOCK('$lock_name')", MYSQLI_ASYNC ), 'Could not schedule scope release.' );
 	$called = false;

@@ -219,3 +219,42 @@ async function unchangedPolls() {
 	console.log('Unchanged map polls retain the DOM and retry failed images.');
 }
 unchangedPolls().catch(error => { console.error(error); process.exitCode = 1; });
+
+async function adventureImages() {
+	const images = [{ dataset: { adventureImage: '/first' }, hidden: true }, { dataset: { adventureImage: '/second' }, hidden: true }];
+	const feedback = { textContent: '' };
+	const root = {
+		isConnected: true, dataset: { imageNonce: 'nonce', imageView: 'overview', imageError: 'Bildfehler' },
+		querySelectorAll() { return images; }, querySelector() { return feedback; }
+	};
+	const document = { querySelectorAll(selector) { return selector === '[data-adventure-images]' ? [root] : []; } };
+	let observerCallback;
+	const window = {
+		setTimeout, clearTimeout,
+		IntersectionObserver: class {
+			constructor(callback) { observerCallback = callback; }
+			observe() {}
+			disconnect() {}
+		}
+	};
+	const requests = [];
+	const fetch = async (url, options) => {
+		requests.push({ url, options });
+		return url === '/first'
+			? { ok: true, json: async () => ({ image: 'data:image/png;base64,AAAA' }) }
+			: { ok: false, json: async () => ({ message: 'Bild nicht verfügbar' }) };
+	};
+	vm.runInNewContext(fs.readFileSync('assets/maps.js', 'utf8'), { document, window, fetch, AbortController, console });
+	assert.equal(requests.length, 0, 'Adventure images loaded before the map became visible.');
+	observerCallback([{ isIntersecting: true }]);
+	await new Promise(resolve => setImmediate(resolve));
+	assert.equal(requests.length, 2);
+	assert.equal(requests[0].options.headers['X-WP-Nonce'], 'nonce');
+	assert.equal(requests[0].options.headers['X-PSPP-View'], 'overview');
+	assert.equal(images[0].src, 'data:image/png;base64,AAAA');
+	assert.equal(images[0].hidden, false);
+	assert.equal(images[1].hidden, true);
+	assert.equal(feedback.textContent, 'Bild nicht verfügbar');
+	console.log('Adventure object images load lazily and report failures.');
+}
+adventureImages().catch(error => { console.error(error); process.exitCode = 1; });

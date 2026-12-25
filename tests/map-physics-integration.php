@@ -11,6 +11,7 @@ ps_pen_paper_register_campaign_type();
 ps_pen_paper_register_character_type();
 ps_pen_paper_register_npc_type();
 ps_pen_paper_register_item_type();
+ps_pen_paper_register_adventure_types();
 ps_pen_paper_register_scene_type();
 ps_pen_paper_register_asset_type();
 ps_pen_paper_register_event_type();
@@ -108,9 +109,27 @@ try {
 	$placed_npc = $call( $campaign_id, $npc_add );
 	$check( 200 === $placed_npc->get_status(), 'Placing hidden NPC failed: ' . wp_json_encode( $placed_npc->get_data() ) );
 	$npc_token = $placed_npc->get_data()['scene']['tokens'][1];
+	$catalogue_queries = 0;
+	$observe_catalogue_queries = static function ( $query ) use ( &$catalogue_queries ) {
+		if ( in_array( $query->get( 'post_type' ), array( 'pspp_npc', 'pspp_item', 'pspp_character' ), true ) ) { $catalogue_queries++; }
+	};
+	add_action( 'pre_get_posts', $observe_catalogue_queries );
+	try {
+		$gm_image = $image_call( $campaign_id, $npc_token['id'], $npc_token['image_key'], 'lead' );
+	} finally { remove_action( 'pre_get_posts', $observe_catalogue_queries ); }
+	$check( 0 === $catalogue_queries, 'Loading one NPC image queried a placement catalogue or an unrelated character.' );
 	$check( ! empty( $npc_token['image_key'] ) &&
-		200 === $image_call( $campaign_id, $npc_token['id'], $npc_token['image_key'], 'lead' )->get_status(),
+		200 === $gm_image->get_status(),
 		'The hidden NPC image was unavailable to the game master.' );
+	$background_request = new WP_REST_Request( 'GET', '/ps-pen-paper/v1/campaigns/' . $campaign_id .
+		'/maps/' . $scene_id . '/images/' . ps_pen_paper_get_scene( $campaign, $scene_id )['published']['asset_id'] );
+	$background_request->set_header( 'X-PSPP-View', 'lead' );
+	$catalogue_queries = 0;
+	add_action( 'pre_get_posts', $observe_catalogue_queries );
+	try { $background_image = rest_do_request( $background_request ); }
+	finally { remove_action( 'pre_get_posts', $observe_catalogue_queries ); }
+	$check( 200 === $background_image->get_status() && 0 === $catalogue_queries,
+		'Loading a map background failed or queried the placement catalogue or an unrelated character.' );
 	$base['revision'] = $placed_npc->get_data()['scene']['revision'];
 	$context = $ok( ps_pen_paper_physics_context_snapshot( $campaign, array( 'actor' => $character_id, 'target' => $npc_id ),
 		array( 'actor:map:x', 'target:map:x' ), array( 'actor' => '', 'target' => '' ) ), 'Bind actual figures to map physics' );
@@ -118,7 +137,51 @@ try {
 	$check( 2000 === $facts['actor:map:x'] && 7000 === $facts['target:map:x'] &&
 		$character_token['id'] === $context['tokens']['actor'] && $npc_token['id'] === $context['tokens']['target'] &&
 		! isset( $context['map']['tokens'][1]['entity_id'] ), 'Physics did not resolve actual figure positions or froze a live entity reference.' );
+	$npc_rule = array( 'version' => 2, 'name' => 'NPC map context', 'description' => 'Reads the acting figure position.',
+		'steps' => array(
+			array( 'type' => 'global', 'enabled' => true, 'trigger' => 'a10a0001-0000-4000-8000-000000000003', 'priority' => 'before' ),
+			array( 'type' => 'value', 'operand' => array( 'type' => 'source', 'value' => 'actor:map:x' ) ),
+		) );
+	$ok( ps_pen_paper_save_universe_physics_program( $world_id, '', $npc_rule, $revision() ), 'Save map-aware NPC rule' );
+	$reaction_input = array(
+		'npc' => $npc_id . ':1:0', 'expression' => '', 'threshold' => '0', 'when' => 'decision',
+		'success_text' => 'Reagiert', 'failure_text' => '', 'confirmation' => 'confirmed',
+	);
+	$adventure_id = $ok( ps_pen_paper_save_adventure( $campaign, 0, 'Map-aware NPC adventure', (string) $scene_id, '0' ), 'Create NPC adventure' );
+	$edge_input = array( 'from_scene' => (string) $scene_id, 'choice' => 'Meet the guard', 'expression' => '', 'attribute' => '',
+		'threshold' => '0', 'success_scene' => '0', 'failure_scene' => '0', 'reaction' => $reaction_input );
+	$ok( ps_pen_paper_save_adventure_edge( $campaign, $adventure_id, $edge_input, '1' ), 'Save NPC adventure decision' );
+	$ok( ps_pen_paper_publish_adventure( $campaign, $adventure_id, '2', 'confirmed' ), 'Publish NPC adventure' );
+	$edge_id = ps_pen_paper_get_adventure( $campaign, $adventure_id )['published']['edges'][0]['id'];
+	$group_id = $ok( ps_pen_paper_write_adventure_group( $campaign, 0, '0', 'create',
+		array( 'title' => 'Map-aware NPC group', 'rule' => 'any', 'adventure_id' => $adventure_id, 'adventure_revision' => '3' ) ), 'Create NPC group' );
 	wp_set_current_user( $users['player'] );
+	$run_id = $ok( ps_pen_paper_start_adventure_run( $campaign, $adventure_id, $character_id, '3',
+		(string) ps_pen_paper_raw_character_state( $character_id )['revision'] ), 'Start NPC adventure' );
+	$ok( ps_pen_paper_advance_adventure_run( $campaign, $run_id, $edge_id, '1' ), 'Advance map-aware NPC adventure' );
+	$run = get_post_meta( $run_id, '_pspp_adventure_run', true );
+	$reaction_physics = $run['history'][0]['reaction']['physics'];
+	$check( ps_pen_paper_valid_adventure_run( $run ) && 14 === $reaction_physics['version'] &&
+		2000 === $reaction_physics['sequence']['global_runs'][0]['result']['value'],
+		'A valid map-aware NPC physics receipt did not replay in the solo adventure.' );
+	$tampered_run = $run; $tampered_run['history'][0]['reaction']['physics']['sequence']['event']['reaction_total']++;
+	$check( ! ps_pen_paper_valid_adventure_run( $tampered_run ), 'A map-aware NPC receipt accepted a changed reaction total.' );
+	$tampered_run = $run; unset( $tampered_run['history'][0]['reaction']['physics']['runtime_context']['map_ref'] );
+	$check( ! ps_pen_paper_valid_adventure_run( $tampered_run ), 'A map-aware NPC receipt accepted a missing map reference.' );
+	$tampered_run = $run; $tampered_run['history'][0]['reaction']['physics']['runtime_context']['map']['tokens'][0]['x']++;
+	$check( ! ps_pen_paper_valid_adventure_run( $tampered_run ), 'A map-aware NPC receipt accepted a changed position.' );
+	$group_action = static function ( $operation, $input = array() ) use ( $campaign, $group_id ) {
+		$group = get_post_meta( $group_id, '_pspp_adventure_group', true );
+		return ps_pen_paper_write_adventure_group( $campaign, $group_id, (string) $group['revision'], $operation, $input );
+	};
+	$ok( $group_action( 'join', array( 'character_id' => $character_id ) ), 'Join NPC group' );
+	$ok( $group_action( 'propose', array( 'character_id' => $character_id, 'edge_id' => $edge_id ) ), 'Propose NPC group decision' );
+	$ok( $group_action( 'execute' ), 'Execute map-aware NPC group decision' );
+	$group = get_post_meta( $group_id, '_pspp_adventure_group', true );
+	$group_physics = $group['history'][0]['decision']['reaction']['physics'];
+	$check( ps_pen_paper_valid_adventure_group( $group ) && 14 === $group_physics['version'] &&
+		2000 === $group_physics['sequence']['global_runs'][0]['result']['value'],
+		'A valid map-aware NPC physics receipt did not replay in the group adventure.' );
 	$player_scene = $ok( ps_pen_paper_map_state( $campaign ), 'Read player map' )['scene'];
 	$check( 1 === count( $player_scene['tokens'] ) && false === strpos( wp_json_encode( $player_scene ), 'Verborgene Wache' ) &&
 		! isset( $player_scene['placement_options'] ), 'A hidden NPC or private figure catalog leaked to players.' );
@@ -223,6 +286,48 @@ try {
 	$content_instance = array_key_first( $object['object']['placements'] );
 	$check( $object_id === $object['object']['placements'][ $content_instance ]['container'] &&
 		$content_id === $object['object']['items'][ $content_instance ]['source_id'], 'Container did not preserve its actual content.' );
+	$map_snapshot = ps_pen_paper_get_scene( $campaign, $scene_id )['published'];
+	$hidden = $object; $hidden['id'] = wp_generate_uuid4(); $hidden['name'] = 'VERBORGENE_TESTFIGUR'; $hidden['visible'] = false;
+	$map_snapshot['tokens'][] = $hidden;
+	$actions = array( 'page_id' => 0, 'group_id' => 0, 'group_revision' => 0, 'run_id' => 42, 'run_revision' => 7, 'character_id' => $character_id );
+	ob_start(); ps_pen_paper_render_adventure_scene_image( $campaign, $map_snapshot, $actions ); $solo_map = ob_get_clean();
+	$check( false !== strpos( $solo_map, 'class="pspp-adventure-map"' ) &&
+		false !== strpos( $solo_map, '<summary>Kiste</summary>' ) &&
+		false !== strpos( $solo_map, 'class="pspp-adventure-map-marker"' ) &&
+		false !== strpos( $solo_map, 'name="run_id" value="42"' ) &&
+		false !== strpos( $solo_map, 'name="run_revision" value="7"' ) &&
+		false !== strpos( $solo_map, 'name="token_id" value="' . $object_id . '"' ) &&
+		false !== strpos( $solo_map, 'Geheimer Inhalt' ) &&
+		false === strpos( $solo_map, 'VERBORGENE_TESTFIGUR' ), 'Solo map did not show visible object actions or leaked a hidden figure.' );
+	$render_run = $run; $render_run['status'] = 'active'; $render_run['scene_id'] = $scene_id;
+	$render_run['snapshot']['scenes'][ $scene_id ] = $map_snapshot; $render_run['history'] = array();
+	wp_set_current_user( $users['player'] );
+	$character = get_post( $character_id );
+	ob_start(); ps_pen_paper_render_adventure_run( $campaign, $character, 0, $run_id, $render_run,
+		ps_pen_paper_character_state( $campaign, $character ), true ); $run_html = ob_get_clean();
+	$check( 1 === substr_count( $run_html, 'data-adventure-image="' ) &&
+		1 === substr_count( $run_html, '>Kiste</summary>' ) &&
+		2 === substr_count( $run_html, 'name="token_id" value="' . $object_id . '"' ) &&
+		false === strpos( $run_html, 'VERBORGENE_TESTFIGUR' ), 'Solo table did not place the object action exactly once on the map.' );
+	wp_set_current_user( $users['gm'] );
+	$actions['group_id'] = 51; $actions['group_revision'] = 8; $actions['run_id'] = 0;
+	ob_start(); ps_pen_paper_render_adventure_scene_image( $campaign, $map_snapshot, $actions ); $group_map = ob_get_clean();
+	$check( false !== strpos( $group_map, 'name="group_id" value="51"' ) &&
+		false !== strpos( $group_map, 'name="group_revision" value="8"' ) &&
+		false === strpos( $group_map, 'VERBORGENE_TESTFIGUR' ), 'Group map did not bind object actions to the group revision or leaked a hidden figure.' );
+	ob_start(); ps_pen_paper_render_adventure_scene_image( $campaign, $map_snapshot ); $readonly_map = ob_get_clean();
+	$check( false === strpos( $readonly_map, '<form' ) && false === strpos( $readonly_map, 'Geheimer Inhalt' ),
+		'Read-only adventure map exposed object actions or contents.' );
+	$missing_image = $map_snapshot; $missing_image['asset_id'] = PHP_INT_MAX;
+	ob_start(); ps_pen_paper_render_adventure_scene_image( $campaign, $missing_image, $actions ); $missing_map = ob_get_clean();
+	$check( false !== strpos( $missing_map, 'role="alert"' ) && false !== strpos( $missing_map, '<summary>Kiste</summary>' ),
+		'A missing background hid the adventure map or its object actions.' );
+	$map_snapshot['mode'] = 'text';
+	ob_start(); ps_pen_paper_render_adventure_scene_image( $campaign, $map_snapshot, $actions ); $text_scene = ob_get_clean();
+	$check( '' === $text_scene, 'A text-only scene unexpectedly rendered its retained background image or map.' );
+	$map_snapshot['asset_id'] = PHP_INT_MAX;
+	ob_start(); ps_pen_paper_render_adventure_scene_image( $campaign, $map_snapshot, $actions ); $text_scene = ob_get_clean();
+	$check( '' === $text_scene, 'A text-only scene attempted to load an unused background image.' );
 	$base['revision'] = $contents->get_data()['scene']['revision'];
 	$property = $call( $campaign_id, array_merge( $base, array( 'operation' => 'object_property_set', 'token_id' => $object_id,
 		'instance_id' => $object_id, 'property' => 'Zustand', 'value' => '3' ) ) );
@@ -376,7 +481,7 @@ try {
 	$errors = array();
 	foreach ( $parents as $parent ) {
 		delete_transient( 'pspp_ping_' . $parent );
-		foreach ( get_posts( array( 'post_type' => array( 'pspp_scene', 'pspp_event', 'pspp_asset', 'pspp_character', 'pspp_npc', 'pspp_item' ), 'post_parent' => $parent, 'post_status' => 'any', 'posts_per_page' => -1, 'fields' => 'ids' ) ) as $id ) {
+		foreach ( get_posts( array( 'post_type' => array( 'pspp_scene', 'pspp_event', 'pspp_asset', 'pspp_character', 'pspp_npc', 'pspp_item', 'pspp_adventure', 'pspp_adventure_run', 'pspp_adventure_group' ), 'post_parent' => $parent, 'post_status' => 'any', 'posts_per_page' => -1, 'fields' => 'ids' ) ) as $id ) {
 			if ( ! wp_delete_post( $id, true ) ) { $errors[] = 'Cannot remove child ' . $id; }
 		}
 		if ( ! wp_delete_post( $parent, true ) ) { $errors[] = 'Cannot remove parent ' . $parent; }

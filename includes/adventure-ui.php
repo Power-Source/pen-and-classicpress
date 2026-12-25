@@ -72,13 +72,14 @@ function ps_pen_paper_handle_adventure_action( $operation ) {
 	wp_safe_redirect( $url ); exit;
 }
 
-function ps_pen_paper_render_adventure_map_objects( $campaign, $page_id, $group_id, $group_revision, $run_id, $run_revision, $character_id, $scene ) {
+function ps_pen_paper_render_adventure_map_objects( $campaign, $page_id, $group_id, $group_revision, $run_id, $run_revision, $character_id, $scene, $token_id = null ) {
 	if ( ! $scene ) { return; }
 	$objects = array();
 	foreach ( $scene['tokens'] as $token ) {
-		if ( 'object' !== $token['type'] || empty( $token['visible'] ) || empty( $token['object']['items'][ $token['id'] ] ) ) { continue; }
+		if ( 'object' !== $token['type'] || empty( $token['visible'] ) || empty( $token['object']['items'][ $token['id'] ] ) ||
+			( null !== $token_id && $token_id !== $token['id'] ) ) { continue; }
 		$items = array();
-		foreach ( $token['object']['placements'] as $item_id => $placement ) {
+		foreach ( $token['object']['placements'] ?? array() as $item_id => $placement ) {
 			$item = $token['object']['items'][ $item_id ]['item'] ?? null;
 			if ( is_array( $item ) ) { $items[ $item_id ] = $item['name']; }
 		}
@@ -443,12 +444,67 @@ function ps_pen_paper_render_adventure_table_result( $decision, $show_private = 
 	echo '</aside>';
 }
 
-function ps_pen_paper_render_adventure_scene_image( $campaign, $scene ) {
-	if ( ! $scene['asset_id'] ) { return; }
-	$image = ps_pen_paper_private_image( $campaign, $scene['asset_id'] );
-	if ( is_wp_error( $image ) ) { echo '<p role="alert">' . esc_html( $image->get_error_message() ) . '</p>'; return; }
-	echo '<figure class="pspp-table-scene-image"><img src="' . esc_attr( $image ) . '" alt="' . esc_attr( $scene['title'] ) . '" width="' .
-		esc_attr( $scene['width'] ) . '" height="' . esc_attr( $scene['height'] ) . '"></figure>';
+function ps_pen_paper_render_adventure_scene_image( $campaign, $scene, $actions = null, $image_context = null ) {
+	$image = '';
+	$mode = ps_pen_paper_scene_mode( $scene );
+	if ( 'text' === $mode ) { return; }
+	if ( $scene['asset_id'] ) {
+		$image = ps_pen_paper_private_image( $campaign, $scene['asset_id'] );
+		if ( is_wp_error( $image ) ) {
+			echo '<p role="alert">' . esc_html( $image->get_error_message() ) . '</p>';
+			if ( 'interactive' !== $mode ) { return; }
+			$image = '';
+		}
+	}
+	if ( 'interactive' !== $mode ) {
+		if ( $image ) {
+			echo '<figure class="pspp-table-scene-image"><img src="' . esc_attr( $image ) . '" alt="' . esc_attr( $scene['title'] ) . '" width="' .
+				esc_attr( $scene['width'] ) . '" height="' . esc_attr( $scene['height'] ) . '"></figure>';
+		}
+		return;
+	}
+	$style = 'aspect-ratio:' . (int) $scene['width'] . '/' . (int) $scene['height'] . ';--pspp-adventure-aspect:' .
+		( $scene['width'] / $scene['height'] ) . ';';
+	if ( $scene['grid'] && ( $scene['grid_visible'] ?? true ) ) {
+		$style .= '--pspp-adventure-grid-x:' . ( 100 * $scene['grid'] / $scene['width'] ) . '%;--pspp-adventure-grid-y:' .
+			( 100 * $scene['grid'] / $scene['height'] ) . '%;';
+	}
+	echo '<div class="pspp-adventure-map" role="group" aria-label="' . esc_attr( $scene['title'] ) . '" style="' . esc_attr( $style ) . '"';
+	if ( $image_context ) {
+		echo ' data-adventure-images data-image-nonce="' . esc_attr( wp_create_nonce( 'wp_rest' ) ) . '" data-image-view="' .
+			esc_attr( $image_context['view'] ) . '" data-image-error="' . esc_attr__( 'Ein Objektbild konnte nicht geladen werden.', 'ps-pen-paper' ) . '"';
+	}
+	echo '>';
+	if ( $image ) { echo '<img class="pspp-adventure-map-image" src="' . esc_attr( $image ) . '" alt="">'; }
+	if ( $scene['grid'] && ( $scene['grid_visible'] ?? true ) ) { echo '<div class="pspp-adventure-map-grid" aria-hidden="true"></div>'; }
+	foreach ( $scene['markers'] ?? array() as $marker ) {
+		$position = 'left:' . ( $marker['x'] / 100 ) . '%;top:' . ( $marker['y'] / 100 ) . '%;width:' .
+			( 2 * $marker['size'] ) . '%;--pspp-token-color:' . $marker['color'] . ';';
+		echo '<span class="pspp-adventure-map-marker" style="' . esc_attr( $position ) . '"><span>' . esc_html( $marker['label'] ) . '</span></span>';
+	}
+	foreach ( $scene['tokens'] as $token ) {
+		if ( ! ( $token['visible'] ?? true ) ) { continue; }
+		$position = 'left:' . ( $token['x'] / 100 ) . '%;top:' . ( $token['y'] / 100 ) . '%;--pspp-token-x:' .
+			( $token['x'] / 100 ) . '%;--pspp-token-y:' . ( $token['y'] / 100 ) . '%;--pspp-token-color:' . $token['color'] . ';';
+		$object = 'object' === $token['type'] && ! empty( $token['visible'] ) && ! empty( $token['object']['items'][ $token['id'] ] );
+		$graphic = '';
+		if ( $image_context && 'object' === $token['type'] && ! empty( $token['object']['items'][ $token['id'] ]['item']['asset_id'] ) ) {
+			$url = rest_url( 'ps-pen-paper/v1/campaigns/' . (int) $campaign->ID . '/adventure/' . $image_context['kind'] . '/' .
+				(int) $image_context['record'] . '/scenes/' . (int) $image_context['scene'] . '/objects/' . $token['id'] . '/image' );
+			$graphic = '<img class="pspp-adventure-token-image" alt="" hidden data-adventure-image="' . esc_url( $url ) . '">';
+		}
+		if ( $object && $actions ) {
+			echo '<details class="pspp-adventure-map-token' . ( $token['y'] > 5000 ? ' pspp-adventure-map-token-bottom' : '' ) .
+				'" style="' . esc_attr( $position ) . '"><summary>' . $graphic . esc_html( $token['name'] ) . '</summary><div class="pspp-adventure-map-popup">';
+			ps_pen_paper_render_adventure_map_objects( $campaign, $actions['page_id'], $actions['group_id'], $actions['group_revision'],
+				$actions['run_id'], $actions['run_revision'], $actions['character_id'], $scene, $token['id'] );
+			echo '</div></details>';
+		} else {
+			echo '<span class="pspp-adventure-map-token pspp-adventure-map-label" style="' . esc_attr( $position ) . '">' . $graphic . esc_html( $token['name'] ) . '</span>';
+		}
+	}
+	if ( $image_context ) { echo '<span class="pspp-adventure-image-feedback" role="status" data-adventure-image-feedback></span>'; }
+	echo '</div>';
 }
 
 function ps_pen_paper_render_character_adventures( $campaign, $character, $page_id, $on_table = false ) {
@@ -514,16 +570,24 @@ function ps_pen_paper_render_adventure_run( $campaign, $character, $page_id, $ru
 			</form><?php
 		}
 	}
+	$map_actions = $scene && 'active' === $run['status'] && (int) $character->post_author === get_current_user_id() &&
+		( ! $round || 'active' === $round['status'] )
+		? array( 'page_id' => $page_id, 'group_id' => 0, 'group_revision' => 0, 'run_id' => $run_id,
+			'run_revision' => $run['revision'], 'character_id' => (int) $character->ID ) : null;
 	if ( $scene ) {
-		if ( $on_table ) { ps_pen_paper_render_adventure_scene_image( $campaign, $scene ); }
+		if ( $on_table ) {
+			ps_pen_paper_render_adventure_scene_image( $campaign, $scene, $map_actions, array(
+				'kind' => 'run', 'record' => $run_id, 'scene' => $run['scene_id'],
+				'view' => ps_pen_paper_management_view( $page_id ) ? 'lead' : 'overview',
+			) );
+		}
 		echo '<h5>' . esc_html( $scene['title'] ) . '</h5><p class="pspp-multiline">' . esc_html( $scene['text'] ) . '</p>';
 		ps_pen_paper_render_wiki_target_link( $campaign, 'scene:' . $run['scene_id'] );
 	} elseif ( $run['history'] ) {
 		$last = end( $run['history'] ); echo '<p>' . esc_html( $snapshot['title'] . ' · ' . __( 'Abenteuer beendet', 'ps-pen-paper' ) . ' · ' . $last['choice'] ) . '</p>';
 	}
 	if ( $on_table ) { echo '</div><div class="pspp-table-actions"><h6>' . esc_html( 'completed' === $run['status'] ? __( 'Ergebnis', 'ps-pen-paper' ) : __( 'Deine Aktionen', 'ps-pen-paper' ) ) . '</h6>'; }
-	if ( $scene && 'active' === $run['status'] && (int) $character->post_author === get_current_user_id() &&
-		( ! $round || 'active' === $round['status'] ) ) {
+	if ( $map_actions && ( ! $on_table || 'interactive' !== ps_pen_paper_scene_mode( $scene ) ) ) {
 		ps_pen_paper_render_adventure_map_objects( $campaign, $page_id, 0, 0, $run_id, $run['revision'], (int) $character->ID, $scene );
 	}
 	if ( 'completed' === $run['status'] ) { echo '<p role="status">' . esc_html( __( 'Durchlauf abgeschlossen.', 'ps-pen-paper' ) . ' ' . ps_pen_paper_scenario_outcomes()[ ps_pen_paper_scenario_outcome( $snapshot, $run['history'] ) ] ) . '</p>'; }

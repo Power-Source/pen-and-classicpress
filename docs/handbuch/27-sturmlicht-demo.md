@@ -62,6 +62,17 @@ benötigst du die Berechtigung, Universen und Kampagnen anzulegen:
 
 Die Entwürfe sind für Einzel- und Gruppenspiel vorbereitet. Für die zweite Kampagne ist der Abschluss des ersten Abenteuers als Voraussetzung eingerichtet, für die dritte der Abschluss des zweiten. Ein lokaler Solodurchlauf führte durch alle drei Kampagnen; auch drei Gruppenläufe wurden mit zwei Testkonten über die Engine durchgespielt. Dabei wurde die Freischaltung für beide Teilnehmenden geprüft. Zusätzlich wurden isolierte Kopien aller drei Abenteuer mit zwei normalen Spielerkonten im Frontend abgeschlossen. Die persönlichen Ergebnisse waren für beide abrufbar und die Abschlüsse erfüllten für beide die jeweils geprüfte Kampagnenvoraussetzung. Für die Kopien der zweiten und dritten Kampagne wurden die Zugangsvoraussetzungen im Testaufbau entfernt; der zusammenhängende Zugang wurde separat geprüft. Die Gruppenläufe verwendeten „Ein Teilnehmer entscheidet“. Im Frontend traten weiterhin einzelne Sperrkonflikte und lange Wartezeiten auf; die tatsächliche menschliche Spielzeit ist nicht nachgewiesen.
 
+Die Eröffnungsszene des ersten Entwurfs enthält eine neutrale Rasterkarte mit
+Mira, Arvid, einem Windmesser, einem Wetterprobenkasten und Ortsmarkierungen.
+Der Kasten enthält einen Sturmtee, den eine Figur über die Kartenaktion in ihr
+Inventar übernehmen kann. Beim Verwenden des Kastens meldet eine Physikregel
+der Gruppe, dass seine Prüflampe leuchtet; sie verändert keine Werte. Für den
+Windmesser ist derzeit keine eigene passende Physikregel eingerichtet.
+Neue Solo- und Gruppendurchläufe übernehmen den veröffentlichten Kartenstand;
+bereits begonnene Durchläufe behalten ihre bisherige Szenenkopie. Die übrigen
+Szenen und die beiden weiteren Abenteuer verwenden bisher Textflächen. Der
+vollständige Tabletop-Ablauf ist damit noch nicht demonstriert.
+
 ## Figuren, Regeln und Ausrüstung
 
 Die Demo enthält die Universumsfiguren **Sora Wolkenläufer**, **Tarek Kupferhand** und **Elin Windhörerin**. Die ursprünglich angelegten Figuren gehören dem Leitungskonto; daraus folgt kein Zugriff für andere Benutzer. Für einen eigenen Durchlauf sind ein passender eigener Charakter und die jeweils nötigen Zugangsrechte erforderlich.

@@ -67,11 +67,12 @@ function ps_pen_paper_scope_lock_name( $id ) {
 
 function ps_pen_paper_scope_lock( $id, $callback, $wait = 0 ) {
 	global $wpdb;
-	static $active = array();
+	if ( ! isset( $GLOBALS['pspp_active_scope_locks'] ) ) { $GLOBALS['pspp_active_scope_locks'] = array(); }
+	$active = &$GLOBALS['pspp_active_scope_locks'];
 	$name = ps_pen_paper_scope_lock_name( $id );
 	if ( isset( $active[ $name ] ) ) { return $callback(); }
 	// Never wait for a second scope while holding another scope lock.
-	$timeout = $active ? 0 : $wait;
+	$timeout = $active || ! empty( $GLOBALS['pspp_chat_scope_locks'] ) ? 0 : $wait;
 	$locked = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s,%d)', $name, $timeout ) );
 	if ( '0' === $locked ) {
 		return new WP_Error( 'scope_busy', __( 'Diese Runde wird gerade geändert oder wiederhergestellt. Bitte lade sie danach neu; es wurde nichts übernommen.', 'ps-pen-paper' ), array( 'status' => 409 ) );

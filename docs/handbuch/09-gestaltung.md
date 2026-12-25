@@ -14,12 +14,33 @@ Als Universumsleitung unter **„Vorbereiten & verwalten“ → „Universen“ 
 3. Im Feld **„Eigenes CSS“** bei Bedarf zusätzliche Gestaltung ergänzen.
    Selektoren gelten nur innerhalb dieses Spielbereichs. Externe URLs,
    `@`-Regeln und verschachtelte Blöcke sind nicht erlaubt.
+   Unter **„Spieltisch und Charakterbogen“** lassen sich außerdem die
+   Hintergrund- und Textfarben für Werkzeugleiste, Gruppenbereich, Sitzung,
+   Spielverlauf, Bogen, normale Schaltflächen und Eingabefelder
+   sowie den Hintergrund der Spielfläche getrennt festlegen. Rahmen und
+   Trennlinien von Bogen, Verlauf und Seitenbereichen sowie die Rahmen normaler
+   Schaltflächen und Eingabefelder einschließlich der Suchfelder am Spieltisch
+   und in den Katalogen können eigene Farben
+   erhalten; die Trennlinie der Sitzung erscheint am Desktop. Außerdem kannst
+   du Schriftfamilie, Abstände und Ecken wählen.
+   Leere Farbfelder und „Standard“ übernehmen die jeweilige Grundgestaltung.
+   Der Farbwähler startet dann mit der zugehörigen Grundfarbe; für die
+   Spielfläche dient die Hintergrundfarbe als Ausgangspunkt, für den
+   Gruppenbereich die Desktop-Grundfarbe. Mobil kann die geerbte Farbe
+   abweichen, solange keine eigene Farbe festgelegt ist.
+   Die Vorschau und Kontrasthinweise berücksichtigen die Detailfarben und ihre
+   übernommenen Grundfarben. Wähle einen Bereich direkt in der Vorschau, um
+   zu seinen Farbeinstellungen zu springen. Prüfe die Darstellung zusätzlich
+   im tatsächlichen Spielbereich: Eine ausgewählte Tischvorlage kann die Grundfarben des Tisches
+   überschreiben und so andere Kontrastwerte ergeben.
+   Hervorgehobene primäre Aktionen nutzen weiterhin die Grundfarbe
+   „Schaltflächen“ und deren automatisch gewählte Schriftfarbe.
+   **„Detailgestaltung zurücksetzen“** stellt nur diese Detailoptionen auf
+   Übernahme beziehungsweise Standard; erst Speichern übernimmt die Änderung.
 4. Farbvorschau und Kontrasthinweise prüfen.
 5. **„Gestaltung speichern“** drücken.
 
-![Kampagnenfarben mit Live-Vorschau und Kontrastwerten](../images/04-kampagnenfarben.png)
-
-![Universumsdesign mit CSS-Eingabe und Live-Vorschau](../images/48-universumsdesign-css.png)
+![Live-Vorschau für Spieltisch und Charakterbogen](../images/57-universumsdesign-vorschau.png)
 
 ![Schriftgröße für das Plugin-Vollbild](../images/55-vollbild-schriftgroesse.png)
 

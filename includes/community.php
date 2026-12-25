@@ -115,7 +115,7 @@ function ps_pen_paper_community_content( $html, $tab, $user_id, $atts ) {
 		}
 	}
 	if ( $style_scope ) { echo ps_pen_paper_style_markup( $style, $style_scope ); }
-	echo '<div class="pspp-game pspp-profile" style="' . esc_attr( ps_pen_paper_style_variables( $colors ) ) . '"' . ( $style_scope ? ' data-pspp-style-scope="' . esc_attr( $style_scope ) . '"' : '' ) . '><h2>' . esc_html__( 'Meine Charaktere', 'ps-pen-paper' ) . '</h2>';
+	echo '<div class="pspp-game pspp-profile" style="' . esc_attr( ps_pen_paper_style_variables( $colors, null, $style_scope ? $style['appearance'] : null ) ) . '"' . ( $style_scope ? ' data-pspp-style-scope="' . esc_attr( $style_scope ) . '"' : '' ) . '><h2>' . esc_html__( 'Meine Charaktere', 'ps-pen-paper' ) . '</h2>';
 	ps_pen_paper_render_notice();
 	$args = array( 'tab' => 'pspp' );
 	if ( get_option( 'cpccom_profile_permalinks' ) ) { $args['user_id'] = get_current_user_id(); }
@@ -218,7 +218,7 @@ function ps_pen_paper_community_prepare() {
 function ps_pen_paper_community_assets() {
 	if ( ps_pen_paper_community_available() && is_singular( 'page' ) && (int) get_option( 'cpccom_profile_page' ) === get_queried_object_id() ) {
 		$url = plugin_dir_url( dirname( __DIR__ ) . '/ps-pen-paper.php' );
-		wp_enqueue_style( 'ps-pen-paper-game', $url . 'assets/frontend.css', array(), '0.30.16' );
+		wp_enqueue_style( 'ps-pen-paper-game', $url . 'assets/frontend.css', array(), '0.30.28' );
 		wp_enqueue_script( 'ps-pen-paper-admin', $url . 'assets/admin.js', array(), '1.0.44', true );
 		wp_enqueue_script( 'ps-pen-paper-program-editor', $url . 'assets/program-editor.js', array(), '0.1.41', true );
 		wp_enqueue_style( 'ps-pen-paper-equipment', $url . 'assets/equipment.css', array( 'ps-pen-paper-game' ), '1.0.35' );

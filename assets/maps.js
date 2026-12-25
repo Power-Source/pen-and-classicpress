@@ -26,6 +26,50 @@
 		});
 	});
 
+	document.querySelectorAll('[data-adventure-images]').forEach(function (root) {
+		const images = Array.from(root.querySelectorAll('[data-adventure-image]'));
+		if (!images.length) return;
+		const feedback = root.querySelector('[data-adventure-image-feedback]');
+		let started = false;
+		async function load() {
+			if (started) return;
+			started = true;
+			for (const image of images) {
+				if (!root.isConnected) break;
+				try {
+					let data;
+					for (let attempt = 0; ; attempt++) {
+						const controller = new AbortController();
+						const timeout = window.setTimeout(function () { controller.abort(); }, 20000);
+						let response;
+						try {
+							response = await fetch(image.dataset.adventureImage, {
+								credentials:'same-origin', cache:'no-store', signal:controller.signal,
+								headers:{'X-WP-Nonce':root.dataset.imageNonce, 'X-PSPP-View':root.dataset.imageView}
+							});
+							data = await response.json();
+						} finally { window.clearTimeout(timeout); }
+						if (response.ok) break;
+						if (data.code !== 'scope_busy' || attempt >= 3) throw new Error(data.message || root.dataset.imageError);
+						await new Promise(function (resolve) { window.setTimeout(resolve, 200 * (attempt + 1)); });
+					}
+					if (typeof data.image !== 'string' || !/^data:image\/(?:png|jpeg|webp);base64,/.test(data.image)) {
+						throw new Error(root.dataset.imageError);
+					}
+					if (root.isConnected) { image.src = data.image; image.hidden = false; }
+				} catch (error) {
+					if (root.isConnected) feedback.textContent = error.message || root.dataset.imageError;
+				}
+			}
+		}
+		if ('IntersectionObserver' in window) {
+			const observer = new window.IntersectionObserver(function (entries) {
+				if (entries.some(function (entry) { return entry.isIntersecting; })) { observer.disconnect(); load(); }
+			});
+			observer.observe(root);
+		} else { load(); }
+	});
+
 	document.querySelectorAll('[data-map]').forEach(function (root, mapIndex) {
 		const preview = root.dataset.mapPreview === 'true';
 		const labels = JSON.parse(root.dataset.mapLabels);

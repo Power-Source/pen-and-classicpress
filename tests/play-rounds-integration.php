@@ -82,7 +82,7 @@ try {
 	$universe_document = $success( ps_pen_paper_universe_document( $universe_id ), 'Load current universe revision' );
 	$success( ps_pen_paper_save_universe_link( $source_id, $universe_id, '0', (string) $universe_document['revision'], 'confirmed' ), 'Universe binding failed' );
 	$success( ps_pen_paper_adopt_universe_rules( $source_id, '1', 'confirmed' ), 'Rules adoption failed' );
-	$scene_id = $success( ps_pen_paper_save_scene( $source, 0, array( 'title' => 'START', 'text' => 'Visible story', 'secret' => 'SECRET_ROUND_NOTE', 'grid' => '0' ), '0' ), 'Scene fixture failed' );
+	$scene_id = $success( ps_pen_paper_save_scene( $source, 0, array( 'title' => 'START', 'text' => 'Visible story', 'secret' => 'SECRET_ROUND_NOTE', 'grid' => '50', 'mode' => 'interactive' ), '0' ), 'Scene fixture failed' );
 	$success( ps_pen_paper_publish_scene( $source, $scene_id, '1', 'confirmed' ), 'Scene publication failed' );
 	$handout_id = $success( ps_pen_paper_save_folio( $source, 0, array( 'type' => 'handout', 'title' => 'Round handout',
 		'text' => 'Shared clue', 'secret' => 'Private note', 'order' => '0', 'chapter_id' => '0', 'scene_id' => (string) $scene_id ), '0' ), 'Handout fixture failed' );
@@ -577,6 +577,9 @@ try {
 			false === strpos( $table, 'data-table-panel="adventures"' ) &&
 			false !== strpos( $table, 'Visible story' ) && false === strpos( $table, 'SECRET_ROUND_NOTE' ) &&
 			false === strpos( $table, 'REACTION_PRIVATE_SECRET' ), 'Automatic play bypassed the central table, duplicated its run or exposed preparation.' );
+		$check( preg_match( '~class="pspp-table-feed".*?' . preg_quote( $run_anchor, '~' ) .
+			'.*?class="pspp-adventure-map".*?data-physics-messages.*?class="pspp-table-journal"~s', $table ),
+			'The automatic adventure map must precede physics messages and the journal.' );
 		$check( false !== strpos( $table, '<details class="pspp-table-round-controls">' ) &&
 			preg_match( '~class="pspp-table-character-status".*?<dt>Mana</dt>.*?</section>~s', $table ) &&
 			false !== strpos( $table, 'data-table-panel="dice"' ) && false !== strpos( $table, 'class="pspp-table-journal"' ),

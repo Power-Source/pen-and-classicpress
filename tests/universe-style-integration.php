@@ -46,6 +46,39 @@ try {
 		ps_pen_paper_effective_style( $campaign_id )['custom_css'] === ps_pen_paper_validate_custom_css( $css ) &&
 		ps_pen_paper_effective_style( $other_id )['colors'] !== $colors &&
 		ps_pen_paper_get_style( $campaign_id )['colors'] === $legacy, 'Inheritance leaked into another world or rewrote legacy colors.' );
+	$appearance = ps_pen_paper_style_appearance_defaults();
+	$appearance['chrome'] = '#162233';
+	$appearance['chrome_text'] = '#ffffff';
+	$appearance['feed'] = '#eeeeee';
+	$appearance['sheet'] = '#f6e8cd';
+	$appearance['sheet_border'] = '#876543';
+	$appearance['feed_border'] = '#123456';
+	$appearance['session'] = '#204060';
+	$appearance['session_text'] = '#ffffff';
+	$appearance['field'] = '#263d50';
+	$appearance['field_text'] = '#ffffff';
+	$appearance['control_border'] = '#456789';
+	$appearance['field_border'] = '#6789ab';
+	$appearance['font'] = 'serif';
+	$check( ! is_wp_error( ps_pen_paper_save_style( $world_id, $colors, '2', null, null, $appearance ) ) &&
+		$appearance === ps_pen_paper_effective_style( $campaign_id )['appearance'] &&
+		ps_pen_paper_style_appearance_defaults() === ps_pen_paper_effective_style( $other_id )['appearance'],
+		'Detail design did not persist and inherit independently.' );
+	if ( ! function_exists( 'psource_chat_session_access' ) ) {
+		function psource_chat_session_access( $session ) { return true; }
+	}
+	$original_chat = $GLOBALS['psource_chat'] ?? null;
+	$GLOBALS['psource_chat'] = new class {
+		public $settings;
+		public function process_chat_shortcode( $settings ) { $this->settings = $settings; return ''; }
+	};
+	ob_start(); ps_pen_paper_render_chat( get_post( $campaign_id ) ); ob_end_clean();
+	$chat_settings = $GLOBALS['psource_chat']->settings;
+	$GLOBALS['psource_chat'] = $original_chat;
+	$check( $chat_settings['row_name_color'] === $colors['accent'] &&
+		$chat_settings['row_background_color'] === $colors['surface'] &&
+		$chat_settings['row_message_input_background_color'] === $appearance['field'] &&
+		$chat_settings['row_message_input_text_color'] === $appearance['field_text'], 'Chat did not inherit the universe design.' );
 	$universe_meta = ps_pen_paper_prepare_import_type_meta()['pspp_universe'];
 	$import_record = array( 'parent_id' => 0, 'type' => 'pspp_universe' );
 	$check( in_array( '_pspp_backdrop', $universe_meta, true ) &&
@@ -53,7 +86,7 @@ try {
 		! ps_pen_paper_prepare_import_validate_known( '_pspp_style', array( 'revision' => 1, 'colors' => $colors, 'custom_css' => '.pspp-card { background: url(https://example.invalid); }' ), $import_record, array() ),
 		'Universe style/backdrop imports did not validate custom CSS and metadata.' );
 	$check( is_wp_error( ps_pen_paper_save_style( $campaign_id, $legacy, '1' ) ) &&
-		is_wp_error( ps_pen_paper_save_style( $world_id, $colors, '2', '.pspp-card { background-image: url(https://example.invalid/x); }' ) ),
+		is_wp_error( ps_pen_paper_save_style( $world_id, $colors, '3', '.pspp-card { background-image: url(https://example.invalid/x); }' ) ),
 		'Campaign overwrote inherited styling or unsafe CSS was accepted.' );
 	$scoped = ps_pen_paper_scoped_custom_css( $css, $world_id );
 	$check( ! is_wp_error( $scoped ) && false !== strpos( $scoped, '[data-pspp-style-scope="' . $world_id . '"] .pspp-card' ) &&
@@ -83,11 +116,22 @@ try {
 	preg_match_all( '/\bid="(pspp-style-[^"]+)"/', $html, $id_matches );
 	preg_match_all( '/name="pspp_operation" value="save_universe_style"/', $html, $operation_matches );
 	preg_match_all( '/name="style_colors\[[^\]]+\]"/', $html, $color_matches );
+	preg_match_all( '/name="style_appearance\[[^\]]+\]"/', $html, $appearance_matches );
 	preg_match_all( '/\bid="pspp-universe-backdrop-\d+"/', $html, $backdrop_section_ids );
 	preg_match_all( '/\bid="pspp-universe-backdrop-\d+-file"/', $html, $backdrop_file_ids );
+	foreach ( array( $world_id, $other_id ) as $editor_id ) {
+		foreach ( array( 'chrome', 'group', 'stage', 'session', 'feed', 'sheet' ) as $area ) {
+			$target = 'pspp-style-' . $editor_id . '-detail-' . $area;
+			$check( false !== strpos( $html, 'data-design-edit="' . $area . '" aria-controls="' . $target . '"' ) &&
+				false !== strpos( $html, 'id="' . $target . '"' ), 'Preview area does not point to its own editor field.' );
+		}
+	}
 	$check( count( $id_matches[1] ) === count( array_unique( $id_matches[1] ) ), 'Multiple universe editors generated duplicate IDs.' );
-	$check( 2 === count( $operation_matches[0] ) && 12 === count( $color_matches[0] ) &&
+	$check( 2 === count( $operation_matches[0] ) && 12 === count( $color_matches[0] ) && 48 === count( $appearance_matches[0] ) &&
+		2 === substr_count( $html, 'name="style_appearance[control_border]"' ) &&
+		2 === substr_count( $html, 'name="style_appearance[field_border]"' ) &&
 		false !== strpos( $html, '<h3>Universe style fixture</h3>' ) &&
+		false !== strpos( $html, '--pspp-design-chrome:#162233' ) &&
 		2 === count( $backdrop_section_ids[0] ) && 2 === count( array_unique( $backdrop_section_ids[0] ) ) &&
 		2 === count( $backdrop_file_ids[0] ) && 2 === count( array_unique( $backdrop_file_ids[0] ) ),
 		'Universe forms or backdrop settings did not render unique IDs.' );

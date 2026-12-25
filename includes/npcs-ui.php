@@ -5,7 +5,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 function ps_pen_paper_npc_url( $scope, $page_id, $id = 0 ) {
 	$url = 'pspp_universe' === $scope->post_type ? ps_pen_paper_universe_url( $scope->ID, $page_id, 0, 'bestiary' )
 		: ( $page_id ? ps_pen_paper_game_url( $page_id, $scope->ID ) : ps_pen_paper_admin_url( $scope->ID ) );
-	return add_query_arg( $id ? array( 'pspp_npc' => $id ) : array( 'pspp_npcs' => 1 ), $url ) . ( 'pspp_universe' === $scope->post_type ? '#pspp-npcs' : '#pspp-folio' );
+	return add_query_arg( $id ? array( 'pspp_npc' => $id ) : array( 'pspp_npcs' => 1 ), $url ) . '#pspp-npcs';
 }
 
 function ps_pen_paper_handle_npc_action( $operation ) {

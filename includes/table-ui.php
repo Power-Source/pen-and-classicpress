@@ -242,23 +242,6 @@ function ps_pen_paper_render_table( $campaign, $page_id, $character_id ) {
 					</div>
 					<?php endif; ?>
 					<div class="pspp-table-feed">
-					<section class="pspp-table-outputs" aria-label="<?php esc_attr_e( 'Physiknachrichten', 'ps-pen-paper' ); ?>">
-						<ul data-physics-messages aria-live="polite"><?php foreach ( $state['physics_messages'] as $message ) : ?><li data-physics-message-id="<?php echo esc_attr( $message['id'] ); ?>"><?php echo nl2br( esc_html( $message['text'] ) ); ?></li><?php endforeach; ?></ul>
-					</section>
-					<section class="pspp-narration" data-narration data-narration-endpoint="<?php echo esc_url( rest_url( 'ps-pen-paper/v1/campaigns/' . $campaign->ID . '/narration' ) ); ?>" data-narration-labels="<?php echo esc_attr( wp_json_encode( array(
-						'title' => __( 'Erzählung', 'ps-pen-paper' ), 'reply' => __( 'Deine Antwort (optional)', 'ps-pen-paper' ), 'send' => __( 'Antwort senden', 'ps-pen-paper' ),
-						'sent' => __( 'Deine Antwort wurde gesendet. Du kannst sie ändern, solange die Erzählung offen ist.', 'ps-pen-paper' ), 'closed' => __( 'Beendet', 'ps-pen-paper' ),
-						'close' => __( 'Erzählung beenden', 'ps-pen-paper' ), 'answers' => __( 'Antworten', 'ps-pen-paper' ), 'none' => __( 'Noch keine Antworten.', 'ps-pen-paper' ),
-						'newTitle' => __( 'Neue Erzählung veröffentlichen', 'ps-pen-paper' ), 'text' => __( 'Was möchtest du der Gruppe erzählen?', 'ps-pen-paper' ), 'textHint' => __( 'Beschreibe, was geschieht oder was die Gruppe sieht.', 'ps-pen-paper' ),
-						'choices' => __( 'Antwortmöglichkeiten', 'ps-pen-paper' ), 'choicesHint' => __( 'Optional: Biete der Gruppe bis zu sechs Antworten zur Auswahl an.', 'ps-pen-paper' ), 'choice' => __( 'Antwortmöglichkeit', 'ps-pen-paper' ),
-						'choiceHint' => __( 'Zum Beispiel: Die Tür öffnen', 'ps-pen-paper' ), 'addChoice' => __( 'Antwortmöglichkeit hinzufügen', 'ps-pen-paper' ), 'removeChoice' => __( 'Antwortmöglichkeit entfernen', 'ps-pen-paper' ),
-						'choiceSettings' => __( 'Physik-Markierungen', 'ps-pen-paper' ), 'choiceTags' => __( 'Markierungen für Physikregeln', 'ps-pen-paper' ),
-						'choiceTagsHint' => __( 'Nur nötig, wenn eine Physikregel auf diese Wahl reagieren soll. Mehrere Markierungen durch Kommas trennen.', 'ps-pen-paper' ),
-						'choiceInvalid' => __( 'Bitte gib eine Antwort ohne das Zeichen | ein.', 'ps-pen-paper' ),
-						'allowReply' => __( 'Kurze Freitextantworten erlauben', 'ps-pen-paper' ), 'publish' => __( 'Veröffentlichen', 'ps-pen-paper' ), 'error' => __( 'Die Aktion konnte nicht gesendet werden. Deine Eingaben bleiben erhalten.', 'ps-pen-paper' ),
-						'chosen' => __( 'Gewählt', 'ps-pen-paper' ), 'catalog' => __( 'Aus dem Katalog laden …', 'ps-pen-paper' ), 'saveCatalog' => __( 'In den Katalog sichern', 'ps-pen-paper' ), 'catalogSaved' => __( 'Im Katalog gesichert. Du findest die Erzählung in der Spielleitermappe.', 'ps-pen-paper' ), 'noChoice' => __( 'keine Auswahl', 'ps-pen-paper' ), 'saveUniverse' => __( 'Im Universumskatalog sichern', 'ps-pen-paper' ), 'removeUniverse' => __( 'Aus dem Universumskatalog entfernen', 'ps-pen-paper' ), 'universeSaved' => __( 'Im Universumskatalog gesichert. Alle Spielleitungen dieses Universums können die Erzählung nutzen.', 'ps-pen-paper' ), 'universeRemoved' => __( 'Aus dem Universumskatalog entfernt.', 'ps-pen-paper' ), 'universePrefix' => __( '[Universum]', 'ps-pen-paper' ),
-					) ) ); ?>" aria-label="<?php esc_attr_e( 'Erzählung der Spielleitung', 'ps-pen-paper' ); ?>"></section>
-					<?php if ( $round && 'completed' === $round['status'] ) { ps_pen_paper_render_play_result( $campaign, $round, $page_id ); } ?>
 					<?php if ( $automatic ) : ?>
 						<div class="pspp-table-adventure" aria-label="<?php esc_attr_e( 'Laufendes Abenteuer', 'ps-pen-paper' ); ?>">
 						<?php ps_pen_paper_render_context_help( $campaign, 'adventure' ); ?>
@@ -276,7 +259,25 @@ function ps_pen_paper_render_table( $campaign, $page_id, $character_id ) {
 							else { echo '<p role="alert">' . esc_html__( 'Der Charakter dieser Runde ist nicht mehr verfügbar.', 'ps-pen-paper' ) . '</p>'; }
 						} else { echo '<p>' . esc_html__( 'Der Solodurchlauf ist nur für seinen Teilnehmer sichtbar.', 'ps-pen-paper' ) . '</p>'; } ?>
 						</div>
-					<?php else : ?>
+					<?php endif; ?>
+					<section class="pspp-table-outputs" aria-label="<?php esc_attr_e( 'Physiknachrichten', 'ps-pen-paper' ); ?>">
+						<ul data-physics-messages aria-live="polite"><?php foreach ( $state['physics_messages'] as $message ) : ?><li data-physics-message-id="<?php echo esc_attr( $message['id'] ); ?>"><?php echo nl2br( esc_html( $message['text'] ) ); ?></li><?php endforeach; ?></ul>
+					</section>
+					<section class="pspp-narration" data-narration data-narration-endpoint="<?php echo esc_url( rest_url( 'ps-pen-paper/v1/campaigns/' . $campaign->ID . '/narration' ) ); ?>" data-narration-labels="<?php echo esc_attr( wp_json_encode( array(
+						'title' => __( 'Erzählung', 'ps-pen-paper' ), 'reply' => __( 'Deine Antwort (optional)', 'ps-pen-paper' ), 'send' => __( 'Antwort senden', 'ps-pen-paper' ),
+						'sent' => __( 'Deine Antwort wurde gesendet. Du kannst sie ändern, solange die Erzählung offen ist.', 'ps-pen-paper' ), 'closed' => __( 'Beendet', 'ps-pen-paper' ),
+						'close' => __( 'Erzählung beenden', 'ps-pen-paper' ), 'answers' => __( 'Antworten', 'ps-pen-paper' ), 'none' => __( 'Noch keine Antworten.', 'ps-pen-paper' ),
+						'newTitle' => __( 'Neue Erzählung veröffentlichen', 'ps-pen-paper' ), 'text' => __( 'Was möchtest du der Gruppe erzählen?', 'ps-pen-paper' ), 'textHint' => __( 'Beschreibe, was geschieht oder was die Gruppe sieht.', 'ps-pen-paper' ),
+						'choices' => __( 'Antwortmöglichkeiten', 'ps-pen-paper' ), 'choicesHint' => __( 'Optional: Biete der Gruppe bis zu sechs Antworten zur Auswahl an.', 'ps-pen-paper' ), 'choice' => __( 'Antwortmöglichkeit', 'ps-pen-paper' ),
+						'choiceHint' => __( 'Zum Beispiel: Die Tür öffnen', 'ps-pen-paper' ), 'addChoice' => __( 'Antwortmöglichkeit hinzufügen', 'ps-pen-paper' ), 'removeChoice' => __( 'Antwortmöglichkeit entfernen', 'ps-pen-paper' ),
+						'choiceSettings' => __( 'Physik-Markierungen', 'ps-pen-paper' ), 'choiceTags' => __( 'Markierungen für Physikregeln', 'ps-pen-paper' ),
+						'choiceTagsHint' => __( 'Nur nötig, wenn eine Physikregel auf diese Wahl reagieren soll. Mehrere Markierungen durch Kommas trennen.', 'ps-pen-paper' ),
+						'choiceInvalid' => __( 'Bitte gib eine Antwort ohne das Zeichen | ein.', 'ps-pen-paper' ),
+						'allowReply' => __( 'Kurze Freitextantworten erlauben', 'ps-pen-paper' ), 'publish' => __( 'Veröffentlichen', 'ps-pen-paper' ), 'error' => __( 'Die Aktion konnte nicht gesendet werden. Deine Eingaben bleiben erhalten.', 'ps-pen-paper' ),
+						'chosen' => __( 'Gewählt', 'ps-pen-paper' ), 'catalog' => __( 'Aus dem Katalog laden …', 'ps-pen-paper' ), 'saveCatalog' => __( 'In den Katalog sichern', 'ps-pen-paper' ), 'catalogSaved' => __( 'Im Katalog gesichert. Du findest die Erzählung in der Spielleitermappe.', 'ps-pen-paper' ), 'noChoice' => __( 'keine Auswahl', 'ps-pen-paper' ), 'saveUniverse' => __( 'Im Universumskatalog sichern', 'ps-pen-paper' ), 'removeUniverse' => __( 'Aus dem Universumskatalog entfernen', 'ps-pen-paper' ), 'universeSaved' => __( 'Im Universumskatalog gesichert. Alle Spielleitungen dieses Universums können die Erzählung nutzen.', 'ps-pen-paper' ), 'universeRemoved' => __( 'Aus dem Universumskatalog entfernt.', 'ps-pen-paper' ), 'universePrefix' => __( '[Universum]', 'ps-pen-paper' ),
+					) ) ); ?>" aria-label="<?php esc_attr_e( 'Erzählung der Spielleitung', 'ps-pen-paper' ); ?>"></section>
+					<?php if ( $round && 'completed' === $round['status'] ) { ps_pen_paper_render_play_result( $campaign, $round, $page_id ); } ?>
+					<?php if ( ! $automatic ) : ?>
 					<div class="pspp-table-prompts">
 						<?php if ( ! $round ) : ?><a href="#pspp-group-adventures"><?php esc_html_e( 'Abenteuer starten / fortsetzen', 'ps-pen-paper' ); ?></a><?php endif; ?>
 						<a href="#pspp-dice"><?php esc_html_e( 'Würfeln', 'ps-pen-paper' ); ?></a>

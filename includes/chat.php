@@ -39,7 +39,12 @@ function ps_pen_paper_chat_hold_scope( $id ) {
 	global $wpdb;
 	$name = ps_pen_paper_scope_lock_name( $id );
 	if ( isset( $GLOBALS['pspp_chat_scope_locks'][ $name ] ) ) { return true; }
-	if ( '1' !== $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s,0)', $name ) ) ) { return false; }
+	$wait = empty( $GLOBALS['pspp_chat_scope_locks'] ) && empty( $GLOBALS['pspp_active_scope_locks'] ) ? 1 : 0;
+	$locked = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s,%d)', $name, $wait ) );
+	if ( '1' !== $locked ) {
+		if ( '0' !== $locked ) { error_log( 'PS Pen & Paper: chat scope lock acquisition failed #' . (int) $id ); }
+		return false;
+	}
 	if ( empty( $GLOBALS['pspp_chat_scope_locks'] ) ) { add_action( 'shutdown', 'ps_pen_paper_chat_release_scopes', PHP_INT_MAX ); }
 	$GLOBALS['pspp_chat_scope_locks'][ $name ] = $id;
 	return true;
@@ -104,7 +109,6 @@ function ps_pen_paper_render_chat( $campaign, $page_id = 0 ) {
 			<?php ps_pen_paper_render_context_help( $campaign, 'chat' ); ?>
 			<section aria-label="<?php esc_attr_e( 'Öffentliche Gruppenwürfe', 'ps-pen-paper' ); ?>">
 				<h2><?php esc_html_e( 'Gruppenwürfe', 'ps-pen-paper' ); ?></h2>
-				<p><?php esc_html_e( 'Die letzten 20 öffentlichen Würfe dieser Runde. Private und verdeckte Würfe erscheinen hier nicht.', 'ps-pen-paper' ); ?></p>
 				<ol data-chat-rolls aria-live="polite" aria-relevant="additions"><?php
 					$rolls = ps_pen_paper_chat_rolls( $campaign );
 					if ( is_wp_error( $rolls ) ) { echo '<li role="alert">' . esc_html( $rolls->get_error_message() ) . '</li>'; }
@@ -112,12 +116,11 @@ function ps_pen_paper_render_chat( $campaign, $page_id = 0 ) {
 				?></ol>
 			</section>
 			<h2><?php esc_html_e( 'Eure Gespräche', 'ps-pen-paper' ); ?></h2>
-			<p class="description"><?php esc_html_e( 'Nur Mitglieder dieser Kampagne. Die Spielleitung moderiert.', 'ps-pen-paper' ); ?></p>
 			<?php if ( ! is_object( $psource_chat ) || ! method_exists( $psource_chat, 'process_chat_shortcode' ) || ! function_exists( 'psource_chat_session_access' ) ) : ?>
 				<p><?php esc_html_e( 'Der Rundenchat benötigt PS Chat mit der Spieltisch-Schnittstelle. Bitte wende dich an die Website-Administration.', 'ps-pen-paper' ); ?></p>
 			<?php else : ?>
 				<?php
-				$style = ps_pen_paper_get_style( $campaign->ID );
+				$style = ps_pen_paper_effective_style( $campaign->ID );
 				$chat_id = ps_pen_paper_chat_id( $campaign->ID );
 				if ( is_wp_error( $style ) ) {
 					echo '<p role="alert">' . esc_html( $style->get_error_message() ) . '</p>';
@@ -154,8 +157,8 @@ function ps_pen_paper_render_chat( $campaign, $page_id = 0 ) {
 					'row_moderator_name_color' => $colors['accent'],
 					'row_date_text_color' => $colors['text'],
 					'row_date_color' => $colors['surface'],
-					'row_message_input_background_color' => $colors['background'],
-					'row_message_input_text_color' => $colors['text'],
+					'row_message_input_background_color' => $style['appearance']['field'] ?: $colors['background'],
+					'row_message_input_text_color' => $style['appearance']['field_text'] ?: $colors['text'],
 				) );
 				}
 				?>

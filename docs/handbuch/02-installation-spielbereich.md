@@ -213,6 +213,9 @@ bewusst geöffneten Bereich **Spielleitung**, nicht unter **Spielen**. Das gilt
 auch bei nachgeladenen Nachrichten; der gemeinsame Raum bleibt unverändert.
 Zugang haben nur aktuelle Kampagnenmitglieder sowie Website-Administratoren.
 Eine getrennte Anmeldung zu einzelnen Sitzungen gibt es noch nicht.
+Bei einer kurzzeitig belegten Rundensperre wartet der Chat bis zu einer
+Sekunde. Bei längeren Konflikten kann die Aktualisierung weiterhin fehlschlagen;
+der Zugriff wird dabei nicht freigegeben.
 
 Erforderlich ist PS Chat mit den im
 [technischen Überblick](../../README.md#optionaler-rundenchat-mit-ps-chat)

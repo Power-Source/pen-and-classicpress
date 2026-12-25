@@ -193,9 +193,9 @@ $outcome_program = array( 'version' => 2, 'name' => 'Angriff', 'description' => 
 				array( 'type' => 'message', 'text' => 'Treffer: {Ergebnis} Schaden.', 'visibility' => 'group' ),
 			), 'else' => array() ) ) ),
 ) );
-$fail_roll = array( 'expression' => 'W6', 'modifier' => 0, 'total' => 2,
+$fail_roll = array( 'expression' => '1W6', 'modifier' => 0, 'total' => 2,
 	'groups' => array( array( 'sides' => 6, 'rolls' => array( 2 ) ) ) );
-$hit_roll = array( 'expression' => 'W6', 'modifier' => 0, 'total' => 5,
+$hit_roll = array( 'expression' => '1W6', 'modifier' => 0, 'total' => 5,
 	'groups' => array( array( 'sides' => 6, 'rolls' => array( 5 ) ) ) );
 $miss = ps_pen_paper_physics_program_preview( $outcome_program, array(), array(), array( 'target:life' => 10 ),
 	array( '6' ), null, null, array( $fail_roll ) );

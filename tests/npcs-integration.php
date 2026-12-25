@@ -44,6 +44,16 @@ try {
 	$input['scene_id'] = (string) $scene;
 	$npc = ps_pen_paper_save_npc( $campaign, 0, $input, '0', $path );
 	$check( is_int( $npc ), 'NPC creation failed: ' . ( is_wp_error( $npc ) ? $npc->get_error_message() : '' ) );
+	ob_start(); ps_pen_paper_render_folio( $campaign, 0 ); $folio_html = ob_get_clean();
+	ob_start(); ps_pen_paper_render_folio( $campaign, 0, false ); $separate_folio_html = ob_get_clean();
+	$check( 1 === substr_count( $folio_html, 'id="pspp-npcs"' ) &&
+		0 === substr_count( $separate_folio_html, 'id="pspp-npcs"' ) &&
+		false !== strpos( ps_pen_paper_npc_url( $campaign, 0, $npc ), '#pspp-npcs' ),
+		'NPC management is missing from the regular folio, duplicated in a separate folio, or linked to the wrong section.' );
+	ob_start(); ps_pen_paper_render_campaign_preparation( $campaign, 0 ); $preparation_html = ob_get_clean();
+	$check( 1 === substr_count( $preparation_html, 'id="pspp-npcs"' ) &&
+		false !== strpos( $preparation_html, 'href="#pspp-npcs"' ),
+		'Campaign preparation must render and link to NPC management exactly once.' );
 	$initial = ps_pen_paper_get_npc( $campaign, $npc );
 	$check( 3 === $initial['npc']['values'][0]['value'] && '0' === $initial['npc']['properties'][1]['label'] && 3 === $initial['npc']['level'], 'Free structured values or level lost.' );
 	$check( 12 === ps_pen_paper_npc_effective_values( $initial['npc'] )[0]['value'], 'NPC level growth and fixed step were not combined.' );

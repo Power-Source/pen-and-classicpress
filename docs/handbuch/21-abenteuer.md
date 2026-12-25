@@ -146,11 +146,21 @@ bleiben spielleiterprivat.
 ### Kartenobjekte und Inventarübernahme
 
 Abenteuer übernehmen eine eigene Kopie der freigegebenen Szene und ihrer
-Kartenobjekte. In der aktuellen Szene erscheinen sichtbare Objekte samt
-enthaltenen Gegenständen unter **Objekte in dieser Szene**. Der Besitzer eines
-Solodurchlaufs kann einen Inhalt mit **Ins Charakterinventar übernehmen**
-verschieben. In einem Gruppenabenteuer kann das jedes aktive Mitglied mit der
-eigenen Figur tun, solange kein Entscheidungsvorschlag offen ist.
+Kartenobjekte. Am Spieltisch zeigt eine interaktive Szene die sichtbaren Figuren
+und Markierungen an ihren gespeicherten Positionen. Wähle ein Objekt auf der
+Karte, um seine Inhalte und Aktionen zu öffnen. Die Ansicht zeigt den
+Szenenstand des Durchlaufs; Figuren lassen sich dort nicht bewegen. Sichtbare
+Kartenobjekte zeigen ihr gespeichertes Katalogbild, sofern eines vorhanden ist.
+Es wird erst beim Anzeigen der Karte geschützt nachgeladen; Bilder von Figuren
+werden auf Abenteuerkarten noch nicht angezeigt. Physiknachrichten
+und Spielverlauf stehen unter dem Abenteuerbereich. Außerhalb des
+Spieltischs und bei nicht interaktiven Szenen stehen die Aktionen weiterhin
+unter **Objekte in dieser Szene**.
+
+Der Besitzer eines Solodurchlaufs kann einen Inhalt mit **Ins
+Charakterinventar übernehmen** verschieben. In einem Gruppenabenteuer kann das
+jedes aktive Mitglied mit der eigenen Figur tun, solange kein
+Entscheidungsvorschlag offen ist.
 
 Die Übernahme verschiebt das konkrete Exemplar einschließlich verschachtelter
 Inhalte; sie erzeugt keine zusätzliche Beutekopie. Das Objekt und sein

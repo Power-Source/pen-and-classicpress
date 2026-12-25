@@ -283,7 +283,7 @@ function ps_pen_paper_render_characters( $campaign, $character_id = 0, $page_id 
 				<?php endif; ?>
 				<p data-character-live-pending<?php echo $state['pending'] ? '' : ' hidden'; ?>><?php esc_html_e( 'Freigabe ausstehend – die gültigen Werte bleiben unverändert.', 'ps-pen-paper' ); ?></p>
 				<div data-character-live-loadout><?php ps_pen_paper_render_character_loadout( $campaign, $character, $state['active'] ? $state['active']['name'] : __( 'Neu', 'ps-pen-paper' ), $page_id, $item_context, $management ); ?></div>
-				<div class="pspp-character-overview-values" data-character-live-overview-stats>
+				<div class="pspp-character-overview-values pspp-sheet" data-character-live-overview-stats>
 					<h3><?php esc_html_e( 'Gültiger Stand', 'ps-pen-paper' ); ?></h3>
 					<?php ps_pen_paper_render_character_snapshot( $state['active'], $rules, $campaign ); ?>
 					<?php if ( isset( $state['equipment'] ) && $state['equipment']['bonuses'] ) : ?><p><?php esc_html_e( 'Angezeigte Werte enthalten freigegebene Ausrüstungsboni.', 'ps-pen-paper' ); ?></p><?php endif; ?>

@@ -16,6 +16,7 @@ ps_pen_paper_register_item_type();
 ps_pen_paper_register_loot_types();
 ps_pen_paper_register_folio_type();
 ps_pen_paper_register_npc_type();
+ps_pen_paper_register_asset_type();
 
 $original_user = get_current_user_id();
 $users = array();
@@ -518,6 +519,23 @@ try {
 	$physics_document = ps_pen_paper_universe_document( $cost_universe_id );
 	$item_program_id = ps_pen_paper_save_universe_physics_program( $cost_universe_id, '', $item_program, (string) $physics_document['revision'] );
 	$check( is_string( $item_program_id ), 'Could not save adventure object-use physics rule.' );
+	$physics_document = ps_pen_paper_universe_document( $cost_universe_id );
+	$existing_item_triggers = array_keys( ps_pen_paper_physics_triggers( $physics_document ) );
+	$lamp_trigger = array( 'name' => 'Adventure switch lamp', 'event' => 'item_use', 'tags' => array(),
+		'property' => '', 'operator' => 'any', 'value' => 0, 'kind' => 'supply', 'entry_tag' => $object_item['item']['entry_tag'] );
+	$check( true === ps_pen_paper_save_physics_trigger( $cost_universe_id, '', $lamp_trigger, (string) $physics_document['revision'] ),
+		'Could not save the specific object message trigger.' );
+	$physics_document = ps_pen_paper_universe_document( $cost_universe_id );
+	$lamp_triggers = array_values( array_diff( array_keys( ps_pen_paper_physics_triggers( $physics_document ) ), $existing_item_triggers ) );
+	$check( 1 === count( $lamp_triggers ), 'The specific object message trigger was not uniquely assigned.' );
+	$lamp_program = array( 'version' => 2, 'name' => 'Adventure switch lamp message',
+		'description' => 'Describes the object use to the group.', 'steps' => array(
+			array( 'type' => 'global', 'enabled' => true, 'trigger' => $lamp_triggers[0], 'priority' => 'before' ),
+			array( 'type' => 'value', 'operand' => array( 'type' => 'literal', 'value' => 1 ) ),
+			array( 'type' => 'message', 'text' => 'Die Prüflampe leuchtet.', 'visibility' => 'group' ),
+		) );
+	$check( is_string( ps_pen_paper_save_universe_physics_program( $cost_universe_id, '', $lamp_program,
+		(string) $physics_document['revision'] ) ), 'Could not save the object message rule.' );
 	$physics_adventure = ps_pen_paper_save_adventure( $physics_campaign, 0, 'Physics reaction adventure', (string) $physics_scene, '0' );
 	$physics_edge = array( 'from_scene' => (string) $physics_scene, 'choice' => 'Trigger keeper', 'expression' => '', 'attribute' => '', 'threshold' => '0',
 		'success_scene' => '0', 'failure_scene' => '0', 'cost_resource' => $base_resource, 'cost_amount' => '1', 'cost_timing' => 'attempt',
@@ -613,13 +631,24 @@ try {
 		array() === $skip_physics['sequence']['global_runs'] && $skip_before === ps_pen_paper_raw_character_state( $physics_base ),
 		'NPC failure incorrectly triggered a success-only V2 rule.' );
 	$object_root = wp_generate_uuid4();
+	$object_asset = wp_insert_post( array( 'post_type' => 'pspp_asset', 'post_status' => 'private',
+		'post_parent' => $cost_universe_id, 'post_author' => $users['gm'], 'post_mime_type' => 'image/png',
+		'post_content' => 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=' ), true );
+	$check( is_int( $object_asset ) && $object_asset > 0, 'Object image fixture failed.' );
+	$object_item['item']['asset_id'] = $object_asset;
 	$object_snapshot = ps_pen_paper_get_adventure( $physics_campaign, $physics_adventure )['published'];
+	$object_snapshot['scenes'][ $physics_scene ]['mode'] = 'interactive';
 	$object_snapshot['scenes'][ $physics_scene ]['tokens'][] = array(
 		'id' => $object_root, 'name' => 'Adventure switch', 'type' => 'object', 'owner_id' => 0,
 		'x' => 5000, 'y' => 5000, 'color' => '#abcdef', 'visible' => true,
 		'object' => array( 'items' => array( $object_root => array( 'source_id' => $object_item_id, 'scope_id' => $cost_universe_id,
 			'revision' => $object_item['revision'], 'item' => $object_item['item'] ) ), 'slots' => array() ),
 	);
+	$hidden_root = wp_generate_uuid4();
+	$hidden_object = end( $object_snapshot['scenes'][ $physics_scene ]['tokens'] );
+	$hidden_object['id'] = $hidden_root; $hidden_object['name'] = 'Hidden switch'; $hidden_object['visible'] = false;
+	$hidden_object['object']['items'] = array( $hidden_root => $hidden_object['object']['items'][ $object_root ] );
+	$object_snapshot['scenes'][ $physics_scene ]['tokens'][] = $hidden_object;
 	$check( ps_pen_paper_valid_adventure_publication( $object_snapshot ), 'Adventure physics object publication snapshot failed.' );
 	$object_character = ps_pen_paper_adventure_character( $physics_campaign, $physics_character, true );
 	$object_access = ps_pen_paper_scenario_access( $physics_campaign, $physics_adventure, $object_snapshot, $object_character, 'solo' );
@@ -627,6 +656,25 @@ try {
 	$object_run = get_post_meta( $object_run_id, '_pspp_adventure_run', true );
 	$object_tokens = array_column( $object_run['snapshot']['scenes'][ $physics_scene ]['tokens'], null, 'name' );
 	$object_run_token_id = $object_tokens['Adventure switch']['id'];
+	$hidden_run_token_id = $object_tokens['Hidden switch']['id'];
+	$adventure_image = static function ( $kind, $record, $scene, $token, $view = 'overview' ) use ( $physics_campaign ) {
+		$request = new WP_REST_Request( 'GET', '/ps-pen-paper/v1/campaigns/' . $physics_campaign->ID . '/adventure/' .
+			$kind . '/' . $record . '/scenes/' . $scene . '/objects/' . $token . '/image' );
+		$request->set_header( 'X-PSPP-View', $view );
+		return rest_do_request( $request );
+	};
+	$solo_image = $adventure_image( 'run', $object_run_id, $physics_scene, $object_run_token_id );
+	$check( 200 === $solo_image->get_status() && 0 === strpos( $solo_image->get_data()['image'], 'data:image/png;base64,' ) &&
+		403 === $adventure_image( 'run', $object_run_id, $physics_scene, $hidden_run_token_id )->get_status() &&
+		403 === $adventure_image( 'run', $object_run_id, $physics_scene + 1, $object_run_token_id )->get_status(),
+		'Solo object image ignored its saved scene or visibility.' );
+	ob_start(); ps_pen_paper_render_adventure_run( $physics_campaign, get_post( $physics_character ), 0, $object_run_id, $object_run,
+		ps_pen_paper_character_state( $physics_campaign, get_post( $physics_character ) ), true ); $object_run_html = ob_get_clean();
+	$check( 1 === substr_count( $object_run_html, 'data-adventure-image="' ) &&
+		false === strpos( $object_run_html, 'data:image/png;base64,' ) &&
+		false === strpos( $object_run_html, 'Hidden switch' ) &&
+		1 === substr_count( $object_run_html, 'name="token_id" value="' . $object_run_token_id . '"' ),
+		'The solo physics object was not actionable on the map exactly once.' );
 	$physics_map_before = ps_pen_paper_get_scene( $physics_campaign, $physics_scene );
 	$physics_value_before = ps_pen_paper_raw_character_state( $physics_base )['active']['values'][ $base_resource ]['current'];
 	$object_use_result = ps_pen_paper_use_adventure_object( $physics_campaign, $object_run_id, (string) $object_run['revision'], $object_run_token_id );
@@ -640,6 +688,11 @@ try {
 		$physics_map_before === ps_pen_paper_get_scene( $physics_campaign, $physics_scene ) &&
 		is_wp_error( ps_pen_paper_use_adventure_object( $physics_campaign, $object_run_id, (string) $object_run['revision'], $object_run_token_id ) ),
 		'Solo adventure object did not run and persist through the shared physics engine exactly once.' );
+	$solo_events = ps_pen_paper_get_events( $physics_campaign, 1, true );
+	$check( ! is_wp_error( $solo_events ) && 1 === count( array_filter( $solo_events['events'], static function ( $event ) {
+		return 'physics_output' === $event['kind'] && 'group' === $event['visibility'] &&
+			'Die Prüflampe leuchtet.' === $event['physics_output']['text'];
+	} ) ), 'Solo object use did not publish its physics message to the group.' );
 	$check( update_post_meta( $physics_base, '_pspp_character', $cost_base_before ), 'Reaction physics fixture restore failed.' );
 	wp_set_current_user( $users['gm'] );
 	$published_physics_adventure = get_post_meta( $physics_adventure, '_pspp_adventure', true );
@@ -660,6 +713,22 @@ try {
 	$check( true === $group_object_action( 'join', array( 'character_id' => $physics_character ) ), 'Object physics group join failed.' );
 	$object_group_before = get_post_meta( $object_group, '_pspp_adventure_group', true );
 	$group_object_token_id = array_column( $object_group_before['snapshot']['scenes'][ $physics_scene ]['tokens'], null, 'name' )['Adventure switch']['id'];
+	$group_hidden_token_id = array_column( $object_group_before['snapshot']['scenes'][ $physics_scene ]['tokens'], null, 'name' )['Hidden switch']['id'];
+	$check( 200 === $adventure_image( 'group', $object_group, $physics_scene, $group_object_token_id )->get_status() &&
+		403 === $adventure_image( 'group', $object_group, $physics_scene, $group_hidden_token_id )->get_status(),
+		'Group object image ignored its saved scene or visibility.' );
+	ob_start(); ps_pen_paper_render_adventure_groups( $physics_campaign, 0, true ); $object_group_html = ob_get_clean();
+	$check( 1 === substr_count( $object_group_html, 'data-adventure-image="' ) &&
+		false === strpos( $object_group_html, 'data:image/png;base64,' ) &&
+		1 === substr_count( $object_group_html, 'name="token_id" value="' . $group_object_token_id . '"' ),
+		'The group physics object was not actionable on the map exactly once.' );
+	add_post_meta( $physics_campaign->ID, '_pspp_player', (string) $users['other'] );
+	wp_set_current_user( $users['other'] );
+	$check( 403 === $adventure_image( 'run', $object_run_id, $physics_scene, $object_run_token_id )->get_status() &&
+		403 === $adventure_image( 'group', $object_group, $physics_scene, $group_object_token_id )->get_status(),
+		'A nonparticipant accessed an adventure object image.' );
+	wp_set_current_user( $users['player'] );
+	delete_post_meta( $physics_campaign->ID, '_pspp_player', (string) $users['other'] );
 	$group_physics_value_before = ps_pen_paper_raw_character_state( $physics_base )['active']['values'][ $base_resource ]['current'];
 	$group_object_result = $group_object_action( 'use_object', array( 'character_id' => $physics_character, 'token_id' => $group_object_token_id ) );
 	$check( true === $group_object_result, 'Group adventure object did not execute its shared physics rule: ' .
@@ -675,6 +744,11 @@ try {
 		is_wp_error( ps_pen_paper_write_adventure_group( $physics_campaign, $object_group, (string) $object_group_before['revision'],
 			'use_object', array( 'character_id' => $physics_character, 'token_id' => $group_object_token_id ) ) ),
 		'Group object physics state, receipt or replay protection failed.' );
+	$group_events = ps_pen_paper_get_events( $physics_campaign, 1, true );
+	$check( ! is_wp_error( $group_events ) && 2 === count( array_filter( $group_events['events'], static function ( $event ) {
+		return 'physics_output' === $event['kind'] && 'group' === $event['visibility'] &&
+			'Die Prüflampe leuchtet.' === $event['physics_output']['text'];
+	} ) ), 'Group object use did not publish exactly one new physics message.' );
 	$check( update_post_meta( $physics_base, '_pspp_character', $cost_base_before ), 'Group object physics fixture restore failed.' );
 	$condition_input = array( 'mode' => 'all', 'rows' => array( array( 'target' => $attribute . ':value', 'operator' => 'eq', 'value' => '6' ) ) );
 	foreach ( array(
@@ -1644,7 +1718,7 @@ try {
 } finally {
 	wp_set_current_user( $original_user );
 	$errors = array();
-	$children = $parents ? get_posts( array( 'post_type' => array( 'pspp_character', 'pspp_scene', 'pspp_folio', 'pspp_adventure', 'pspp_adventure_run', 'pspp_adventure_group', 'pspp_item', 'pspp_loot_table', 'pspp_npc', 'pspp_event' ),
+	$children = $parents ? get_posts( array( 'post_type' => array( 'pspp_character', 'pspp_scene', 'pspp_folio', 'pspp_adventure', 'pspp_adventure_run', 'pspp_adventure_group', 'pspp_item', 'pspp_loot_table', 'pspp_npc', 'pspp_event', 'pspp_asset' ),
 		'post_status' => array( 'private', 'draft' ), 'post_parent__in' => $parents, 'posts_per_page' => -1, 'fields' => 'ids' ) ) : array();
 	foreach ( array_merge( $children, $parents ) as $id ) { if ( ! wp_delete_post( $id, true ) ) { $errors[] = 'Cannot remove adventure fixture ' . $id; } }
 	foreach ( $users as $id ) { if ( ! ( is_multisite() ? wpmu_delete_user( $id ) : wp_delete_user( $id ) ) ) { $errors[] = 'Cannot remove fixture account ' . $id; } }

@@ -108,16 +108,24 @@ function ps_pen_paper_render_adventure_groups( $campaign, $page_id, $on_table = 
 				ps_pen_paper_render_adventure_table_result( $last['decision'], $gm || $last['owner_id'] === get_current_user_id() );
 			} ?>
 			<?php if ( $on_table ) : ?><div class="pspp-table-story-card" tabindex="0" role="region" aria-label="<?php esc_attr_e( 'Aktuelle Szene', 'ps-pen-paper' ); ?>"><?php endif; ?>
-			<?php if ( $group['scene_id'] ) : $scene = $group['snapshot']['scenes'][ $group['scene_id'] ];
-				if ( $on_table ) { ps_pen_paper_render_adventure_scene_image( $campaign, $scene ); } ?>
+			<?php $map_actions = $group['scene_id'] && 'active' === $group['status'] && $member && ! $group['proposal'] &&
+				( ! $round || 'active' === $round['status'] )
+				? array( 'page_id' => $page_id, 'group_id' => $id, 'group_revision' => $record['revision'],
+					'run_id' => 0, 'run_revision' => 0, 'character_id' => $member['character_id'] ) : null;
+			if ( $group['scene_id'] ) : $scene = $group['snapshot']['scenes'][ $group['scene_id'] ];
+				if ( $on_table ) {
+					ps_pen_paper_render_adventure_scene_image( $campaign, $scene, $map_actions, array(
+						'kind' => 'group', 'record' => $id, 'scene' => $group['scene_id'],
+						'view' => ps_pen_paper_management_view( $page_id ) ? 'lead' : 'overview',
+					) );
+				} ?>
 				<h5><?php echo esc_html( $scene['title'] ); ?></h5><p class="pspp-multiline"><?php echo esc_html( $scene['text'] ); ?></p>
 			<?php endif; ?>
 			<?php ps_pen_paper_render_adventure_world_progress( $group['snapshot'], $group['scene_id'], array_column( $group['history'], 'decision' ) ); ?>
 			<?php if ( 'completed' === $group['status'] ) : ?><p role="status"><?php echo esc_html( ps_pen_paper_scenario_outcomes()[ ps_pen_paper_scenario_outcome( $group['snapshot'], array_column( $group['history'], 'decision' ) ) ] ); ?></p><?php endif; ?>
 			<?php if ( $group['scene_id'] ) { ps_pen_paper_render_wiki_target_link( $campaign, 'scene:' . $group['scene_id'] ); } ?>
 			<?php if ( $on_table ) : ?></div><div class="pspp-table-actions"><h6><?php echo esc_html( 'completed' === $group['status'] ? __( 'Ergebnis', 'ps-pen-paper' ) : __( 'Deine Aktionen', 'ps-pen-paper' ) ); ?></h6><?php endif; ?>
-			<?php if ( $group['scene_id'] && 'active' === $group['status'] && $member && ! $group['proposal'] &&
-				( ! $round || 'active' === $round['status'] ) ) {
+			<?php if ( $map_actions && ( ! $on_table || 'interactive' !== ps_pen_paper_scene_mode( $scene ) ) ) {
 				$scene = $group['snapshot']['scenes'][ $group['scene_id'] ];
 				ps_pen_paper_render_adventure_map_objects( $campaign, $page_id, $id, $record['revision'], 0, 0,
 					$member['character_id'], $scene );

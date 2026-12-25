@@ -197,6 +197,8 @@ try {
 	$check( false !== $normal_portrait_controls && false !== $normal_stats_panel && $normal_portrait_controls < $normal_stats_panel,
 		'The normal character view must retain portrait presentation controls in the overview.' );
 	ob_start(); ps_pen_paper_render_characters( $campaign, $character_id, 0, '', 'game', true ); $table_sheet = ob_get_clean();
+	$check( false !== strpos( $table_sheet, 'class="pspp-character-overview-values pspp-sheet" data-character-live-overview-stats' ),
+		'The table overview must use the configured character sheet design.' );
 	$edit_panel = strpos( $table_sheet, 'data-character-panel="edit"' );
 	$portrait_controls = strpos( $table_sheet, 'Charakterdarstellung speichern' );
 	$check( false !== $edit_panel && false !== $portrait_controls && $portrait_controls > $edit_panel,

@@ -129,8 +129,9 @@ function ps_pen_paper_valid_adventure_reaction_result( $reaction, $result, $snap
 	if ( is_wp_error( $expected ) ) { return false; }
 	if ( array_key_exists( 'physics', $result ) ) {
 		$physics = $result['physics'];
-		if ( ! is_array( $physics ) || ! in_array( $physics['version'] ?? null, array( 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 ), true ) ||
-			! is_array( $physics['rules'] ?? null ) ) { return false; }
+		if ( ! is_array( $physics ) || ! in_array( $physics['version'] ?? null, array( 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14 ), true ) ||
+			! is_array( $physics['rules'] ?? null ) ||
+			( 14 === $physics['version'] && ! isset( $physics['runtime_context']['map_ref'] ) ) ) { return false; }
 		$event = array( 'visibility' => 'gm', 'recipient_id' => 0, 'before' => array( 'revision' => 0 ),
 			'after' => array( 'revision' => 0 ), 'fields' => array(),
 			'rules_revision' => $physics['rules']['revision'] ?? null, 'physics' => $physics );

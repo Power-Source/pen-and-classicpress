@@ -87,7 +87,7 @@ function ps_pen_paper_enqueue_frontend() {
 		return;
 	}
 	$url = plugin_dir_url( dirname( __DIR__ ) . '/ps-pen-paper.php' );
-	wp_enqueue_style( 'ps-pen-paper-game', $url . 'assets/frontend.css', array(), '0.30.16' );
+	wp_enqueue_style( 'ps-pen-paper-game', $url . 'assets/frontend.css', array(), '0.30.28' );
 	wp_enqueue_script( 'ps-pen-paper-admin', $url . 'assets/admin.js', array(), '1.0.44', true );
 	wp_enqueue_script( 'ps-pen-paper-program-editor', $url . 'assets/program-editor.js', array(), '0.1.41', true );
 	wp_enqueue_script( 'ps-pen-paper-dice', $url . 'assets/dice.js', array( 'ps-pen-paper-admin' ), '0.7.2', true );
@@ -95,11 +95,11 @@ function ps_pen_paper_enqueue_frontend() {
 	wp_enqueue_style( 'ps-pen-paper-folio', $url . 'assets/folio.css', array( 'ps-pen-paper-game' ), '0.17.0' );
 	wp_enqueue_style( 'ps-pen-paper-equipment', $url . 'assets/equipment.css', array( 'ps-pen-paper-game' ), '1.0.35' );
 	wp_enqueue_script( 'ps-pen-paper-character', $url . 'assets/character.js', array(), '0.1.7', true );
-	wp_enqueue_style( 'ps-pen-paper-maps', $url . 'assets/maps.css', array( 'ps-pen-paper-game' ), '0.16.6' );
-	wp_enqueue_script( 'ps-pen-paper-maps', $url . 'assets/maps.js', array( 'ps-pen-paper-table' ), '0.30.10', true );
+	wp_enqueue_style( 'ps-pen-paper-maps', $url . 'assets/maps.css', array( 'ps-pen-paper-game' ), '0.16.8' );
+	wp_enqueue_script( 'ps-pen-paper-maps', $url . 'assets/maps.js', array( 'ps-pen-paper-table' ), '0.30.11', true );
 	wp_enqueue_script( 'ps-pen-paper-narration', $url . 'assets/narration.js', array(), '0.3.3', true );
 	wp_enqueue_script( 'ps-pen-paper-inline-forms', $url . 'assets/inline-forms.js', array(), '0.1.0', true );
-	wp_enqueue_script( 'ps-pen-paper-style', $url . 'assets/styles.js', array(), '0.7.2', true );
+	wp_enqueue_script( 'ps-pen-paper-style', $url . 'assets/styles.js', array(), '0.7.9', true );
 }
 
 function ps_pen_paper_game_url( $page_id, $campaign_id = 0, $character_id = 0 ) {
@@ -189,8 +189,8 @@ function ps_pen_paper_render_campaign_preparation( $campaign, $page_id ) {
 		<section id="pspp-rulebook"><?php ps_pen_paper_render_game_rulebook( $campaign, $page_id ); ps_pen_paper_render_rules( $campaign, true, $page_id ); ?></section>
 		<?php if ( $can_physics ) : ?><section id="pspp-campaign-physics"><?php ps_pen_paper_render_campaign_physics( $campaign, $page_id ); ?></section><?php endif; ?>
 		<section id="pspp-story"><?php ps_pen_paper_render_story( $campaign, $page_id ); ?></section>
-		<section id="pspp-npcs"><?php ps_pen_paper_render_npcs( $campaign, $page_id ); ?></section>
-		<section id="pspp-folio"><?php ps_pen_paper_render_folio( $campaign, $page_id ); ?></section>
+		<?php ps_pen_paper_render_npcs( $campaign, $page_id ); ?>
+		<section id="pspp-folio"><?php ps_pen_paper_render_folio( $campaign, $page_id, false ); ?></section>
 		<section id="pspp-sheet"><?php ps_pen_paper_render_table_sheet( $campaign, $page_id ); ?></section>
 		<section id="pspp-equipment"><?php ps_pen_paper_render_equipment_catalogue( $campaign, $page_id ); ?></section>
 		<section id="pspp-settings"><?php ps_pen_paper_render_access_settings( $campaign, $page_id ); ?></section>
@@ -289,7 +289,7 @@ function ps_pen_paper_frontend_shortcode() {
 	ob_start();
 	?>
 	<?php echo ps_pen_paper_style_markup( $style, $style_scope ); ?>
-	<div class="pspp-game<?php echo $campaign ? ' pspp-workspace' : ''; ?>" style="<?php echo esc_attr( ps_pen_paper_style_variables( $style['colors'], $style['font_size'] ?? null ) ); ?>" data-pspp-style-scope="<?php echo esc_attr( $style_scope ); ?>">
+	<div class="pspp-game<?php echo $campaign ? ' pspp-workspace' : ''; ?>" style="<?php echo esc_attr( ps_pen_paper_style_variables( $style['colors'], $style['font_size'] ?? null, $style['appearance'] ?? null ) ); ?>" data-pspp-style-scope="<?php echo esc_attr( $style_scope ); ?>">
 		<?php ps_pen_paper_render_workspace_navigation( $page_id, $campaign, $round ); ?>
 		<?php if ( ! $campaign ) : ?>
 			<?php ps_pen_paper_render_notice(); ?>

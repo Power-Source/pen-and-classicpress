@@ -50,6 +50,9 @@ function ps_pen_paper_validate_scene_snapshot( $value, $draft = false ) {
 				! in_array( $token['type'], array( 'player', 'npc' ), true ) || isset( $entities[ $token['entity_id'] ] ) ) ) ||
 			( array_key_exists( 'object', $token ) && ( 'object' !== $token['type'] || 0 !== $token['owner_id'] ||
 				! ps_pen_paper_valid_scene_object_inventory( $token['object'], $token['id'] ) ) ) ||
+			( array_key_exists( 'adventure_image', $token ) && ( 'npc' !== $token['type'] || ! isset( $token['entity_id'] ) ||
+				! is_array( $token['adventure_image'] ) || array( 'asset_id' ) !== array_keys( $token['adventure_image'] ) ||
+				! is_int( $token['adventure_image']['asset_id'] ) || $token['adventure_image']['asset_id'] < 0 ) ) ||
 			( array_key_exists( 'visible', $token ) && ! is_bool( $token['visible'] ) ) ||
 			! is_string( $token['color'] ) || ! preg_match( '/^#[a-f0-9]{6}$/iD', $token['color'] ) ) {
 			return ps_pen_paper_scene_error();
@@ -351,10 +354,55 @@ function ps_pen_paper_map_token_image( $campaign, $token, $with_image = false ) 
 	return array( 'key' => $key, 'image' => $image );
 }
 
+function ps_pen_paper_map_ping_error() {
+	return new WP_Error( 'map_ping_storage_failed', __( 'Der Kartenhinweis konnte nicht sicher gelesen oder gespeichert werden. Bitte informiere die Administration.', 'ps-pen-paper' ) );
+}
+
+function ps_pen_paper_get_map_ping( $campaign_id ) {
+	global $wpdb;
+	$rows = $wpdb->get_results( $wpdb->prepare(
+		"SELECT meta_id, meta_value FROM $wpdb->postmeta WHERE post_id=%d AND meta_key=%s",
+		$campaign_id, '_pspp_map_ping'
+	) );
+	if ( $wpdb->last_error || ! is_array( $rows ) || count( $rows ) > 1 ) { return ps_pen_paper_map_ping_error(); }
+	if ( ! $rows ) { return null; }
+	$ping = maybe_unserialize( $rows[0]->meta_value );
+	if ( ! is_array( $ping ) || ! isset( $ping['id'], $ping['scene_id'], $ping['publication'], $ping['x'], $ping['y'], $ping['name'], $ping['created'] ) ||
+		! is_string( $ping['id'] ) || ! wp_is_uuid( $ping['id'] ) || ! is_int( $ping['scene_id'] ) ||
+		! is_int( $ping['publication'] ) || ! is_int( $ping['x'] ) || ! is_int( $ping['y'] ) ||
+		! is_string( $ping['name'] ) || ! is_int( $ping['created'] ) ) { return ps_pen_paper_map_ping_error(); }
+	if ( $ping['created'] + 15 <= time() ) {
+		$deleted = $wpdb->query( $wpdb->prepare(
+			"DELETE FROM $wpdb->postmeta WHERE meta_id=%d AND BINARY meta_value=BINARY %s",
+			$rows[0]->meta_id, $rows[0]->meta_value
+		) );
+		if ( false === $deleted ) { return ps_pen_paper_map_ping_error(); }
+		if ( $deleted ) { wp_cache_delete( $campaign_id, 'post_meta' ); }
+		return null;
+	}
+	return $ping;
+}
+
+function ps_pen_paper_write_map_ping_locked( $campaign_id, $ping ) {
+	global $wpdb;
+	$ids = $wpdb->get_col( $wpdb->prepare(
+		"SELECT meta_id FROM $wpdb->postmeta WHERE post_id=%d AND meta_key=%s",
+		$campaign_id, '_pspp_map_ping'
+	) );
+	if ( $wpdb->last_error || ! is_array( $ids ) || count( $ids ) > 1 ) { return ps_pen_paper_map_ping_error(); }
+	$value = maybe_serialize( $ping );
+	$saved = $ids ? $wpdb->update( $wpdb->postmeta, array( 'meta_value' => $value ), array( 'meta_id' => (int) $ids[0] ) ) :
+		$wpdb->insert( $wpdb->postmeta, array( 'post_id' => $campaign_id, 'meta_key' => '_pspp_map_ping', 'meta_value' => $value ) );
+	wp_cache_delete( $campaign_id, 'post_meta' );
+	return 1 === $saved ? 0 : ps_pen_paper_map_ping_error();
+}
+
 function ps_pen_paper_map_state( $campaign, $player_view = false, $image_token_id = null ) {
 	if ( ! ps_pen_paper_can_access_site() || ! ps_pen_paper_can_view_campaign( $campaign ) ) { return new WP_Error( 'forbidden', __( 'Diese Karte ist für dich nicht verfügbar.', 'ps-pen-paper' ), array( 'status' => 403 ) ); }
 	$selection = ps_pen_paper_map_selection( $campaign );
 	if ( is_wp_error( $selection ) ) { return $selection; }
+	$ping = ps_pen_paper_get_map_ping( (int) $campaign->ID );
+	if ( is_wp_error( $ping ) ) { return $ping; }
 	if ( ! $selection['scene_id'] ) { return array( 'scene' => null, 'ping' => null ); }
 	$state = ps_pen_paper_get_scene( $campaign, $selection['scene_id'] );
 	if ( is_wp_error( $state ) ) { return $state; }
@@ -395,10 +443,19 @@ function ps_pen_paper_map_state( $campaign, $player_view = false, $image_token_i
 		if ( $graphic ) { $token['image_key'] = $graphic['key']; }
 	}
 	unset( $token );
-	$ping = get_transient( 'pspp_ping_' . $campaign->ID );
-	if ( ! is_array( $ping ) || $ping['scene_id'] !== $scene['id'] || $ping['publication'] !== $scene['publication'] ) { $ping = null; }
+	if ( $ping && ( $ping['scene_id'] !== $scene['id'] || $ping['publication'] !== $scene['publication'] ) ) { $ping = null; }
 	if ( $ping ) { $ping['expires_in'] = max( 0, $ping['created'] + 15 - time() ); }
 	return array( 'scene' => $scene, 'ping' => $ping );
+}
+
+function ps_pen_paper_map_check_current( $campaign, $player_view, $scene, $permission ) {
+	$current = ps_pen_paper_map_state( $campaign, $player_view, '' );
+	if ( is_wp_error( $current ) ) { return $current; }
+	if ( ! $current['scene'] || ! $current['scene'][ $permission ] || $current['scene']['id'] !== $scene['id'] ||
+		$current['scene']['publication'] !== $scene['publication'] || $current['scene']['revision'] !== $scene['revision'] ) {
+		return new WP_Error( 'conflict', __( 'Die Karte oder deine Berechtigung wurde geändert. Bitte versuche es erneut.', 'ps-pen-paper' ), array( 'status' => 409 ) );
+	}
+	return true;
 }
 
 function ps_pen_paper_map_request( $request ) {
@@ -419,10 +476,13 @@ function ps_pen_paper_map_request( $request ) {
 		if ( 'ping' === $input['operation'] ) {
 			if ( ! $scene['can_ping'] ) { return new WP_Error( 'forbidden', __( 'In dieser Szene darfst du keine Kartenhinweise setzen.', 'ps-pen-paper' ), array( 'status' => 403 ) ); }
 			$ping = array( 'id' => wp_generate_uuid4(), 'scene_id' => $scene['id'], 'publication' => $scene['publication'], 'x' => $input['x'], 'y' => $input['y'], 'name' => wp_get_current_user()->display_name, 'created' => time() );
-			$shared = ps_pen_paper_scope_write( (int) $campaign->ID, function () use ( $campaign, $ping ) {
-				return ps_pen_paper_apply_table_event( $campaign, 'map_ping', array(), static function () use ( $campaign, $ping ) {
-					return set_transient( 'pspp_ping_' . $campaign->ID, $ping, 15 ) ? 0 : new WP_Error( 'save_failed', __( 'Der Kartenhinweis konnte nicht geteilt werden.', 'ps-pen-paper' ) );
-				} );
+			$shared = ps_pen_paper_scope_write( (int) $campaign->ID, function () use ( $campaign, &$ping, $player_view, $scene ) {
+				$current = ps_pen_paper_map_check_current( $campaign, $player_view, $scene, 'can_ping' );
+				if ( is_wp_error( $current ) ) { return $current; }
+				return ps_pen_paper_apply_table_event( $campaign, 'map_ping', array(), static function () use ( $campaign, &$ping ) {
+					$ping['created'] = time();
+					return ps_pen_paper_write_map_ping_locked( (int) $campaign->ID, $ping );
+				}, 0, 0, true );
 			} );
 			if ( is_wp_error( $shared ) ) { return $shared; }
 			do_action( 'ps_pen_paper_map_ping', $campaign, $ping );
@@ -457,16 +517,19 @@ function ps_pen_paper_map_request( $request ) {
 				$label = end( $after['published']['markers'] )['label'];
 				if ( '' !== $label && ps_pen_paper_valid_gallery_tags( array( $label ) ) ) { $marker_tags[] = $label; }
 			}
-			$result = 'marker_add' === $input['operation'] ?
-				ps_pen_paper_scope_write( (int) $campaign->ID, function () use ( $campaign, $scene, $before, $after, $marker_tags ) {
+			$result = ps_pen_paper_scope_write( (int) $campaign->ID, function () use ( $campaign, $scene, $before, $after, $marker_tags, $input, $player_view ) {
+				$current = ps_pen_paper_map_check_current( $campaign, $player_view, $scene, 'can_mark' );
+				if ( is_wp_error( $current ) ) { return $current; }
+				if ( 'marker_add' === $input['operation'] ) {
 					// Die innere Schreibfunktion läuft in der Transaktion der Physik-Engine.
 					return ps_pen_paper_apply_table_event( $campaign, 'map_marker', $marker_tags, static function () use ( $campaign, $scene, $before, $after ) {
 						return ps_pen_paper_write_document_event( $campaign->ID, $scene['id'], '_pspp_scene', $before, $after, array(
 							'kind' => 'map_moved', 'visibility' => 'gm', 'recipient_id' => 0, 'fields' => array(), 'rules_revision' => ps_pen_paper_get_rules( $campaign->ID )['revision'],
 						), false );
 					}, (int) $scene['id'] );
-				} ) :
-				ps_pen_paper_scene_event( $campaign, $scene['id'], $before, $after, 'map_moved' );
+				}
+				return ps_pen_paper_scene_event( $campaign, $scene['id'], $before, $after, 'map_moved' );
+			} );
 			if ( is_wp_error( $result ) ) { return $result; }
 		} elseif ( in_array( $input['operation'], array( 'figure_add', 'figure_remove', 'figure_visibility' ), true ) ) {
 			if ( ! $scene['can_mark'] ) { return new WP_Error( 'forbidden', __( 'Nur die Spielleitung darf Figuren auf der Karte verwalten.', 'ps-pen-paper' ), array( 'status' => 403 ) ); }
@@ -526,12 +589,8 @@ function ps_pen_paper_map_request( $request ) {
 			}
 			$after['revision']++;
 			$result = ps_pen_paper_scope_write( $campaign, function () use ( $campaign, $scene, $before, $after, $input, $player_view ) {
-				$current = ps_pen_paper_map_state( $campaign, $player_view );
+				$current = ps_pen_paper_map_check_current( $campaign, $player_view, $scene, 'can_mark' );
 				if ( is_wp_error( $current ) ) { return $current; }
-				if ( ! $current['scene'] || ! $current['scene']['can_mark'] || $current['scene']['id'] !== $scene['id'] ||
-					$current['scene']['publication'] !== $scene['publication'] || $current['scene']['revision'] !== $scene['revision'] ) {
-					return new WP_Error( 'conflict', __( 'Die Karte oder deine Berechtigung wurde geändert. Bitte versuche es erneut.', 'ps-pen-paper' ), array( 'status' => 409 ) );
-				}
 				if ( 'figure_add' === $input['operation'] ) {
 					$options = ps_pen_paper_map_placement_options( $campaign );
 					if ( is_wp_error( $options ) ) { return $options; }
@@ -710,16 +769,24 @@ function ps_pen_paper_map_token_image_request_locked( $request ) {
 }
 
 function ps_pen_paper_adventure_object_image_request( $request ) {
+	return ps_pen_paper_adventure_image_request( $request, true );
+}
+
+function ps_pen_paper_adventure_token_image_request( $request ) {
+	return ps_pen_paper_adventure_image_request( $request, false );
+}
+
+function ps_pen_paper_adventure_image_request( $request, $object_only ) {
 	$allowed = ps_pen_paper_table_permission( $request );
 	if ( is_wp_error( $allowed ) ) { return $allowed; }
-	return ps_pen_paper_scope_write( (int) $request['id'], function () use ( $request ) {
+	return ps_pen_paper_scope_write( (int) $request['id'], function () use ( $request, $object_only ) {
 		$campaign = ps_pen_paper_get_campaign( (int) $request['id'] );
 		$player_view = ps_pen_paper_request_player_view( $request );
 		if ( is_wp_error( $player_view ) ) { return $player_view; }
 		$is_group = 'group' === $request['kind'];
 		$post = ps_pen_paper_record_post( (int) $request['record'] );
 		$type = $is_group ? 'pspp_adventure_group' : 'pspp_adventure_run';
-		$error = new WP_Error( 'image_not_released', __( 'Dieses Objektbild ist nicht mehr freigegeben.', 'ps-pen-paper' ), array( 'status' => 403 ) );
+		$error = new WP_Error( 'image_not_released', __( 'Dieses Kartenbild ist nicht mehr freigegeben.', 'ps-pen-paper' ), array( 'status' => 403 ) );
 		if ( ! $post || $post->post_type !== $type || 'private' !== $post->post_status ||
 			(int) $post->post_parent !== (int) $campaign->ID ) { return $error; }
 		$state = get_post_meta( $post->ID, $is_group ? '_pspp_adventure_group' : '_pspp_adventure_run', true );
@@ -735,11 +802,17 @@ function ps_pen_paper_adventure_object_image_request( $request ) {
 		$scene = $state['snapshot']['scenes'][ $state['scene_id'] ] ?? null;
 		if ( ! $scene || 'interactive' !== ps_pen_paper_scene_mode( $scene ) ) { return $error; }
 		foreach ( $scene['tokens'] as $token ) {
-			if ( $token['id'] !== $request['token'] || 'object' !== $token['type'] || ! ( $token['visible'] ?? true ) ) { continue; }
-			$graphic = ps_pen_paper_map_token_image( $campaign, $token, true );
-			if ( is_wp_error( $graphic ) ) { return $graphic; }
-			if ( empty( $graphic['image'] ) ) { break; }
-			$response = rest_ensure_response( array( 'image' => $graphic['image'] ) );
+			if ( $token['id'] !== $request['token'] || ! ( $token['visible'] ?? true ) || ( $object_only && 'object' !== $token['type'] ) ) { continue; }
+			if ( 'object' === $token['type'] ) {
+				$graphic = ps_pen_paper_map_token_image( $campaign, $token, true );
+				if ( is_wp_error( $graphic ) ) { return $graphic; }
+				$image = $graphic['image'] ?? '';
+			} elseif ( 'npc' === $token['type'] && ! empty( $token['adventure_image']['asset_id'] ) ) {
+				$image = ps_pen_paper_private_image_data( $campaign, $token['adventure_image']['asset_id'] );
+				if ( is_wp_error( $image ) ) { return $image; }
+			} else { break; }
+			if ( ! $image ) { break; }
+			$response = rest_ensure_response( array( 'image' => $image ) );
 			$response->header( 'Cache-Control', 'no-store, private' );
 			return $response;
 		}
@@ -752,4 +825,5 @@ function ps_pen_paper_register_map_routes() {
 	register_rest_route( 'ps-pen-paper/v1', '/campaigns/(?P<id>[1-9]\d*)/maps/(?P<scene>[1-9]\d*)/images/(?P<asset>[1-9]\d*)', array( 'methods' => 'GET', 'callback' => 'ps_pen_paper_map_image_request', 'permission_callback' => 'ps_pen_paper_table_permission' ) );
 	register_rest_route( 'ps-pen-paper/v1', '/campaigns/(?P<id>[1-9]\d*)/map/tokens/(?P<token>[a-fA-F0-9-]{36})/image', array( 'methods' => 'GET', 'callback' => 'ps_pen_paper_map_token_image_request', 'permission_callback' => 'ps_pen_paper_table_permission' ) );
 	register_rest_route( 'ps-pen-paper/v1', '/campaigns/(?P<id>[1-9]\d*)/adventure/(?P<kind>run|group)/(?P<record>[1-9]\d*)/scenes/(?P<scene>[1-9]\d*)/objects/(?P<token>[a-fA-F0-9-]{36})/image', array( 'methods' => 'GET', 'callback' => 'ps_pen_paper_adventure_object_image_request', 'permission_callback' => 'ps_pen_paper_table_permission' ) );
+	register_rest_route( 'ps-pen-paper/v1', '/campaigns/(?P<id>[1-9]\d*)/adventure/(?P<kind>run|group)/(?P<record>[1-9]\d*)/scenes/(?P<scene>[1-9]\d*)/tokens/(?P<token>[a-fA-F0-9-]{36})/image', array( 'methods' => 'GET', 'callback' => 'ps_pen_paper_adventure_token_image_request', 'permission_callback' => 'ps_pen_paper_table_permission' ) );
 }

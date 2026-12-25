@@ -83,7 +83,7 @@ function ps_pen_paper_export_campaign( $campaign_id, $mode ) {
 			);
 		}
 		// Local scheduling and sync state are not portable game data.
-		if ( null !== $row['meta_key'] && ! in_array( $row['meta_key'], array( '_pspp_booking_links', '_pspp_wiki_sync_dirty', '_pspp_wiki_sync_error' ), true ) && 0 === strpos( $row['meta_key'], '_pspp_' ) ) {
+		if ( null !== $row['meta_key'] && ! in_array( $row['meta_key'], array( '_pspp_booking_links', '_pspp_wiki_sync_dirty', '_pspp_wiki_sync_error', '_pspp_map_ping' ), true ) && 0 === strpos( $row['meta_key'], '_pspp_' ) ) {
 			$records[ $id ]['meta'][] = array( 'key' => $row['meta_key'], 'value' => $row['meta_value'] );
 		}
 	}

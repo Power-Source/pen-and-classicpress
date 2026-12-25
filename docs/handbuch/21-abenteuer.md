@@ -150,9 +150,11 @@ Kartenobjekte. Am Spieltisch zeigt eine interaktive Szene die sichtbaren Figuren
 und Markierungen an ihren gespeicherten Positionen. Wähle ein Objekt auf der
 Karte, um seine Inhalte und Aktionen zu öffnen. Die Ansicht zeigt den
 Szenenstand des Durchlaufs; Figuren lassen sich dort nicht bewegen. Sichtbare
-Kartenobjekte zeigen ihr gespeichertes Katalogbild, sofern eines vorhanden ist.
-Es wird erst beim Anzeigen der Karte geschützt nachgeladen; Bilder von Figuren
-werden auf Abenteuerkarten noch nicht angezeigt. Physiknachrichten
+Kartenobjekte und NPC-Figuren zeigen ihr bei der Abenteuerfreigabe gespeichertes
+Katalogbild, sofern eines vorhanden ist. Es wird erst beim Anzeigen der Karte
+geschützt nachgeladen. Ältere Abenteuer ohne gespeicherte NPC-Bilder erhalten
+sie erst durch eine neue Freigabe; bestehende Durchläufe bleiben unverändert.
+Spielerporträts werden auf Abenteuerkarten noch nicht angezeigt. Physiknachrichten
 und Spielverlauf stehen unter dem Abenteuerbereich. Außerhalb des
 Spieltischs und bei nicht interaktiven Szenen stehen die Aktionen weiterhin
 unter **Objekte in dieser Szene**.
@@ -523,19 +525,26 @@ Gruppenrunden bleiben unverändert.
    Hier beziehen sich **Bei Erfolg** und **Bei Misserfolg** auf die NPC-Reaktion.
    Normale Entscheidungsfolgen werden zuerst angewendet, danach die NPC-Folgen.
    Weitere Aktionen können diese Zustände als Voraussetzungen nutzen.
-   Optional wählst du eine aktive [Universumsphysik-Regel](25-universumsphysik.md#npc-reaktionen-in-abenteuern).
-   Ihr Auslösezeitpunkt und ihre Wirkungen werden im Universum vorgegeben.
-   Ihr NPC-Zahlenwert muss dem ausdrücklich ausgewählten Wert entsprechen;
-   die Regel kann die ausführende Spielerfigur verändern.
+   Eine [globale Physikregel](25-universumsphysik.md#einträge-tags-und-ereignisse)
+   kann anschließend auf die NPC-Reaktion, ihren Erfolg oder Misserfolg
+   reagieren. Passende Regeln werden anhand ihrer Auslöser automatisch
+   ausgewählt; im Abenteuer wird keine einzelne Physikregel ausgewählt.
+   Dabei gelten die zum Ausführungszeitpunkt für die Kampagne verfügbaren
+   Physikregeln. Sie können beispielsweise die ausführende Figur verändern.
+   Das Ergebnis der NPC-Reaktion selbst wird derzeit vorher durch den
+   vorbereiteten Würfel- und Zielwertvergleich bestimmt.
 7. Bestätige ausdrücklich die Freigabe und speichere die Entscheidung.
    Die **Automatikprüfung des Entwurfs** nennt Entscheidungen, eingerichtete
    Reaktionen und notwendige Spielleiterfreigaben. Abenteuer mit solchen
    manuellen Freigaben werden nicht für automatische Starts angeboten.
-8. Veröffentliche das Abenteuer. Der gewählte NPC-Name und genau ein Zahlenwert
-   werden als feste Kopie übernommen, nicht Geheimnisse oder der vollständige
-   NPC-Bogen. Spätere Änderungen am NPC verändern weder die gespeicherte
-   Reaktion noch laufende Durchläufe. Für eine andere Reaktion entfernst du
-   die Entscheidung aus dem Entwurf und legst sie mit neuer Auswahl erneut an.
+8. Veröffentliche das Abenteuer. Der gewählte NPC-Name, die Art, Tags,
+   Kategorien, Eintragskennung und höchstens ein Zahlenwert werden als feste
+   Kopie übernommen, nicht Geheimnisse oder der vollständige NPC-Bogen. Spätere
+   Änderungen am NPC verändern weder die gespeicherte Reaktion noch laufende
+   Durchläufe. Änderungen an geltenden Physikregeln sind davon getrennt und
+   können spätere Ausführungen beeinflussen. Für eine andere vorbereitete
+   Reaktion entfernst du die Entscheidung aus dem Entwurf und legst sie mit
+   neuer Auswahl erneut an.
 
 **Beispiel:** Eine Torwache verwendet „Aufmerksamkeit 4“ und W6, Zielwert 5.
 Ihre erfolgreiche Reaktion setzt „Tor“ auf „offen“. Die folgende Entscheidung

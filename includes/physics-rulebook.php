@@ -83,7 +83,9 @@ function ps_pen_paper_render_physics_reference_steps( $steps, $reference, $field
 				break;
 			case 'global':
 				$trigger = $reference['triggers'][ $step['trigger'] ];
-				$parts[] = $trigger['name'];
+				$parts[] = 'b2000001-0000-4000-8000-000000000001' === $step['trigger'] &&
+					'program_execution' === $trigger['event'] && __( 'Makro manuell ausführen', 'ps-pen-paper' ) === $trigger['name']
+					? __( 'Physikregel manuell ausführen', 'ps-pen-paper' ) : $trigger['name'];
 				$parts[] = $step['enabled'] ? __( 'aktiv', 'ps-pen-paper' ) : __( 'deaktiviert', 'ps-pen-paper' );
 				$parts[] = array( 'before' => __( 'vor dem Hauptablauf', 'ps-pen-paper' ), 'after' => __( 'nach dem Hauptablauf', 'ps-pen-paper' ),
 					'protect' => __( 'geschützte Wirkung', 'ps-pen-paper' ) )[ $step['priority'] ];

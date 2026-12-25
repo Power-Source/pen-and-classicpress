@@ -181,7 +181,7 @@ function ps_pen_paper_restore_campaign_locked( $token, $fingerprint, $archive_un
 			if ( is_wp_error( $backup_id ) ) { return $backup_id; }
 			$allocated[] = $backup_id;
 			if ( false === $wpdb->query( $wpdb->prepare(
-				"INSERT INTO $wpdb->postmeta (post_id,meta_key,meta_value) SELECT %d,meta_key,meta_value FROM $wpdb->postmeta WHERE post_id=%d AND meta_key<>'_pspp_import_backup'",
+				"INSERT INTO $wpdb->postmeta (post_id,meta_key,meta_value) SELECT %d,meta_key,meta_value FROM $wpdb->postmeta WHERE post_id=%d AND meta_key NOT IN ('_pspp_import_backup','_pspp_map_ping')",
 				$backup_id, $target_id
 			) ) || ! ps_pen_paper_import_insert_meta( $backup_id, '_pspp_import_backup', array(
 				'owners' => array_values( array_unique( array( $owner, get_current_user_id() ) ) ), 'campaign_id' => $target_id,

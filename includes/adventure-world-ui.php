@@ -143,7 +143,7 @@ function ps_pen_paper_render_adventure_reaction_fields( $campaign, $draft ) {
 			<template data-condition-template><?php ps_pen_paper_render_adventure_effect_row( $draft['states'] ?? array(), '__INDEX__', $prefix . '[effects]' ); ?></template>
 			<button type="button" data-add-condition hidden><?php esc_html_e( 'Weitere Reaktionsfolge', 'ps-pen-paper' ); ?></button>
 		</fieldset>
-		<label><input type="checkbox" name="adventure_edge[reaction][confirmation]" value="confirmed"><?php esc_html_e( 'NPC-Name, ausgewählter Zahlenwert und Reaktion dürfen im Abenteuer erscheinen. Geheimnisse und andere NPC-Werte werden nicht übernommen. Die Auswahl wird als feste Kopie gespeichert; spätere NPC-Änderungen verändern sie nicht.', 'ps-pen-paper' ); ?></label>
+		<label><input type="checkbox" name="adventure_edge[reaction][confirmation]" value="confirmed"><?php esc_html_e( 'NPC-Name, Art, Tags, Kategorien, Eintragskennung, ausgewählter Zahlenwert und Reaktion dürfen im Abenteuer verwendet werden. Geheimnisse und andere NPC-Werte werden nicht übernommen. Die Auswahl wird als feste Kopie gespeichert; spätere NPC-Änderungen verändern sie nicht.', 'ps-pen-paper' ); ?></label>
 	</details>
 	<?php
 }

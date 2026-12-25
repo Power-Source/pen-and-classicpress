@@ -176,6 +176,12 @@ vm.runInNewContext(fs.readFileSync(require.resolve('../assets/program-editor.js'
 	const transfer = { setData() {} };
 	const insertion = byLabel(root, 'Baustein in Ablauf einfügen');
 	assert.ok(insertion);
+	const ruleChoice = byLabel(root, 'Physikregel für Ablauf auswählen');
+	assert.ok(ruleChoice.hidden);
+	insertion.value = 'macro'; insertion.dispatch('change');
+	assert.equal(ruleChoice.hidden, false);
+	assert.equal(ruleChoice.children[0].textContent, 'Gespeicherte Physikregel auswählen');
+	insertion.value = ''; insertion.dispatch('change');
 
 	byText(root, 'button', 'Verbindliche Vorschau vorbereiten').dispatch('click');
 	await new Promise((resolve) => setImmediate(resolve));

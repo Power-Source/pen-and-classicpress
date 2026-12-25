@@ -51,11 +51,12 @@ const {chromium} = require('playwright');
 			`<div data-design-color="${name}"><input id="detail-${name}" data-design-color-value value=""><input type="color" data-design-picker hidden></div>`).join('');
 		await page.setContent(`<div data-style-editor>${rows}${details}
 			<select data-design-option="radius"><option value="default" data-css="">Standard</option><option value="rounded" data-css="16px">Abgerundet</option></select>
+			<select data-design-option="markers"><option value="default" data-css="">Nur Zahlen</option><option value="dots" data-css="inline-flex">Zahlen und Punkte</option></select>
 			<button data-design-defaults hidden>Details zurücksetzen</button>
 			<input name="style_font_size" value="16"><button data-style-defaults hidden>Reset</button><p data-style-error hidden>Ungültige Farben</p>
 			<p data-design-preview-help hidden>Bereich auswählen</p>
 			<div data-contrast-status data-good="gut" data-warning="Warnung"><p data-contrast-pair="sheet-text-effective sheet-effective" data-label="Bogen"></p><p data-contrast-pair="chrome-text-effective chrome-effective" data-label="Leiste"></p></div>
-			<div class="pspp-game pspp-style-preview" data-style-preview><button class="preview-control">Aktion</button><button class="button button-primary">Primär</button><input class="preview-field" type="text"><input class="preview-search" type="search"><select class="preview-select"><option>Auswahl</option></select><textarea class="preview-textarea"></textarea><div class="pspp-design-demo"><div class="pspp-design-demo-toolbar">Tisch<button type="button" data-design-edit="chrome" aria-controls="detail-chrome" aria-label="Werkzeugleisten gestalten" hidden></button></div><div class="pspp-design-demo-group">Gruppe<button type="button" data-design-edit="group" aria-controls="detail-group" aria-label="Gruppenbereich gestalten" hidden></button></div><div class="pspp-design-demo-stage"><button type="button" data-design-edit="stage" aria-controls="detail-stage" aria-label="Spielfläche gestalten" hidden></button></div><div class="pspp-design-demo-session">Sitzung</div><div class="pspp-design-demo-feed">Verlauf</div><div class="pspp-sheet"><dl class="pspp-character-values"><div class="pspp-character-value"><dt>Mut</dt><dd>3</dd></div></dl></div></div></div></div>`);
+			<div class="pspp-game pspp-style-preview" data-style-preview><button class="preview-control">Aktion</button><button class="button button-primary">Primär</button><input class="preview-field" type="text"><input class="preview-search" type="search"><select class="preview-select"><option>Auswahl</option></select><textarea class="preview-textarea"></textarea><div class="pspp-design-demo"><div class="pspp-design-demo-toolbar">Tisch<button type="button" data-design-edit="chrome" aria-controls="detail-chrome" aria-label="Werkzeugleisten gestalten" hidden></button></div><div class="pspp-design-demo-group">Gruppe<button type="button" data-design-edit="group" aria-controls="detail-group" aria-label="Gruppenbereich gestalten" hidden></button></div><div class="pspp-design-demo-stage"><button type="button" data-design-edit="stage" aria-controls="detail-stage" aria-label="Spielfläche gestalten" hidden></button></div><div class="pspp-design-demo-session">Sitzung</div><div class="pspp-design-demo-feed">Verlauf</div><div class="pspp-sheet"><dl class="pspp-character-values"><div class="pspp-character-value"><dt>Mut</dt><dd>3 <span class="pspp-character-markers" aria-hidden="true"><span class="is-filled"></span><span class="is-filled"></span><span class="is-filled"></span><span></span><span></span></span></dd></div></dl></div></div></div></div>`);
 		await page.addStyleTag({content: css});
 		await page.addStyleTag({content: fs.readFileSync(path.join(__dirname, '../assets/equipment.css'), 'utf8')});
 		await page.locator('[data-style-preview]').evaluate((preview) => {
@@ -63,6 +64,17 @@ const {chromium} = require('playwright');
 		});
 		assert.strictEqual(await page.locator('[data-design-edit="stage"]').isHidden(), true);
 		await page.addScriptTag({path: path.join(__dirname, '../assets/styles.js')});
+		assert.strictEqual(await page.locator('.pspp-character-markers').isHidden(), true);
+		for (const width of [320, 1440]) {
+			await page.setViewportSize({width, height: 900});
+			await page.locator('[data-design-option="markers"]').selectOption('dots');
+			assert.strictEqual(await page.locator('.pspp-character-markers').isVisible(), true);
+			assert.strictEqual(await page.locator('.pspp-character-markers > span').count(), 5);
+			assert.strictEqual(await page.locator('.pspp-character-markers .is-filled').count(), 3);
+			assert.match(await page.locator('.pspp-character-value dd').textContent(), /3/);
+		}
+		await page.locator('[data-design-option="markers"]').selectOption('default');
+		assert.strictEqual(await page.locator('.pspp-character-markers').isHidden(), true);
 		assert.strictEqual(await page.locator('[data-design-preview-help]').isVisible(), true);
 		assert.strictEqual(await page.locator('[data-design-color="chrome"] [data-design-picker]').inputValue(), basic.primary);
 		assert.strictEqual(await page.locator('[data-design-color="chrome-text"] [data-design-picker]').inputValue(), '#ffffff');

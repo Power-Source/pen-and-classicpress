@@ -66,8 +66,11 @@ Die Eröffnungsszene des ersten Entwurfs enthält eine neutrale Rasterkarte mit
 Mira, Arvid, einem Windmesser, einem Wetterprobenkasten und Ortsmarkierungen.
 Der Kasten enthält einen Sturmtee, den eine Figur über die Kartenaktion in ihr
 Inventar übernehmen kann. Beim Verwenden des Kastens meldet eine Physikregel
-der Gruppe, dass seine Prüflampe leuchtet; sie verändert keine Werte. Für den
-Windmesser ist derzeit keine eigene passende Physikregel eingerichtet.
+der Gruppe, dass seine Prüflampe leuchtet; sie verändert keine Werte. Verwendung,
+Nachricht und Teeentnahme wurden in isolierten Solo- und Gruppenrunden mit einer
+Kopie des ersten Entwurfs geprüft; anschließend wurde jeweils ein ausgewählter
+Abenteuerpfad bis zum Abschluss gespielt. Für den Windmesser ist derzeit keine
+eigene passende Physikregel eingerichtet.
 Neue Solo- und Gruppendurchläufe übernehmen den veröffentlichten Kartenstand;
 bereits begonnene Durchläufe behalten ihre bisherige Szenenkopie. Die übrigen
 Szenen und die beiden weiteren Abenteuer verwenden bisher Textflächen. Der

@@ -21,7 +21,7 @@ function ps_pen_paper_valid_style_font_size( $size ) {
 
 function ps_pen_paper_style_appearance_defaults() {
 	return array( 'chrome' => '', 'chrome_text' => '', 'stage' => '', 'feed' => '', 'feed_text' => '', 'sheet' => '', 'sheet_text' => '', 'group' => '', 'group_text' => '', 'session' => '', 'session_text' => '', 'control' => '', 'control_text' => '', 'field' => '', 'field_text' => '',
-		'radius' => 'default', 'density' => 'default', 'font' => 'default',
+		'radius' => 'default', 'density' => 'default', 'font' => 'default', 'markers' => 'default',
 		'feed_border' => '', 'sheet_border' => '', 'group_border' => '', 'session_border' => '', 'control_border' => '', 'field_border' => '' );
 }
 
@@ -35,6 +35,7 @@ function ps_pen_paper_style_appearance_options() {
 		'radius' => array( 'default' => '', 'sharp' => '0px', 'rounded' => '16px' ),
 		'density' => array( 'default' => '', 'compact' => '10px', 'roomy' => '24px' ),
 		'font' => array( 'default' => '', 'sans' => 'system-ui, sans-serif', 'serif' => 'Georgia, serif' ),
+		'markers' => array( 'default' => '', 'dots' => 'inline-flex' ),
 	);
 }
 
@@ -44,6 +45,7 @@ function ps_pen_paper_valid_style_appearance( $appearance ) {
 	$legacy_defaults = $defaults;
 	unset( $legacy_defaults['group'], $legacy_defaults['group_text'], $legacy_defaults['session'], $legacy_defaults['session_text'], $legacy_defaults['control'], $legacy_defaults['control_text'], $legacy_defaults['field'], $legacy_defaults['field_text'] );
 	unset( $legacy_defaults['feed_border'], $legacy_defaults['sheet_border'], $legacy_defaults['group_border'], $legacy_defaults['session_border'], $legacy_defaults['control_border'], $legacy_defaults['field_border'] );
+	unset( $legacy_defaults['markers'] );
 	if ( array_diff_key( $legacy_defaults, $appearance ) ) { return false; }
 	$appearance = array_merge( $defaults, $appearance );
 	foreach ( ps_pen_paper_style_appearance_colors() as $key ) {
@@ -378,6 +380,8 @@ function ps_pen_paper_render_style_settings( $campaign, $page_id = 0 ) {
 			'default' => __( 'Standard', 'ps-pen-paper' ), 'compact' => __( 'Kompakt', 'ps-pen-paper' ), 'roomy' => __( 'Großzügig', 'ps-pen-paper' ) ) ),
 		'font' => array( 'label' => __( 'Schriftfamilie', 'ps-pen-paper' ), 'choices' => array(
 			'default' => __( 'Standard', 'ps-pen-paper' ), 'sans' => __( 'Serifenlos', 'ps-pen-paper' ), 'serif' => __( 'Serifenschrift', 'ps-pen-paper' ) ) ),
+		'markers' => array( 'label' => __( 'Attributanzeige', 'ps-pen-paper' ), 'choices' => array(
+			'default' => __( 'Nur Zahlen', 'ps-pen-paper' ), 'dots' => __( 'Zahlen und Punkte', 'ps-pen-paper' ) ) ),
 	);
 	$prefix = 'pspp-style-' . $campaign->ID;
 	?>
@@ -453,7 +457,7 @@ function ps_pen_paper_render_style_settings( $campaign, $page_id = 0 ) {
 						</div>
 						<div class="pspp-design-demo-feed"><?php esc_html_e( 'Der Spielverlauf erscheint unter der Spielfläche.', 'ps-pen-paper' ); ?><button type="button" data-design-edit="feed" aria-controls="<?php echo esc_attr( $prefix . '-detail-feed' ); ?>" aria-label="<?php esc_attr_e( 'Spielverlauf gestalten', 'ps-pen-paper' ); ?>" hidden></button></div>
 						<div class="pspp-sheet"><h3><?php esc_html_e( 'Charakterbogen', 'ps-pen-paper' ); ?></h3>
-							<dl class="pspp-character-values"><div class="pspp-character-value"><dt><?php esc_html_e( 'Attribut', 'ps-pen-paper' ); ?></dt><dd>3</dd></div></dl>
+							<dl class="pspp-character-values"><div class="pspp-character-value"><dt><?php esc_html_e( 'Attribut', 'ps-pen-paper' ); ?></dt><dd>3 <span class="pspp-character-markers" aria-hidden="true"><span class="is-filled"></span><span class="is-filled"></span><span class="is-filled"></span><span></span><span></span></span></dd></div></dl>
 							<button type="button" data-design-edit="sheet" aria-controls="<?php echo esc_attr( $prefix . '-detail-sheet' ); ?>" aria-label="<?php esc_attr_e( 'Charakterbogen gestalten', 'ps-pen-paper' ); ?>" hidden></button>
 						</div>
 					</div>

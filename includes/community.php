@@ -220,8 +220,8 @@ function ps_pen_paper_community_assets() {
 		$url = plugin_dir_url( dirname( __DIR__ ) . '/ps-pen-paper.php' );
 		wp_enqueue_style( 'ps-pen-paper-game', $url . 'assets/frontend.css', array(), '0.30.28' );
 		wp_enqueue_script( 'ps-pen-paper-admin', $url . 'assets/admin.js', array(), '1.0.44', true );
-		wp_enqueue_script( 'ps-pen-paper-program-editor', $url . 'assets/program-editor.js', array(), '0.1.41', true );
-		wp_enqueue_style( 'ps-pen-paper-equipment', $url . 'assets/equipment.css', array( 'ps-pen-paper-game' ), '1.0.35' );
+		wp_enqueue_script( 'ps-pen-paper-program-editor', $url . 'assets/program-editor.js', array(), '0.1.42', true );
+		wp_enqueue_style( 'ps-pen-paper-equipment', $url . 'assets/equipment.css', array( 'ps-pen-paper-game' ), '1.0.37' );
 		wp_enqueue_script( 'ps-pen-paper-character', $url . 'assets/character.js', array(), '0.1.7', true );
 	}
 }

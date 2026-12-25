@@ -278,7 +278,7 @@ function ps_pen_paper_valid_program_sequence_receipt( $data, $runtime_context = 
 	}
 	if ( null !== $runtime_context ) {
 		$runtime_keys = ps_pen_paper_physics_context_keys( $data['result']['program'], $relevant, $symbols );
-		if ( ( ! $runtime_keys && ! isset( $runtime_context['action'] ) ) ||
+		if ( ( ! $runtime_keys && ! isset( $runtime_context['action'] ) && ! isset( $runtime_context['adventure_ref'] ) ) ||
 			( $runtime_context['keys'] ?? null ) !== $runtime_keys ) { return false; }
 		$runtime_facts = ps_pen_paper_physics_context_facts( $runtime_context, $data['rules'] );
 		if ( is_wp_error( $runtime_facts ) ) { return false; }
@@ -705,12 +705,19 @@ function ps_pen_paper_write_physics_states_locked( $scope, $universe, $states, $
 }
 
 function ps_pen_paper_execute_physics_game_event_locked( $scope, $universe, $character, $raw, $event, $context, &$cache_ids, &$adventure_map_result = null ) {
-	if ( ! $scope || ! $universe || ! $character || ! is_array( $raw ) || ! is_array( $context ) ||
+	if ( ! $scope || ! $universe || ( null !== $character && ! ( $character instanceof WP_Post ) ) || ! is_array( $raw ) || ! is_array( $context ) ||
 		! isset( $context['aliases'] ) || ! is_array( $context['aliases'] ) ) {
 		return ps_pen_paper_physics_conflict();
 	}
-	$raw = ps_pen_paper_raw_character_state( (int) $character->ID );
-	if ( is_wp_error( $raw ) ) { return $raw; }
+	if ( ! $character && ( $raw || $context['aliases'] ||
+		! in_array( $event['event'] ?? null, array( 'narration_choice', 'map_ping', 'map_marker' ), true ) ) ) {
+		return ps_pen_paper_physics_conflict();
+	}
+	$character_id = $character ? (int) $character->ID : 0;
+	if ( $character ) {
+		$raw = ps_pen_paper_raw_character_state( $character_id );
+		if ( is_wp_error( $raw ) ) { return $raw; }
+	}
 	$document = ps_pen_paper_universe_document( (int) $universe->ID );
 	if ( ! is_wp_error( $document ) && 'pspp_campaign' === $scope->post_type ) {
 		$document = ps_pen_paper_physics_campaign_document( $scope, $document );
@@ -729,10 +736,13 @@ function ps_pen_paper_execute_physics_game_event_locked( $scope, $universe, $cha
 	if ( ! ps_pen_paper_physics_program_event_valid( $event, $event_tags ) ) {
 		return ps_pen_paper_physics_program_error( __( 'Der Spielereignis-Kontext ist ungültig.', 'ps-pen-paper' ) );
 	}
-	$resolved = ps_pen_paper_resolve_character_state( $scope, $character, false );
-	if ( is_wp_error( $resolved ) ) { return $resolved; }
-	if ( ! $resolved['active'] || null !== $raw['pending'] ) {
-		return ps_pen_paper_physics_conflict();
+	$resolved = null;
+	if ( $character ) {
+		$resolved = ps_pen_paper_resolve_character_state( $scope, $character, false );
+		if ( is_wp_error( $resolved ) ) { return $resolved; }
+		if ( ! $resolved['active'] || null !== $raw['pending'] ) {
+			return ps_pen_paper_physics_conflict();
+		}
 	}
 	$program = array( 'version' => 2, 'name' => __( 'Spielereignis', 'ps-pen-paper' ),
 		'description' => __( 'Führt alle passenden globalen Physikregeln aus.', 'ps-pen-paper' ), 'steps' => array() );
@@ -762,7 +772,7 @@ function ps_pen_paper_execute_physics_game_event_locked( $scope, $universe, $cha
 	$facts = ps_pen_paper_physics_program_catalogue_facts( $source_keys, $sources );
 	if ( is_wp_error( $facts ) ) { return $facts; }
 	$state = array(); $bounds = array();
-	foreach ( $rules['fields'] as $field ) {
+	foreach ( $character ? $rules['fields'] : array() as $field ) {
 		if ( ! in_array( $field['type'], array( 'number', 'attribute', 'resource' ), true ) ||
 			! array_key_exists( $field['id'], $resolved['active']['values'] ) ) { continue; }
 		$value = $resolved['active']['values'][ $field['id'] ];
@@ -795,7 +805,7 @@ function ps_pen_paper_execute_physics_game_event_locked( $scope, $universe, $cha
 		$facts = array_merge( $facts, $time_facts );
 	}
 	$adventure_map = $context['adventure_map'] ?? null;
-	$runtime_context = ps_pen_paper_physics_context_snapshot( $scope, array( 'actor' => (int) $character->ID, 'target' => 0 ),
+	$runtime_context = ps_pen_paper_physics_context_snapshot( $scope, array( 'actor' => $character_id, 'target' => 0 ),
 		ps_pen_paper_physics_context_keys( $program, $relevant, $symbols ),
 		$adventure_map ? array( 'actor' => '', 'target' => $adventure_map['ref']['token_id'] ) : null, null,
 		$adventure_map['scene'] ?? null, $adventure_map['ref'] ?? null );
@@ -840,7 +850,7 @@ function ps_pen_paper_execute_physics_game_event_locked( $scope, $universe, $cha
 	if ( is_wp_error( $operations ) ) { return $operations; }
 	$catalogue_plan = ps_pen_paper_physics_plan_catalogue_effects( $universe, $source_index, $sources, $operations, true );
 	if ( is_wp_error( $catalogue_plan ) ) { return $catalogue_plan; }
-	$inventory_plan = ps_pen_paper_physics_plan_inventory_effects( $scope, array( 'actor' => (int) $character->ID, 'target' => 0 ),
+	$inventory_plan = ps_pen_paper_physics_plan_inventory_effects( $scope, array( 'actor' => $character_id, 'target' => 0 ),
 		$runtime_context, $operations, $context['resolving_item_use'] ?? null );
 	if ( is_wp_error( $inventory_plan ) ) { return $inventory_plan; }
 	$map_object_plan = null;
@@ -895,7 +905,7 @@ function ps_pen_paper_execute_physics_game_event_locked( $scope, $universe, $cha
 	$event_ids = array();
 	$effects = array( 'states' => $effect_states, 'steps' => $effect_steps );
 	$written = ps_pen_paper_write_physics_states_locked( $scope, $universe,
-		array( (int) $character->ID => $raw ), $effects, array( 'actor' => (int) $character->ID, 'target' => 0 ),
+		$character ? array( $character_id => $raw ) : array(), $effects, array( 'actor' => $character_id, 'target' => 0 ),
 		$shared_bases, $token, $event_ids );
 	if ( is_wp_error( $written ) ) { return $written; }
 	$written = ps_pen_paper_write_physics_catalogue_locked( (int) $universe->ID, $universe_rules, $catalogue_plan, $token, $event_ids );
@@ -929,7 +939,7 @@ function ps_pen_paper_execute_physics_game_event_locked( $scope, $universe, $cha
 	) );
 	if ( is_wp_error( $record ) ) { return $record; }
 	$event_ids[] = $record;
-	$outputs = ps_pen_paper_write_program_output_events_locked( $scope, $sequence, array( 'actor' => (int) $character->ID, 'target' => 0 ), $token, $event_ids );
+	$outputs = ps_pen_paper_write_program_output_events_locked( $scope, $sequence, array( 'actor' => $character_id, 'target' => 0 ), $token, $event_ids );
 	if ( is_wp_error( $outputs ) ) { return $outputs; }
 	return $physics;
 }

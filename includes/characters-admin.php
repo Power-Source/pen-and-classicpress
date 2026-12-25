@@ -36,6 +36,14 @@ function ps_pen_paper_render_character_snapshot( $snapshot, $rules, $campaign = 
 			<dd class="pspp-multiline"><?php
 				$value = $snapshot['values'][ $field['id'] ];
 				echo esc_html( is_array( $value ) ? $value['current'] . ' / ' . $value['maximum'] : $value );
+				if ( 'attribute' === $field['type'] && is_int( $value ) && 0 === $field['min'] &&
+					is_int( $field['max'] ) && $field['max'] > 0 && $field['max'] <= 10 && $value >= 0 && $value <= $field['max'] ) {
+					echo ' <span class="pspp-character-markers" aria-hidden="true">';
+					for ( $i = 0; $i < $field['max']; $i++ ) {
+						echo $i < $value ? '<span class="is-filled"></span>' : '<span></span>';
+					}
+					echo '</span>';
+				}
 			?></dd>
 			</div>
 		<?php endforeach; ?>

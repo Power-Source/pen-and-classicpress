@@ -314,7 +314,7 @@ prüfen, würfeln, Werte begrenzen oder Figurenwerte verändern. Ein
 Wenn-/Sonst-Baustein erlaubt unterschiedliche Abläufe für erfüllte und nicht
 erfüllte Bedingungen.
 
-Gespeicherte Regeln kannst du als Makro aufrufen. Makros werden beim Lauf
+Gespeicherte Physikregeln kannst du aus anderen Regeln aufrufen. Sie werden beim Lauf
 live aufgelöst und teilen ihre Laufzeitvariablen mit dem aufrufenden Ablauf.
 Fehlende oder zyklische Aufrufe werden verhindert. Die Variablen gelten nur
 während dieses Laufs.
@@ -328,11 +328,12 @@ Selektoren dienen. So kann eine Regel auf eine Eintragsgruppe oder auf einen
 bestimmten Eintrag beschränkt werden.
 
 Globale Regeln können bei passenden Spielereignissen automatisch mitlaufen.
-Derzeit sind Gegenstandsgebrauch und NPC-Reaktionen angebunden. Ein Auslöser
-kann Ereignis-Tags und Eintragsmerkmale prüfen; bei NPC-Reaktionen kann er
-außerdem Ergebnis und Erfolg berücksichtigen. Passende Regeln werden im
-Ereigniskontext der Aktion ausgeführt. Änderungen und V2-Belege gehören zur
-gleichen Transaktion wie die Aktion.
+Angebunden sind Gegenstandsgebrauch, NPC-Reaktionen, Spielaktionen am Tisch,
+Auswahlen in Erzählungen sowie Kartenhinweise und Gruppenmarkierungen. Ein
+Auslöser kann Ereignis-Tags und Eintragsmerkmale prüfen; bei NPC-Reaktionen
+kann er außerdem Ergebnis und Erfolg berücksichtigen. Passende Regeln werden
+im Ereigniskontext der Aktion ausgeführt. Änderungen und V2-Belege gehören
+zur gleichen Transaktion wie die Aktion.
 
 Für eine Wechselwirkung wählst du bei einer globalen Regel den Auslöser
 **Wertänderung** und einen Zahlenwert, ein Tag, eine Kategorie oder einen
@@ -474,9 +475,9 @@ festlegen. Die Nachricht wird derzeit als separates `physics_output`-Ereignis
 gespeichert. Text als integrierter Bestandteil des allgemeinen Regelresultats
 ist noch nicht umgesetzt.
 
-## Makros kombinieren
+## Physikregeln kombinieren
 
-Makros können andere gespeicherte Makros aufrufen. So lassen sich kleine
+Physikregeln können andere gespeicherte Physikregeln aufrufen. So lassen sich kleine
 Berechnungen und Abläufe wiederverwenden und schrittweise zu größeren
 Physikregeln zusammensetzen.
 

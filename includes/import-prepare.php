@@ -167,6 +167,11 @@ function ps_pen_paper_prepare_import_remap_scene_snapshot( &$snapshot, $scope_id
 		$snapshot['asset_id'] = $asset;
 	}
 	foreach ( $snapshot['tokens'] ?? array() as $index => $token ) {
+		if ( isset( $token['adventure_image'] ) ) {
+			$asset = ps_pen_paper_prepare_import_asset( $token['adventure_image']['asset_id'], $scope_id, $records, $id_map );
+			if ( is_wp_error( $asset ) ) { return $asset; }
+			$snapshot['tokens'][ $index ]['adventure_image']['asset_id'] = $asset;
+		}
 		if ( ! isset( $token['entity_id'] ) ) { continue; }
 		$type = 'player' === $token['type'] ? 'pspp_character' : 'pspp_npc';
 		$source = $token['entity_id'];
@@ -1094,6 +1099,11 @@ function ps_pen_paper_prepare_import_remap_value( $key, &$value, $record, $parse
 				if ( is_wp_error( $result ) ) { return $result; }
 				if ( isset( $value[ $slot ]['tokens'] ) ) {
 					foreach ( $value[ $slot ]['tokens'] as &$token ) {
+						if ( isset( $token['adventure_image'] ) ) {
+							$result = ps_pen_paper_prepare_import_asset_value( $token['adventure_image']['asset_id'], $record['parent_id'],
+								$records, $id_map, $options, $archive, $key . '.' . $slot . '.tokens.adventure_image.asset_id' );
+							if ( is_wp_error( $result ) ) { return $result; }
+						}
 						if ( $token['owner_id'] ) {
 							$user = ps_pen_paper_prepare_import_mapped_user( $token['owner_id'], $options );
 							if ( is_wp_error( $user ) ) { return $user; }

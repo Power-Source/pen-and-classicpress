@@ -143,12 +143,15 @@ werden nicht still überschrieben.
   durch Anklicken auf der Karte als Ziel einer Spielaktion auswählen. Ist das
   Ziel nicht mehr sichtbar, muss die Auswahl erneuert werden.
 - **Ping setzen** wählen und auf die Karte tippen. Der Hinweis trägt den
-  tatsächlichen Absender und läuft nach spätestens 15 Sekunden aus.
+  tatsächlichen Absender und läuft nach spätestens 15 Sekunden aus. Abgelaufene
+  Hinweise werden beim nächsten Kartenabruf bereinigt und nicht exportiert.
 
 Die aktuelle Karte wird auf sichtbaren Browserseiten alle fünf Sekunden
 aktualisiert. Bewegungen und Szenenwechsel erscheinen deshalb gegebenenfalls
 leicht verzögert. Positionen bleiben über Neuladen und Abmelden hinaus gespeichert.
 Eine Mitgliedschaftsänderung wird bei neuen Abrufen und Bewegungen geprüft.
+Ändern sich die aktive Szene oder deine Berechtigung vor einem Ping oder einer
+Markierung, wird die Aktion abgelehnt. Aktualisiere die Karte und versuche es erneut.
 
 Die Physik ordnet verknüpfte Spielfiguren und NPCs ihren Kartenpositionen zu,
 wenn sie als handelnde oder betroffene Figur gewählt sind. Ältere, nicht
@@ -210,6 +213,13 @@ bis 100, Komma als Dezimaltrenner erlaubt). Ungültige Zeilen werden abgelehnt.
 Hinweis gesetzt“ und „Karte: Gruppenmarkierung gesetzt“ aus. Universumsphysik-
 Regeln können darauf über dieselbe Engine reagieren. Bei Markierungen gilt der
 Name als Tag, sofern er ein gültiges Tag ist.
+Als handelnde Figur dient in einer Runde ausschließlich die aktive Figur der
+Person, die den Hinweis oder die Markierung setzt. Außerhalb einer Runde wird
+ihre eigene Figur verwendet. Gibt es keine eigene Figur oder ist die Zuordnung
+bei mehreren eigenen Figuren nicht eindeutig, können Regeln ohne Figurenbezug
+trotzdem laufen. Benötigt eine passende Regel eine handelnde Figur, wird die
+Aktion mit einer Fehlermeldung abgebrochen, statt eine Figur willkürlich
+auszuwählen oder die Figur einer anderen Person zu verändern.
 Stimmen die Charakterfelder der Kampagne nicht mit denen des verknüpften
 Universums überein, wird das Ereignis mit einem Physikkonflikt abgelehnt,
 statt die Regeln unbemerkt zu überspringen.

@@ -472,7 +472,7 @@ function ps_pen_paper_render_adventure_scene_image( $campaign, $scene, $actions 
 	echo '<div class="pspp-adventure-map" role="group" aria-label="' . esc_attr( $scene['title'] ) . '" style="' . esc_attr( $style ) . '"';
 	if ( $image_context ) {
 		echo ' data-adventure-images data-image-nonce="' . esc_attr( wp_create_nonce( 'wp_rest' ) ) . '" data-image-view="' .
-			esc_attr( $image_context['view'] ) . '" data-image-error="' . esc_attr__( 'Ein Objektbild konnte nicht geladen werden.', 'ps-pen-paper' ) . '"';
+			esc_attr( $image_context['view'] ) . '" data-image-error="' . esc_attr__( 'Ein Figurenbild konnte nicht geladen werden.', 'ps-pen-paper' ) . '"';
 	}
 	echo '>';
 	if ( $image ) { echo '<img class="pspp-adventure-map-image" src="' . esc_attr( $image ) . '" alt="">'; }
@@ -488,9 +488,10 @@ function ps_pen_paper_render_adventure_scene_image( $campaign, $scene, $actions 
 			( $token['x'] / 100 ) . '%;--pspp-token-y:' . ( $token['y'] / 100 ) . '%;--pspp-token-color:' . $token['color'] . ';';
 		$object = 'object' === $token['type'] && ! empty( $token['visible'] ) && ! empty( $token['object']['items'][ $token['id'] ] );
 		$graphic = '';
-		if ( $image_context && 'object' === $token['type'] && ! empty( $token['object']['items'][ $token['id'] ]['item']['asset_id'] ) ) {
+		if ( $image_context && ( ( 'object' === $token['type'] && ! empty( $token['object']['items'][ $token['id'] ]['item']['asset_id'] ) ) ||
+			( 'npc' === $token['type'] && ! empty( $token['adventure_image']['asset_id'] ) ) ) ) {
 			$url = rest_url( 'ps-pen-paper/v1/campaigns/' . (int) $campaign->ID . '/adventure/' . $image_context['kind'] . '/' .
-				(int) $image_context['record'] . '/scenes/' . (int) $image_context['scene'] . '/objects/' . $token['id'] . '/image' );
+				(int) $image_context['record'] . '/scenes/' . (int) $image_context['scene'] . '/tokens/' . $token['id'] . '/image' );
 			$graphic = '<img class="pspp-adventure-token-image" alt="" hidden data-adventure-image="' . esc_url( $url ) . '">';
 		}
 		if ( $object && $actions ) {

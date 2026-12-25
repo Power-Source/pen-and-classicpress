@@ -462,7 +462,7 @@ function ps_pen_paper_physics_context_snapshot( $scope, $participants, $keys, $m
 			! is_array( $map_tokens ) || $map_tokens['target'] !== $adventure_ref['token_id'] ) ) ) {
 		return ps_pen_paper_physics_conflict();
 	}
-	if ( ! $keys && ! isset( $action['item'] ) ) { return null; }
+	if ( ! $keys && ! isset( $action['item'] ) && null === $map_override ) { return null; }
 	$snapshot = array( 'keys' => $keys, 'actors' => array(), 'map' => null, 'tokens' => array( 'actor' => '', 'target' => '' ) );
 	$rules = ps_pen_paper_get_rules( $scope->ID );
 	$fields = array_column( $rules['fields'] ?? array(), null, 'id' );
@@ -500,7 +500,7 @@ function ps_pen_paper_physics_context_snapshot( $scope, $participants, $keys, $m
 			$snapshot['actors'][ $role ]['choices'][ $field_id ] = $value;
 		}
 	}
-	$uses_map = (bool) array_filter( $keys, static function ( $key ) { return false !== strpos( $key, ':map:' ); } );
+	$uses_map = null !== $map_override || (bool) array_filter( $keys, static function ( $key ) { return false !== strpos( $key, ':map:' ); } );
 	if ( $uses_map ) {
 		if ( null !== $map_override ) {
 			$snapshot['map'] = array_intersect_key( $map_override, array_flip( array( 'title', 'text', 'asset_id', 'width', 'height', 'grid', 'tokens' ) ) );
@@ -536,7 +536,7 @@ function ps_pen_paper_physics_context_snapshot( $scope, $participants, $keys, $m
 			$selected_ids = array_filter( $snapshot['tokens'] );
 			foreach ( $snapshot['map']['tokens'] as &$token ) {
 				if ( ! in_array( $token['id'], $selected_ids, true ) || 'object' !== $token['type'] ) { unset( $token['object'] ); }
-				unset( $token['entity_id'], $token['visible'] );
+				unset( $token['entity_id'], $token['visible'], $token['adventure_image'] );
 			}
 			unset( $token );
 		}

@@ -22,7 +22,10 @@ Als Universumsleitung unter **„Vorbereiten & verwalten“ → „Universen“ 
    Schaltflächen und Eingabefelder einschließlich der Suchfelder am Spieltisch
    und in den Katalogen können eigene Farben
    erhalten; die Trennlinie der Sitzung erscheint am Desktop. Außerdem kannst
-   du Schriftfamilie, Abstände und Ecken wählen.
+   du Schriftfamilie, Abstände und Ecken wählen. Unter **„Attributanzeige“**
+   kannst du zusätzlich Punkte neben den Zahlen einblenden. Dies gilt für
+   Attribute mit Minimum 0 und einem Maximum von 1 bis 10; andere Werte
+   bleiben unverändert als Zahlen sichtbar.
    Leere Farbfelder und „Standard“ übernehmen die jeweilige Grundgestaltung.
    Der Farbwähler startet dann mit der zugehörigen Grundfarbe; für die
    Spielfläche dient die Hintergrundfarbe als Ausgangspunkt, für den

@@ -181,6 +181,16 @@ $action_trigger = array( 'name' => 'Angriff', 'event' => 'game_action', 'tags' =
 check_runtime( ! is_wp_error( $action_event ) && ps_pen_paper_physics_program_event_valid( $action_event, $event_tags ) &&
 	true === ps_pen_paper_physics_trigger_matches_event( $action_trigger, $event_tags, $action_event ),
 	'A game action did not match its kind and tags in the shared trigger engine.' );
+$legacy_event_tags = array_intersect_key( $event_tags, array_flip( array( 'item_use', 'npc_decision', 'npc_success', 'npc_failure' ) ) );
+set_error_handler( static function ( $severity, $message, $file, $line ) { throw new ErrorException( $message, 0, $severity, $file, $line ); } );
+try {
+	check_runtime( ps_pen_paper_physics_program_event_valid( $action_event, $legacy_event_tags ) &&
+		true === ps_pen_paper_physics_trigger_matches_event( $action_trigger, $legacy_event_tags, $action_event ),
+		'An action with a legacy event-tag snapshot lost its explicit action tags.' );
+	$missing_default_tag = $action_trigger; $missing_default_tag['tags'] = array( 'Aktion' );
+	check_runtime( false === ps_pen_paper_physics_trigger_matches_event( $missing_default_tag, $legacy_event_tags, $action_event ),
+		'An event tag absent from the legacy snapshot was silently invented.' );
+} finally { restore_error_handler(); }
 $action_trigger_id = '00000000-0000-4000-8000-000000000030';
 $action_rule_id = '00000000-0000-4000-8000-000000000031';
 $action_program = array( 'version' => 2, 'name' => 'Aktionswert', 'description' => 'Liest die Aktionsart.', 'steps' => array(
@@ -193,6 +203,12 @@ $selected_action_rules = ps_pen_paper_physics_program_event_selection( $action_p
 	array( $action_trigger_id => $action_trigger ), $event_tags, $action_event );
 check_runtime( is_array( $selected_action_rules ) && isset( $selected_action_rules[ $action_rule_id ] ),
 	'A matching global action rule was not selected.' );
+$legacy_action_sequence = ps_pen_paper_physics_program_event_preview( $action_program, array( $action_rule_id => $action_rule ),
+	array( $action_trigger_id => $action_trigger ), $legacy_event_tags, $action_event, array(), array(), array(), null, null, null, array( 'sum' ) );
+check_runtime( ! is_wp_error( $legacy_action_sequence ) && 1 === count( $legacy_action_sequence['global_runs'] ) &&
+	$legacy_action_sequence === ps_pen_paper_physics_program_event_replay( $action_program, array( $action_rule_id => $action_rule ),
+		array( $action_trigger_id => $action_trigger ), $legacy_event_tags, $action_event, array(), array(), array(), null,
+		$legacy_action_sequence, null, array( 'sum' ) ), 'A legacy event-tag snapshot did not select and replay its action rule.' );
 $action_sequence = ps_pen_paper_physics_program_event_preview( $action_program, array(), array(), $event_tags, $action_event,
 	array(), array(), array(), null, null, null, array( 'sum' ) );
 check_runtime( ! is_wp_error( $action_sequence ) && 'attack' === $action_sequence['result']['value'] &&

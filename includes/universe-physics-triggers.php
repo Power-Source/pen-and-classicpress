@@ -200,7 +200,7 @@ function ps_pen_paper_physics_trigger_matches_event( $trigger, $event_tags, $eve
 		}
 		if ( array_diff( $trigger['categories'], $event['categories'] ) ) { return false; }
 	}
-	$context_tags = $event_tags[ $event['event'] ];
+	$context_tags = $event_tags[ $event['event'] ] ?? array();
 	if ( 'npc_decision' === $event['event'] ) {
 		$context_tags = array_merge( $context_tags, $event_tags[ $event['success'] ? 'npc_success' : 'npc_failure' ] );
 	}

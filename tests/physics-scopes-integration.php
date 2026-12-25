@@ -244,6 +244,14 @@ try {
 	$reference = $ok( ps_pen_paper_campaign_physics_reference( $round ), 'Read GM rule reference' );
 	$check( 'campaign' === $reference['scopes'][ $campaign_saved['id'] ] && 'round' === $reference['scopes'][ $saved['id'] ],
 		'Rule reference lost rule provenance.' );
+	$manual_trigger = 'b2000001-0000-4000-8000-000000000001';
+	ob_start();
+	ps_pen_paper_render_physics_reference_steps( array( array( 'type' => 'global', 'trigger' => $manual_trigger,
+		'enabled' => true, 'priority' => 'before' ) ), $reference, array() );
+	$manual_reference = ob_get_clean();
+	$check( false !== strpos( $manual_reference, 'Physikregel manuell ausführen' ) &&
+		false === strpos( $manual_reference, 'Makro manuell ausführen' ),
+		'The rule reference exposed the legacy internal trigger label.' );
 	ob_start(); ps_pen_paper_render_physics_rulebook( $round ); $handbook = ob_get_clean();
 	$check( false !== strpos( $handbook, 'Sprung über den Graben' ) && false !== strpos( $handbook, 'Handelnde Figur' ) &&
 		false !== strpos( $handbook, 'pspp-physics-rule-' . $campaign_saved['id'] ), 'Rule reference omitted effects or navigable macro references.' );

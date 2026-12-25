@@ -89,6 +89,9 @@
 .pspp-character-tab-nav a { display: inline-flex; align-items: center; min-height: 44px; padding-inline: 1rem; border: 1px solid var(--pspp-border, #64748b); border-radius: .4rem; color: var(--pspp-text, inherit); text-decoration: none; }
 .pspp-character-tab-nav [aria-selected="true"], .pspp-character-tab-nav [aria-current="page"] { background: var(--pspp-primary); color: var(--pspp-primary-text); }
 .pspp-character-section-heading { display: flex; align-items: center; gap: .5rem; }
+.pspp-character-markers { display: var(--pspp-design-markers, none); flex-wrap: wrap; gap: .2em; vertical-align: middle; }
+.pspp-character-markers > span { width: .65em; height: .65em; box-sizing: border-box; border: 1px solid currentColor; border-radius: 50%; }
+.pspp-character-markers > .is-filled { background: currentColor; }
 :is(.pspp-game, .pspp-admin) .pspp-character-section-heading h3 { margin: 0; }
 .pspp-table-character .pspp-character-overview-values { margin-block: 1rem; }
 .pspp-table-character .pspp-character-overview-values > h4 + h4,
@@ -101,7 +104,7 @@
 .pspp-table-character .pspp-character-tab-nav { gap: .25rem; margin-block: .5rem; border-bottom: 1px solid var(--pspp-border); }
 .pspp-table-character .pspp-character-tab-nav a { min-height: 36px; padding-inline: .75rem; border-radius: .3rem .3rem 0 0; }
 .pspp-table-character .pspp-character-loadout {
-	grid-template-columns: minmax(3.2rem, 4rem) minmax(0, 1fr) minmax(3.2rem, 4rem);
+	grid-template-columns: minmax(3.2rem, 5rem) minmax(min(6rem, 35%), 1fr) minmax(3.2rem, 5rem);
 	max-width: none;
 	margin: .5rem 0;
 	padding: .5rem;

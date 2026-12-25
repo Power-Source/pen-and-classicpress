@@ -33,7 +33,7 @@ function check_style( $condition, $message ) {
 	if ( ! $condition ) { throw new RuntimeException( $message ); }
 }
 ps_pen_paper_register_game_style();
-check_style( '0.30.27' === $GLOBALS['registered_style'][3] &&
+check_style( '0.30.28' === $GLOBALS['registered_style'][3] &&
 	9 === $GLOBALS['hooks'][0][2] && 9 === $GLOBALS['hooks'][1][2], 'Shared stylesheet version registered before enqueue paths.' );
 $colors = ps_pen_paper_style_defaults();
 $GLOBALS['styles'] = array( 1 => array( 'revision' => 1, 'colors' => $colors ) );
@@ -64,6 +64,7 @@ $appearance['field_border'] = '#6789ab';
 $appearance['radius'] = 'rounded';
 $appearance['density'] = 'compact';
 $appearance['font'] = 'serif';
+$appearance['markers'] = 'dots';
 $designed = ps_pen_paper_save_style( 4, $colors, '0', '', '16', $appearance );
 check_style( ! is_wp_error( $designed ) && $appearance === ps_pen_paper_get_style( 4 )['appearance'], 'Appearance saved and loaded.' );
 check_style( $appearance === ps_pen_paper_save_style( 4, $colors, '1' )['appearance'], 'Omitted appearance preserved.' );
@@ -82,7 +83,20 @@ check_style( false !== strpos( $variables, '--pspp-design-chrome:#102030' ) &&
 	false !== strpos( $variables, '--pspp-design-control-border:#56789a' ) &&
 	false !== strpos( $variables, '--pspp-design-field-border:#6789ab' ) &&
 	false !== strpos( $variables, '--pspp-design-field:#fefefe' ) &&
-	false !== strpos( $variables, '--pspp-design-radius:16px' ), 'Appearance variables rendered.' );
+	false !== strpos( $variables, '--pspp-design-radius:16px' ) &&
+	false !== strpos( $variables, '--pspp-design-markers:inline-flex' ), 'Appearance variables rendered.' );
+$old_markers = $appearance;
+unset( $old_markers['markers'] );
+$GLOBALS['styles'][10] = array( 'revision' => 1, 'colors' => $colors, 'appearance' => $old_markers );
+check_style( ps_pen_paper_valid_style_appearance( $old_markers ) &&
+	'default' === ps_pen_paper_get_style( 10 )['appearance']['markers'], 'Older designs retain numeric-only attributes.' );
+$GLOBALS['styles'][11] = array( 'revision' => 1, 'colors' => $colors, 'appearance' => $appearance );
+$merged_markers = ps_pen_paper_save_style( 11, $colors, '1', null, null, $old_markers );
+check_style( ! is_wp_error( $merged_markers ) && 'dots' === $merged_markers['appearance']['markers'],
+	'An older editor preserves the selected attribute display.' );
+$bad_markers = $appearance;
+$bad_markers['markers'] = 'unknown';
+check_style( ! ps_pen_paper_valid_style_appearance( $bad_markers ), 'Unknown attribute display rejected.' );
 $old_appearance = $appearance;
 unset( $old_appearance['group'], $old_appearance['group_text'], $old_appearance['session'], $old_appearance['session_text'],
 	$old_appearance['control'], $old_appearance['control_text'], $old_appearance['field'], $old_appearance['field_text'],

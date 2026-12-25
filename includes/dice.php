@@ -291,7 +291,7 @@ function ps_pen_paper_get_roll( $campaign, $roll_id, $player_view = false ) {
 			if ( ! is_string( $id ) || ! is_int( $bonus ) || abs( $bonus ) > 30000000 ) { return new WP_Error( 'invalid_roll', __( 'Die gespeicherten Ausrüstungsboni des Wurfs sind beschädigt.', 'ps-pen-paper' ) ); }
 		}
 	}
-	if ( ( $player_view || ! ps_pen_paper_can_manage_campaign( $campaign ) ) && 'group' !== $event['visibility'] && ! $is_private_reader ) {
+	if ( 'group' !== $event['visibility'] && ( $player_view || ! ps_pen_paper_can_manage_campaign( $campaign ) ) && ! $is_private_reader ) {
 		return $error;
 	}
 	$event['id'] = $post->ID;

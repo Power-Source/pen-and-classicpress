@@ -34,6 +34,12 @@ $image_call = static function ( $campaign_id, $token, $key, $view = 'overview' )
 	$request->set_param( 'key', $key );
 	return rest_do_request( $request );
 };
+$adventure_image_call = static function ( $campaign_id, $kind, $record, $scene, $token, $route = 'tokens' ) {
+	$request = new WP_REST_Request( 'GET', '/ps-pen-paper/v1/campaigns/' . $campaign_id . '/adventure/' .
+		$kind . '/' . $record . '/scenes/' . $scene . '/' . $route . '/' . $token . '/image' );
+	$request->set_header( 'X-PSPP-View', 'overview' );
+	return rest_do_request( $request );
+};
 $original_user = get_current_user_id(); $users = array(); $parents = array(); $path = '';
 try {
 	foreach ( array( 'gm', 'player' ) as $role ) {
@@ -86,13 +92,218 @@ try {
 	$view = ps_pen_paper_map_state( $campaign )['scene'];
 	$base = array( 'scene_id' => $scene_id, 'publication' => $view['publication'], 'revision' => $view['revision'], 'x' => 2500, 'y' => 2500 );
 
+	$narration_trigger = null;
+	foreach ( ps_pen_paper_physics_trigger_defaults() as $id => $trigger ) {
+		if ( 'narration_choice' === $trigger['event'] ) { $narration_trigger = $id; break; }
+	}
+	$check( is_string( $narration_trigger ), 'The narration trigger is unavailable.' );
+	$message_program = array( 'version' => 2, 'name' => 'Figurenlose Nachricht', 'description' => 'Meldet ein Kartenereignis.',
+		'steps' => array(
+			array( 'type' => 'global', 'enabled' => true, 'trigger' => $narration_trigger, 'priority' => 'before' ),
+			array( 'type' => 'message', 'text' => 'Die Szene antwortet.', 'visibility' => 'group' ),
+		) );
+	$ok( ps_pen_paper_save_universe_physics_program( $world_id, '', $message_program, $revision() ), 'Save actorless message rule' );
+	$record_ids = static function () use ( $campaign_id ) {
+		return get_posts( array( 'post_type' => 'pspp_event', 'post_status' => 'private', 'post_parent' => $campaign_id,
+			'posts_per_page' => -1, 'fields' => 'ids' ) );
+	};
+	global $wpdb;
+	$actor_appeared = false;
+	$add_actor_during_lock = static function ( $query ) use ( &$actor_appeared, $campaign_id, $character_id, $users, $wpdb ) {
+		if ( ! $actor_appeared && $query === $wpdb->prepare( "SELECT ID FROM $wpdb->posts WHERE ID = %d FOR UPDATE", $campaign_id ) ) {
+			$actor_appeared = true;
+			$wpdb->update( $wpdb->posts, array( 'post_author' => $users['gm'] ), array( 'ID' => $character_id ), array( '%d' ), array( '%d' ) );
+		}
+		return $query;
+	};
+	$written_stale_actorless = false;
+	add_filter( 'query', $add_actor_during_lock );
+	try {
+		$stale_actorless = ps_pen_paper_apply_table_event( $campaign, 'narration_choice', array(),
+			static function () use ( &$written_stale_actorless ) { $written_stale_actorless = true; return 0; } );
+	} finally { remove_filter( 'query', $add_actor_during_lock ); }
+	$check( $actor_appeared && is_wp_error( $stale_actorless ) && ! $written_stale_actorless &&
+		$users['player'] === (int) ps_pen_paper_record_post( $character_id )->post_author,
+		'An actorless event ignored a newly available character or failed to roll back.' );
+	$before_actorless = $record_ids();
+	$written_actorless = false;
+	$actorless_result = ps_pen_paper_apply_table_event( $campaign, 'narration_choice', array(),
+		static function () use ( &$written_actorless ) { $written_actorless = true; return 0; } );
+	$check( true === $actorless_result && $written_actorless, 'A message-only rule could not run without a character: ' .
+		( is_wp_error( $actorless_result ) ? $actorless_result->get_error_code() . ': ' . $actorless_result->get_error_message() : wp_json_encode( $actorless_result ) ) );
+	$new_actorless_records = array_diff( $record_ids(), $before_actorless );
+	$actorless_receipts = array(); $actorless_outputs = array();
+	foreach ( $new_actorless_records as $id ) {
+		$event = get_post_meta( $id, '_pspp_event', true );
+		if ( 'physics_executed' === ( $event['kind'] ?? '' ) ) { $actorless_receipts[] = $event; }
+		if ( 'physics_output' === ( $event['kind'] ?? '' ) ) { $actorless_outputs[] = $event; }
+	}
+	$check( 1 === count( $actorless_receipts ) && array() === $actorless_receipts[0]['physics']['bounds'] &&
+		1 === count( $actorless_outputs ) && ps_pen_paper_valid_physics_execution_event( $actorless_receipts[0] ),
+		'An actorless rule borrowed a character or failed to save its valid receipt and message.' );
+	$private_program = $message_program; $private_program['name'] = 'Figurenlose Privatnachricht';
+	$private_program['steps'][1]['visibility'] = 'actor';
+	$private_program_id = $ok( ps_pen_paper_save_universe_physics_program( $world_id, '', $private_program, $revision() ), 'Save actor-only message rule' );
+	$before_missing_recipient = $record_ids(); $written_missing_recipient = false;
+	$missing_recipient = ps_pen_paper_apply_table_event( $campaign, 'narration_choice', array(),
+		static function () use ( &$written_missing_recipient ) { $written_missing_recipient = true; return 0; } );
+	$check( is_wp_error( $missing_recipient ) && 'physics_output_recipient_missing' === $missing_recipient->get_error_code() &&
+		false !== strpos( $missing_recipient->get_error_message(), 'keine eindeutige eigene Figur' ) &&
+		! $written_missing_recipient && $before_missing_recipient === $record_ids(),
+		'An actor-only message without a character was sent or left a partial receipt.' );
+	$private_program['steps'][0]['enabled'] = false;
+	$ok( ps_pen_paper_save_universe_physics_program( $world_id, $private_program_id, $private_program, $revision() ),
+		'Disable actor-only message rule' );
+
+	$without_actor = $call( $campaign_id, array_merge( $base, array( 'operation' => 'ping' ) ) );
+	$check( 200 !== $without_actor->get_status() && 2 === $value() &&
+		false !== strpos( $without_actor->get_data()['message'] ?? '', 'keine eindeutige eigene Figur' ),
+		'A GM without a character applied a map rule to another participant.' );
+	wp_set_current_user( $users['player'] );
+	$actor_changed = false;
+	$change_actor_owner = static function ( $query ) use ( &$actor_changed, $character_id, $users, $wpdb ) {
+		if ( ! $actor_changed && $query === $wpdb->prepare( "SELECT ID FROM $wpdb->posts WHERE ID = %d FOR UPDATE", $character_id ) ) {
+			$actor_changed = true;
+			wp_update_post( array( 'ID' => $character_id, 'post_author' => $users['gm'] ) );
+		}
+		return $query;
+	};
+	add_filter( 'query', $change_actor_owner );
+	try { $stale_actor = $call( $campaign_id, array_merge( $base, array( 'operation' => 'ping' ) ) ); }
+	finally { remove_filter( 'query', $change_actor_owner ); }
+	$check( $actor_changed && 200 !== $stale_actor->get_status() && 2 === $value() &&
+		$users['player'] === (int) ps_pen_paper_record_post( $character_id )->post_author,
+		'A changed actor was used or the failed action did not roll back.' );
+	$with_stale_selection = static function ( $input ) use ( $campaign, $campaign_id, $call, $check, $wpdb ) {
+		$selection = ps_pen_paper_map_selection( $campaign );
+		$changed = false;
+		$change_selection = static function ( $query ) use ( &$changed, $campaign_id, $selection, $wpdb ) {
+			if ( ! $changed && $query === $wpdb->prepare( 'SELECT GET_LOCK(%s,%d)', ps_pen_paper_scope_lock_name( $campaign_id ), 0 ) ) {
+				$changed = true;
+				update_post_meta( $campaign_id, '_pspp_scene_selection', array(
+					'revision' => $selection['revision'] + 1, 'scene_id' => 0, 'name' => 'Rundeneinleitung',
+				) );
+			}
+			return $query;
+		};
+		add_filter( 'query', $change_selection );
+		try { $response = $call( $campaign_id, $input ); }
+		finally {
+			remove_filter( 'query', $change_selection );
+			if ( $changed ) { update_post_meta( $campaign_id, '_pspp_scene_selection', $selection ); }
+		}
+		$check( $changed, 'The map selection race was not exercised.' );
+		return $response;
+	};
+	$before_stale_ping = $record_ids();
+	$stale_ping = $with_stale_selection( array_merge( $base, array( 'operation' => 'ping' ) ) );
+	$check( 409 === $stale_ping->get_status() && 2 === $value() && $before_stale_ping === $record_ids() &&
+		null === ps_pen_paper_get_map_ping( $campaign_id ),
+		'A ping on an inactive scene changed physics or left a visible ping.' );
+	$membership_removed = false;
+	$remove_membership = static function ( $query ) use ( &$membership_removed, $campaign_id, $users, $wpdb ) {
+		if ( ! $membership_removed && $query === $wpdb->prepare( 'SELECT GET_LOCK(%s,%d)', ps_pen_paper_scope_lock_name( $campaign_id ), 0 ) ) {
+			$membership_removed = true;
+			delete_post_meta( $campaign_id, '_pspp_player', (string) $users['player'] );
+		}
+		return $query;
+	};
+	add_filter( 'query', $remove_membership );
+	try { $revoked_ping = $call( $campaign_id, array_merge( $base, array( 'operation' => 'ping' ) ) ); }
+	finally {
+		remove_filter( 'query', $remove_membership );
+		if ( $membership_removed ) { add_post_meta( $campaign_id, '_pspp_player', (string) $users['player'] ); }
+	}
+	$check( $membership_removed && 403 === $revoked_ping->get_status() && 2 === $value() &&
+		$before_stale_ping === $record_ids() && null === ps_pen_paper_get_map_ping( $campaign_id ),
+		'A ping after membership revocation changed physics or left a visible ping.' );
 	$ping = $call( $campaign_id, array_merge( $base, array( 'operation' => 'ping' ) ) );
 	$check( 200 === $ping->get_status(), 'Ping failed: ' . wp_json_encode( $ping->get_data() ) );
 	$check( 3 === $value(), 'A saved rule did not react to a real map ping (value ' . $value() . ').' );
+	$saved_ping = $ok( ps_pen_paper_get_map_ping( $campaign_id ), 'Read committed map ping' );
+	$check( is_array( $saved_ping ), 'The committed map ping is missing.' );
+	$before_failed_ping = $record_ids();
+	$ping_meta_id = (int) $wpdb->get_var( $wpdb->prepare(
+		"SELECT meta_id FROM $wpdb->postmeta WHERE post_id=%d AND meta_key=%s", $campaign_id, '_pspp_map_ping'
+	) );
+	$save_failed = false;
+	$fail_ping_save = static function ( $query ) use ( &$save_failed, $ping_meta_id, $wpdb ) {
+		if ( ! $save_failed && 0 === strpos( $query, "UPDATE `$wpdb->postmeta` SET `meta_value`" ) &&
+			( false !== strpos( $query, "`meta_id` = '$ping_meta_id'" ) || false !== strpos( $query, "`meta_id` = $ping_meta_id" ) ) ) {
+			$save_failed = true;
+			return "UPDATE `$wpdb->postmeta` SET `pspp_missing_fixture_column`=1 WHERE `meta_id`=$ping_meta_id";
+		}
+		return $query;
+	};
+	$suppressed = $wpdb->suppress_errors( true );
+	add_filter( 'query', $fail_ping_save );
+	try { $save_failure = $call( $campaign_id, array_merge( $base, array( 'operation' => 'ping' ) ) ); }
+	finally {
+		remove_filter( 'query', $fail_ping_save );
+		$wpdb->suppress_errors( $suppressed );
+	}
+	$check( $save_failed && 200 !== $save_failure->get_status() && 3 === $value() &&
+		$before_failed_ping === $record_ids() && $saved_ping === ps_pen_paper_get_map_ping( $campaign_id ),
+		'A failed ping write kept physics effects, receipts or a changed ping.' );
+	$replacement_ping = $saved_ping; $replacement_ping['id'] = wp_generate_uuid4();
+	$host = DB_HOST; $port = null; $socket = null; $ipv6 = false;
+	$host_parts = $wpdb->parse_db_host( DB_HOST );
+	if ( $host_parts ) { list( $host, $port, $socket, $ipv6 ) = $host_parts; }
+	if ( $ipv6 && extension_loaded( 'mysqlnd' ) ) { $host = '[' . $host . ']'; }
+	$reader = mysqli_init();
+	$check( mysqli_real_connect( $reader, $host, DB_USER, DB_PASSWORD, DB_NAME, $port, $socket ) &&
+		mysqli_query( $reader, 'SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED' ), 'Could not open the independent ping reader.' );
+	$previous_external_cache = wp_using_ext_object_cache();
+	wp_using_ext_object_cache( true );
+	try {
+		wp_cache_set( $campaign_id, array( '_pspp_map_ping' => array( 'outdated cache' ) ), 'post_meta' );
+		$check( $saved_ping === ps_pen_paper_get_map_ping( $campaign_id ), 'The map ping used stale persistent metadata cache.' );
+		wp_cache_delete( $campaign_id, 'post_meta' );
+		$failed_ping = ps_pen_paper_apply_table_event( $campaign, 'map_ping', array(),
+			static function () use ( $campaign_id, $replacement_ping, $saved_ping, $reader, $wpdb, $check ) {
+				$written = ps_pen_paper_write_map_ping_locked( $campaign_id, $replacement_ping );
+				if ( is_wp_error( $written ) ) { return $written; }
+				$query = mysqli_prepare( $reader, "SELECT meta_value FROM $wpdb->postmeta WHERE post_id=? AND meta_key=?" );
+				$key = '_pspp_map_ping';
+				$check( $query && mysqli_stmt_bind_param( $query, 'is', $campaign_id, $key ) && mysqli_stmt_execute( $query ) &&
+					mysqli_stmt_bind_result( $query, $value ) && mysqli_stmt_fetch( $query ) &&
+					$saved_ping === maybe_unserialize( $value ), 'Another connection observed an uncommitted ping.' );
+				mysqli_stmt_close( $query );
+				return new WP_Error( 'fixture_failure', 'Force rollback after writing the ping.' );
+			}, 0, 0, true );
+	} finally {
+		wp_using_ext_object_cache( $previous_external_cache );
+		wp_cache_delete( $campaign_id, 'post_meta' );
+		mysqli_close( $reader );
+	}
+	$check( is_wp_error( $failed_ping ) && 'fixture_failure' === $failed_ping->get_error_code() &&
+		3 === $value() && $before_failed_ping === $record_ids() && $saved_ping === ps_pen_paper_get_map_ping( $campaign_id ),
+		'A rolled-back physics event exposed its new ping or kept a partial effect.' );
+	$expired_ping = $saved_ping; $expired_ping['created'] = time() - 16;
+	$ok( ps_pen_paper_atomic_event( $campaign_id, static function () use ( $campaign_id, $expired_ping ) {
+		return ps_pen_paper_write_map_ping_locked( $campaign_id, $expired_ping );
+	} ), 'Write expired ping fixture' );
+	$check( null === ps_pen_paper_get_map_ping( $campaign_id ) &&
+		array() === $wpdb->get_col( $wpdb->prepare( "SELECT meta_id FROM $wpdb->postmeta WHERE post_id=%d AND meta_key=%s", $campaign_id, '_pspp_map_ping' ) ),
+		'An expired ping remained visible or was not cleaned up.' );
 
+	wp_set_current_user( $users['gm'] );
+	$without_actor_marker = $call( $campaign_id, array_merge( $base, array( 'operation' => 'marker_add', 'label' => 'Gruppe Nord', 'color' => '#5aa9e6', 'size' => 10 ) ) );
+	$check( 200 !== $without_actor_marker->get_status() && 3 === $value(),
+		'A GM marker changed another participant without selecting their character.' );
+	$gm_character_id = $ok( ps_pen_paper_save_character( $campaign_id, 0, $users['gm'], array( 'name' => 'Leitungsfigur', 'values' => array( $field => '2' ) ), '0', '1' ), 'Create GM character' );
+	if ( ps_pen_paper_character_state( $campaign, get_post( $gm_character_id ) )['pending'] ?? null ) {
+		$ok( ps_pen_paper_review_character( $campaign_id, $gm_character_id, 'approve', '1' ), 'Approve GM character' );
+	}
+	$before_stale_marker = $record_ids();
+	$stale_marker = $with_stale_selection( array_merge( $base, array( 'operation' => 'marker_add', 'label' => 'Gruppe Nord', 'color' => '#5aa9e6', 'size' => 10 ) ) );
+	$check( 409 === $stale_marker->get_status() && 2 === ps_pen_paper_raw_character_state( $gm_character_id )['active']['values'][ $field ] &&
+		$before_stale_marker === $record_ids() && array() === ps_pen_paper_get_scene( $campaign, $scene_id )['published']['markers'],
+		'A marker on an inactive scene changed physics or the scene.' );
 	$marker = $call( $campaign_id, array_merge( $base, array( 'operation' => 'marker_add', 'label' => 'Gruppe Nord', 'color' => '#5aa9e6', 'size' => 10 ) ) );
 	$check( 200 === $marker->get_status(), 'Marker failed: ' . wp_json_encode( $marker->get_data() ) );
-	$check( 8 === $value(), 'A saved rule did not react to a real group marker (value ' . $value() . ').' );
+	$check( 3 === $value() && 7 === ps_pen_paper_raw_character_state( $gm_character_id )['active']['values'][ $field ],
+		'A group marker changed the wrong character or ignored its actor.' );
 
 	$npc_id = $ok( ps_pen_paper_save_npc( $campaign, 0, array( 'kind' => 'enemy', 'name' => 'Verborgene Wache',
 		'description' => '', 'secret' => 'GEHEIME WACHE', 'properties' => '', 'values' => 'Kraft | 9',
@@ -152,12 +363,42 @@ try {
 		'threshold' => '0', 'success_scene' => '0', 'failure_scene' => '0', 'reaction' => $reaction_input );
 	$ok( ps_pen_paper_save_adventure_edge( $campaign, $adventure_id, $edge_input, '1' ), 'Save NPC adventure decision' );
 	$ok( ps_pen_paper_publish_adventure( $campaign, $adventure_id, '2', 'confirmed' ), 'Publish NPC adventure' );
-	$edge_id = ps_pen_paper_get_adventure( $campaign, $adventure_id )['published']['edges'][0]['id'];
+	$adventure_publication = ps_pen_paper_get_adventure( $campaign, $adventure_id )['published'];
+	$edge_id = $adventure_publication['edges'][0]['id'];
+	$npc_asset = get_post_meta( $npc_id, '_pspp_npc', true )['npc']['asset_id'];
+	$check( $npc_asset > 0 && $npc_asset === $adventure_publication['scenes'][ $scene_id ]['tokens'][1]['adventure_image']['asset_id'] &&
+		in_array( $npc_asset, ps_pen_paper_export_asset_ids( $adventure_publication ), true ),
+		'The adventure did not freeze and export the NPC image reference.' );
+	$legacy_publication = $adventure_publication;
+	unset( $legacy_publication['scenes'][ $scene_id ]['tokens'][1]['adventure_image'] );
+	$check( ps_pen_paper_valid_adventure_publication( $legacy_publication ), 'An older adventure without NPC images was rejected.' );
 	$group_id = $ok( ps_pen_paper_write_adventure_group( $campaign, 0, '0', 'create',
 		array( 'title' => 'Map-aware NPC group', 'rule' => 'any', 'adventure_id' => $adventure_id, 'adventure_revision' => '3' ) ), 'Create NPC group' );
 	wp_set_current_user( $users['player'] );
 	$run_id = $ok( ps_pen_paper_start_adventure_run( $campaign, $adventure_id, $character_id, '3',
 		(string) ps_pen_paper_raw_character_state( $character_id )['revision'] ), 'Start NPC adventure' );
+	$run_before_image = get_post_meta( $run_id, '_pspp_adventure_run', true );
+	$check( 403 === $adventure_image_call( $campaign_id, 'run', $run_id, $scene_id, $npc_token['id'] )->get_status(),
+		'A hidden NPC image was released in a solo adventure.' );
+	$visible_run = $run_before_image; $visible_run['snapshot']['scenes'][ $scene_id ]['tokens'][1]['visible'] = true;
+	$npc_before_image = get_post_meta( $npc_id, '_pspp_npc', true );
+	$npc_changed = $npc_before_image; $npc_changed['npc']['asset_id'] = 0;
+	$check( update_post_meta( $run_id, '_pspp_adventure_run', $visible_run ) &&
+		update_post_meta( $npc_id, '_pspp_npc', $npc_changed ), 'Could not prepare image snapshot test.' );
+	try {
+		$run_image = $adventure_image_call( $campaign_id, 'run', $run_id, $scene_id, $npc_token['id'] );
+		$check( 200 === $run_image->get_status() && 0 === strpos( $run_image->get_data()['image'], 'data:image/png;base64,' ),
+			'A solo adventure used the changed live NPC instead of its frozen image.' );
+		$check( 403 === $adventure_image_call( $campaign_id, 'run', $run_id, $scene_id, $npc_token['id'], 'objects' )->get_status(),
+			'The legacy object image route accepted an NPC.' );
+		ob_start(); ps_pen_paper_render_adventure_scene_image( $campaign, $visible_run['snapshot']['scenes'][ $scene_id ], null,
+			array( 'kind' => 'run', 'record' => $run_id, 'scene' => $scene_id, 'view' => 'overview' ) ); $npc_map_html = ob_get_clean();
+		$check( 1 === substr_count( $npc_map_html, '<img class="pspp-adventure-token-image" alt="" hidden data-adventure-image="' ),
+			'The NPC image was missing or embedded in the adventure page.' );
+	} finally {
+		update_post_meta( $npc_id, '_pspp_npc', $npc_before_image );
+		update_post_meta( $run_id, '_pspp_adventure_run', $run_before_image );
+	}
 	$ok( ps_pen_paper_advance_adventure_run( $campaign, $run_id, $edge_id, '1' ), 'Advance map-aware NPC adventure' );
 	$run = get_post_meta( $run_id, '_pspp_adventure_run', true );
 	$reaction_physics = $run['history'][0]['reaction']['physics'];
@@ -175,6 +416,15 @@ try {
 		return ps_pen_paper_write_adventure_group( $campaign, $group_id, (string) $group['revision'], $operation, $input );
 	};
 	$ok( $group_action( 'join', array( 'character_id' => $character_id ) ), 'Join NPC group' );
+	$group_before_image = get_post_meta( $group_id, '_pspp_adventure_group', true );
+	$check( 403 === $adventure_image_call( $campaign_id, 'group', $group_id, $scene_id, $npc_token['id'] )->get_status(),
+		'A hidden NPC image was released in a group adventure.' );
+	$visible_group = $group_before_image; $visible_group['snapshot']['scenes'][ $scene_id ]['tokens'][1]['visible'] = true;
+	$check( update_post_meta( $group_id, '_pspp_adventure_group', $visible_group ), 'Could not prepare group image test.' );
+	try {
+		$check( 200 === $adventure_image_call( $campaign_id, 'group', $group_id, $scene_id, $npc_token['id'] )->get_status(),
+			'A group member could not load the frozen visible NPC image.' );
+	} finally { update_post_meta( $group_id, '_pspp_adventure_group', $group_before_image ); }
 	$ok( $group_action( 'propose', array( 'character_id' => $character_id, 'edge_id' => $edge_id ) ), 'Propose NPC group decision' );
 	$ok( $group_action( 'execute' ), 'Execute map-aware NPC group decision' );
 	$group = get_post_meta( $group_id, '_pspp_adventure_group', true );
@@ -239,7 +489,13 @@ try {
 	$records = array(
 		$character_id => array( 'id' => $character_id, 'type' => 'pspp_character', 'parent_id' => $campaign_id, 'status' => 'private' ),
 		$npc_id => array( 'id' => $npc_id, 'type' => 'pspp_npc', 'parent_id' => $campaign_id, 'status' => 'private' ),
+		$npc_asset => array( 'id' => $npc_asset, 'type' => 'pspp_asset', 'parent_id' => $campaign_id, 'status' => 'private' ),
 	);
+	$adventure_scene_copy = $adventure_publication['scenes'][ $scene_id ]; $adventure_scene_copy['asset_id'] = 0;
+	$ok( ps_pen_paper_prepare_import_remap_scene_snapshot( $adventure_scene_copy, $campaign_id, $records,
+		array( $character_id => 90001, $npc_id => 90002, $npc_asset => 90003 ) ), 'Remap frozen NPC image' );
+	$check( 90002 === $adventure_scene_copy['tokens'][1]['entity_id'] &&
+		90003 === $adventure_scene_copy['tokens'][1]['adventure_image']['asset_id'], 'Imported adventure image still points to the source campaign.' );
 	$ok( ps_pen_paper_prepare_import_remap_scene_snapshot( $scene_snapshot, $campaign_id, $records,
 		array( $character_id => 90001, $npc_id => 90002 ) ), 'Remap scene figure identities' );
 	$check( 90001 === $scene_snapshot['tokens'][0]['entity_id'] && 90002 === $scene_snapshot['tokens'][1]['entity_id'],
@@ -460,6 +716,23 @@ try {
 	$confirmed = $call( $campaign_id, array_merge( $delete, array( 'confirm_delete' => true ) ) );
 	$check( 200 === $confirmed->get_status() && 1 === count( ps_pen_paper_get_scene( $campaign, $scene_id )['published']['tokens'] ),
 		'Confirmed object deletion failed.' );
+
+	$ok( wp_update_post( array( 'ID' => $character_id, 'post_author' => $users['gm'] ), true ), 'Prepare ambiguous character ownership' );
+	try {
+		$ambiguous_write = false;
+		$ambiguous_message = ps_pen_paper_apply_table_event( $campaign, 'narration_choice', array(),
+			static function () use ( &$ambiguous_write ) { $ambiguous_write = true; return 0; } );
+		$check( true === $ambiguous_message && $ambiguous_write &&
+			7 === ps_pen_paper_raw_character_state( $gm_character_id )['active']['values'][ $field ] && 3 === $value(),
+			'An actor-independent rule did not run safely with multiple possible characters.' );
+		$base['revision'] = $confirmed->get_data()['scene']['revision'];
+		$ambiguous_ping = $call( $campaign_id, array_merge( $base, array( 'operation' => 'ping' ) ) );
+		$check( 200 !== $ambiguous_ping->get_status() &&
+			7 === ps_pen_paper_raw_character_state( $gm_character_id )['active']['values'][ $field ] && 3 === $value(),
+			'An actor-dependent rule selected one of several characters arbitrarily.' );
+	} finally {
+		wp_update_post( array( 'ID' => $character_id, 'post_author' => $users['player'] ) );
+	}
 
 	$events = ps_pen_paper_get_events( $campaign );
 	$check( ! is_wp_error( $events ), 'Campaign journal failed validation.' );

@@ -38,7 +38,7 @@ function ps_pen_paper_adventure_action_locks( $campaign, $character_id, $edge, $
 function ps_pen_paper_adventure_physics_context( $campaign, $character_id ) {
 	$link = ps_pen_paper_get_universe_link( (int) $campaign->ID );
 	$universe = ! is_wp_error( $link ) ? ps_pen_paper_get_universe( $link['universe_id'] ) : null;
-	$raw = ps_pen_paper_raw_character_state( $character_id );
+	$raw = $character_id ? ps_pen_paper_raw_character_state( $character_id ) : array();
 	if ( is_wp_error( $raw ) ) { return $raw; }
 	if ( ! $universe || ps_pen_paper_character_schema( ps_pen_paper_get_rules( $campaign->ID ) ) !== ps_pen_paper_character_schema( ps_pen_paper_get_rules( $universe->ID ) ) ) {
 		return ps_pen_paper_physics_conflict();

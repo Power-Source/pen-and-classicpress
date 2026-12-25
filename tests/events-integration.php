@@ -99,6 +99,23 @@ try {
 	$roll_input['label'] = '';
 	$public_roll = ps_pen_paper_roll_dice( $campaign_id, $roll_input, '2' );
 	pspp_event_assert( ! is_wp_error( $private_roll ) && ! is_wp_error( $hidden_roll ) && ! is_wp_error( $public_roll ), 'Could not create mixed journal fixtures.' );
+	wp_set_current_user( $users['other'] );
+	$manager_checks = 0;
+	$count_manager_checks = static function ( $capabilities ) use ( &$manager_checks ) {
+		foreach ( debug_backtrace( DEBUG_BACKTRACE_IGNORE_ARGS ) as $frame ) {
+			if ( 'ps_pen_paper_can_manage_campaign' === ( $frame['function'] ?? '' ) ) { $manager_checks++; break; }
+		}
+		return $capabilities;
+	};
+	add_filter( 'user_has_cap', $count_manager_checks );
+	try {
+		pspp_event_assert( ! is_wp_error( ps_pen_paper_get_event( $campaign, $first['id'] ) ) &&
+			! is_wp_error( ps_pen_paper_get_roll( $campaign, $public_roll ) ) && 0 === $manager_checks,
+			'Group journal entries performed unnecessary management checks or became unavailable.' );
+		pspp_event_assert( is_wp_error( ps_pen_paper_get_event( $campaign, $created['id'] ) ) &&
+			is_wp_error( ps_pen_paper_get_roll( $campaign, $hidden_roll ) ) && $manager_checks >= 2,
+			'Private journal entries bypassed management checks.' );
+	} finally { remove_filter( 'user_has_cap', $count_manager_checks ); }
 	wp_set_current_user( $users['gm'] );
 	$player_ids = array_column( ps_pen_paper_get_events( $campaign, 1, true )['events'], 'id' );
 	pspp_event_assert( in_array( $public_roll, $player_ids, true ) && ! in_array( $private_roll, $player_ids, true ) &&
@@ -134,7 +151,9 @@ try {
 	add_post_meta( $campaign_id, '_pspp_player', (string) $users['player'] );
 	foreach ( array( $users['outsider'], 0 ) as $user_id ) {
 		wp_set_current_user( $user_id );
-		pspp_event_assert( is_wp_error( ps_pen_paper_get_events( $campaign ) ) && ! current_user_can( 'read_post', $created['id'] ), 'Guest or nonmember can read events through a direct access path.' );
+		pspp_event_assert( is_wp_error( ps_pen_paper_get_events( $campaign ) ) && ! current_user_can( 'read_post', $created['id'] ) &&
+			is_wp_error( ps_pen_paper_get_event( $campaign, $first['id'] ) ) &&
+			is_wp_error( ps_pen_paper_get_roll( $campaign, $public_roll ) ), 'Guest or nonmember can read events through a direct access path.' );
 	}
 	wp_set_current_user( $users['gm'] );
 	pspp_event_assert( is_wp_error( ps_pen_paper_get_event( ps_pen_paper_get_campaign( $campaigns[1] ), $created['id'] ) ) && array() === ps_pen_paper_get_events( ps_pen_paper_get_campaign( $campaigns[1] ) )['events'], 'Events cross campaign boundaries.' );

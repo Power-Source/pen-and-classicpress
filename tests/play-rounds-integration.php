@@ -17,9 +17,10 @@ ps_pen_paper_register_adventure_types();
 ps_pen_paper_register_item_type();
 ps_pen_paper_register_trade_type();
 ps_pen_paper_register_npc_type();
+ps_pen_paper_register_asset_type();
 
 $original_user = get_current_user_id();
-$users = array(); $parents = array(); $friendships = array();
+$users = array(); $parents = array(); $friendships = array(); $image_path = '';
 $normal_friends = static function () { return 0; };
 add_filter( 'pre_option_cpc_friendships_all', $normal_friends );
 $check = static function ( $condition, $message ) { if ( ! $condition ) { throw new RuntimeException( $message ); } };
@@ -96,7 +97,15 @@ try {
 		'Backend adventure editor URL did not return to the selected campaign and adventure.' );
 	$npc_input = array( 'kind' => 'enemy', 'name' => 'Prepared watcher', 'description' => 'A watcher',
 		'secret' => 'REACTION_PRIVATE_SECRET', 'scene_id' => '0', 'properties' => '', 'values' => 'Attention | 4' );
-	$npc_id = $success( ps_pen_paper_save_npc( $source, 0, $npc_input, '0' ), 'Reaction NPC fixture failed' );
+	$image_path = wp_tempnam( 'pspp-round-npc.png' );
+	$check( $image_path && false !== file_put_contents( $image_path, base64_decode( 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=' ) ), 'NPC image fixture failed.' );
+	$npc_id = $success( ps_pen_paper_save_npc( $source, 0, $npc_input, '0', $image_path ), 'Reaction NPC fixture failed' );
+	$npc_asset = ps_pen_paper_get_npc( $source, $npc_id )['npc']['asset_id'];
+	$map_token = array( 'id' => wp_generate_uuid4(), 'name' => 'Prepared watcher', 'type' => 'npc', 'owner_id' => 0,
+		'x' => 5000, 'y' => 5000, 'color' => '#abcdef', 'entity_id' => $npc_id, 'visible' => true );
+	$scene_with_npc = ps_pen_paper_get_scene( $source, $scene_id );
+	foreach ( array( 'draft', 'published' ) as $slot ) { $scene_with_npc[ $slot ]['tokens'][] = $map_token; }
+	$check( update_post_meta( $scene_id, '_pspp_scene', $scene_with_npc ), 'NPC scene fixture failed.' );
 	$reaction = array( 'npc' => $npc_id . ':1:0', 'expression' => '1W6', 'threshold' => '100', 'when' => 'decision',
 		'success_text' => 'Watcher reacts', 'failure_text' => 'Watcher waits', 'confirmation' => 'confirmed' );
 	$stale_reaction = $reaction; $stale_reaction['npc'] = $npc_id . ':999:0';
@@ -205,6 +214,55 @@ try {
 		$success( ps_pen_paper_change_play_round( $round, 'join', '1', $characters[ $owner ], '1' ), 'Joining own character failed' );
 		$check( ! ps_pen_paper_can_manage_campaign( $round ), 'Joining granted GM rights.' );
 	}
+	wp_set_current_user( $users['player'] );
+	$source_campaign_reads = 0; $source_record_reads = 0;
+	$count_source_reads = static function ( $query ) use ( &$source_campaign_reads, &$source_record_reads, $source_id ) {
+		if ( false !== strpos( $query, 'SELECT p.*, m.meta_id AS __pspp_epoch_id' ) &&
+			false !== strpos( $query, 'WHERE p.ID=' . $source_id ) ) {
+			$source_record_reads++;
+			foreach ( debug_backtrace( 0 ) as $frame ) {
+				if ( 'ps_pen_paper_get_campaign' === ( $frame['function'] ?? '' ) &&
+					$source_id === ( $frame['args'][0] ?? null ) ) { $source_campaign_reads++; break; }
+			}
+		}
+		return $query;
+	};
+	add_filter( 'query', $count_source_reads );
+	try { $player_role = ps_pen_paper_campaign_role( $round_a, $users['player'] ); }
+	finally { remove_filter( 'query', $count_source_reads ); }
+	$check( 'player' === $player_role && 1 === $source_campaign_reads && 2 === $source_record_reads,
+		'Round membership loaded the source campaign redundantly or lost the participant role.' );
+	$check( 'gm' === ps_pen_paper_campaign_role( $round_a, $users['gm'] ) &&
+		'' === ps_pen_paper_campaign_role( $round_a, $users['other'] ) &&
+		'' === ps_pen_paper_campaign_role( $round_a, $users['outsider'] ), 'Round roles or participation boundaries changed.' );
+	delete_post_meta( $source_id, '_pspp_player', (string) $users['player'] );
+	try {
+		$check( '' === ps_pen_paper_campaign_role( $round_a, $users['player'] ),
+			'A participant retained round access after source membership was revoked.' );
+	} finally { add_post_meta( $source_id, '_pspp_player', (string) $users['player'] ); }
+	$source_owner_changed = false;
+	$change_source_owner = static function ( $value, $object_id, $meta_key ) use ( $source_id, $users, &$source_owner_changed ) {
+		if ( $source_owner_changed || $source_id !== (int) $object_id || '_pspp_play_round' !== $meta_key ) { return $value; }
+		foreach ( debug_backtrace( DEBUG_BACKTRACE_IGNORE_ARGS ) as $frame ) {
+			if ( 'ps_pen_paper_get_campaign' === ( $frame['function'] ?? '' ) ) { return $value; }
+		}
+		$source_owner_changed = true;
+		wp_update_post( array( 'ID' => $source_id, 'post_author' => $users['outsider'] ) );
+		return $value;
+	};
+	add_filter( 'get_post_metadata', $change_source_owner, 10, 3 );
+	try {
+		$check( '' === ps_pen_paper_campaign_role( $round_a, $users['gm'] ) && $source_owner_changed,
+			'A stale source owner retained GM rights during a round membership check.' );
+	} finally {
+		remove_filter( 'get_post_metadata', $change_source_owner, 10 );
+		wp_update_post( array( 'ID' => $source_id, 'post_author' => $users['gm'] ) );
+	}
+	add_post_meta( $source_id, '_pspp_play_round', '0', true );
+	try {
+		$check( '' === ps_pen_paper_campaign_role( $round_a, $users['player'] ),
+			'A malformed source round retained access.' );
+	} finally { delete_post_meta( $source_id, '_pspp_play_round' ); }
 	wp_set_current_user( $users['gm'] );
 	ob_start(); ps_pen_paper_render_play_round( $source, $round_a, 0, ps_pen_paper_play_round( $a ) ); $joined_lobby = ob_get_clean();
 	$check( false === strpos( $joined_lobby, ' · player</li>' ), 'Round roster disclosed an unshared character name.' );
@@ -570,6 +628,14 @@ try {
 		$success( ps_pen_paper_change_play_round( $round, 'start', (string) ps_pen_paper_play_round( $id )['revision'] ), 'Automatic start failed' );
 		$state = ps_pen_paper_play_round( $id );
 		$check( 'active' === $state['status'] && $state['run_id'] && $state['adventure_id'] !== $adventure_id, 'Automatic round did not start a separate snapshot.' );
+		$image_run = get_post_meta( $state['run_id'], 'solo' === $mode ? '_pspp_adventure_run' : '_pspp_adventure_group', true );
+		$image_token = $image_run['snapshot']['scenes'][ $image_run['scene_id'] ]['tokens'][0] ?? null;
+		$round_asset = $image_token['adventure_image']['asset_id'] ?? 0;
+		$round_asset_post = $round_asset ? get_post( $round_asset ) : null;
+		$check( is_array( $image_token ) && $image_token['entity_id'] !== $npc_id && $npc_asset > 0 &&
+			$round_asset > 0 && $round_asset !== $npc_asset && $round_asset_post && (int) $round_asset_post->post_parent === $id &&
+			get_post_meta( $image_token['entity_id'], '_pspp_npc', true )['npc']['asset_id'] === $round_asset,
+			'Automatic round did not preserve the frozen NPC image in its own scope.' );
 		$table = $render_round( $source, $round );
 		$run_anchor = 'id="pspp-adventure-' . ( 'solo' === $mode ? 'run-' : 'group-' ) . $state['run_id'] . '"';
 		$check( 1 === substr_count( $table, 'class="pspp-table"' ) && 1 === substr_count( $table, $run_anchor ) &&
@@ -907,12 +973,31 @@ try {
 		$characters['player'], (string) ps_pen_paper_raw_character_state( $characters['player'] )['revision'] ), 'Departure round join failed' );
 	wp_set_current_user( $users['gm'] );
 	$success( ps_pen_paper_change_play_round( $departure_round, 'start', (string) ps_pen_paper_play_round( $departure_id )['revision'] ), 'Departure round start failed' );
+	$round_ping_program = array( 'version' => 2, 'name' => 'Rundenhinweis', 'description' => 'Prüft die handelnde Rundenfigur.', 'steps' => array(
+		array( 'type' => 'global', 'enabled' => true, 'trigger' => 'a10a0001-0000-4000-8000-000000000006', 'priority' => 'before' ),
+		array( 'type' => 'value', 'operand' => array( 'type' => 'literal', 'value' => 1 ) ),
+		array( 'type' => 'effect', 'target' => 'actor:' . $field, 'operator' => 'add' ),
+	) );
+	$success( ps_pen_paper_save_universe_physics_program( $universe_id, '', $round_ping_program,
+		(string) ps_pen_paper_universe_document( $universe_id )['revision'] ), 'Round ping rule failed' );
+	$participant_id = ps_pen_paper_play_participant( ps_pen_paper_play_round( $departure_id ), $users['player'] )['character_id'];
+	$participant_value = static function () use ( $departure_round, $participant_id, $field ) {
+		return ps_pen_paper_resolve_character_state( $departure_round, get_post( $participant_id ) )['active']['values'][ $field ]['current'];
+	};
+	$before_ping = $participant_value();
+	$gm_ping = ps_pen_paper_apply_table_event( $departure_round, 'map_ping', array(), static function () { return 0; } );
+	$check( is_wp_error( $gm_ping ) && $before_ping === $participant_value(),
+		'A GM without a round character changed a participant through a map event.' );
 	wp_set_current_user( $users['player'] );
+	$success( ps_pen_paper_apply_table_event( $departure_round, 'map_ping', array(), static function () { return 0; } ),
+		'Active participant map event failed' );
+	$check( $before_ping + 1 === $participant_value(), 'The round map event did not use the active participant character.' );
 	$success( ps_pen_paper_change_membership( $source_id, $users['player'], 'leave', '', (string) ps_pen_paper_membership_revision( $source_id )['revision'] ), 'Campaign departure failed' );
 	$check( ! ps_pen_paper_play_participant( ps_pen_paper_play_round( $departure_id ), $users['player'] ) &&
 		! ps_pen_paper_can_view_campaign( $departure_round ) && ps_pen_paper_record_post( $characters['player'] ), 'Campaign departure retained a live round participant or deleted the profile character.' );
 	WP_CLI::success( 'Play round integration tests passed.' );
 } finally {
+	if ( $image_path && file_exists( $image_path ) ) { wp_delete_file( $image_path ); }
 	remove_filter( 'pre_option_cpc_friendships_all', $normal_friends );
 	wp_set_current_user( $original_user );
 	foreach ( $friendships as $id ) { wp_delete_post( $id, true ); }

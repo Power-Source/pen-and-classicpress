@@ -48,23 +48,29 @@ function ps_pen_paper_campaign_role( $campaign, $user_id ) {
 	if ( ! $campaign ) { return ''; }
 	$round = function_exists( 'ps_pen_paper_play_round' ) ? ps_pen_paper_play_round( $campaign->ID ) : null;
 	if ( is_wp_error( $round ) ) { error_log( 'PS Pen & Paper: invalid play round membership.' ); return ''; }
+	$role_campaign = $campaign;
 	if ( $round ) {
-		$source = ps_pen_paper_get_campaign( $round['source_id'] );
-		if ( ! $source || get_post_meta( $source->ID, '_pspp_play_round', true ) ) { return ''; }
-		$role = ps_pen_paper_campaign_role( $source, $user_id );
-		$admin = user_can( $user_id, 'manage_options' );
-		if ( 'gm' === $role || ( $admin && 'guided' === $round['mode'] && $round['host_id'] === (int) $user_id ) ) { return 'gm'; }
-		return ( $role || $admin ) && ps_pen_paper_play_participant( $round, (int) $user_id ) ? 'player' : '';
+		// Read source metadata freshly before reloading its author and lifecycle.
+		wp_cache_delete( (int) $round['source_id'], 'post_meta' );
+		if ( get_post_meta( $round['source_id'], '_pspp_play_round', true ) ) { return ''; }
+		$role_campaign = ps_pen_paper_get_campaign( $round['source_id'] );
+		if ( ! $role_campaign ) { return ''; }
+		$source_round = ps_pen_paper_play_round( $role_campaign->ID );
+		if ( is_wp_error( $source_round ) ) { error_log( 'PS Pen & Paper: invalid play round membership.' ); return ''; }
+		if ( $source_round ) { return ''; }
 	}
-	$roles = $wpdb->get_col( $wpdb->prepare( "SELECT meta_key FROM $wpdb->postmeta WHERE post_id=%d AND meta_value=%s AND meta_key IN ('_pspp_gm','_pspp_player')", $campaign->ID, (string) $user_id ) );
-	if ( $wpdb->last_error ) { error_log( 'PS Pen & Paper: membership lookup failed.' ); return ''; }
-	if ( (int) $campaign->post_author === (int) $user_id || in_array( '_pspp_gm', $roles, true ) ) {
-		return 'gm';
+	$roles = $wpdb->get_col( $wpdb->prepare( "SELECT meta_key FROM $wpdb->postmeta WHERE post_id=%d AND meta_value=%s AND meta_key IN ('_pspp_gm','_pspp_player')", $role_campaign->ID, (string) $user_id ) );
+	if ( $wpdb->last_error ) {
+		error_log( 'PS Pen & Paper: membership lookup failed.' );
+		$role = '';
+	} else {
+		$role = (int) $role_campaign->post_author === (int) $user_id || in_array( '_pspp_gm', $roles, true ) ? 'gm' :
+			( in_array( '_pspp_player', $roles, true ) ? 'player' : '' );
 	}
-	if ( in_array( '_pspp_player', $roles, true ) ) {
-		return 'player';
-	}
-	return '';
+	if ( ! $round ) { return $role; }
+	$admin = user_can( $user_id, 'manage_options' );
+	if ( 'gm' === $role || ( $admin && 'guided' === $round['mode'] && $round['host_id'] === (int) $user_id ) ) { return 'gm'; }
+	return ( $role || $admin ) && ps_pen_paper_play_participant( $round, (int) $user_id ) ? 'player' : '';
 }
 
 function ps_pen_paper_can_view_campaign( $campaign ) {

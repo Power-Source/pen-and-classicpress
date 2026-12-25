@@ -304,8 +304,9 @@ function ps_pen_paper_get_event( $campaign, $id, $player_view = false ) {
 		|| ! in_array( $event['visibility'], array( 'group', 'owner', 'gm' ), true ) || ! is_array( $event['before'] ) || ! is_array( $event['after'] ) || ! is_array( $event['fields'] ) ) {
 		return new WP_Error( 'invalid_event', __( 'Ein Protokolleintrag ist beschädigt. Bitte informiere den Administrator.', 'ps-pen-paper' ) );
 	}
-	if ( ( $player_view || ! ( $universe ? ps_pen_paper_can_manage_universe( $campaign ) : ps_pen_paper_can_manage_campaign( $campaign ) ) ) &&
-		'group' !== $event['visibility'] && ( 'gm' === $event['visibility'] || get_current_user_id() !== $event['recipient_id'] ) ) {
+	if ( 'group' !== $event['visibility'] &&
+		( $player_view || ! ( $universe ? ps_pen_paper_can_manage_universe( $campaign ) : ps_pen_paper_can_manage_campaign( $campaign ) ) ) &&
+		( 'gm' === $event['visibility'] || get_current_user_id() !== $event['recipient_id'] ) ) {
 		return $error;
 	}
 	$event['id'] = $post->ID;

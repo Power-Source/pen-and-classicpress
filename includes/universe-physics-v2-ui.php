@@ -169,7 +169,7 @@ function ps_pen_paper_dispatch_physics_game_event( $programs, $triggers, $event_
 		! is_array( $triggers ) || ! is_array( $event_tags ) || ! is_array( $facts ) || ! is_array( $state ) ||
 		! is_array( $allowed_dice ) || ! is_array( $mechanics ) ||
 		( null !== $program_id && ( ! is_string( $program_id ) || ! wp_is_uuid( $program_id ) || ! isset( $programs[ $program_id ] ) ) ) ) {
-		return ps_pen_paper_physics_program_error( __( 'Der Spielereignis-Aufruf oder sein Makro ist ungültig.', 'ps-pen-paper' ) );
+		return ps_pen_paper_physics_program_error( __( 'Der Spielereignis-Aufruf oder seine Physikregel ist ungültig.', 'ps-pen-paper' ) );
 	}
 	$program = null === $program_id ? array(
 		'version' => 2, 'name' => __( 'Spielereignis', 'ps-pen-paper' ),

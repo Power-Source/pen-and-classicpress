@@ -584,6 +584,24 @@ function ps_pen_paper_publish_adventure( $campaign, $id, $revision, $confirmatio
 					if ( (int) $wpdb->get_var( $wpdb->prepare( "SELECT ID FROM $wpdb->posts WHERE ID = %d FOR UPDATE", $scene_id ) ) !== $scene_id ) { return ps_pen_paper_adventure_error(); }
 					clean_post_cache( $scene_id );
 					$scenes[ $scene_id ] = ps_pen_paper_adventure_scene( $fresh, $scene_id );
+					if ( is_wp_error( $scenes[ $scene_id ] ) ) { return $scenes[ $scene_id ]; }
+					foreach ( $scenes[ $scene_id ]['tokens'] as &$token ) {
+						if ( 'npc' !== $token['type'] || empty( $token['entity_id'] ) ) { continue; }
+						$figure = ps_pen_paper_record_post( $token['entity_id'] );
+						$asset_id = 0;
+						if ( $figure && 'pspp_npc' === $figure->post_type && 'private' === $figure->post_status &&
+							(int) $figure->post_parent === (int) $fresh->ID ) {
+							$npc = get_post_meta( $figure->ID, '_pspp_npc', true );
+							if ( ! ps_pen_paper_valid_npc_state( $npc ) || 'figure' !== $npc['status'] ) { return ps_pen_paper_npc_error(); }
+							$asset_id = $npc['npc']['asset_id'];
+							if ( $asset_id ) {
+								$image = ps_pen_paper_private_image_data( $fresh, $asset_id );
+								if ( is_wp_error( $image ) ) { return $image; }
+							}
+						}
+						$token['adventure_image'] = array( 'asset_id' => $asset_id );
+					}
+					unset( $token );
 				}
 				$after = $current; $after['publication']++;
 				$edges = $current['draft']['edges'];

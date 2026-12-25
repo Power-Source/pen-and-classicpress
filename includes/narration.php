@@ -177,9 +177,10 @@ function ps_pen_paper_narration_state( $campaign ) {
 
 // Gemeinsamer Weg für Tisch-Ereignisse (Erzählwahl, Kartenhinweis, Markierung): Passende globale Regeln der
 // einen Physik-Engine laufen in derselben Transaktion wie der Beleg; schlägt eine Regel fehl, wird nichts übernommen.
-function ps_pen_paper_apply_table_event( $campaign, $event_name, $tags, $write, $atomic_id = 0, $actor_user_id = 0 ) {
+function ps_pen_paper_apply_table_event( $campaign, $event_name, $tags, $write, $atomic_id = 0, $actor_user_id = 0, $atomic_without_physics = false ) {
 	// Ohne Physik läuft der Beleg in einer eigenen Transaktion, falls der Aufrufer eine verlangt.
-	$plain = static function () use ( $write, $atomic_id ) { return $atomic_id ? ps_pen_paper_atomic_event( $atomic_id, $write ) : $write(); };
+	$plain_id = $atomic_id ?: ( $atomic_without_physics ? (int) $campaign->ID : 0 );
+	$plain = static function () use ( $write, $plain_id ) { return $plain_id ? ps_pen_paper_atomic_event( $plain_id, $write ) : $write(); };
 	$link = ps_pen_paper_get_universe_link( (int) $campaign->ID );
 	if ( is_wp_error( $link ) ) { return $link; }
 	if ( ! is_array( $link ) || empty( $link['universe_id'] ) ) { return $plain(); }
@@ -207,21 +208,60 @@ function ps_pen_paper_apply_table_event( $campaign, $event_name, $tags, $write, 
 			return new WP_Error( 'table_event_actor_unavailable', __( 'Deine Figur ist nicht mehr verfügbar. Deine Wahl wurde nicht gespeichert.', 'ps-pen-paper' ), array( 'status' => 409 ) );
 		}
 	} else {
+		$participant = $round ? ps_pen_paper_play_participant( $round, get_current_user_id() ) : null;
 		foreach ( $characters as $candidate ) {
-			if ( $round ) {
-				foreach ( $round['participants'] as $participant ) { if ( $participant['active'] && (int) $participant['character_id'] === (int) $candidate->ID ) { $character = $candidate; } }
-			} elseif ( ! $character ) { $character = $candidate; }
+			if ( (int) $candidate->post_author !== get_current_user_id() ) { continue; }
+			if ( $round && ( ! $participant || (int) $candidate->ID !== $participant['character_id'] ) ) { continue; }
+			if ( $character ) {
+				$character = null;
+				break;
+			}
+			$character = $candidate;
 		}
 	}
-	if ( ! $character ) { return $plain(); }
-	$context = ps_pen_paper_adventure_physics_context( $campaign, (int) $character->ID );
+	$character_id = $character ? (int) $character->ID : 0;
+	$context = ps_pen_paper_adventure_physics_context( $campaign, $character_id );
 	if ( is_wp_error( $context ) ) { return $context; }
-	$locks = array_values( array_unique( array_merge( array( (int) $campaign->ID, (int) $character->ID ), $context['locks'] ) ) );
-	return ps_pen_paper_adventure_action_transaction( $campaign, $locks, (int) $character->ID, function ( &$cache_ids ) use ( $campaign, $event_name, $tags, $character, $context, $write ) {
+	$locks = array_values( array_unique( array_merge( array( (int) $campaign->ID ), $character ? array( $character_id ) : array(), $context['locks'] ) ) );
+	$user_id = get_current_user_id();
+	return ps_pen_paper_adventure_action_transaction( $campaign, $locks, $atomic_id ? $atomic_id : ( $character_id ? $character_id : (int) $campaign->ID ), function ( &$cache_ids ) use ( $campaign, $event_name, $tags, $character_id, $context, $write, $locks, $user_id ) {
+		$campaign = ps_pen_paper_get_campaign( (int) $campaign->ID );
+		if ( ! $campaign || $user_id !== get_current_user_id() || ! ps_pen_paper_can_access_site() || ! ps_pen_paper_can_view_campaign( $campaign ) ) {
+			return new WP_Error( 'table_event_actor_unavailable', __( 'Deine Berechtigung für diese Aktion hat sich geändert. Es wurde nichts gespeichert.', 'ps-pen-paper' ), array( 'status' => 409 ) );
+		}
+		$character = $character_id ? ps_pen_paper_get_character( $campaign, $character_id ) : null;
+		$round = ps_pen_paper_play_round( (int) $campaign->ID );
+		if ( is_wp_error( $round ) ) { return $round; }
+		$participant = $round ? ps_pen_paper_play_participant( $round, $user_id ) : null;
+		$current_characters = array();
+		foreach ( ps_pen_paper_get_characters( $campaign ) as $candidate ) {
+			if ( (int) $candidate->post_author === $user_id &&
+				( ! $round || ( $participant && (int) $candidate->ID === (int) $participant['character_id'] ) ) ) {
+				$current_characters[] = (int) $candidate->ID;
+			}
+		}
+		$current_character_id = 1 === count( $current_characters ) ? $current_characters[0] : 0;
+		if ( $character_id !== $current_character_id ) {
+			return new WP_Error( 'table_event_actor_unavailable', __( 'Die Zuordnung deiner handelnden Figur hat sich geändert. Bitte versuche die Aktion erneut.', 'ps-pen-paper' ), array( 'status' => 409 ) );
+		}
+		if ( $character_id && ( ! $character || (int) $character->post_author !== $user_id ||
+			( $round && ( ! $participant || $character_id !== (int) $participant['character_id'] ) ) ) ) {
+			return new WP_Error( 'table_event_actor_unavailable', __( 'Deine handelnde Figur ist nicht mehr verfügbar. Es wurde nichts gespeichert.', 'ps-pen-paper' ), array( 'status' => 409 ) );
+		}
+		$current_context = ps_pen_paper_adventure_physics_context( $campaign, $character_id );
+		if ( is_wp_error( $current_context ) ) { return $current_context; }
+		if ( $current_context['universe']->ID !== $context['universe']->ID || array_diff( $current_context['locks'], $locks ) ) {
+			return ps_pen_paper_physics_conflict();
+		}
 		$event = array( 'event' => $event_name, 'tags' => $tags, 'properties' => array(), 'reaction_total' => null,
 			'success' => null, 'kind' => null, 'categories' => array(), 'entry_tag' => null );
-		$physics = ps_pen_paper_execute_physics_game_event_locked( $campaign, $context['universe'], $character, $context['raw'], $event, $context, $cache_ids );
-		if ( is_wp_error( $physics ) ) { return $physics; }
+		$physics = ps_pen_paper_execute_physics_game_event_locked( $campaign, $current_context['universe'], $character, $current_context['raw'], $event, $current_context, $cache_ids );
+		if ( is_wp_error( $physics ) ) {
+			if ( $character ) { return $physics; }
+			return new WP_Error( $physics->get_error_code(),
+				$physics->get_error_message() . ' ' . __( 'Für dieses Ereignis ist keine eindeutige eigene Figur zugeordnet.', 'ps-pen-paper' ),
+				$physics->get_error_data() );
+		}
 		return $write();
 	} );
 }

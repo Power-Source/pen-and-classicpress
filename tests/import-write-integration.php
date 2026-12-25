@@ -91,12 +91,14 @@ try {
 	add_post_meta( $target, '_pspp_gm', (string) $users['gm'] );
 	add_post_meta( $target, '_foreign_fixture', 'Foreign metadata retained in the backup' );
 	add_post_meta( $target, '_pspp_booking_links', array( 'revision' => 1, 'events' => array( 987 ) ) );
+	add_post_meta( $target, '_pspp_map_ping', array( 'name' => 'Ephemeral ping fixture' ) );
 	$target_rules = $assert_result( ps_pen_paper_save_rules( $target, array( 'name' => 'Old target rules', 'description' => '', 'dice' => array( '6' ), 'fields' => array(
 		array( 'id' => '', 'label' => 'Old attribute', 'type' => 'attribute', 'description' => '', 'min' => '0', 'max' => '10', 'start' => '2' ),
 	) ), '0' ), 'Target rules failed' );
 	$old_child = $assert_result( ps_pen_paper_save_character( $target, 0, $users['old_owner'],
 		array( 'name' => 'Old target child', 'values' => array( $target_rules['fields'][0]['id'] => '2' ) ), '0', '1' ), 'Old target character failed' );
 	$before = $assert_result( ps_pen_paper_export_campaign( $target, 'local' ), 'Target snapshot failed' );
+	$check( false === strpos( wp_json_encode( $before ), 'Ephemeral ping fixture' ), 'A temporary map ping was exported.' );
 	$old_chat = ps_pen_paper_chat_id( $target );
 	foreach ( array( 'seen' => time(), 'away' => 'Private old target pause' ) as $kind => $value ) {
 		$key = ps_pen_paper_table_key( $target, $users['gm'], $kind ); $presence_keys[] = $key; set_transient( $key, $value, DAY_IN_SECONDS );
@@ -122,6 +124,8 @@ try {
 	$check( ! is_wp_error( ps_pen_paper_table_request( $table_request ) ) && 1 === ps_pen_paper_table_turn( $target )['revision'], 'Fresh REST table context did not preserve turn behavior.' );
 	$check( (int) get_post( $old_child )->post_parent === $replaced['backup_id'] &&
 		'Foreign metadata retained in the backup' === get_post_meta( $replaced['backup_id'], '_foreign_fixture', true ), 'Previous records or foreign metadata were destroyed.' );
+	$check( '' === get_post_meta( $replaced['backup_id'], '_pspp_map_ping', true ) &&
+		'' === get_post_meta( $target, '_pspp_map_ping', true ), 'A temporary map ping survived campaign replacement or backup.' );
 	$backup = json_decode( $assert_result( ps_pen_paper_get_import_backup( $replaced['backup_id'] ), 'Backup retrieval failed' ), true );
 	$check( $backup['payload_sha256'] === $before['payload_sha256'] && ! ps_pen_paper_get_campaign( $replaced['backup_id'] ), 'Backup is changed or visible as an active campaign.' );
 	$check( ! ps_pen_paper_get_character( ps_pen_paper_get_campaign( $target ), $old_child ), 'Old child remains accessible through replacement campaign.' );
@@ -308,6 +312,16 @@ try {
 		$scene = $assert_result( ps_pen_paper_save_scene( $rich, 0, array( 'title' => $title, 'text' => $title, 'secret' => '', 'grid' => '0' ), '0' ), 'Rich scene failed' );
 		$assert_result( ps_pen_paper_publish_scene( $rich, $scene, '1', 'confirmed' ), 'Rich scene publication failed' ); $scenes[] = $scene;
 	}
+	$image_npc = $assert_result( ps_pen_paper_save_npc( $rich, 0, array( 'kind' => 'npc', 'name' => 'Restored figure',
+		'description' => '', 'secret' => '', 'properties' => '', 'values' => '', 'scene_id' => '0', 'tags' => '' ), '0', $image_path ), 'NPC image fixture failed' );
+	$image_npc_asset = ps_pen_paper_get_npc( $rich, $image_npc )['npc']['asset_id'];
+	$image_token = array( 'id' => wp_generate_uuid4(), 'name' => 'Restored figure', 'type' => 'npc', 'owner_id' => 0,
+		'x' => 5000, 'y' => 5000, 'color' => '#abcdef', 'entity_id' => $image_npc, 'visible' => true );
+	$image_scene = ps_pen_paper_get_scene( $rich, $scenes[0] );
+	foreach ( array( 'draft', 'published' ) as $slot ) {
+		$image_scene[ $slot ]['mode'] = 'interactive'; $image_scene[ $slot ]['tokens'][] = $image_token;
+	}
+	$check( update_post_meta( $scenes[0], '_pspp_scene', $image_scene ), 'NPC map fixture failed.' );
 	$adventure = $assert_result( ps_pen_paper_save_adventure( $rich, 0, 'Restored adventure', (string) $scenes[0], '0' ), 'Rich adventure failed' );
 	$assert_result( ps_pen_paper_save_adventure_edge( $rich, $adventure, array( 'from_scene' => (string) $scenes[0], 'choice' => 'Finish',
 		'expression' => '', 'attribute' => '', 'threshold' => '0', 'success_scene' => (string) $scenes[1], 'failure_scene' => '0', 'gm_review' => '1' ), '1' ), 'Rich adventure choice failed' );
@@ -388,6 +402,13 @@ try {
 	$check( isset( $new_run_records[ (int) $new_runs[0] ] ), 'Restored run is not available through the native reader.' );
 	$new_run = $new_run_records[ (int) $new_runs[0] ];
 	$check( $new_run['character_id'] === $new_alias && $new_run['scene_id'] !== $scenes[0], 'Active adventure references old IDs.' );
+	$restored_image_token = $new_run['snapshot']['scenes'][ $new_run['scene_id'] ]['tokens'][0] ?? null;
+	$restored_image = $restored_image_token['adventure_image']['asset_id'] ?? 0;
+	$check( is_array( $restored_image_token ) && $restored_image_token['entity_id'] !== $image_npc &&
+		$restored_image > 0 && $restored_image !== $image_npc_asset &&
+		(int) get_post( $restored_image )->post_parent === (int) $new_campaign->ID &&
+		get_post_meta( $restored_image_token['entity_id'], '_pspp_npc', true )['npc']['asset_id'] === $restored_image,
+		'Restored adventure did not remap its frozen NPC and protected image.' );
 	$check( 'approved' === $new_run['approval']['status'] && $new_run['approval']['requester_id'] === $users['player'] &&
 		$new_run['approval']['reviewer_id'] === $users['new_gm'] && 3 === $new_run['revision'], 'Restored approval lost its mapped participants or revision.' );
 	wp_set_current_user( $users['player'] );

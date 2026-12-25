@@ -518,7 +518,8 @@ try {
 		) );
 	$physics_document = ps_pen_paper_universe_document( $cost_universe_id );
 	$item_program_id = ps_pen_paper_save_universe_physics_program( $cost_universe_id, '', $item_program, (string) $physics_document['revision'] );
-	$check( is_string( $item_program_id ), 'Could not save adventure object-use physics rule.' );
+	$check( is_string( $item_program_id ), 'Could not save adventure object-use physics rule: ' .
+		( is_wp_error( $item_program_id ) ? $item_program_id->get_error_message() : wp_json_encode( $item_program_id ) ) );
 	$physics_document = ps_pen_paper_universe_document( $cost_universe_id );
 	$existing_item_triggers = array_keys( ps_pen_paper_physics_triggers( $physics_document ) );
 	$lamp_trigger = array( 'name' => 'Adventure switch lamp', 'event' => 'item_use', 'tags' => array(),
@@ -534,8 +535,8 @@ try {
 			array( 'type' => 'value', 'operand' => array( 'type' => 'literal', 'value' => 1 ) ),
 			array( 'type' => 'message', 'text' => 'Die Prüflampe leuchtet.', 'visibility' => 'group' ),
 		) );
-	$check( is_string( ps_pen_paper_save_universe_physics_program( $cost_universe_id, '', $lamp_program,
-		(string) $physics_document['revision'] ) ), 'Could not save the object message rule.' );
+	$lamp_program_id = ps_pen_paper_save_universe_physics_program( $cost_universe_id, '', $lamp_program, (string) $physics_document['revision'] );
+	$check( is_string( $lamp_program_id ), 'Could not save the object message rule.' );
 	$physics_adventure = ps_pen_paper_save_adventure( $physics_campaign, 0, 'Physics reaction adventure', (string) $physics_scene, '0' );
 	$physics_edge = array( 'from_scene' => (string) $physics_scene, 'choice' => 'Trigger keeper', 'expression' => '', 'attribute' => '', 'threshold' => '0',
 		'success_scene' => '0', 'failure_scene' => '0', 'cost_resource' => $base_resource, 'cost_amount' => '1', 'cost_timing' => 'attempt',
@@ -649,6 +650,11 @@ try {
 	$hidden_object['id'] = $hidden_root; $hidden_object['name'] = 'Hidden switch'; $hidden_object['visible'] = false;
 	$hidden_object['object']['items'] = array( $hidden_root => $hidden_object['object']['items'][ $object_root ] );
 	$object_snapshot['scenes'][ $physics_scene ]['tokens'][] = $hidden_object;
+	$object_snapshot['scenes'][ $physics_scene ]['tokens'][] = array(
+		'id' => wp_generate_uuid4(), 'name' => 'Frozen NPC', 'type' => 'npc', 'owner_id' => 0,
+		'x' => 2000, 'y' => 2000, 'color' => '#abcdef', 'entity_id' => $physics_npc, 'visible' => false,
+		'adventure_image' => array( 'asset_id' => 0 ),
+	);
 	$check( ps_pen_paper_valid_adventure_publication( $object_snapshot ), 'Adventure physics object publication snapshot failed.' );
 	$object_character = ps_pen_paper_adventure_character( $physics_campaign, $physics_character, true );
 	$object_access = ps_pen_paper_scenario_access( $physics_campaign, $physics_adventure, $object_snapshot, $object_character, 'solo' );
@@ -657,9 +663,9 @@ try {
 	$object_tokens = array_column( $object_run['snapshot']['scenes'][ $physics_scene ]['tokens'], null, 'name' );
 	$object_run_token_id = $object_tokens['Adventure switch']['id'];
 	$hidden_run_token_id = $object_tokens['Hidden switch']['id'];
-	$adventure_image = static function ( $kind, $record, $scene, $token, $view = 'overview' ) use ( $physics_campaign ) {
+	$adventure_image = static function ( $kind, $record, $scene, $token, $view = 'overview', $route = 'tokens' ) use ( $physics_campaign ) {
 		$request = new WP_REST_Request( 'GET', '/ps-pen-paper/v1/campaigns/' . $physics_campaign->ID . '/adventure/' .
-			$kind . '/' . $record . '/scenes/' . $scene . '/objects/' . $token . '/image' );
+			$kind . '/' . $record . '/scenes/' . $scene . '/' . $route . '/' . $token . '/image' );
 		$request->set_header( 'X-PSPP-View', $view );
 		return rest_do_request( $request );
 	};
@@ -668,6 +674,10 @@ try {
 		403 === $adventure_image( 'run', $object_run_id, $physics_scene, $hidden_run_token_id )->get_status() &&
 		403 === $adventure_image( 'run', $object_run_id, $physics_scene + 1, $object_run_token_id )->get_status(),
 		'Solo object image ignored its saved scene or visibility.' );
+	$legacy_image = $adventure_image( 'run', $object_run_id, $physics_scene, $object_run_token_id, 'overview', 'objects' );
+	$check( 200 === $legacy_image->get_status() && $solo_image->get_data() === $legacy_image->get_data() &&
+		403 === $adventure_image( 'run', $object_run_id, $physics_scene, $hidden_run_token_id, 'overview', 'objects' )->get_status(),
+		'The existing object image route changed its response or visibility checks.' );
 	ob_start(); ps_pen_paper_render_adventure_run( $physics_campaign, get_post( $physics_character ), 0, $object_run_id, $object_run,
 		ps_pen_paper_character_state( $physics_campaign, get_post( $physics_character ) ), true ); $object_run_html = ob_get_clean();
 	$check( 1 === substr_count( $object_run_html, 'data-adventure-image="' ) &&
@@ -717,6 +727,9 @@ try {
 	$check( 200 === $adventure_image( 'group', $object_group, $physics_scene, $group_object_token_id )->get_status() &&
 		403 === $adventure_image( 'group', $object_group, $physics_scene, $group_hidden_token_id )->get_status(),
 		'Group object image ignored its saved scene or visibility.' );
+	$check( 200 === $adventure_image( 'group', $object_group, $physics_scene, $group_object_token_id, 'overview', 'objects' )->get_status() &&
+		403 === $adventure_image( 'group', $object_group, $physics_scene, $group_hidden_token_id, 'overview', 'objects' )->get_status(),
+		'The existing group object image route changed its visibility checks.' );
 	ob_start(); ps_pen_paper_render_adventure_groups( $physics_campaign, 0, true ); $object_group_html = ob_get_clean();
 	$check( 1 === substr_count( $object_group_html, 'data-adventure-image="' ) &&
 		false === strpos( $object_group_html, 'data:image/png;base64,' ) &&
@@ -750,6 +763,59 @@ try {
 			'Die Prüflampe leuchtet.' === $event['physics_output']['text'];
 	} ) ), 'Group object use did not publish exactly one new physics message.' );
 	$check( update_post_meta( $physics_base, '_pspp_character', $cost_base_before ), 'Group object physics fixture restore failed.' );
+	wp_set_current_user( $users['gm'] );
+	$item_program['steps'][0]['enabled'] = false;
+	$physics_document = ps_pen_paper_universe_document( $cost_universe_id );
+	$check( $item_program_id === ps_pen_paper_save_universe_physics_program( $cost_universe_id, $item_program_id,
+		$item_program, (string) $physics_document['revision'] ), 'Could not isolate the message-only object rule.' );
+	wp_set_current_user( $users['player'] );
+	foreach ( array( 'solo', 'group' ) as $mode ) {
+		$id = 'solo' === $mode ? $object_run_id : $object_group;
+		$key = 'solo' === $mode ? '_pspp_adventure_run' : '_pspp_adventure_group';
+		$before = get_post_meta( $id, $key, true );
+		$token_id = 'solo' === $mode ? $object_run_token_id : $group_object_token_id;
+		$result = 'solo' === $mode
+			? ps_pen_paper_use_adventure_object( $physics_campaign, $id, (string) $before['revision'], $token_id )
+			: ps_pen_paper_write_adventure_group( $physics_campaign, $id, (string) $before['revision'], 'use_object',
+				array( 'character_id' => $physics_character, 'token_id' => $token_id ) );
+		$after = get_post_meta( $id, $key, true );
+		$interaction = end( $after['map_interactions'] );
+		$context = $interaction['physics']['runtime_context'] ?? null;
+		$check( true === $result && ( 'solo' === $mode ? ps_pen_paper_valid_adventure_run( $after ) : ps_pen_paper_valid_adventure_group( $after ) ) &&
+			is_array( $context ) && array() === $context['keys'] &&
+			$token_id === ( $context['adventure_ref']['token_id'] ?? null ) &&
+			isset( array_column( $context['map']['tokens'], null, 'id' )[ $token_id ]['object'] ),
+			ucfirst( $mode ) . ' message-only object use lost its validated adventure map receipt: ' .
+			( is_wp_error( $result ) ? $result->get_error_message() : wp_json_encode( $result ) ) );
+		$forged = $after;
+		$last = array_key_last( $forged['map_interactions'] );
+		$forged['map_interactions'][ $last ]['physics']['runtime_context']['adventure_ref']['token_id'] = wp_generate_uuid4();
+		$check( 'solo' === $mode ? ! ps_pen_paper_valid_adventure_run( $forged ) : ! ps_pen_paper_valid_adventure_group( $forged ),
+			ucfirst( $mode ) . ' accepted a forged message-only object receipt.' );
+	}
+	wp_set_current_user( $users['gm'] );
+	$lamp_program['steps'][1]['operand'] = array( 'type' => 'source', 'value' => 'actor:name' );
+	$physics_document = ps_pen_paper_universe_document( $cost_universe_id );
+	$check( $lamp_program_id === ps_pen_paper_save_universe_physics_program( $cost_universe_id, $lamp_program_id,
+		$lamp_program, (string) $physics_document['revision'] ), 'Could not save the non-map context rule.' );
+	wp_set_current_user( $users['player'] );
+	foreach ( array( 'solo', 'group' ) as $mode ) {
+		$id = 'solo' === $mode ? $object_run_id : $object_group;
+		$key = 'solo' === $mode ? '_pspp_adventure_run' : '_pspp_adventure_group';
+		$before = get_post_meta( $id, $key, true );
+		$token_id = 'solo' === $mode ? $object_run_token_id : $group_object_token_id;
+		$result = 'solo' === $mode
+			? ps_pen_paper_use_adventure_object( $physics_campaign, $id, (string) $before['revision'], $token_id )
+			: ps_pen_paper_write_adventure_group( $physics_campaign, $id, (string) $before['revision'], 'use_object',
+				array( 'character_id' => $physics_character, 'token_id' => $token_id ) );
+		$after = get_post_meta( $id, $key, true );
+		$interaction = end( $after['map_interactions'] );
+		$context = $interaction['physics']['runtime_context'] ?? null;
+		$check( true === $result && is_array( $context ) && array( 'actor:name' ) === $context['keys'] &&
+			$token_id === ( $context['adventure_ref']['token_id'] ?? null ),
+			ucfirst( $mode ) . ' object use lost its map with non-map physics sources: ' .
+			( is_wp_error( $result ) ? $result->get_error_message() : wp_json_encode( $result ) ) );
+	}
 	$condition_input = array( 'mode' => 'all', 'rows' => array( array( 'target' => $attribute . ':value', 'operator' => 'eq', 'value' => '6' ) ) );
 	foreach ( array(
 		array( 'operator', 'sometimes' ), array( 'value', '6.5' ), array( 'value', '1000001' ),

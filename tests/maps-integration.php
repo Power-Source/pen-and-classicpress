@@ -95,8 +95,29 @@ try {
 	$ping['operation'] = 'ping';
 	$ping['revision'] = 3;
 	$ping['name'] = 'FORGED_NAME';
-	$pinged = $call( $campaign->ID, '/map', $ping )->get_data();
+	$ready_at = 0;
+	$slow_transaction = static function ( $query ) use ( &$ready_at ) {
+		if ( ! $ready_at && 0 === strpos( $query, 'SELECT TABLE_NAME, ENGINE FROM information_schema.TABLES' ) ) {
+			sleep( 2 );
+			$ready_at = time();
+		}
+		return $query;
+	};
+	add_filter( 'query', $slow_transaction );
+	try { $pinged = $call( $campaign->ID, '/map', $ping )->get_data(); }
+	finally { remove_filter( 'query', $slow_transaction ); }
 	$check( isset( $pinged['ping'] ) && 'FORGED_NAME' !== $pinged['ping']['name'] && $pinged['ping']['expires_in'] <= 15, 'Ping identity/expiry failed.' );
+	$check( $ready_at > 0 && $pinged['ping']['created'] >= $ready_at, 'A slow transaction consumed the ping lifetime before it was saved.' );
+	$plain_ping = ps_pen_paper_get_map_ping( (int) $campaign->ID );
+	$replacement_ping = $plain_ping; $replacement_ping['id'] = wp_generate_uuid4();
+	$rolled_back_ping = ps_pen_paper_apply_table_event( $campaign, 'map_ping', array(),
+		static function () use ( $campaign, $replacement_ping ) {
+			$written = ps_pen_paper_write_map_ping_locked( (int) $campaign->ID, $replacement_ping );
+			if ( is_wp_error( $written ) ) { return $written; }
+			return new WP_Error( 'fixture_failure', 'Force rollback without a linked universe.' );
+		}, 0, 0, true );
+	$check( is_wp_error( $rolled_back_ping ) && 'fixture_failure' === $rolled_back_ping->get_error_code() &&
+		$plain_ping === ps_pen_paper_get_map_ping( (int) $campaign->ID ), 'A ping without physics survived a failed transaction.' );
 	$events = ps_pen_paper_get_events( $campaign );
 	$check( 1 === count( $events['events'] ) && 'scene_selected' === $events['events'][0]['kind'] && false === strpos( wp_json_encode( $events ), 'GM_SECRET' ), 'GM snapshots leaked into player journal.' );
 	wp_set_current_user( $users['gm'] );
@@ -117,8 +138,8 @@ try {
 	wp_set_current_user( $users['player'] );
 	$check( 'PRIVATE_DRAFT' === $call( $campaign->ID )->get_data()['scene']['title'] && 403 === $call( $campaign->ID, '/maps/' . $scene_id . '/images/' . $new_asset )->get_status(), 'Unpublished draft/image change reached player.' );
 	ob_start(); ps_pen_paper_render_adventure_scene_image( $campaign, $scene['published'] ); $table_image = ob_get_clean();
-	$check( false !== strpos( $table_image, 'class="pspp-table-scene-image"' ) &&
-		false !== strpos( $table_image, 'alt="PRIVATE_DRAFT"' ) && false !== strpos( $table_image, 'data:image/png;base64,' ) &&
+	$check( false !== strpos( $table_image, 'class="pspp-adventure-map"' ) &&
+		false !== strpos( $table_image, 'aria-label="PRIVATE_DRAFT"' ) && false !== strpos( $table_image, 'data:image/png;base64,' ) &&
 		false === strpos( $table_image, 'UNRELEASED_CHANGE' ), 'Adventure table lost its saved scene image or selected the newer draft.' );
 	ob_start(); ps_pen_paper_render_adventure_scene_image( ps_pen_paper_get_campaign( $parents[1] ), $scene['published'] ); $foreign_image = ob_get_clean();
 	$check( false !== strpos( $foreign_image, 'role="alert"' ) && false === strpos( $foreign_image, '<img' ),

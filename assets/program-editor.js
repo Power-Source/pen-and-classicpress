@@ -332,12 +332,12 @@
 				const insertion = node('select', null, { 'aria-label': `Baustein in ${title || 'Ablauf'} einfügen` });
 				insertion.append(node('option', 'Baustein auswählen', { value: '' }));
 				Object.entries(choices).forEach(([type, caption]) => insertion.append(node('option', caption, { value: type })));
-				const macroChoice = node('select', null, { 'aria-label': `Makro für ${title || 'Ablauf'} auswählen`, hidden: 'hidden' });
+				const macroChoice = node('select', null, { 'aria-label': `Physikregel für ${title || 'Ablauf'} auswählen`, hidden: 'hidden' });
 				insertion.addEventListener('change', () => {
 					const isMacro = insertion.value === 'macro';
 					macroChoice.hidden = !isMacro;
 					if (isMacro) {
-						macroChoice.replaceChildren(node('option', 'Gespeichertes Makro auswählen', { value: '' }));
+						macroChoice.replaceChildren(node('option', 'Gespeicherte Physikregel auswählen', { value: '' }));
 						Object.entries(config.programs).filter(([id]) => id !== config.id).forEach(([id, saved]) => {
 							macroChoice.append(node('option', saved.name, { value: id }));
 						});
@@ -347,7 +347,7 @@
 					const selected = insertion.value;
 					if (!selected) { feedback.textContent = 'Wähle zuerst einen Baustein aus.'; return; }
 					const id = selected === 'macro' ? macroChoice.value : undefined;
-					if (selected === 'macro' && !id) { feedback.textContent = 'Wähle das aufzurufende Makro aus.'; return; }
+					if (selected === 'macro' && !id) { feedback.textContent = 'Wähle die aufzurufende Physikregel aus.'; return; }
 					if (selected === 'global' && program.steps.some((step) => step.type === 'global')) {
 						feedback.textContent = 'Der globale Parameter darf nur einmal im Hauptablauf stehen.'; return;
 					}
@@ -583,7 +583,7 @@
 		const libraries = config.index.libraries || {};
 		const sectionDefinitions = Object.entries(libraries).filter(([, library]) => library.available)
 			.map(([key, library]) => [key, library.label, library.description]);
-		palette.append(node('p', 'Wähle eine Basisbibliothek und füge ihre Bausteine in den Ablauf ein. Gespeicherte Physikregeln lassen sich anschließend als Makros kombinieren.'));
+		palette.append(node('p', 'Wähle eine Basisbibliothek und füge ihre Bausteine in den Ablauf ein. Gespeicherte Physikregeln lassen sich anschließend miteinander kombinieren.'));
 		const sections = sectionDefinitions.map(([key, title, description]) => {
 			const tab = button(title, () => activateTab(key, false));
 			tab.setAttribute('role', 'tab'); tab.setAttribute('id', `${paletteId}-${key}-tab`);

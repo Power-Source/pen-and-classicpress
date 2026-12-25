@@ -60,10 +60,26 @@ try {
 	$appearance['control_border'] = '#456789';
 	$appearance['field_border'] = '#6789ab';
 	$appearance['font'] = 'serif';
+	$appearance['markers'] = 'dots';
 	$check( ! is_wp_error( ps_pen_paper_save_style( $world_id, $colors, '2', null, null, $appearance ) ) &&
 		$appearance === ps_pen_paper_effective_style( $campaign_id )['appearance'] &&
 		ps_pen_paper_style_appearance_defaults() === ps_pen_paper_effective_style( $other_id )['appearance'],
 		'Detail design did not persist and inherit independently.' );
+	$fields = array(
+		array( 'id' => 'small', 'label' => 'Mut', 'type' => 'attribute', 'min' => 0, 'max' => 5 ),
+		array( 'id' => 'signed', 'label' => 'Haltung', 'type' => 'attribute', 'min' => -2, 'max' => 5 ),
+		array( 'id' => 'large', 'label' => 'Wissen', 'type' => 'attribute', 'min' => 0, 'max' => 11 ),
+		array( 'id' => 'number', 'label' => 'Alter', 'type' => 'number', 'min' => 0, 'max' => 5 ),
+	);
+	ob_start();
+	ps_pen_paper_render_character_snapshot( array( 'name' => 'Testfigur', 'values' => array(
+		'small' => 3, 'signed' => 1, 'large' => 4, 'number' => 2,
+	) ), array( 'fields' => $fields ) );
+	$sheet = ob_get_clean();
+	$check( 1 === substr_count( $sheet, 'class="pspp-character-markers" aria-hidden="true"' ) &&
+		3 === substr_count( $sheet, 'class="is-filled"' ) && 5 === substr_count( $sheet, '<span' ) - 1 &&
+		false !== strpos( $sheet, '>3 <span class="pspp-character-markers"' ),
+		'Attribute markers lost their numeric value or appeared for unsupported fields.' );
 	if ( ! function_exists( 'psource_chat_session_access' ) ) {
 		function psource_chat_session_access( $session ) { return true; }
 	}
@@ -127,9 +143,10 @@ try {
 		}
 	}
 	$check( count( $id_matches[1] ) === count( array_unique( $id_matches[1] ) ), 'Multiple universe editors generated duplicate IDs.' );
-	$check( 2 === count( $operation_matches[0] ) && 12 === count( $color_matches[0] ) && 48 === count( $appearance_matches[0] ) &&
+	$check( 2 === count( $operation_matches[0] ) && 12 === count( $color_matches[0] ) && 50 === count( $appearance_matches[0] ) &&
 		2 === substr_count( $html, 'name="style_appearance[control_border]"' ) &&
 		2 === substr_count( $html, 'name="style_appearance[field_border]"' ) &&
+		2 === substr_count( $html, 'name="style_appearance[markers]"' ) &&
 		false !== strpos( $html, '<h3>Universe style fixture</h3>' ) &&
 		false !== strpos( $html, '--pspp-design-chrome:#162233' ) &&
 		2 === count( $backdrop_section_ids[0] ) && 2 === count( array_unique( $backdrop_section_ids[0] ) ) &&

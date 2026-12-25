@@ -259,6 +259,12 @@ function ps_pen_paper_get_roll( $campaign, $roll_id, $player_view = false ) {
 	if ( ! current_user_can( 'read' ) || ! ps_pen_paper_can_view_campaign( $campaign ) ) {
 		return $error;
 	}
+	return ps_pen_paper_get_roll_from_authorized_journal( $campaign, $roll_id, $player_view );
+}
+
+// The caller must authorize the campaign; roll visibility is still checked here.
+function ps_pen_paper_get_roll_from_authorized_journal( $campaign, $roll_id, $player_view = false ) {
+	$error = new WP_Error( 'forbidden', __( 'Dieser Wurf ist für dich nicht verfügbar.', 'ps-pen-paper' ) );
 	$post = ps_pen_paper_record_post( $roll_id );
 	if ( ! $post || 'pspp_roll' !== $post->post_type || 'private' !== $post->post_status || (int) $post->post_parent !== (int) $campaign->ID ) {
 		return $error;
@@ -300,17 +306,26 @@ function ps_pen_paper_get_roll( $campaign, $roll_id, $player_view = false ) {
 }
 
 function ps_pen_paper_get_rolls( $campaign, $page = 1 ) {
+	$user_id = get_current_user_id();
+	$manager = $campaign && ( 'pspp_universe' === $campaign->post_type
+		? ps_pen_paper_can_manage_universe( $campaign ) : ps_pen_paper_can_manage_campaign( $campaign ) );
 	$query = ps_pen_paper_journal_query( $campaign, $page, array( 'pspp_roll' ) );
 	if ( is_wp_error( $query ) ) {
 		return $query;
 	}
+	$access = ps_pen_paper_journal_revalidate( $campaign, $user_id, $manager );
+	if ( is_wp_error( $access ) ) { return $access; }
 	$rolls = array();
 	foreach ( $query->posts as $post ) {
-		$event = ps_pen_paper_get_roll( $campaign, $post->ID );
+		$event = 'pspp_campaign' === $campaign->post_type
+			? ps_pen_paper_get_roll_from_authorized_journal( $campaign, $post->ID )
+			: ps_pen_paper_get_roll( $campaign, $post->ID );
 		if ( is_wp_error( $event ) ) {
 			return $event;
 		}
 		$rolls[] = $event;
 	}
+	$access = ps_pen_paper_journal_revalidate( $campaign, $user_id, $manager );
+	if ( is_wp_error( $access ) ) { return $access; }
 	return array( 'rolls' => $rolls, 'pages' => (int) $query->max_num_pages );
 }

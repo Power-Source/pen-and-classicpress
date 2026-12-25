@@ -15,6 +15,11 @@
 | Sichere Datenbanktransaktion nicht verfügbar | Administrator: InnoDB für Beitrags-/Metadatentabelle, Standard-Datenbankverbindung und fremde Transaktionen prüfen |
 | Administratorprüfung angefordert | Nicht blind erneut speichern; unvollständigen Vorgang prüfen lassen |
 
+Benötigt eine Erzählungs- oder Kartenaktualisierung mindestens fünf Sekunden,
+wartet die nächste regelmäßige Abfrage nach ihrem Abschluss mindestens fünf
+Sekunden. Änderungen anderer Teilnehmender können dadurch später erscheinen;
+eigene Spielaktionen werden durch diese Pause nicht verzögert.
+
 Die zentrale Speicherung übernimmt Regel- und Charakteränderung samt
 Protokolleintrag als Einheit: Vor dem Datenbankabschluss werden bei Fehlern
 oder Abbruch beide zurückgenommen; nach dem Abschluss sind beide gespeichert.

@@ -34,10 +34,11 @@ $image_call = static function ( $campaign_id, $token, $key, $view = 'overview' )
 	$request->set_param( 'key', $key );
 	return rest_do_request( $request );
 };
-$adventure_image_call = static function ( $campaign_id, $kind, $record, $scene, $token, $route = 'tokens' ) {
+$adventure_image_call = static function ( $campaign_id, $kind, $record, $scene, $token, $route = 'tokens', $key = null ) {
 	$request = new WP_REST_Request( 'GET', '/ps-pen-paper/v1/campaigns/' . $campaign_id . '/adventure/' .
 		$kind . '/' . $record . '/scenes/' . $scene . '/' . $route . '/' . $token . '/image' );
 	$request->set_header( 'X-PSPP-View', 'overview' );
+	if ( null !== $key ) { $request->set_param( 'key', $key ); }
 	return rest_do_request( $request );
 };
 $original_user = get_current_user_id(); $users = array(); $parents = array(); $path = '';
@@ -448,8 +449,59 @@ try {
 	$portrait_key = $shared_scene['tokens'][0]['image_key'] ?? '';
 	$check( '' !== $portrait_key && 200 === $image_call( $campaign_id, $character_token['id'], $portrait_key )->get_status(),
 		'The shared portrait was unavailable on the map.' );
-	$portrait_revision = (string) ps_pen_paper_portrait_state( $character_id )['revision'];
-	$ok( ps_pen_paper_save_portrait( $campaign, $character_id, $portrait_revision, 'presentation', array( 'view' => $portrait_view, 'share' => false ) ), 'Revoke portrait' );
+	$finished_run = get_post_meta( $run_id, '_pspp_adventure_run', true );
+	$finished_group = get_post_meta( $group_id, '_pspp_adventure_group', true );
+	$check( update_post_meta( $run_id, '_pspp_adventure_run', $run_before_image ) &&
+		update_post_meta( $group_id, '_pspp_adventure_group', $group_before_image ), 'Restore active adventure fixtures for portrait test.' );
+	try {
+		foreach ( array( 'run' => $run_id, 'group' => $group_id ) as $kind => $record ) {
+			$portrait_image = $adventure_image_call( $campaign_id, $kind, $record, $scene_id, $character_token['id'], 'tokens', $portrait_key );
+			$check( 200 === $portrait_image->get_status() && 0 === strpos( $portrait_image->get_data()['image'], 'data:image/png;base64,' ),
+				'A shared participant portrait was unavailable in the adventure.' );
+			$check( 403 === $adventure_image_call( $campaign_id, $kind, $record, $scene_id, $character_token['id'], 'tokens', 'wrong-key' )->get_status() &&
+				403 === $adventure_image_call( $campaign_id, $kind, $record, $scene_id, $character_token['id'], 'objects', $portrait_key )->get_status(),
+				'An adventure portrait accepted a stale key or the object route.' );
+		}
+		$inactive_group = $group_before_image;
+		$inactive_group['participants'][0]['active'] = false;
+		$check( update_post_meta( $group_id, '_pspp_adventure_group', $inactive_group ) &&
+			403 === $adventure_image_call( $campaign_id, 'group', $group_id, $scene_id, $character_token['id'], 'tokens', $portrait_key )->get_status(),
+			'An inactive participant retained an adventure portrait.' );
+		$check( update_post_meta( $group_id, '_pspp_adventure_group', $group_before_image ), 'Restore active group participant.' );
+		$hidden_run = $run_before_image;
+		$hidden_run['snapshot']['scenes'][ $scene_id ]['tokens'][0]['visible'] = false;
+		$check( update_post_meta( $run_id, '_pspp_adventure_run', $hidden_run ) &&
+			403 === $adventure_image_call( $campaign_id, 'run', $run_id, $scene_id, $character_token['id'], 'tokens', $portrait_key )->get_status(),
+			'A hidden character portrait was exposed in an adventure.' );
+		$check( update_post_meta( $run_id, '_pspp_adventure_run', $run_before_image ), 'Restore visible adventure character.' );
+		$wrong_run = $run_before_image; $wrong_run['character_id']++;
+		$check( update_post_meta( $run_id, '_pspp_adventure_run', $wrong_run ) &&
+			403 === $adventure_image_call( $campaign_id, 'run', $run_id, $scene_id, $character_token['id'], 'tokens', $portrait_key )->get_status(),
+			'An unrelated character was matched to a solo portrait.' );
+		$check( update_post_meta( $run_id, '_pspp_adventure_run', $run_before_image ), 'Restore adventure character association.' );
+		ob_start();
+		ps_pen_paper_render_adventure_scene_image( $campaign, $run_before_image['snapshot']['scenes'][ $scene_id ], null,
+			array( 'kind' => 'run', 'record' => $run_id, 'scene' => $scene_id, 'state' => $run_before_image, 'view' => 'overview' ) );
+		$portrait_html = ob_get_clean();
+		$check( false !== strpos( $portrait_html, 'data-adventure-image=' ) &&
+			false !== strpos( $portrait_html, 'data-adventure-portrait-owner="' . $users['player'] . '"' ) &&
+			false !== strpos( $portrait_html, 'data-adventure-portrait-key="' . $portrait_key . '"' ),
+			'The adventure map did not render a protected portrait URL.' );
+		$portrait_revision = (string) ps_pen_paper_portrait_state( $character_id )['revision'];
+		$ok( ps_pen_paper_save_portrait( $campaign, $character_id, $portrait_revision, 'presentation', array( 'view' => $portrait_view, 'share' => false ) ), 'Revoke portrait' );
+		foreach ( array( 'run' => $run_id, 'group' => $group_id ) as $kind => $record ) {
+			$check( 403 === $adventure_image_call( $campaign_id, $kind, $record, $scene_id, $character_token['id'], 'tokens', $portrait_key )->get_status(),
+				'A revoked adventure portrait remained accessible.' );
+		}
+		ob_start();
+		ps_pen_paper_render_adventure_scene_image( $campaign, $run_before_image['snapshot']['scenes'][ $scene_id ], null,
+			array( 'kind' => 'run', 'record' => $run_id, 'scene' => $scene_id, 'state' => $run_before_image, 'view' => 'overview' ) );
+		$revoked_html = ob_get_clean();
+		$check( false === strpos( $revoked_html, $portrait_key ), 'A revoked portrait URL remained in the adventure map.' );
+	} finally {
+		update_post_meta( $run_id, '_pspp_adventure_run', $finished_run );
+		update_post_meta( $group_id, '_pspp_adventure_group', $finished_group );
+	}
 	$revoked_scene = $ok( ps_pen_paper_map_state( $campaign ), 'Read revoked portrait' )['scene'];
 	$check( ! isset( $revoked_scene['tokens'][0]['image_key'] ) &&
 		403 === $image_call( $campaign_id, $character_token['id'], $portrait_key )->get_status(),

@@ -776,6 +776,18 @@ function ps_pen_paper_adventure_token_image_request( $request ) {
 	return ps_pen_paper_adventure_image_request( $request, false );
 }
 
+function ps_pen_paper_adventure_player_token_matches( $token, $state, $group ) {
+	if ( 'player' !== ( $token['type'] ?? null ) || empty( $token['entity_id'] ) || empty( $token['owner_id'] ) ) { return false; }
+	if ( ! $group ) {
+		return $token['entity_id'] === $state['character_id'] && $token['owner_id'] === $state['owner_id'];
+	}
+	foreach ( $state['participants'] as $participant ) {
+		if ( $participant['active'] && $participant['character_id'] === $token['entity_id'] &&
+			$participant['owner_id'] === $token['owner_id'] ) { return true; }
+	}
+	return false;
+}
+
 function ps_pen_paper_adventure_image_request( $request, $object_only ) {
 	$allowed = ps_pen_paper_table_permission( $request );
 	if ( is_wp_error( $allowed ) ) { return $allowed; }
@@ -810,6 +822,12 @@ function ps_pen_paper_adventure_image_request( $request, $object_only ) {
 			} elseif ( 'npc' === $token['type'] && ! empty( $token['adventure_image']['asset_id'] ) ) {
 				$image = ps_pen_paper_private_image_data( $campaign, $token['adventure_image']['asset_id'] );
 				if ( is_wp_error( $image ) ) { return $image; }
+			} elseif ( ps_pen_paper_adventure_player_token_matches( $token, $state, $is_group ) ) {
+				$graphic = ps_pen_paper_map_token_image( $campaign, $token, true );
+				if ( is_wp_error( $graphic ) ) { return $graphic; }
+				if ( empty( $graphic['key'] ) || ! is_string( $request->get_param( 'key' ) ) ||
+					! hash_equals( $graphic['key'], $request->get_param( 'key' ) ) ) { return $error; }
+				$image = $graphic['image'] ?? '';
 			} else { break; }
 			if ( ! $image ) { break; }
 			$response = rest_ensure_response( array( 'image' => $image ) );

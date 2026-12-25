@@ -294,6 +294,13 @@ function ps_pen_paper_get_event( $campaign, $id, $player_view = false ) {
 	if ( ! current_user_can( 'read' ) || ! ( $universe ? ps_pen_paper_can_manage_universe( $campaign ) : ps_pen_paper_can_view_campaign( $campaign ) ) ) {
 		return $error;
 	}
+	return ps_pen_paper_get_event_from_authorized_journal( $campaign, $id, $player_view );
+}
+
+// The caller must authorize the journal scope; entry visibility is still checked here.
+function ps_pen_paper_get_event_from_authorized_journal( $campaign, $id, $player_view = false ) {
+	$error = new WP_Error( 'forbidden', __( 'Dieser Protokolleintrag ist für dich nicht verfügbar.', 'ps-pen-paper' ) );
+	$universe = 'pspp_universe' === $campaign->post_type;
 	$post = ps_pen_paper_record_post( $id );
 	if ( ! $post || 'pspp_event' !== $post->post_type || 'private' !== $post->post_status || (int) $post->post_parent !== (int) $campaign->ID ) {
 		return $error;
@@ -435,11 +442,29 @@ function ps_pen_paper_get_event( $campaign, $id, $player_view = false ) {
 	return $event;
 }
 
-function ps_pen_paper_journal_query( $campaign, $page, $types, $player_view = false ) {
+function ps_pen_paper_journal_access( $campaign ) {
 	$universe = $campaign && 'pspp_universe' === $campaign->post_type;
 	if ( ! current_user_can( 'read' ) || ! ( $universe ? ps_pen_paper_can_manage_universe( $campaign ) : ps_pen_paper_can_view_campaign( $campaign ) ) ) {
 		return new WP_Error( 'forbidden', __( 'Du darfst dieses Spielprotokoll nicht lesen.', 'ps-pen-paper' ) );
 	}
+	return true;
+}
+
+function ps_pen_paper_journal_revalidate( $campaign, $user_id, $manager ) {
+	$access = ps_pen_paper_journal_access( $campaign );
+	if ( is_wp_error( $access ) ) { return $access; }
+	$still_manager = ! $manager || ( 'pspp_universe' === $campaign->post_type
+		? ps_pen_paper_can_manage_universe( $campaign ) : ps_pen_paper_can_manage_campaign( $campaign ) );
+	if ( get_current_user_id() !== $user_id || ! $still_manager ) {
+		return new WP_Error( 'forbidden', __( 'Deine Berechtigung für dieses Spielprotokoll wurde geändert.', 'ps-pen-paper' ) );
+	}
+	return true;
+}
+
+function ps_pen_paper_journal_query( $campaign, $page, $types, $player_view = false ) {
+	$access = ps_pen_paper_journal_access( $campaign );
+	if ( is_wp_error( $access ) ) { return $access; }
+	$universe = $campaign && 'pspp_universe' === $campaign->post_type;
 	if ( ! is_int( $page ) || $page < 1 || $page > 1000000 ) {
 		return new WP_Error( 'invalid_page', __( 'Ungültige Protokollseite.', 'ps-pen-paper' ) );
 	}
@@ -471,13 +496,20 @@ function ps_pen_paper_journal_query( $campaign, $page, $types, $player_view = fa
 }
 
 function ps_pen_paper_get_events( $campaign, $page = 1, $player_view = false ) {
+	$user_id = get_current_user_id();
+	$manager = ! $player_view && $campaign && ( 'pspp_universe' === $campaign->post_type
+		? ps_pen_paper_can_manage_universe( $campaign ) : ps_pen_paper_can_manage_campaign( $campaign ) );
 	$query = ps_pen_paper_journal_query( $campaign, $page, array( 'pspp_roll', 'pspp_event' ), $player_view );
 	if ( is_wp_error( $query ) ) {
 		return $query;
 	}
+	$access = ps_pen_paper_journal_revalidate( $campaign, $user_id, $manager );
+	if ( is_wp_error( $access ) ) { return $access; }
 	$events = array();
 	foreach ( $query->posts as $post ) {
-		$event = 'pspp_roll' === $post->post_type ? ps_pen_paper_get_roll( $campaign, $post->ID, $player_view ) : ps_pen_paper_get_event( $campaign, $post->ID, $player_view );
+		$event = 'pspp_roll' === $post->post_type
+			? ( 'pspp_campaign' === $campaign->post_type ? ps_pen_paper_get_roll_from_authorized_journal( $campaign, $post->ID, $player_view ) : ps_pen_paper_get_roll( $campaign, $post->ID, $player_view ) )
+			: ps_pen_paper_get_event_from_authorized_journal( $campaign, $post->ID, $player_view );
 		if ( is_wp_error( $event ) ) {
 			return $event;
 		}
@@ -486,5 +518,7 @@ function ps_pen_paper_get_events( $campaign, $page = 1, $player_view = false ) {
 		}
 		$events[] = $event;
 	}
+	$access = ps_pen_paper_journal_revalidate( $campaign, $user_id, $manager );
+	if ( is_wp_error( $access ) ) { return $access; }
 	return array( 'events' => $events, 'pages' => (int) $query->max_num_pages );
 }

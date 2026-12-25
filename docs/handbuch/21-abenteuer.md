@@ -154,7 +154,12 @@ Kartenobjekte und NPC-Figuren zeigen ihr bei der Abenteuerfreigabe gespeichertes
 Katalogbild, sofern eines vorhanden ist. Es wird erst beim Anzeigen der Karte
 geschützt nachgeladen. Ältere Abenteuer ohne gespeicherte NPC-Bilder erhalten
 sie erst durch eine neue Freigabe; bestehende Durchläufe bleiben unverändert.
-Spielerporträts werden auf Abenteuerkarten noch nicht angezeigt. Physiknachrichten
+Ist ein sichtbarer Figurenmarker mit der teilnehmenden Spielfigur verknüpft,
+zeigt er deren für die Runde freigegebenes Porträt. Nach Widerruf kann das Bild
+nicht erneut geladen werden und verschwindet bei der nächsten Tischaktualisierung.
+Beim Erstellen einer Spielrunde werden vorbereitete
+Spielerfiguren derzeit nicht automatisch den Teilnehmenden zugeordnet; dort
+erscheinen ihre Porträts deshalb noch nicht auf Abenteuerkarten. Physiknachrichten
 und Spielverlauf stehen unter dem Abenteuerbereich. Außerhalb des
 Spieltischs und bei nicht interaktiven Szenen stehen die Aktionen weiterhin
 unter **Objekte in dieser Szene**.

@@ -116,6 +116,7 @@ function ps_pen_paper_render_adventure_groups( $campaign, $page_id, $on_table = 
 				if ( $on_table ) {
 					ps_pen_paper_render_adventure_scene_image( $campaign, $scene, $map_actions, array(
 						'kind' => 'group', 'record' => $id, 'scene' => $group['scene_id'],
+						'state' => $group,
 						'view' => ps_pen_paper_management_view( $page_id ) ? 'lead' : 'overview',
 					) );
 				} ?>

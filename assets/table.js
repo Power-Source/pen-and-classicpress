@@ -290,6 +290,14 @@
 	}
 
 	function render(state) {
+		table.querySelectorAll('[data-adventure-portrait-owner]').forEach(function (image) {
+			const member = state.members.find(function (person) { return person.id === Number(image.dataset.adventurePortraitOwner); });
+			if (!member || member.portrait_key !== image.dataset.adventurePortraitKey) {
+				image.hidden = true;
+				image.removeAttribute('src');
+				image.dataset.adventurePortraitRevoked = 'true';
+			}
+		});
 		if (actionChoices && (Array.isArray(state.own_action_choices) || state.own_action_choices === null) &&
 			JSON.stringify(state.own_action_choices) !== actionsSnapshot) {
 			actionsSnapshot = JSON.stringify(state.own_action_choices);

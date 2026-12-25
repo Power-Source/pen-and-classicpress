@@ -611,12 +611,48 @@ async function checkLiveJournal() {
 	assert.equal(requests[3].searchParams.has('journal_head'), false, 'Older journal pages must not be replaced.');
 }
 
+async function checkAdventurePortraitRevocation() {
+	const feedback = { textContent: '' };
+	const image = {
+		dataset: { adventurePortraitOwner: '7', adventurePortraitKey: 'shared' }, hidden: false, src: 'data:image/png;base64,AAAA',
+		removeAttribute(name) { if (name === 'src') delete this.src; }
+	};
+	const otherImage = {
+		dataset: { adventurePortraitOwner: '8', adventurePortraitKey: 'other' }, hidden: false, src: 'data:image/png;base64,BBBB',
+		removeAttribute(name) { if (name === 'src') delete this.src; }
+	};
+	const table = {
+		dataset: { tableEndpoint: 'https://example.test/table', tableLabels: '{}', tableUser: '7' },
+		classList: { add() {} },
+		querySelector(selector) { return selector === '[data-table-feedback]' ? feedback : null; },
+		querySelectorAll(selector) { return selector === '[data-adventure-portrait-owner]' ? [image, otherImage] : []; },
+		addEventListener() {}
+	};
+	let tick;
+	let members = [{ id: 7, portrait_key: 'shared' }, { id: 8, portrait_key: 'other' }];
+	runTableContext(fs.readFileSync(require.resolve('../assets/table.js'), 'utf8'), {
+		URL, document: { querySelector() { return table; }, hidden: false },
+		window: { location: { href: 'https://example.test/game' }, setInterval(callback) { tick = callback; return 1; }, clearInterval() {} },
+		async fetch() { return { ok: true, async json() { return { members, turn: {} }; } }; }
+	});
+	await new Promise(resolve => setImmediate(resolve));
+	assert.equal(image.hidden, false, 'An unchanged shared portrait must remain visible.');
+	members = [{ id: 7, portrait_key: 'replacement' }, { id: 8, portrait_key: 'other' }];
+	tick();
+	await new Promise(resolve => setImmediate(resolve));
+	assert.equal(image.hidden, true, 'A revoked portrait must disappear on the next table refresh.');
+	assert.equal(image.src, undefined, 'A revoked portrait must lose its image source.');
+	assert.equal(image.dataset.adventurePortraitRevoked, 'true');
+	assert.equal(otherImage.hidden, false, 'Another participant’s shared portrait must remain visible.');
+}
+
 (async function () {
 	await check('11111111-1111-4111-8111-111111111111');
 	await check('');
 	await checkQueuedRefresh();
 	await checkReadTimeout();
 	await checkVisibilityPolling();
+	await checkAdventurePortraitRevocation();
 	await checkGroupLink();
 	await checkSheetNavigation();
 	await checkSessionNavigation();

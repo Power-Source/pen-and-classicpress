@@ -488,11 +488,22 @@ function ps_pen_paper_render_adventure_scene_image( $campaign, $scene, $actions 
 			( $token['x'] / 100 ) . '%;--pspp-token-y:' . ( $token['y'] / 100 ) . '%;--pspp-token-color:' . $token['color'] . ';';
 		$object = 'object' === $token['type'] && ! empty( $token['visible'] ) && ! empty( $token['object']['items'][ $token['id'] ] );
 		$graphic = '';
+		$portrait_key = '';
+		if ( $image_context && isset( $image_context['state'] ) &&
+			ps_pen_paper_adventure_player_token_matches( $token, $image_context['state'], 'group' === $image_context['kind'] ) ) {
+			$portrait = ps_pen_paper_map_token_image( $campaign, $token );
+			if ( is_wp_error( $portrait ) ) {
+				echo '<p role="alert">' . esc_html( $portrait->get_error_message() ) . '</p>';
+			} else { $portrait_key = $portrait['key'] ?? ''; }
+		}
 		if ( $image_context && ( ( 'object' === $token['type'] && ! empty( $token['object']['items'][ $token['id'] ]['item']['asset_id'] ) ) ||
-			( 'npc' === $token['type'] && ! empty( $token['adventure_image']['asset_id'] ) ) ) ) {
+			( 'npc' === $token['type'] && ! empty( $token['adventure_image']['asset_id'] ) ) || $portrait_key ) ) {
 			$url = rest_url( 'ps-pen-paper/v1/campaigns/' . (int) $campaign->ID . '/adventure/' . $image_context['kind'] . '/' .
 				(int) $image_context['record'] . '/scenes/' . (int) $image_context['scene'] . '/tokens/' . $token['id'] . '/image' );
-			$graphic = '<img class="pspp-adventure-token-image" alt="" hidden data-adventure-image="' . esc_url( $url ) . '">';
+			if ( $portrait_key ) { $url = add_query_arg( 'key', $portrait_key, $url ); }
+			$portrait_data = $portrait_key ? ' data-adventure-portrait-owner="' . esc_attr( $token['owner_id'] ) .
+				'" data-adventure-portrait-key="' . esc_attr( $portrait_key ) . '"' : '';
+			$graphic = '<img class="pspp-adventure-token-image" alt="" hidden data-adventure-image="' . esc_url( $url ) . '"' . $portrait_data . '>';
 		}
 		if ( $object && $actions ) {
 			echo '<details class="pspp-adventure-map-token' . ( $token['y'] > 5000 ? ' pspp-adventure-map-token-bottom' : '' ) .
@@ -579,6 +590,7 @@ function ps_pen_paper_render_adventure_run( $campaign, $character, $page_id, $ru
 		if ( $on_table ) {
 			ps_pen_paper_render_adventure_scene_image( $campaign, $scene, $map_actions, array(
 				'kind' => 'run', 'record' => $run_id, 'scene' => $run['scene_id'],
+				'state' => $run,
 				'view' => ps_pen_paper_management_view( $page_id ) ? 'lead' : 'overview',
 			) );
 		}

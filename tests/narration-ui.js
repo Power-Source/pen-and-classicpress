@@ -35,11 +35,14 @@ function state(text) {
 async function main() {
 	const root = node();
 	root.dataset = { narrationEndpoint: '/narration', narrationLabels: JSON.stringify({ title: 'Erzählung', error: 'Fehler' }) };
+	const documentEvents = {};
 	const document = {
 		hidden: false, activeElement: null,
 		querySelector(selector) { return selector === '[data-narration]' ? root : null; },
-		createElement: node, addEventListener() {}
+		createElement: node, addEventListener(type, handler) { documentEvents[type] = handler; }
 	};
+	let now = 0;
+	const performance = { now: () => now };
 	let tick;
 	const requests = [];
 	const fetch = (url, options) => new Promise((resolve, reject) => {
@@ -50,12 +53,16 @@ async function main() {
 	let timerId = 0;
 	const window = {
 		setInterval(callback) { tick = callback; },
-		setTimeout(callback) { timers.set(++timerId, callback); return timerId; },
+		setTimeout(callback) {
+			const id = ++timerId;
+			timers.set(id, () => { timers.delete(id); callback(); });
+			return id;
+		},
 		clearTimeout(id) { timers.delete(id); }
 	};
 	const flush = () => new Promise(resolve => setImmediate(resolve));
 	const resolve = (request, data) => request.resolve({ ok: true, json: async () => data });
-	vm.runInNewContext(fs.readFileSync('assets/narration.js', 'utf8'), { document, window, fetch, AbortController, console });
+	vm.runInNewContext(fs.readFileSync('assets/narration.js', 'utf8'), { document, window, fetch, AbortController, console, performance });
 
 	tick(); tick();
 	assert.equal(requests.length, 1, 'An unfinished initial request must prevent overlapping polls.');
@@ -92,7 +99,84 @@ async function main() {
 	assert.equal(requests.length, 7, 'A timed-out read must not block later refreshes.');
 	resolve(requests[6], state('Aktuell'));
 	await flush();
-	console.log('Narration polls do not overlap or overwrite newer actions.');
+
+	tick();
+	for (let attempt = 0; attempt < 4; attempt++) {
+		requests[7 + attempt].resolve({ ok: false, json: async () => ({ code: 'scope_busy', message: 'Tisch ist belegt' }) });
+		await flush();
+		if (attempt < 3) {
+			[...timers.values()].at(-1)();
+			await flush();
+		}
+	}
+	assert.equal(requests.length, 11, 'A locked read may retry only three times.');
+	assert.equal(root.querySelector('[data-narration-status]').textContent, 'Tisch ist belegt', 'An exhausted lock error must be visible.');
+
+	tick();
+	requests[11].resolve({ ok: false, json: async () => ({ code: 'scope_busy', message: 'Tisch ist belegt' }) });
+	await flush();
+	[...timers.values()].at(-1)();
+	await flush();
+	resolve(requests[12], state('Wieder erreichbar'));
+	await flush();
+	assert.equal(root.children[0].children[1].textContent, 'Wieder erreichbar', 'A read should recover after a transient lock.');
+
+	tick();
+	requests[13].resolve({ ok: false, json: async () => ({ code: 'scope_busy', message: 'Tisch ist belegt' }) });
+	await flush();
+	choice(root).events.click();
+	assert.equal(requests[14].options.method, 'POST');
+	requests[14].resolve({ ok: false, json: async () => ({ code: 'scope_busy', message: 'Aktion gesperrt' }) });
+	await flush();
+	[...timers.values()].at(-1)();
+	await flush();
+	assert.equal(requests.length, 15, 'A failed action must not retry, and its older read must not restart.');
+	assert.equal(root.querySelector('[data-narration-status]').textContent, 'Aktion gesperrt', 'Action errors must remain visible.');
+
+	tick();
+	now = 5000;
+	resolve(requests[15], state('Langsamer Abruf'));
+	await flush();
+	tick();
+	now = 9999;
+	tick();
+	assert.equal(requests.length, 16, 'Slow reads must have a five-second pause before the next scheduled poll.');
+	choice(root).events.click();
+	assert.equal(requests.length, 17, 'A player action must not be delayed by the polling pause.');
+	resolve(requests[16], state('Spielaktion'));
+	await flush();
+	documentEvents.visibilitychange();
+	assert.equal(requests.length, 18, 'Returning to the table must refresh without waiting for the polling pause.');
+	resolve(requests[17], state('Zurück am Tisch'));
+	await flush();
+	tick();
+	assert.equal(requests.length, 19, 'A fast manual refresh must restore normal polling.');
+	resolve(requests[18], state('Zurück am Tisch'));
+	await flush();
+
+	tick();
+	now = 14999;
+	resolve(requests[19], state('Noch einmal langsam'));
+	await flush();
+	now = 19999;
+	tick();
+	assert.equal(requests.length, 21, 'Scheduled polling must resume after the full pause.');
+	resolve(requests[20], state('Wieder aktuell'));
+	await flush();
+
+	tick();
+	now = 24998;
+	resolve(requests[21], state('Knapp unter fünf Sekunden'));
+	await flush();
+	tick();
+	assert.equal(requests.length, 23, 'A read shorter than five seconds must not add a polling pause.');
+	now = 29998;
+	requests[22].reject(new Error('Langsamer Netzwerkfehler'));
+	await flush();
+	tick();
+	assert.equal(requests.length, 23, 'A slow failed read must also pause scheduled polls.');
+	assert.equal(root.querySelector('[data-narration-status]').textContent, 'Langsamer Netzwerkfehler');
+	console.log('Narration polls recover from temporary locks without retrying actions or overwriting newer results.');
 }
 
 main().catch(error => { console.error(error); process.exitCode = 1; });

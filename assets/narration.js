@@ -9,6 +9,7 @@
 	let signature = '';
 	let busy = false;
 	let polling = false;
+	let nextPollAt = 0;
 	let generation = 0;
 	let pollError = false;
 	let draftOpen = false;
@@ -20,18 +21,26 @@
 		return node;
 	}
 
-	async function call(body, signal) {
-		const response = await fetch(endpoint, {
-			method: body ? 'POST' : 'GET',
-			credentials: 'same-origin',
-			cache: 'no-store',
-			signal: signal,
-			headers: { 'X-WP-Nonce': nonce ? nonce.dataset.tableNonce : '', 'Content-Type': 'application/json' },
-			body: body ? JSON.stringify(body) : undefined
-		});
-		const data = await response.json();
-		if (!response.ok) throw new Error(data.message || labels.error);
-		return data;
+	async function call(body, signal, readGeneration) {
+		for (let attempt = 0; ; attempt++) {
+			if (signal && (signal.aborted || readGeneration !== generation)) {
+				const error = new Error(labels.error);
+				error.name = 'AbortError';
+				throw error;
+			}
+			const response = await fetch(endpoint, {
+				method: body ? 'POST' : 'GET',
+				credentials: 'same-origin',
+				cache: 'no-store',
+				signal: signal,
+				headers: { 'X-WP-Nonce': nonce ? nonce.dataset.tableNonce : '', 'Content-Type': 'application/json' },
+				body: body ? JSON.stringify(body) : undefined
+			});
+			const data = await response.json();
+			if (response.ok) return data;
+			if (body || data.code !== 'scope_busy' || attempt >= 3) throw new Error(data.message || labels.error);
+			await new Promise(function (resolve) { window.setTimeout(resolve, 200 * (attempt + 1)); });
+		}
 	}
 
 	function status(message) {
@@ -265,14 +274,15 @@
 		root.hidden = nodes.length === 0;
 	}
 
-	async function poll(initial) {
-		if ((!initial && document.hidden) || busy || polling) return;
+	async function poll(initial, scheduled) {
+		if ((!initial && document.hidden) || busy || polling || (scheduled && performance.now() < nextPollAt)) return;
 		polling = true;
+		const started = performance.now();
 		const current = generation;
 		const controller = new AbortController();
 		const timeout = window.setTimeout(function () { controller.abort(); }, 20000);
 		try {
-			const state = await call(null, controller.signal);
+			const state = await call(null, controller.signal, current);
 			if (!busy && current === generation) {
 				if (pollError) status('');
 				render(state, !!initial);
@@ -285,11 +295,13 @@
 			}
 		} finally {
 			window.clearTimeout(timeout);
+			const finished = performance.now();
+			nextPollAt = finished - started >= 5000 ? finished + 5000 : 0;
 			polling = false;
 		}
 	}
 
 	poll(true);
-	window.setInterval(poll, 5000);
+	window.setInterval(function () { poll(false, true); }, 5000);
 	document.addEventListener('visibilitychange', function () { poll(false); });
 })();

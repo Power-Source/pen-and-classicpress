@@ -188,6 +188,11 @@ async function unchangedPolls() {
 	};
 	let tick;
 	let images = 0;
+	let mapRequests = 0;
+	let now = 0;
+	let blockNext = false;
+	let releaseSlow;
+	const performance = { now: () => now };
 	const testWindow = {
 		location: { href: 'https://example.test/' }, setInterval(callback) { tick = callback; }, clearInterval() {},
 		setTimeout() {}, clearTimeout() {}
@@ -199,9 +204,14 @@ async function unchangedPolls() {
 				? { ok: false, status: 500, json: async () => ({ message: 'Bildfehler' }) }
 				: { ok: true, json: async () => ({ image: 'data:image/png;base64,test' }) };
 		}
+		mapRequests++;
+		if (blockNext) {
+			blockNext = false;
+			await new Promise(resolve => { releaseSlow = resolve; });
+		}
 		return { ok: true, json: async () => JSON.parse(JSON.stringify(current)) };
 	};
-	vm.runInNewContext(fs.readFileSync('assets/maps.js', 'utf8'), { document: doc, window: testWindow, CustomEvent, console, fetch, AbortController, URL });
+	vm.runInNewContext(fs.readFileSync('assets/maps.js', 'utf8'), { document: doc, window: testWindow, CustomEvent, console, fetch, AbortController, URL, performance });
 	await new Promise(resolve => setImmediate(resolve));
 	assert.equal(images, 1, 'Initial marker image request was not made.');
 	doc.hidden = false;
@@ -216,6 +226,27 @@ async function unchangedPolls() {
 	await tick();
 	assert.notEqual(elements['[data-map-tokens]'].children[0], retained, 'A changed map was not rendered.');
 	assert.equal(elements['[data-map-tokens]'].children[0].children.at(-1).textContent, 'Neue Wache');
+	blockNext = true;
+	const slow = tick();
+	now = 5000;
+	releaseSlow();
+	await slow;
+	const afterSlow = mapRequests;
+	await tick();
+	now = 9999;
+	await tick();
+	assert.equal(mapRequests, afterSlow, 'Slow map reads must have a five-second pause before the next poll.');
+	now = 10000;
+	await tick();
+	assert.equal(mapRequests, afterSlow + 1, 'Map polling must resume after the full pause.');
+	blockNext = true;
+	const fast = tick();
+	now = 14999;
+	releaseSlow();
+	await fast;
+	const afterFast = mapRequests;
+	await tick();
+	assert.equal(mapRequests, afterFast + 1, 'A map read shorter than five seconds must not add a polling pause.');
 	console.log('Unchanged map polls retain the DOM and retry failed images.');
 }
 unchangedPolls().catch(error => { console.error(error); process.exitCode = 1; });
@@ -258,3 +289,55 @@ async function adventureImages() {
 	console.log('Adventure object images load lazily and report failures.');
 }
 adventureImages().catch(error => { console.error(error); process.exitCode = 1; });
+
+async function revokedAdventureImage() {
+	const image = { dataset: { adventureImage: '/portrait' }, hidden: true };
+	const alreadyRevoked = { dataset: { adventureImage: '/revoked', adventurePortraitRevoked: 'true' }, hidden: true };
+	const feedback = { textContent: '' };
+	const root = {
+		isConnected: true, dataset: { imageNonce: 'nonce', imageView: 'overview', imageError: 'Bildfehler' },
+		querySelectorAll() { return [image, alreadyRevoked]; }, querySelector() { return feedback; }
+	};
+	const document = { querySelectorAll(selector) { return selector === '[data-adventure-images]' ? [root] : []; } };
+	let release;
+	let requests = 0;
+	vm.runInNewContext(fs.readFileSync('assets/maps.js', 'utf8'), {
+		document, window: { setTimeout, clearTimeout }, AbortController, console,
+		fetch() { requests++; return new Promise(resolve => { release = resolve; }); }
+	});
+	image.dataset.adventurePortraitRevoked = 'true';
+	release({ ok: true, json: async () => ({ image: 'data:image/png;base64,AAAA' }) });
+	await new Promise(resolve => setImmediate(resolve));
+	assert.equal(image.hidden, true, 'A pending image must not reappear after portrait revocation.');
+	assert.equal(image.src, undefined);
+	assert.equal(requests, 1, 'An already revoked portrait must not cause another image request.');
+}
+revokedAdventureImage().catch(error => { console.error(error); process.exitCode = 1; });
+
+async function revokedAdventureRetry() {
+	const image = { dataset: { adventureImage: '/portrait' }, hidden: true };
+	const feedback = { textContent: '' };
+	const root = {
+		isConnected: true, dataset: { imageNonce: 'nonce', imageView: 'overview', imageError: 'Bildfehler' },
+		querySelectorAll() { return [image]; }, querySelector() { return feedback; }
+	};
+	const document = { querySelectorAll(selector) { return selector === '[data-adventure-images]' ? [root] : []; } };
+	const timers = new Map();
+	let timerId = 0, requests = 0;
+	vm.runInNewContext(fs.readFileSync('assets/maps.js', 'utf8'), {
+		document, AbortController, console,
+		window: {
+			setTimeout(callback) { timers.set(++timerId, callback); return timerId; },
+			clearTimeout(id) { timers.delete(id); }
+		},
+		async fetch() { requests++; return { ok: false, json: async () => ({ code: 'scope_busy' }) }; }
+	});
+	await new Promise(resolve => setImmediate(resolve));
+	assert.equal(requests, 1);
+	image.dataset.adventurePortraitRevoked = 'true';
+	[...timers.values()][0]();
+	await new Promise(resolve => setImmediate(resolve));
+	assert.equal(requests, 1, 'A revoked portrait must not retry a busy response.');
+	assert.equal(feedback.textContent, '');
+}
+revokedAdventureRetry().catch(error => { console.error(error); process.exitCode = 1; });

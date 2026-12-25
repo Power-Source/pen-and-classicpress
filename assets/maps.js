@@ -36,9 +36,11 @@
 			started = true;
 			for (const image of images) {
 				if (!root.isConnected) break;
+				if (image.dataset.adventurePortraitRevoked === 'true') continue;
 				try {
 					let data;
 					for (let attempt = 0; ; attempt++) {
+						if (image.dataset.adventurePortraitRevoked === 'true') break;
 						const controller = new AbortController();
 						const timeout = window.setTimeout(function () { controller.abort(); }, 20000);
 						let response;
@@ -53,12 +55,13 @@
 						if (data.code !== 'scope_busy' || attempt >= 3) throw new Error(data.message || root.dataset.imageError);
 						await new Promise(function (resolve) { window.setTimeout(resolve, 200 * (attempt + 1)); });
 					}
+					if (image.dataset.adventurePortraitRevoked === 'true') continue;
 					if (typeof data.image !== 'string' || !/^data:image\/(?:png|jpeg|webp);base64,/.test(data.image)) {
 						throw new Error(root.dataset.imageError);
 					}
-					if (root.isConnected) { image.src = data.image; image.hidden = false; }
+					if (root.isConnected && image.dataset.adventurePortraitRevoked !== 'true') { image.src = data.image; image.hidden = false; }
 				} catch (error) {
-					if (root.isConnected) feedback.textContent = error.message || root.dataset.imageError;
+					if (root.isConnected && image.dataset.adventurePortraitRevoked !== 'true') feedback.textContent = error.message || root.dataset.imageError;
 				}
 			}
 		}
@@ -482,9 +485,11 @@
 			} else if (changed) {pingLayer.replaceChildren();pingId = '';}
 			if (state === next) renderedState = JSON.stringify(next);
 		}
+		let nextPollAt = 0;
 		async function refresh() {
-			if (preview || busy || loading || stopped || pointers.size || document.hidden) return;
+			if (preview || busy || loading || stopped || pointers.size || document.hidden || performance.now() < nextPollAt) return;
 			loading = true;
+			const started = performance.now();
 			refreshPromise = (async function () {
 				try {
 					const next = await request(root.dataset.mapEndpoint);
@@ -495,7 +500,11 @@
 						renderedState !== JSON.stringify(state) || missingImage)) await render(next);
 				}
 				catch (error) {reportError(error);}
-				finally {loading = false;}
+				finally {
+					const finished = performance.now();
+					nextPollAt = finished - started >= 5000 ? finished + 5000 : 0;
+					loading = false;
+				}
 			}());
 			await refreshPromise;
 		}

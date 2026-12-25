@@ -128,6 +128,28 @@ try {
 	pspp_event_assert( ! is_wp_error( ps_pen_paper_get_roll( $campaign, $private_roll, true ) ) &&
 		in_array( $private_roll, array_column( ps_pen_paper_get_events( $campaign, 1, true )['events'], 'id' ), true ),
 		'GM player projection lost its own private roll.' );
+	$managed = ps_pen_paper_get_events( $campaign )['events'];
+	$last = end( $managed );
+	$demoted = false;
+	$demote_on_last = static function ( $value, $object_id, $meta_key ) use ( $campaign_id, $users, $last, &$demoted ) {
+		if ( ! $demoted && (int) $object_id === $last['id'] && in_array( $meta_key, array( '_pspp_event', '_pspp_roll' ), true ) ) {
+			$demoted = true;
+			delete_post_meta( $campaign_id, '_pspp_gm', (string) $users['assistant'] );
+			add_post_meta( $campaign_id, '_pspp_player', (string) $users['assistant'] );
+		}
+		return $value;
+	};
+	add_filter( 'get_post_metadata', $demote_on_last, 10, 3 );
+	try {
+		pspp_event_assert( is_wp_error( ps_pen_paper_get_events( $campaign ) ) && $demoted,
+			'Journal exposed GM entries after management rights were revoked during reading.' );
+	} finally {
+		remove_filter( 'get_post_metadata', $demote_on_last, 10 );
+		if ( $demoted ) {
+			delete_post_meta( $campaign_id, '_pspp_player', (string) $users['assistant'] );
+			add_post_meta( $campaign_id, '_pspp_gm', (string) $users['assistant'] );
+		}
+	}
 	delete_post_meta( $campaign_id, '_pspp_gm', (string) $users['assistant'] );
 	add_post_meta( $campaign_id, '_pspp_player', (string) $users['assistant'] );
 	wp_set_current_user( $users['assistant'] );
@@ -142,6 +164,42 @@ try {
 	wp_set_current_user( $users['player'] );
 	$own = ps_pen_paper_get_events( $campaign );
 	pspp_event_assert( ! in_array( $hidden_roll, array_column( $own['events'], 'id' ), true ) && 1 === count( array_keys( array_column( $own['events'], 'id' ), $public_roll, true ) ), 'Mixed journal exposes a hidden roll or duplicates old roll records.' );
+	foreach ( array( 'events', 'rolls' ) as $journal_type ) {
+		$removed = false;
+		$revoke = static function ( $posts, $query ) use ( $campaign_id, $users, &$removed ) {
+			if ( ! $removed && (int) $query->get( 'post_parent' ) === $campaign_id ) {
+				$removed = true;
+				delete_post_meta( $campaign_id, '_pspp_player', (string) $users['player'] );
+			}
+			return $posts;
+		};
+		add_filter( 'the_posts', $revoke, 10, 2 );
+		try {
+			$result = 'events' === $journal_type ? ps_pen_paper_get_events( $campaign ) : ps_pen_paper_get_rolls( $campaign );
+			pspp_event_assert( $removed && is_wp_error( $result ), 'Journal exposed entries after membership was revoked during its query.' );
+		} finally {
+			remove_filter( 'the_posts', $revoke, 10 );
+			if ( $removed ) { add_post_meta( $campaign_id, '_pspp_player', (string) $users['player'] ); }
+		}
+	}
+	wp_set_current_user( $users['other'] );
+	$removed = false;
+	$revoke_on_read = static function ( $value, $object_id, $meta_key ) use ( $campaign_id, $users, &$removed ) {
+		if ( ! $removed && '_pspp_event' === $meta_key ) {
+			$removed = true;
+			delete_post_meta( $campaign_id, '_pspp_player', (string) $users['other'] );
+		}
+		return $value;
+	};
+	add_filter( 'get_post_metadata', $revoke_on_read, 10, 3 );
+	try {
+		pspp_event_assert( is_wp_error( ps_pen_paper_get_events( $campaign ) ) && $removed,
+			'Journal exposed entries after membership was revoked while reading them.' );
+	} finally {
+		remove_filter( 'get_post_metadata', $revoke_on_read, 10 );
+		if ( $removed ) { add_post_meta( $campaign_id, '_pspp_player', (string) $users['other'] ); }
+	}
+	wp_set_current_user( $users['player'] );
 	ob_start();
 	ps_pen_paper_render_journal( $campaign );
 	$html = ob_get_clean();
@@ -220,6 +278,17 @@ try {
 	$page1 = ps_pen_paper_get_events( $campaign, 1 );
 	$page2 = ps_pen_paper_get_events( $campaign, 2 );
 	pspp_event_assert( 20 === count( $page1['events'] ) && 10 === count( $page2['events'] ) && 2 === $page1['pages'] && ! array_intersect( array_column( $page1['events'], 'id' ), array_column( $page2['events'], 'id' ) ), 'Mixed journal pagination duplicates, omits or counts unauthorized records.' );
+	$before_queries = $wpdb->num_queries;
+	$projection = ps_pen_paper_get_events( $campaign, 1, true );
+	$batch_queries = $wpdb->num_queries - $before_queries;
+	$before_queries = $wpdb->num_queries;
+	foreach ( $projection['events'] as $entry ) {
+		$direct = 'roll' === $entry['kind'] ? ps_pen_paper_get_roll( $campaign, $entry['id'], true ) : ps_pen_paper_get_event( $campaign, $entry['id'], true );
+		pspp_event_assert( ! is_wp_error( $direct ), 'A batched journal entry was not accessible directly.' );
+	}
+	$direct_queries = $wpdb->num_queries - $before_queries;
+	pspp_event_assert( 20 === count( $projection['events'] ) && $batch_queries < $direct_queries,
+		'Journal batching did not reduce queries compared with individual authorized reads.' );
 	wp_set_current_user( $users['gm'] );
 	$before_concurrent = get_post_meta( $character_id, '_pspp_character', true );
 	$concurrent = $before_concurrent;

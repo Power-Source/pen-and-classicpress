@@ -1,7 +1,7 @@
 <?php
 
 define( 'ABSPATH', __DIR__ );
-require dirname( __DIR__ ) . '/includes/physics-applicability.php';
+require dirname( __DIR__ ) . '/includes/physics/physics-applicability.php';
 
 $document = array(
 	'physics_programs' => array(

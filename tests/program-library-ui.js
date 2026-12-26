@@ -75,11 +75,19 @@ const root = new Element('section');
 root.dataset.programConfig = JSON.stringify(config);
 root.app = new Element('div');
 root.append(root.app);
+const inlineRoot = new Element('section');
+inlineRoot.dataset.programConfig = JSON.stringify({
+	...config, inline: true, scope: 'round', campaignSchedule: true, currentTick: 7, editablePrograms: ['id1'],
+	programs: { id1: config.program }, schedulePaused: true,
+	schedule: { start: 10, interval: 1, count: 2, next: 0, actor: 0, target: 0 }
+});
+inlineRoot.app = new Element('div');
+inlineRoot.append(inlineRoot.app);
 const windowEvents = {};
 const window = {
 	location: { href: 'https://example.test/admin?pspp_program=id1#pspp-program-editor' },
 	history: { replaceState() {} },
-	addEventListener: (type, handler) => { windowEvents[type] = handler; }
+	addEventListener: (type, handler) => { windowEvents[type] ||= handler; }
 };
 let resolveSave;
 let previewError = false;
@@ -121,11 +129,19 @@ const fetch = async (url, options) => {
 	throw new Error(`Unexpected physics API URL: ${url}`);
 };
 vm.runInNewContext(fs.readFileSync(require.resolve('../assets/program-editor.js'), 'utf8'), {
-	document: { createElement: (tag) => new Element(tag), querySelectorAll: (selector) => selector === '[data-program-editor]' ? [root] : [] },
+	document: { createElement: (tag) => new Element(tag), querySelectorAll: (selector) => selector === '[data-program-editor]' ? [root, inlineRoot] : [] },
 	window, URL, fetch, structuredClone, TextEncoder
 });
 
 (async () => {
+	assert.ok(byText(inlineRoot, 'summary', 'Zeitgesteuerte Ausführung'));
+	assert.ok(byText(inlineRoot, 'p', 'Aktueller Zeitpunkt beim Laden: 7. Vor dem Planen bei Bedarf den Generator neu laden.'));
+	assert.ok(byText(inlineRoot, 'p', 'Nach dem Import pausiert. Prüfe und speichere den Zeitplan erneut, um ihn zu aktivieren.'));
+	byText(inlineRoot, 'button', 'Zeitplan speichern').dispatch('click');
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.equal(restRequests[0].body.operation, 'schedule');
+	assert.ok(byText(inlineRoot, 'p', 'Nächster Termin: 10 (1 von 2).'));
+	restRequests.length = 0;
 	const scheduleStart = byText(root, 'label', 'Erster Zeitpunkt ').querySelector('input');
 	const scheduleCount = byText(root, 'label', 'Anzahl der Ausführungen ').querySelector('input');
 	const scheduleCycle = byText(root, 'label', 'Oder Abstand eines Zyklus übernehmen ').querySelector('select');
@@ -442,11 +458,13 @@ vm.runInNewContext(fs.readFileSync(require.resolve('../assets/program-editor.js'
 	chainConfig.triggers[watchTrigger] = { name: 'Wertänderung', event: 'value_changed' };
 	chainConfig.index.fields = { experience: { id: 'experience', label: 'Erfahrung', type: 'number' } };
 	const watchedTag = '77777777-7777-4777-8777-777777777777';
+	const conditionId = '55555555-5555-4555-8555-555555555555';
 	chainConfig.index.symbols = [
 		{ id: watchedSource, kind: 'source', value: 'actor:experience', active: true },
 		{ id: watchedTag, kind: 'tag', value: 'Pflanze', label: 'Pflanze', active: true },
 		{ id: '99999999-9999-4999-8999-999999999999', kind: 'category', scope: 'npc', value: 'Wald', label: 'Wald', active: true },
-		{ id: '11111111-1111-4111-8111-111111111111', kind: 'item', value: '11111111-1111-4111-8111-111111111111', label: 'Elixier', active: true }
+		{ id: '11111111-1111-4111-8111-111111111111', kind: 'item', value: '11111111-1111-4111-8111-111111111111', label: 'Elixier', active: true },
+		{ id: conditionId, kind: 'condition', value: conditionId, label: 'Verletzt', active: true }
 	];
 	chainConfig.program.steps = [
 		{ type: 'global', enabled: true, trigger: 'trigger-a', priority: 'before' },
@@ -508,6 +526,33 @@ vm.runInNewContext(fs.readFileSync(require.resolve('../assets/program-editor.js'
 		type: 'outcome', min: 6, max: 14, label: 'Treffer', then: [], else: []
 	});
 	resolveSave({ ok: true, json: async () => ({ id: 'id1', revision: 4 }) });
+	await new Promise((resolve) => setImmediate(resolve));
+	byText(chainRoot, 'button', 'Charakterzustand verändern').dispatch('click');
+	const conditionCard = all(chainRoot).find((element) => element.class === 'pspp-program-step' && byText(element, 'strong', '5. Charakterzustand verändern'));
+	const conditionSelect = byText(conditionCard, 'label', 'Zustand ').querySelector('select');
+	assert.ok(all(conditionSelect).find((option) => option.value === conditionId && option.textContent === 'Verletzt'));
+	conditionSelect.value = conditionId; conditionSelect.dispatch('change');
+	const roleSelect = byText(conditionCard, 'label', 'Figur ').querySelector('select');
+	roleSelect.value = 'target'; roleSelect.dispatch('change');
+	const scopeSelect = byText(conditionCard, 'label', 'Geltung ').querySelector('select');
+	scopeSelect.value = 'universe'; scopeSelect.dispatch('change');
+	const operationSelect = byText(conditionCard, 'label', 'Wirkung ').querySelector('select');
+	operationSelect.value = 'remove'; operationSelect.dispatch('change');
+	byText(chainRoot, 'button', 'Physikregel speichern').dispatch('click');
+	assert.deepEqual(savedProgram.steps[4], { type: 'condition_effect', condition: conditionId, role: 'target', scope: 'universe', operation: 'remove' });
+	resolveSave({ ok: true, json: async () => ({ id: 'id1', revision: 5 }) });
+	await new Promise((resolve) => setImmediate(resolve));
+	byText(chainRoot, 'button', 'Wert oder Quelle').dispatch('click');
+	let valueCard = all(chainRoot).find((element) => element.class === 'pspp-program-step' && byText(element, 'strong', '6. Wert oder Quelle'));
+	const conditionValueKind = byText(valueCard, 'label', 'Quelle ').querySelector('select');
+	conditionValueKind.value = 'condition'; conditionValueKind.dispatch('change');
+	valueCard = all(chainRoot).find((element) => element.class === 'pspp-program-step' && byText(element, 'strong', '6. Wert oder Quelle'));
+	const activeCondition = byText(valueCard, 'label', 'Zustand auswählen ').querySelector('select');
+	assert.ok(all(activeCondition).find((option) => option.value === `target:${conditionId}` && option.textContent === 'Betroffene Figur · Verletzt'));
+	activeCondition.value = `target:${conditionId}`; activeCondition.dispatch('change');
+	byText(chainRoot, 'button', 'Physikregel speichern').dispatch('click');
+	assert.deepEqual(savedProgram.steps[5], { type: 'value', operand: { type: 'condition', value: `target:${conditionId}` } });
+	resolveSave({ ok: true, json: async () => ({ id: 'id1', revision: 6 }) });
 	await new Promise((resolve) => setImmediate(resolve));
 
 	const actionConfig = structuredClone(config); actionConfig.inline = true; actionConfig.scope = 'universe';

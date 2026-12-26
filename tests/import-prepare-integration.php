@@ -4,7 +4,7 @@
  */
 if ( ! defined( 'WP_CLI' ) || ! WP_CLI ) { exit( "Run this test with WP-CLI.\n" ); }
 require_once dirname( __DIR__ ) . '/ps-pen-paper.php';
-require_once dirname( __DIR__ ) . '/includes/import-prepare.php';
+require_once dirname( __DIR__ ) . '/includes/exchange/import-prepare.php';
 require_once ABSPATH . 'wp-admin/includes/user.php';
 foreach ( array( 'campaign', 'universe', 'character', 'event', 'asset', 'scene', 'folio', 'wiki' ) as $type ) {
 	call_user_func( 'ps_pen_paper_register_' . $type . '_type' );

@@ -31,14 +31,14 @@ function ps_pen_paper_can_manage_character_scope( $scope ) { return false; }
 function ps_pen_paper_get_rules( $id ) { return array(); }
 function ps_pen_paper_item_effect_fields( $rules ) { return array( 'life' => array( 'label' => 'Leben' ) ); }
 
-require dirname( __DIR__ ) . '/includes/entity-workshop.php';
-require dirname( __DIR__ ) . '/includes/dice.php';
-require dirname( __DIR__ ) . '/includes/universe-physics-triggers.php';
-require dirname( __DIR__ ) . '/includes/universe-physics-program.php';
-require dirname( __DIR__ ) . '/includes/universe-physics-execution.php';
-require dirname( __DIR__ ) . '/includes/adventure-reactions.php';
-require dirname( __DIR__ ) . '/includes/events-ui.php';
-require dirname( __DIR__ ) . '/includes/item-use-ui.php';
+require dirname( __DIR__ ) . '/includes/catalogue/entity-workshop.php';
+require dirname( __DIR__ ) . '/includes/game/dice.php';
+require dirname( __DIR__ ) . '/includes/physics/universe-physics-triggers.php';
+require dirname( __DIR__ ) . '/includes/physics/universe-physics-program.php';
+require dirname( __DIR__ ) . '/includes/physics/universe-physics-execution.php';
+require dirname( __DIR__ ) . '/includes/adventure/adventure-reactions.php';
+require dirname( __DIR__ ) . '/includes/events/events-ui.php';
+require dirname( __DIR__ ) . '/includes/inventory/item-use-ui.php';
 
 function check_receipt( $condition, $message ) {
 	if ( ! $condition ) { throw new RuntimeException( $message ); }

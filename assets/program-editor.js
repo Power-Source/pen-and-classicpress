@@ -4,7 +4,7 @@
 (() => {
 	const initializeOnce = window.psppInit || ((selector, initialize) => document.querySelectorAll(selector).forEach(initialize));
 	let editorCount = 0;
-	const labels = { value: 'Wert oder Quelle', variable: 'Variable speichern', math: 'Rechnen', condition: 'Wenn / sonst', outcome: 'Ergebnisbereich', effect: 'Wert verändern', group_effect: 'Gruppenwerte verändern', limit: 'Grenze', roll: 'Würfeln', macro: 'Physikregel aufrufen', message: 'Frontend-Ausgabe', global: 'Globale Regel', event: 'Ereigniswert abfragen' };
+	const labels = { value: 'Wert oder Quelle', variable: 'Variable speichern', math: 'Rechnen', condition: 'Wenn / sonst', outcome: 'Ergebnisbereich', effect: 'Wert verändern', condition_effect: 'Charakterzustand verändern', group_effect: 'Gruppenwerte verändern', limit: 'Grenze', roll: 'Würfeln', macro: 'Physikregel aufrufen', message: 'Frontend-Ausgabe', global: 'Globale Regel', event: 'Ereigniswert abfragen' };
 	const operand = () => ({ type: 'literal', value: 0 });
 	const makeStep = (type, id) => {
 		switch (type) {
@@ -14,6 +14,7 @@
 			case 'condition': return { type, operator: 'eq', operand: operand(), then: [], else: [] };
 			case 'outcome': return { type, min: 1, max: 5, label: 'Fehlschlag', then: [], else: [] };
 			case 'effect': return { type, target: '', operator: 'set' };
+			case 'condition_effect': return { type, condition: '', role: 'actor', scope: 'local', operation: 'set' };
 			case 'group_effect': return { type, selectors: [''], domain: 'item', field_type: 'property', field: '', operator: 'add' };
 			case 'limit': return { type, min: 0, max: null };
 			case 'roll': return { type, expression: 'W6', mechanic: 'sum', threshold: null };
@@ -307,12 +308,15 @@
 			if (step.type === 'event') return step.key || step.source;
 			if (step.type === 'global') return config.triggers[step.trigger] ? triggerCaption(config.triggers[step.trigger]) : 'Auslöser auswählen';
 			if (step.type === 'effect') return symbols.find((symbol) => symbol.id === step.target)?.label || step.target || 'Ziel auswählen';
+			if (step.type === 'condition_effect') return symbols.find((symbol) => symbol.id === step.condition)?.label || step.condition || 'Zustand auswählen';
 			if (step.type === 'group_effect') return step.field || 'Gruppe und Wert auswählen';
 			if (step.type === 'limit') return `${step.min ?? '–'} bis ${step.max ?? '–'}`;
 			if (step.type === 'outcome') return `${step.label}: ${step.min}–${step.max}`;
 			if (step.operand) {
 				const value = step.operand.value === '' ? 'auswählen' :
-					(step.operand.type === 'symbol' ? symbols.find((symbol) => symbol.id === step.operand.value)?.label : '') || String(step.operand.value);
+					(step.operand.type === 'symbol' ? symbols.find((symbol) => symbol.id === step.operand.value)?.label : '') ||
+					(step.operand.type === 'condition' ? symbols.find((symbol) => symbol.id === step.operand.value.split(':')[1])?.label : '') ||
+					String(step.operand.value);
 				const operator = { add: '+', subtract: '−', multiply: '×', divide: '÷', percent: 'Prozent:', eq: '=', neq: '≠', gt: '>', gte: '≥', lt: '<', lte: '≤' }[step.operator] || '';
 				return `${operator} ${value}`.trim();
 			}
@@ -395,8 +399,8 @@
 					if (step.operand) {
 						const kind = step.operand.type === 'literal' ? typeof step.operand.value :
 							step.operand.type === 'symbol' ? (symbols.find((symbol) => symbol.id === step.operand.value)?.kind === 'source' ? 'source' : 'symbol') : step.operand.type;
-						card.append(select('Quelle', kind, { number: 'Zahl', string: 'Text', boolean: 'Ja / Nein', source: 'Quelle', symbol: 'Indexwert (z. B. Tag oder Kategorie)', variable: 'Variable im Ablauf' }, (v) => {
-							step.operand.type = ['source', 'symbol', 'variable'].includes(v) ? v : 'literal';
+						card.append(select('Quelle', kind, { number: 'Zahl', string: 'Text', boolean: 'Ja / Nein', source: 'Quelle', condition: 'Aktiver Charakterzustand', symbol: 'Indexwert (z. B. Tag oder Kategorie)', variable: 'Variable im Ablauf' }, (v) => {
+							step.operand.type = ['source', 'condition', 'symbol', 'variable'].includes(v) ? v : 'literal';
 							step.operand.value = v === 'number' ? 0 : v === 'boolean' ? false : '';
 							render();
 						}));
@@ -412,6 +416,15 @@
 									if (v) { step.operand.value = v; render(); }
 								}));
 							}
+						}
+						else if (kind === 'condition') {
+							const options = { '': 'Zustand und Figur auswählen' };
+							symbols.filter((symbol) => symbol.active && symbol.kind === 'condition').forEach((symbol) => {
+								options[`actor:${symbol.id}`] = `Handelnde Figur · ${symbol.label}`;
+								options[`target:${symbol.id}`] = `Betroffene Figur · ${symbol.label}`;
+							});
+							if (step.operand.value && !options[step.operand.value]) options[step.operand.value] = `${step.operand.value} (nicht verfügbar)`;
+							card.append(select('Zustand auswählen', step.operand.value, options, (v) => { step.operand.value = v; }));
 						}
 						else if (kind === 'symbol') {
 							const options = { '': 'Indexwert auswählen' };
@@ -451,6 +464,18 @@
 						card.append(node('p', 'Ein konkretes Inventarziel verändert nur dieses Exemplar, nicht seine Vorlage oder andere Exemplare. Offene Ausrüstungsanträge und Reservierungen müssen zuerst geklärt werden.'));
 						if (!localScope) card.append(node('p', 'Vorlagenwirkungen können ohne Weitergabe an Exemplare übernommen werden. Der gerade geänderte Wert ist nur in einer Wechselwirkung verfügbar.'));
 						effectControls(card, step);
+					}
+					if (step.type === 'condition_effect') {
+						const conditions = { '': 'Zustand auswählen' };
+						symbols.filter((symbol) => symbol.kind === 'condition' && symbol.active).forEach((symbol) => {
+							conditions[symbol.id] = symbol.label;
+						});
+						if (step.condition && !conditions[step.condition]) conditions[step.condition] = `${step.condition} (nicht verfügbar)`;
+						card.append(select('Zustand', step.condition, conditions, (v) => { step.condition = v; }));
+						card.append(select('Figur', step.role, { actor: 'Handelnde Figur', target: 'Betroffene Figur' }, (v) => { step.role = v; }));
+						card.append(select('Geltung', step.scope, { local: 'Nur diese Kampagne', universe: 'Universumsweit' }, (v) => { step.scope = v; }));
+						card.append(select('Wirkung', step.operation, { set: 'Setzen', remove: 'Entfernen' }, (v) => { step.operation = v; }));
+						card.append(node('p', 'Automatische Änderungen benötigen die Freigabe der Universumsleitung. Universumsweite Änderungen benötigen einen verknüpften Basisbogen.'));
 					}
 					if (step.type === 'group_effect') {
 						card.append(select('Bereich', step.domain, { item: 'Gegenstandsvorlagen', npc: 'Bestiariumsvorlagen' }, (v) => {
@@ -526,7 +551,7 @@
 					if (step.type === 'event') {
 						card.append(select('Ereigniswert', step.source, {
 							event: 'Ereignisart', kind: 'Art des Gegenstands, NPC oder Aktion', entry_tag: 'Eintrags-Tag',
-							tag: 'Tag vorhanden', category: 'Kategorie vorhanden', property: 'Gegenstandseigenschaft',
+							tag: 'Tag vorhanden', category: 'Kategorie vorhanden', property: 'Ereigniseigenschaft',
 							npc_total: 'NPC-Reaktion: Ergebnis', npc_success: 'NPC-Reaktion: Erfolg',
 							changed_before: 'Wertänderung: vorher', changed_after: 'Wertänderung: nachher', changed_target: 'Wertänderung: Ziel'
 						}, (v) => { step.source = v; step.key = ''; render(); }));
@@ -617,7 +642,7 @@
 				unusedPanels.set(key, value);
 				return value;
 			})());
-		['value', 'variable', 'condition', 'outcome', 'effect', 'group_effect', 'message', 'global', 'event']
+		['value', 'variable', 'condition', 'outcome', 'effect', 'condition_effect', 'group_effect', 'message', 'global', 'event']
 			.filter((type) => !localScope || type !== 'group_effect')
 			.forEach((type) => addPalette(panel('basic'), labels[type], makeStep(type)));
 		const playerPanel = panel('player');
@@ -1003,6 +1028,7 @@
 			run.trace.forEach((entry) => {
 				let caption = `${pathLabel(entry.path)} · ${labels[entry.type] || entry.type}`;
 				if (entry.target) caption += ` · ${sourceCaption(entry.target, selection)}: ${shownValue(entry.before)} → ${shownValue(entry.after)}`;
+				else if (entry.type === 'condition_effect') caption += ` · ${entry.definition.label} · ${entry.role === 'actor' ? 'Handelnde Figur' : 'Betroffene Figur'} · ${entry.scope === 'local' ? 'Kampagne' : 'Universumsweit'} · ${entry.operation === 'set' ? 'setzen' : 'entfernen'}`;
 				else if (entry.type === 'variable') caption += ` · ${entry.name}: ${shownValue(entry.value)}`;
 				else if (entry.type === 'condition') caption += entry.matched ? ' · erfüllt' : ' · nicht erfüllt';
 				else if (entry.type === 'outcome') caption += ` · ${entry.label} (${entry.min}–${entry.max}) · ${entry.matched ? 'getroffen' : 'nicht getroffen'}`;
@@ -1136,13 +1162,15 @@
 			let scheduleAt = config.schedule ? String(config.schedule.start) : '';
 			let scheduleInterval = String(config.schedule?.interval ?? 0), scheduleCount = String(config.schedule?.count ?? 1);
 			let scheduleActor = String(config.schedule?.actor ?? 0), scheduleTarget = String(config.schedule?.target ?? 0);
+			let scheduleSelector = config.scheduleSelector || '';
+			let scheduleCandidates = (config.scheduleCandidates || []).map(Number);
 			const scheduleStatus = node('p', '', { role: 'status' });
 			const showSchedule = () => {
 				const schedule = config.schedule;
 				scheduleStatus.textContent = schedule
-					? schedule.next < schedule.count
+					? config.schedulePaused ? 'Nach dem Import pausiert. Prüfe und speichere den Zeitplan erneut, um ihn zu aktivieren.' : schedule.next < schedule.count
 						? `Nächster Termin: ${schedule.start + schedule.next * schedule.interval} (${schedule.next + 1} von ${schedule.count}).`
-						: 'Alle Termine ausgeführt; erneutes Erreichen nach Zurückstellen löst wieder aus.'
+						: config.campaignSchedule ? 'Alle Termine ausgeführt.' : 'Alle Termine ausgeführt; erneutes Erreichen nach Zurückstellen löst wieder aus.'
 					: 'Kein Termin eingerichtet.';
 			};
 			const saveSchedule = async (remove) => {
@@ -1158,17 +1186,26 @@
 					Number(scheduleAt) + (Number(scheduleCount) - 1) * Number(scheduleInterval) > 1000000000000)) {
 					scheduleStatus.textContent = 'Prüfe Abstand und Anzahl der Ausführungen.'; return;
 				}
+				if (!remove && scheduleSelector && scheduleActor === '0') {
+					scheduleStatus.textContent = 'Wähle für die dynamische Zielauswahl eine handelnde Figur.'; return;
+				}
+				if (!remove && scheduleSelector && scheduleCandidates.includes(Number(scheduleActor))) {
+					scheduleStatus.textContent = 'Die handelnde Figur darf nicht im Zielkreis stehen.'; return;
+				}
 				pending = true; previewToken = ''; execute.disabled = true;
 				try {
 					const response = await fetch(config.restUrl, { method: 'POST', credentials: 'same-origin', cache: 'no-store',
 						headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': config.restNonce },
 						body: JSON.stringify({ operation: 'schedule', program_id: config.id, at: remove ? null : Number(scheduleAt),
 							interval: remove ? 0 : Number(scheduleInterval), count: remove ? 1 : Number(scheduleCount),
-							participants: { actor: Number(scheduleActor), target: Number(scheduleTarget) },
+							participants: { actor: Number(scheduleActor), target: scheduleSelector ? 0 : Number(scheduleTarget) },
+							...(config.campaignSchedule ? { selector_id: scheduleSelector, candidate_ids: scheduleSelector ? scheduleCandidates : [] } : {}),
 							revision: String(config.revision), epoch: config.epoch }) });
 					const payload = await response.json();
 					if (!response.ok) { scheduleStatus.textContent = payload.message; return; }
-					config.revision = payload.revision; config.schedule = payload.schedule;
+					config.revision = payload.revision; config.schedule = payload.schedule; config.schedulePaused = false;
+					config.scheduleSelector = payload.selector_id || '';
+					config.scheduleCandidates = payload.candidate_ids || [];
 					showSchedule();
 				} catch (error) {
 					scheduleStatus.textContent = 'Die Antwort zum Zeitplan konnte nicht empfangen werden. Lade den gespeicherten Stand neu.';
@@ -1187,6 +1224,34 @@
 					cycleOptions[cycle.name] = `${cycle.name} (${duration} kleinste Zeiteinheiten)`;
 				}
 			});
+			const targetField = select('Betroffene Figur', scheduleTarget, characterOptions, (value) => { scheduleTarget = value; });
+			const targetSelect = targetField.querySelector('select');
+			targetSelect.disabled = !!scheduleSelector;
+			const selectors = { '': 'Fest gewählte Figur' };
+			Object.entries(config.programs || {}).forEach(([id, program]) => { selectors[id] = program.name; });
+			if (scheduleSelector && !selectors[scheduleSelector]) selectors[scheduleSelector] = 'Nicht mehr verfügbare Zielregel';
+			const candidatePanel = node('fieldset', null);
+			candidatePanel.append(node('legend', 'Zielkreis (keine Auswahl: alle verfügbaren Figuren)'));
+			const candidateOptions = { ...config.characters };
+			scheduleCandidates.forEach((id) => { if (!candidateOptions[id]) candidateOptions[id] = `Nicht mehr verfügbar #${id}`; });
+			Object.entries(candidateOptions).forEach(([id, name]) => {
+				const label = node('label', null);
+				const input = node('input', null, { type: 'checkbox', value: id });
+				input.checked = scheduleCandidates.includes(Number(id));
+				input.addEventListener('change', () => {
+					scheduleCandidates = input.checked
+						? [...scheduleCandidates, Number(id)].sort((a, b) => a - b)
+						: scheduleCandidates.filter((candidate) => candidate !== Number(id));
+				});
+				label.append(input, document.createTextNode(` ${name}`));
+				candidatePanel.append(label);
+			});
+			candidatePanel.hidden = !scheduleSelector;
+			const selectorField = select('Dynamische Zielregel', scheduleSelector, selectors, (value) => {
+				scheduleSelector = value;
+				targetSelect.disabled = !!value;
+				candidatePanel.hidden = !value;
+			});
 			schedulePanel.append(node('p', 'Der Termin verwendet die kleinste Einheit der Universumszeit. Ein bereits vergangener Termin wird beim Anlegen nicht nachträglich ausgeführt.'),
 				number('Erster Zeitpunkt', scheduleAt, (value) => { scheduleAt = String(value); }),
 				select('Oder Abstand eines Zyklus übernehmen', '', cycleOptions, (value) => {
@@ -1197,10 +1262,14 @@
 					}
 				}), intervalField,
 				number('Anzahl der Ausführungen', scheduleCount, (value) => { scheduleCount = String(value); }),
-				select('Handelnde Figur', scheduleActor, characterOptions, (value) => { scheduleActor = value; }),
-				select('Betroffene Figur', scheduleTarget, characterOptions, (value) => { scheduleTarget = value; }),
+				select('Handelnde Figur', scheduleActor, characterOptions, (value) => { scheduleActor = value; }));
+			if (config.campaignSchedule) schedulePanel.append(selectorField, candidatePanel,
+				node('p', 'Die Zielregel bewertet den Zielkreis bei jedem Termin neu. Die höchste Zahl gewinnt; Ja lässt zu, Nein schließt aus. Bei Gleichstand gewinnt die niedrigste Kennung. Die Zielregel darf keine Wirkungen oder Nachrichten ausführen.'));
+			schedulePanel.append(targetField,
 				button('Zeitplan speichern', () => saveSchedule(false)), button('Zeitplan entfernen', () => saveSchedule(true)), scheduleStatus);
 			showSchedule();
+			if (config.campaignSchedule) schedulePanel.append(node('p', `Aktueller Zeitpunkt beim Laden: ${config.currentTick}. Vor dem Planen bei Bedarf den Generator neu laden.`),
+				node('p', 'Der Zeitplan läuft nur in dieser Kampagne oder Runde. Pausierte Runden führen keine Termine aus; ausstehende Termine werden nach dem Fortsetzen nachgeholt. Bereits ausgeführte Termine bleiben auch beim Zurückstellen der Zeit erledigt.'));
 			if (config.scheduleError) schedulePanel.append(node('p', `Letzter Fehler der Zeitautomatik: ${config.scheduleError}`, { role: 'alert' }));
 		}
 		const saveProgram = button('Physikregel speichern', () => request('save'));
@@ -1210,6 +1279,7 @@
 		}
 		canvas.append(saveProgram, characterPreview);
 		if (!config.inline) canvas.append(playerPreview, schedulePanel);
+		else if (config.campaignSchedule) canvas.append(schedulePanel);
 		canvas.append(feedback, output);
 		edit.append(palette, canvas); app.append(edit);
 		render(); dirty = false; root.dataset.programDirty = '0';

@@ -6,8 +6,15 @@ const { TextEncoder } = require('node:util');
 const vm = require('node:vm');
 const path = require('node:path');
 
-const enqueues = fs.readdirSync(path.join(__dirname, '../includes')).filter((name) => name.endsWith('.php'))
-	.flatMap((name) => [...fs.readFileSync(path.join(__dirname, '../includes', name), 'utf8')
+function phpFiles(directory) {
+	return fs.readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+		const file = path.join(directory, entry.name);
+		return entry.isDirectory() ? phpFiles(file) : entry.name.endsWith('.php') ? [file] : [];
+	});
+}
+
+const enqueues = phpFiles(path.join(__dirname, '../includes'))
+	.flatMap((file) => [...fs.readFileSync(file, 'utf8')
 		.matchAll(/wp_enqueue_script\(\s*'ps-pen-paper-program-editor'\s*,[^\n]*'assets\/program-editor\.js'[^\n]*?array\(\),\s*'([^']+)'/g)]
 		.map((match) => match[1]));
 assert.equal(enqueues.length, 3, 'Unexpected number of program editor enqueues.');

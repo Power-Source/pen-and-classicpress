@@ -84,7 +84,19 @@ try {
 	$before_base = $raw( $base_id );
 	$check( is_wp_error( $change( $dead['id'], 'universe', 'set' ) ) && $before_base === $raw( $base_id ), 'Permanent effect bypassed world policy' );
 	$check( is_wp_error( ps_pen_paper_change_character_condition( $campaign, $base_id, $dead['id'], 'local', 'set', '1' ) ), 'Campaign accepted a foreign-scope character' );
+	$before_local = $raw( $character_id );
+	$plan = ps_pen_paper_prepare_character_condition( $campaign, $character, $injury, 'local', 'set', false, (string) $before_local['revision'] );
+	$check( ! is_wp_error( $plan ) && $plan['before'] === $before_local &&
+		$plan['after']['revision'] === $before_local['revision'] + 1 &&
+		$plan['after']['conditions'][ $injury['id'] ] === $injury && $raw( $character_id ) === $before_local &&
+		$raw( $base_id ) === $before_base, 'Condition preparation changed data or produced the wrong local plan' );
+	$check( is_wp_error( ps_pen_paper_prepare_character_condition( $campaign, $character, $injury, 'local', 'set', true ) ) &&
+		is_wp_error( ps_pen_paper_prepare_character_condition( $campaign, $character, $injury, 'local', 'set', false, '0' ) ) &&
+		is_wp_error( ps_pen_paper_prepare_character_condition( $campaign, $character, $dead, 'universe', 'set' ) ),
+		'Condition preparation bypassed automation, revision or scope permissions' );
 	$check( $change( $injury['id'], 'local', 'set' ), 'Local injury' );
+	$plan = ps_pen_paper_prepare_character_condition( $campaign, $character, $injury, 'local', 'set' );
+	$check( ! is_wp_error( $plan ) && $plan['before'] === $plan['after'], 'Existing condition was not prepared as a no-op' );
 	ob_start(); ps_pen_paper_render_character_conditions( $campaign, $character ); $projected = ob_get_clean();
 	$check( false === strpos( $projected, 'change_character_condition' ), 'GM player projection leaked management forms' );
 	ob_start(); ps_pen_paper_render_character_conditions( $campaign, $character, 0, false, true ); $managed = ob_get_clean();
@@ -108,8 +120,94 @@ try {
 	$roll_input['character'] = ps_pen_paper_character_token( $character, ps_pen_paper_character_state( $campaign, $character ) );
 	$check( is_wp_error( ps_pen_paper_roll_dice( $campaign_id, $roll_input, '1' ) ), 'Actual dice endpoint ignored the action restriction' );
 	wp_set_current_user( $users['world'] );
+	$triggers = ps_pen_paper_physics_program_triggers( ps_pen_paper_universe_document( $universe_id ) );
+	$item_trigger = null;
+	foreach ( $triggers as $id => $trigger ) { if ( 'item_use' === $trigger['event'] ) { $item_trigger = $id; break; } }
+	$check( null !== $item_trigger, 'Item-use physics trigger missing' );
+	$condition_program = array( 'version' => 2, 'name' => 'Automatischer Zustand', 'description' => 'Setzt einen Zustand durch ein Spielereignis.',
+		'steps' => array(
+			array( 'type' => 'global', 'enabled' => true, 'trigger' => $item_trigger, 'priority' => 'before' ),
+			array( 'type' => 'value', 'operand' => array( 'type' => 'condition', 'value' => 'actor:' . $captured['id'] ) ),
+			array( 'type' => 'condition', 'operator' => 'eq', 'operand' => array( 'type' => 'literal', 'value' => true ),
+				'then' => array( array( 'type' => 'condition_effect', 'condition' => $dead['id'], 'role' => 'actor',
+					'scope' => 'universe', 'operation' => 'set' ) ), 'else' => array() ),
+		) );
+	$document = ps_pen_paper_universe_document( $universe_id );
+	$program_id = ps_pen_paper_save_universe_physics_program( $universe_id, '', $condition_program, (string) $document['revision'] );
+	$check( is_string( $program_id ) && wp_is_uuid( $program_id ), 'Automatic condition program could not be saved' );
+	$dispatch = static function () use ( $campaign, $campaign_id, $character_id ) {
+		$context = ps_pen_paper_adventure_physics_context( $campaign, $character_id );
+		if ( is_wp_error( $context ) ) { return $context; }
+		$receipt = null;
+		$result = ps_pen_paper_adventure_action_transaction( $campaign, array_merge( array( $campaign_id, $character_id ), $context['locks'] ), $campaign_id,
+			static function ( &$cache_ids ) use ( $campaign, $context, $character_id, &$receipt ) {
+				$receipt = ps_pen_paper_execute_physics_game_event_locked( $campaign, $context['universe'], ps_pen_paper_record_post( $character_id ),
+					$context['raw'], array( 'event' => 'item_use', 'tags' => array(), 'properties' => array(), 'reaction_total' => null,
+						'success' => null, 'kind' => 'supply', 'categories' => array(), 'entry_tag' => null ), $context, $cache_ids );
+				return is_wp_error( $receipt ) ? $receipt : 0;
+			} );
+		return is_wp_error( $result ) ? $result : $receipt;
+	};
+	$before_automatic = $raw( $base_id );
+	wp_set_current_user( $users['player'] );
+	$check( is_wp_error( $dispatch() ) && $raw( $base_id ) === $before_automatic,
+		'Automatic physics condition bypassed revoked permissions or modified the base' );
+	wp_set_current_user( $users['world'] );
 	$policy['revision']++; $policy['campaign_universe'] = true; $policy['automatic'] = true;
 	$check( ps_pen_paper_save_condition_policy( $world, $policy, '1' ), 'World delegation' );
+	$before_base = $raw( $base_id );
+	$plan = ps_pen_paper_prepare_character_condition( $campaign, $character, $dead, 'universe', 'set', true );
+	$check( ! is_wp_error( $plan ) && $plan['target']->ID === $base_id && $plan['before'] === $before_base &&
+		$plan['after']['conditions'][ $dead['id'] ] === $dead && $raw( $base_id ) === $before_base,
+		'Automatic permanent condition preparation did not target the unchanged shared base' );
+	wp_set_current_user( $users['player'] );
+	$receipt = $dispatch();
+	$check( ! is_wp_error( $receipt ) && ( $raw( $base_id )['conditions'][ $dead['id'] ] ?? null ) === $dead &&
+		( $receipt['runtime_context']['actors']['actor']['conditions'][ $captured['id'] ] ?? null ) === true &&
+		ps_pen_paper_valid_program_sequence_receipt( $receipt ), 'Automatic physics did not read the active condition and persist a valid permanent effect' );
+	wp_set_current_user( $users['gm'] );
+	$check( $change( $dead['id'], 'universe', 'remove' ), 'Remove automatic test condition' );
+	wp_set_current_user( $users['world'] );
+	$condition_program['steps'] = array(
+		$condition_program['steps'][0],
+		array( 'type' => 'condition_effect', 'condition' => $injury['id'], 'role' => 'actor', 'scope' => 'local', 'operation' => 'set' ),
+		array( 'type' => 'condition_effect', 'condition' => $injury['id'], 'role' => 'actor', 'scope' => 'local', 'operation' => 'remove' ),
+		array( 'type' => 'condition_effect', 'condition' => $injury['id'], 'role' => 'actor', 'scope' => 'local', 'operation' => 'set' ),
+	);
+	$document = ps_pen_paper_universe_document( $universe_id );
+	$check( ! is_wp_error( ps_pen_paper_save_universe_physics_program( $universe_id, $program_id, $condition_program, (string) $document['revision'] ) ),
+		'Local condition sequence could not be saved' );
+	$before_base = $raw( $base_id );
+	wp_set_current_user( $users['player'] );
+	$before_local = $raw( $character_id ); $writes = 0;
+	$fail_condition = static function ( $check, $id, $key ) use ( $character_id, &$writes ) {
+		if ( $id === $character_id && '_pspp_character' === $key && 2 === ++$writes ) { return false; }
+		return $check;
+	};
+	add_filter( 'update_post_metadata', $fail_condition, 10, 3 );
+	try { $failed = $dispatch(); } finally { remove_filter( 'update_post_metadata', $fail_condition, 10 ); }
+	$check( is_wp_error( $failed ) && $writes >= 2 && $raw( $character_id ) === $before_local && $raw( $base_id ) === $before_base,
+		'A late condition write failure left a partial effect or stale cache' );
+	$receipt = $dispatch();
+	$check( ! is_wp_error( $receipt ) && ( $raw( $character_id )['conditions'][ $injury['id'] ] ?? null ) === $injury &&
+		$raw( $base_id ) === $before_base && ps_pen_paper_valid_program_sequence_receipt( $receipt ),
+		'Sequential automatic local set/remove effects were not applied in order' );
+	wp_set_current_user( $users['gm'] );
+	$check( $change( $injury['id'], 'local', 'remove' ), 'Remove automatic local test condition' );
+	wp_set_current_user( $users['world'] );
+	$condition_program['steps'][2]['role'] = 'target';
+	$document = ps_pen_paper_universe_document( $universe_id );
+	$check( ! is_wp_error( ps_pen_paper_save_universe_physics_program( $universe_id, $program_id, $condition_program, (string) $document['revision'] ) ),
+		'Invalid target test program could not be saved' );
+	$before_local = $raw( $character_id ); $before_base = $raw( $base_id );
+	wp_set_current_user( $users['player'] );
+	$check( is_wp_error( $dispatch() ) && $raw( $character_id ) === $before_local && $raw( $base_id ) === $before_base,
+		'A missing later target partially applied an automatic condition sequence' );
+	wp_set_current_user( $users['world'] );
+	$condition_program['steps'][2]['role'] = 'actor';
+	$document = ps_pen_paper_universe_document( $universe_id );
+	$check( ! is_wp_error( ps_pen_paper_save_universe_physics_program( $universe_id, $program_id, $condition_program, (string) $document['revision'] ) ),
+		'Restore automatic condition program' );
 	$check( true === ps_pen_paper_require_character_game_action( $campaign, $character_id, array( 'allows' => array( $captured['id'] ), 'requires' => array( $captured['id'] ) ) ), 'Prepared rescue was blocked' );
 	wp_set_current_user( $users['gm'] );
 	$check( $change( $captured['id'], 'local', 'remove' ), 'Release' );
@@ -128,7 +226,17 @@ try {
 	$values = ps_pen_paper_character_conditions( $campaign, $character, ps_pen_paper_character_state( $campaign, $character, false ) );
 	$check( isset( $values[ $empty['id'] ] ) && ! isset( $values[ $dead['id'] ] ) &&
 		! isset( $raw( $base_id )['conditions'][ $empty['id'] ] ), 'Zero resource imposed death or permanently latched the threshold rule' );
+	$condition_key = 'actor:condition:' . $empty['id'];
+	$threshold_context = ps_pen_paper_physics_context_snapshot( $campaign, array( 'actor' => $character_id, 'target' => 0 ), array( $condition_key ) );
+	$threshold_facts = is_wp_error( $threshold_context ) ? $threshold_context : ps_pen_paper_physics_context_facts( $threshold_context );
+	$check( ! is_wp_error( $threshold_facts ) && true === ( $threshold_facts[ $condition_key ] ?? null ),
+		'Physics context did not read an active threshold condition' );
 	$base_zero['active']['values'][ $resource ]['current'] = 7; update_post_meta( $base_id, '_pspp_character', wp_slash( $base_zero ) );
+	$recovered_context = ps_pen_paper_physics_context_snapshot( $campaign, array( 'actor' => $character_id, 'target' => 0 ), array( $condition_key ) );
+	$recovered_facts = is_wp_error( $recovered_context ) ? $recovered_context : ps_pen_paper_physics_context_facts( $recovered_context );
+	$check( ! is_wp_error( $recovered_facts ) && false === ( $recovered_facts[ $condition_key ] ?? null ) &&
+		true === ps_pen_paper_physics_context_facts( $threshold_context )[ $condition_key ],
+		'Physics context did not clear or freeze the threshold condition' );
 	$check( true === ps_pen_paper_require_character_game_action( $campaign, $character_id ), 'Recovery did not clear threshold restriction' );
 
 	$scenes = array();

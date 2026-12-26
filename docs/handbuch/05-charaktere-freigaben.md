@@ -81,6 +81,7 @@ Folgen und/oder **dauerhafte Universumsfolgen** setzen und aufheben dürfen.
 Vorbereitete Abenteuerautomatik und Rettungsausnahmen müssen ausdrücklich
 zugelassen werden. Die Universumsleitung behält ihre eigene Korrekturbefugnis.
 Spieler können geschützte Folgen nicht durch Bearbeiten ihres Bogens entfernen.
+Automatische Wirkungen aus Physikregeln benötigen dieselben Freigaben.
 
 Im Universumsregelwerk kann die Leitung zusätzlich **Kampagnenabhängige
 Zustandsvorlagen** freigeben. Dann kann die Kampagnenleitung eigene Vorlagen

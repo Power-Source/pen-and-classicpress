@@ -412,7 +412,8 @@ try {
 		$check( ! is_wp_error( ps_pen_paper_save_universe_link( $context_campaign_id, $cost_universe_id, '0', (string) ps_pen_paper_preview_universe_link( $context_campaign_id, $cost_universe_id )['universe']['revision'], 'confirmed' ) ) &&
 			! is_wp_error( ps_pen_paper_adopt_universe_rules( $context_campaign_id, '1', 'confirmed' ) ), 'Cost context universe association failed.' );
 		$context_character_id = ps_pen_paper_attach_base_character( $context_campaign_id, $cost_base_id, '1', '1', $context_mode, 'confirmed' );
-		$check( is_int( $context_character_id ), 'Cost context attachment failed.' );
+		$check( is_int( $context_character_id ), 'Cost context attachment failed: ' .
+			( is_wp_error( $context_character_id ) ? $context_character_id->get_error_message() : wp_json_encode( $context_character_id ) ) );
 		$context_characters[ $context_mode ] = $context_character_id;
 		$context_scene_id = ps_pen_paper_save_scene( $context_campaign, 0, array( 'title' => 'Resource scene', 'text' => '', 'secret' => '', 'grid' => '0' ), '0' );
 		$check( is_int( $context_scene_id ) && true === ps_pen_paper_publish_scene( $context_campaign, $context_scene_id, '1', 'confirmed' ), 'Cost context scene fixture failed.' );
@@ -456,7 +457,9 @@ try {
 	wp_set_current_user( $users['gm'] );
 	$reward_input = array( 'kind' => 'fixed', 'timing' => 'decision', 'table_id' => '0', 'item_id' => '0', 'quantity' => '0', 'money' => '3' );
 	$check( is_wp_error( ps_pen_paper_prepare_adventure_reward( $campaign, $reward_input ) ), 'Reward bypassed missing Community.' );
-	define( 'CPC_CORE_PLUGINS', 'core-profile,core-activity' );
+	if ( ! defined( 'CPC_CORE_PLUGINS' ) ) {
+		define( 'CPC_CORE_PLUGINS', 'core-profile,core-activity' );
+	}
 	require_once dirname( __DIR__, 2 ) . '/ps-community/activity/cpc_profile_tabs.php';
 	$physics_campaign = $context_campaigns['shared'];
 	$physics_base = $cost_base_id; $physics_character = $context_characters['shared'];
@@ -615,6 +618,181 @@ try {
 		3 === ( $group_physics_trace[2]['before'] ?? null ) &&
 		4 === ps_pen_paper_raw_character_state( $physics_base )['active']['values'][ $base_resource ]['current'] &&
 		is_wp_error( $group_action( 'execute' ) ), 'Reaction group receipt or replay failed.' );
+	wp_set_current_user( $users['gm'] );
+	$decision_document = ps_pen_paper_universe_document( $cost_universe_id );
+	$decision_failure_condition = array( 'id' => wp_generate_uuid4(), 'label' => 'NPC-Folge dauerhaft', 'description' => '',
+		'block_actions' => false, 'block_join' => false, 'modifiers' => array(), 'threshold' => null );
+	$decision_success_condition = array( 'id' => wp_generate_uuid4(), 'label' => 'NPC-Folge lokal', 'description' => '',
+		'block_actions' => false, 'block_join' => false, 'modifiers' => array(), 'threshold' => null );
+	$decision_policy = ps_pen_paper_condition_policy_default();
+	$decision_policy['revision'] = 1; $decision_policy['automatic'] = true; $decision_policy['campaign_universe'] = true;
+	$decision_policy['definitions'] = array( $decision_failure_condition['id'] => $decision_failure_condition,
+		$decision_success_condition['id'] => $decision_success_condition );
+	$check( true === ps_pen_paper_save_condition_policy( ps_pen_paper_get_universe( $cost_universe_id ), $decision_policy, '0' ),
+		'Could not authorize the NPC condition fixtures.' );
+	$decision_rule = array( 'version' => 2, 'name' => 'Entscheidung des Wächters', 'description' => 'Berechnet die Reaktion aus dem freigegebenen NPC-Wert.',
+		'steps' => array(
+			array( 'type' => 'value', 'operand' => array( 'type' => 'literal', 'value' => 1 ) ),
+			array( 'type' => 'effect', 'target' => 'actor:' . $base_resource, 'operator' => 'subtract' ),
+			array( 'type' => 'event', 'source' => 'property', 'key' => 'Mut' ),
+			array( 'type' => 'math', 'operator' => 'subtract', 'operand' => array( 'type' => 'literal', 'value' => 2 ), 'rounding' => 'nearest' ),
+		) );
+	$decision_id = ps_pen_paper_save_universe_physics_program( $cost_universe_id, '', $decision_rule, (string) $decision_document['revision'] );
+	$check( is_string( $decision_id ), 'Could not save NPC decision rule: ' .
+		( is_wp_error( $decision_id ) ? $decision_id->get_error_message() : wp_json_encode( $decision_id ) ) );
+	$decision_adventure = ps_pen_paper_save_adventure( $physics_campaign, 0, 'Programmable NPC decision', (string) $physics_scene, '0' );
+	$decision_edge = $physics_edge;
+	$decision_edge['cost_resource'] = ''; $decision_edge['cost_amount'] = '0';
+	$decision_edge['reaction']['program_id'] = $decision_id;
+	$decision_edge['reaction']['failure_text'] = 'Der Wächter bleibt stehen.';
+	$decision_edge['character_conditions'] = array( 'effects' => array(
+		array( 'id' => $decision_failure_condition['id'], 'scope' => 'universe', 'operation' => 'set', 'when' => 'npc_failure' ),
+		array( 'id' => $decision_failure_condition['id'], 'scope' => 'universe', 'operation' => 'remove', 'when' => 'npc_success' ),
+		array( 'id' => $decision_success_condition['id'], 'scope' => 'local', 'operation' => 'set', 'when' => 'npc_success' ),
+	) );
+	$invalid_decision = $decision_edge; unset( $invalid_decision['reaction'] );
+	$check( is_wp_error( ps_pen_paper_save_adventure_edge( $physics_campaign, $decision_adventure, $invalid_decision, '1' ) ),
+		'An NPC consequence without an NPC was accepted.' );
+	$invalid_decision = $decision_edge; $invalid_decision['reaction']['program_id'] = wp_generate_uuid4();
+	$check( is_wp_error( ps_pen_paper_save_adventure_edge( $physics_campaign, $decision_adventure, $invalid_decision, '1' ) ),
+		'An unavailable NPC decision rule was accepted.' );
+	$invalid_decision = $decision_edge; $invalid_decision['reaction']['expression'] = '1W6';
+	$check( is_wp_error( ps_pen_paper_save_adventure_edge( $physics_campaign, $decision_adventure, $invalid_decision, '1' ) ),
+		'A separate dice expression was accepted alongside an NPC decision rule.' );
+	$check( true === ps_pen_paper_save_adventure_edge( $physics_campaign, $decision_adventure, $decision_edge, '1' ) &&
+		true === ps_pen_paper_publish_adventure( $physics_campaign, $decision_adventure, '2', 'confirmed' ), 'Decision adventure setup failed.' );
+	$decision_edge_id = ps_pen_paper_get_adventure( $physics_campaign, $decision_adventure )['published']['edges'][0]['id'];
+	$changed_rule = $decision_rule; $changed_rule['steps'][3]['operand']['value'] = 0;
+	$decision_document = ps_pen_paper_universe_document( $cost_universe_id );
+	$check( $decision_id === ps_pen_paper_save_universe_physics_program( $cost_universe_id, $decision_id, $changed_rule,
+		(string) $decision_document['revision'] ), 'Could not change the live rule after publication.' );
+	ob_start();
+	ps_pen_paper_render_adventure_reaction_fields( $physics_campaign, array( 'states' => array() ) );
+	$decision_editor = ob_get_clean();
+	$check( false !== strpos( $decision_editor, 'name="adventure_edge[reaction][program_id]"' ) &&
+		false !== strpos( $decision_editor, $decision_id ), 'The NPC decision rule was not offered in the adventure editor.' );
+	wp_set_current_user( $users['player'] );
+	$decision_run = ps_pen_paper_start_adventure_run( $physics_campaign, $decision_adventure, $physics_character, '3',
+		(string) ps_pen_paper_raw_character_state( $physics_character )['revision'] );
+	$check( is_int( $decision_run ), 'Programmable decision run failed.' );
+	$decision_before = get_post_meta( $decision_run, '_pspp_adventure_run', true );
+	$decision_base_before = ps_pen_paper_raw_character_state( $physics_base );
+	add_filter( 'update_post_metadata', $fail_physics_run, 10, 4 );
+	try { $check( is_wp_error( ps_pen_paper_advance_adventure_run( $physics_campaign, $decision_run, $decision_edge_id, '1' ) ),
+		'Unlogged programmable decision succeeded.' ); }
+	finally { remove_filter( 'update_post_metadata', $fail_physics_run, 10 ); }
+	$check( $decision_before === get_post_meta( $decision_run, '_pspp_adventure_run', true ) &&
+		$decision_base_before === ps_pen_paper_raw_character_state( $physics_base ), 'Programmable decision rollback failed.' );
+	$decision_result = ps_pen_paper_advance_adventure_run( $physics_campaign, $decision_run, $decision_edge_id, '1' );
+	$check( true === $decision_result, 'Programmable decision failed: ' . ( is_wp_error( $decision_result ) ? $decision_result->get_error_message() : '' ) );
+	$decision_after = get_post_meta( $decision_run, '_pspp_adventure_run', true );
+	$decision = $decision_after['history'][0]['reaction'];
+	$numeric_label = $decision_after['snapshot']['edges'][0]['reaction'];
+	$numeric_label['npc']['value']['label'] = '12';
+	$check( array( 'npc_value' => '2' ) === ps_pen_paper_adventure_decision_event( $numeric_label )['properties'],
+		'A numeric NPC value name made the decision event invalid.' );
+	$check( ps_pen_paper_valid_adventure_run( $decision_after ) && 0 === $decision['total'] && false === $decision['success'] &&
+		'Der Wächter bleibt stehen.' === $decision['text'] &&
+		$decision_id === $decision['decision_physics']['program_id'] &&
+		array( 'npc_value' => '2', 'Mut' => '2' ) === $decision['decision_physics']['sequence']['event']['properties'] &&
+		'program_execution' === $decision['decision_physics']['sequence']['event']['event'] &&
+		false === $decision['physics']['sequence']['event']['success'] &&
+		3 === ps_pen_paper_raw_character_state( $physics_base )['active']['values'][ $base_resource ]['current'] &&
+		isset( ps_pen_paper_raw_character_state( $physics_base )['conditions'][ $decision_failure_condition['id'] ] ) &&
+		! isset( ps_pen_paper_raw_character_state( $physics_character )['conditions'][ $decision_success_condition['id'] ] ) &&
+		$decision_rule === $decision['decision_physics']['result']['program'], 'Decision rule did not determine the NPC outcome from its frozen version.' );
+	$forged_decision = $decision_after; $forged_decision['history'][0]['reaction']['success'] = true;
+	$check( ! ps_pen_paper_valid_adventure_run( $forged_decision ), 'A forged programmable NPC outcome was accepted.' );
+	$forged_decision = $decision_after; $forged_decision['history'][0]['reaction']['decision_physics']['result']['value'] = 2;
+	$check( ! ps_pen_paper_valid_adventure_run( $forged_decision ), 'A forged NPC rule result was accepted.' );
+	wp_set_current_user( $users['gm'] );
+	$check( true === ps_pen_paper_change_character_condition( $physics_campaign, $physics_character, $decision_failure_condition['id'],
+		'universe', 'remove', (string) ps_pen_paper_raw_character_state( $physics_base )['revision'] ),
+		'Could not reset the permanent NPC consequence before the group test.' );
+	$decision_group = ps_pen_paper_write_adventure_group( $physics_campaign, 0, '0', 'create',
+		array( 'title' => 'Programmable decision group', 'rule' => 'any', 'adventure_id' => $decision_adventure, 'adventure_revision' => '3' ) );
+	$check( is_int( $decision_group ), 'Programmable decision group creation failed.' );
+	$decision_group_action = static function ( $operation, $input = array() ) use ( $physics_campaign, $decision_group ) {
+		$state = get_post_meta( $decision_group, '_pspp_adventure_group', true );
+		return ps_pen_paper_write_adventure_group( $physics_campaign, $decision_group, (string) $state['revision'], $operation, $input );
+	};
+	wp_set_current_user( $users['player'] );
+	$check( true === $decision_group_action( 'join', array( 'character_id' => $physics_character ) ) &&
+		true === $decision_group_action( 'propose', array( 'character_id' => $physics_character, 'edge_id' => $decision_edge_id ) ),
+		'Programmable decision group proposal failed.' );
+	$check( true === $decision_group_action( 'execute' ), 'Programmable decision group execution failed.' );
+	$decision_group_after = get_post_meta( $decision_group, '_pspp_adventure_group', true );
+	$group_decision = $decision_group_after['history'][0]['decision']['reaction'];
+	$check( ps_pen_paper_valid_adventure_group( $decision_group_after ) && 0 === $group_decision['total'] &&
+		false === $group_decision['success'] && $decision_rule === $group_decision['decision_physics']['result']['program'] &&
+		2 === ps_pen_paper_raw_character_state( $physics_base )['active']['values'][ $base_resource ]['current'] &&
+		isset( ps_pen_paper_raw_character_state( $physics_base )['conditions'][ $decision_failure_condition['id'] ] ) &&
+		is_wp_error( $decision_group_action( 'execute' ) ), 'Programmable group decision, effect or replay failed.' );
+	wp_set_current_user( $users['gm'] );
+	$invalid_rule = $decision_rule;
+	$invalid_rule['name'] = 'Ungültiges Entscheidungsergebnis';
+	$invalid_rule['steps'] = array_slice( $decision_rule['steps'], 0, 2 );
+	$invalid_rule['steps'][1]['operator'] = 'add';
+	$invalid_rule['steps'][] = array( 'type' => 'value', 'operand' => array( 'type' => 'literal', 'value' => 'kein Ergebnis' ) );
+	$decision_document = ps_pen_paper_universe_document( $cost_universe_id );
+	$invalid_id = ps_pen_paper_save_universe_physics_program( $cost_universe_id, '', $invalid_rule, (string) $decision_document['revision'] );
+	$check( is_string( $invalid_id ), 'Could not save invalid-result fixture rule.' );
+	$invalid_adventure = ps_pen_paper_save_adventure( $physics_campaign, 0, 'Invalid NPC decision', (string) $physics_scene, '0' );
+	$invalid_edge = $decision_edge; $invalid_edge['reaction']['program_id'] = $invalid_id;
+	$check( true === ps_pen_paper_save_adventure_edge( $physics_campaign, $invalid_adventure, $invalid_edge, '1' ) &&
+		true === ps_pen_paper_publish_adventure( $physics_campaign, $invalid_adventure, '2', 'confirmed' ), 'Invalid-result adventure setup failed.' );
+	$invalid_edge_id = ps_pen_paper_get_adventure( $physics_campaign, $invalid_adventure )['published']['edges'][0]['id'];
+	wp_set_current_user( $users['player'] );
+	$invalid_run = ps_pen_paper_start_adventure_run( $physics_campaign, $invalid_adventure, $physics_character, '3',
+		(string) ps_pen_paper_raw_character_state( $physics_character )['revision'] );
+	$check( is_int( $invalid_run ), 'Invalid-result run setup failed.' );
+	$invalid_before = get_post_meta( $invalid_run, '_pspp_adventure_run', true );
+	$invalid_base_before = ps_pen_paper_raw_character_state( $physics_base );
+	$invalid_result = ps_pen_paper_advance_adventure_run( $physics_campaign, $invalid_run, $invalid_edge_id, '1' );
+	$check( is_wp_error( $invalid_result ) && 'invalid_npc_decision' === $invalid_result->get_error_code(),
+		'Invalid decision did not report its result error: ' . ( is_wp_error( $invalid_result ) ? $invalid_result->get_error_message() : wp_json_encode( $invalid_result ) ) );
+	$check( $invalid_before === get_post_meta( $invalid_run, '_pspp_adventure_run', true ) &&
+		$invalid_base_before === ps_pen_paper_raw_character_state( $physics_base ), 'Invalid decision retained an effect.' );
+	wp_set_current_user( $users['gm'] );
+	$boolean_rule = array( 'version' => 2, 'name' => 'Wahrheitswert als NPC-Entscheidung', 'description' => 'Entscheidet unabhängig vom Zahlenziel.',
+		'steps' => array( array( 'type' => 'value', 'operand' => array( 'type' => 'literal', 'value' => true ) ) ) );
+	$decision_document = ps_pen_paper_universe_document( $cost_universe_id );
+	$boolean_id = ps_pen_paper_save_universe_physics_program( $cost_universe_id, '', $boolean_rule, (string) $decision_document['revision'] );
+	$check( is_string( $boolean_id ), 'Could not save boolean decision rule.' );
+	$boolean_adventure = ps_pen_paper_save_adventure( $physics_campaign, 0, 'Boolean NPC decision', (string) $physics_scene, '0' );
+	$boolean_edge = $decision_edge; $boolean_edge['reaction']['program_id'] = $boolean_id; $boolean_edge['reaction']['threshold'] = '100';
+	$check( true === ps_pen_paper_save_adventure_edge( $physics_campaign, $boolean_adventure, $boolean_edge, '1' ) &&
+		true === ps_pen_paper_publish_adventure( $physics_campaign, $boolean_adventure, '2', 'confirmed' ), 'Boolean decision adventure setup failed.' );
+	$boolean_edge_id = ps_pen_paper_get_adventure( $physics_campaign, $boolean_adventure )['published']['edges'][0]['id'];
+	wp_set_current_user( $users['player'] );
+	$boolean_run = ps_pen_paper_start_adventure_run( $physics_campaign, $boolean_adventure, $physics_character, '3',
+		(string) ps_pen_paper_raw_character_state( $physics_character )['revision'] );
+	$check( is_int( $boolean_run ) && true === ps_pen_paper_advance_adventure_run( $physics_campaign, $boolean_run, $boolean_edge_id, '1' ),
+		'Boolean NPC decision failed.' );
+	$boolean_after = get_post_meta( $boolean_run, '_pspp_adventure_run', true );
+	$boolean_result = $boolean_after['history'][0]['reaction'];
+	$check( ps_pen_paper_valid_adventure_run( $boolean_after ) && true === $boolean_result['success'] &&
+		true === $boolean_result['decision_physics']['result']['value'] &&
+		isset( ps_pen_paper_raw_character_state( $physics_character )['conditions'][ $decision_success_condition['id'] ] ) &&
+		! isset( ps_pen_paper_raw_character_state( $physics_base )['conditions'][ $decision_failure_condition['id'] ] ) &&
+		'Physics keeper reagiert: Erfolg · Universumsphysik angewendet · The keeper reacts.' === ps_pen_paper_adventure_reaction_label( $boolean_result ),
+		'Boolean NPC decision was compared to the numeric threshold or displayed as a number.' );
+	wp_set_current_user( $users['gm'] );
+	$untriggered_adventure = ps_pen_paper_save_adventure( $physics_campaign, 0, 'Untriggered NPC consequence', (string) $physics_scene, '0' );
+	$untriggered_edge = $decision_edge; $untriggered_edge['reaction']['when'] = 'failure';
+	$check( is_int( $untriggered_adventure ) &&
+		true === ps_pen_paper_save_adventure_edge( $physics_campaign, $untriggered_adventure, $untriggered_edge, '1' ) &&
+		true === ps_pen_paper_publish_adventure( $physics_campaign, $untriggered_adventure, '2', 'confirmed' ),
+		'Untriggered NPC consequence setup failed.' );
+	$untriggered_edge_id = ps_pen_paper_get_adventure( $physics_campaign, $untriggered_adventure )['published']['edges'][0]['id'];
+	wp_set_current_user( $users['player'] );
+	$untriggered_run = ps_pen_paper_start_adventure_run( $physics_campaign, $untriggered_adventure, $physics_character, '3',
+		(string) ps_pen_paper_raw_character_state( $physics_character )['revision'] );
+	$untriggered_before = ps_pen_paper_raw_character_state( $physics_base );
+	$check( is_int( $untriggered_run ) && true === ps_pen_paper_advance_adventure_run( $physics_campaign, $untriggered_run, $untriggered_edge_id, '1' ) &&
+		null === get_post_meta( $untriggered_run, '_pspp_adventure_run', true )['history'][0]['reaction'] &&
+		$untriggered_before === ps_pen_paper_raw_character_state( $physics_base ),
+		'An untriggered NPC reaction changed a character condition.' );
 	wp_set_current_user( $users['gm'] );
 	$skip_adventure = ps_pen_paper_save_adventure( $physics_campaign, 0, 'Unmet reaction physics', (string) $physics_scene, '0' );
 	$skip_edge = $physics_edge; $skip_edge['reaction']['threshold'] = '3';

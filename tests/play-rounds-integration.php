@@ -12,6 +12,8 @@ ps_pen_paper_register_campaign_type();
 ps_pen_paper_register_universe_type();
 ps_pen_paper_register_character_type();
 ps_pen_paper_register_scene_type();
+ps_pen_paper_register_folio_type();
+ps_pen_paper_register_roll_type();
 ps_pen_paper_register_event_type();
 ps_pen_paper_register_adventure_types();
 ps_pen_paper_register_item_type();
@@ -103,8 +105,13 @@ try {
 	$npc_asset = ps_pen_paper_get_npc( $source, $npc_id )['npc']['asset_id'];
 	$map_token = array( 'id' => wp_generate_uuid4(), 'name' => 'Prepared watcher', 'type' => 'npc', 'owner_id' => 0,
 		'x' => 5000, 'y' => 5000, 'color' => '#abcdef', 'entity_id' => $npc_id, 'visible' => true );
+	$player_slot = array( 'id' => wp_generate_uuid4(), 'name' => 'Player position', 'type' => 'player', 'owner_id' => $users['player'],
+		'x' => 2000, 'y' => 3000, 'color' => '#abcdef' );
 	$scene_with_npc = ps_pen_paper_get_scene( $source, $scene_id );
-	foreach ( array( 'draft', 'published' ) as $slot ) { $scene_with_npc[ $slot ]['tokens'][] = $map_token; }
+	foreach ( array( 'draft', 'published' ) as $slot ) {
+		$scene_with_npc[ $slot ]['tokens'][] = $map_token;
+		$scene_with_npc[ $slot ]['tokens'][] = $player_slot;
+	}
 	$check( update_post_meta( $scene_id, '_pspp_scene', $scene_with_npc ), 'NPC scene fixture failed.' );
 	$reaction = array( 'npc' => $npc_id . ':1:0', 'expression' => '1W6', 'threshold' => '100', 'when' => 'decision',
 		'success_text' => 'Watcher reacts', 'failure_text' => 'Watcher waits', 'confirmation' => 'confirmed' );
@@ -630,6 +637,15 @@ try {
 		$check( 'active' === $state['status'] && $state['run_id'] && $state['adventure_id'] !== $adventure_id, 'Automatic round did not start a separate snapshot.' );
 		$image_run = get_post_meta( $state['run_id'], 'solo' === $mode ? '_pspp_adventure_run' : '_pspp_adventure_group', true );
 		$image_token = $image_run['snapshot']['scenes'][ $image_run['scene_id'] ]['tokens'][0] ?? null;
+		$round_scene = $image_run['snapshot']['scenes'][ $image_run['scene_id'] ];
+		$copied_slots = array_values( array_filter( $round_scene['tokens'], static function ( $token ) use ( $player_slot ) {
+			return $token['id'] === $player_slot['id'];
+		} ) );
+		$participant = ps_pen_paper_play_participant( $state, $users['player'] );
+		$resolved_slot = $copied_slots ? ps_pen_paper_adventure_player_token_identity( $copied_slots[0], $round_scene, $image_run, 'group' === $mode ) : array();
+		$check( 1 === count( $copied_slots ) && $player_slot === $copied_slots[0] &&
+			$participant['character_id'] === ( $resolved_slot['entity_id'] ?? null ),
+			'The round did not preserve and resolve the prepared player position.' );
 		$round_asset = $image_token['adventure_image']['asset_id'] ?? 0;
 		$round_asset_post = $round_asset ? get_post( $round_asset ) : null;
 		$check( is_array( $image_token ) && $image_token['entity_id'] !== $npc_id && $npc_asset > 0 &&

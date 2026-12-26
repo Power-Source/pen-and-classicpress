@@ -415,6 +415,12 @@ try {
 	$identity = ps_pen_paper_table_identity( $campaign, $users['player'], true );
 	$check( 'PRIVATE_HERO' === $identity['name'] && 0 === strpos( $identity['image'], 'data:image/png;base64,' ) &&
 		false !== strpos( $identity['portrait_style'], '80% 15%' ) && ! isset( $identity['values'] ), 'Released presentation lost its crop or exposed character values.' );
+	$table = ps_pen_paper_table_state( $campaign, true, $journal_page, false );
+	$member = is_wp_error( $table ) ? null : array_values( array_filter( $table['members'],
+		static function ( $member ) use ( $users ) { return $member['id'] === $users['player']; } ) );
+	$check( is_array( $member ) && 1 === count( $member ) && $identity['name'] === $member[0]['name'] &&
+		$identity['portrait_key'] === $member[0]['portrait_key'] && $identity['portrait_style'] === $member[0]['portrait_style'],
+		'The table roster did not preserve the released character presentation.' );
 	$check( is_wp_error( ps_pen_paper_save_portrait( $campaign, $character_id, $presentation_revision, 'presentation', array( 'view' => $view, 'share' => false ) ) ), 'Stale presentation overwrote sharing.' );
 	$portrait_request = new WP_REST_Request( 'GET', '/ps-pen-paper/v1/campaigns/' . $campaign->ID . '/participants/' . $users['player'] . '/portrait' );
 	$portrait_request->set_param( 'key', $identity['portrait_key'] );

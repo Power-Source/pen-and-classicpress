@@ -12,6 +12,7 @@ class WP_Error {
 	public function get_error_message() { return $this->message; }
 	public function get_error_data() { return $this->data; }
 }
+class WP_Post extends stdClass {}
 function is_wp_error( $value ) { return $value instanceof WP_Error; }
 function __( $text, $domain = null ) { return $text; }
 function sanitize_text_field( $text ) { return $text; }
@@ -42,6 +43,8 @@ function ps_pen_paper_apply_progression( $snapshot, $rules ) {
 function ps_pen_paper_valid_rules_document( $rules ) { return true; }
 function ps_pen_paper_character_schema( $rules ) { return $rules['fields']; }
 function ps_pen_paper_character_policy( $id ) { return array(); }
+function ps_pen_paper_condition_scope( $scope ) { return ps_pen_paper_get_universe( 1 ); }
+function ps_pen_paper_condition_policy( $scope ) { return array( 'definitions' => array() ); }
 function ps_pen_paper_equipment_schema( $universe ) { return array(); }
 function ps_pen_paper_currency_document( $id ) { return array( 'revision' => 0 ); }
 function ps_pen_paper_item_catalogue( $universe, $internal = false ) {
@@ -71,7 +74,10 @@ function ps_pen_paper_can_view_campaign( $campaign ) { return empty( $GLOBALS['n
 function ps_pen_paper_get_universe_link( $id ) { return array( 'universe_id' => 1 ); }
 function ps_pen_paper_play_round( $id ) { return array( 'status' => 'active' ); }
 function ps_pen_paper_play_participant( $round, $user_id ) { return array( 'character_id' => 7 ); }
-function ps_pen_paper_get_character( $campaign, $id ) { return (object) array( 'ID' => $id, 'post_author' => empty( $GLOBALS['not_owner'] ) ? 1 : 2 ); }
+function ps_pen_paper_get_character( $campaign, $id ) {
+	$post = new WP_Post(); $post->ID = $id; $post->post_author = empty( $GLOBALS['not_owner'] ) ? 1 : 2;
+	return $post;
+}
 function get_current_user_id() { return 1; }
 function ps_pen_paper_with_item_character_locks( $campaign, $characters, $callback ) {
 	if ( ! empty( $GLOBALS['revoke_on_lock'] ) ) { $GLOBALS['not_universe_manager'] = true; }
@@ -152,13 +158,13 @@ function ps_pen_paper_adventure_action_transaction( $scope, $locks, $id, $write 
 	return true;
 }
 
-require dirname( __DIR__ ) . '/includes/universe-physics-triggers.php';
-require dirname( __DIR__ ) . '/includes/universe-time.php';
-require dirname( __DIR__ ) . '/includes/universe-physics-program.php';
-require dirname( __DIR__ ) . '/includes/universe-physics-execution.php';
-require dirname( __DIR__ ) . '/includes/entity-workshop.php';
-require dirname( __DIR__ ) . '/includes/physics-context.php';
-require dirname( __DIR__ ) . '/includes/import-prepare.php';
+require dirname( __DIR__ ) . '/includes/physics/universe-physics-triggers.php';
+require dirname( __DIR__ ) . '/includes/universe/universe-time.php';
+require dirname( __DIR__ ) . '/includes/physics/universe-physics-program.php';
+require dirname( __DIR__ ) . '/includes/physics/universe-physics-execution.php';
+require dirname( __DIR__ ) . '/includes/catalogue/entity-workshop.php';
+require dirname( __DIR__ ) . '/includes/physics/physics-context.php';
+require dirname( __DIR__ ) . '/includes/exchange/import-prepare.php';
 
 function check_sync( $condition, $message ) {
 	if ( ! $condition ) { throw new RuntimeException( $message ); }

@@ -5,7 +5,7 @@
  */
 if ( ! defined( 'WP_CLI' ) || ! WP_CLI ) { exit( "Run this test with WP-CLI.\n" ); }
 require_once dirname( __DIR__ ) . '/ps-pen-paper.php';
-require_once dirname( __DIR__ ) . '/includes/import-prepare.php';
+require_once dirname( __DIR__ ) . '/includes/exchange/import-prepare.php';
 require_once ABSPATH . 'wp-admin/includes/user.php';
 if ( is_multisite() ) { require_once ABSPATH . 'wp-admin/includes/ms.php'; }
 ps_pen_paper_register_campaign_type();

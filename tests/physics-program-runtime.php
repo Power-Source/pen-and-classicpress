@@ -22,10 +22,11 @@ function wp_is_uuid( $value ) { return is_string( $value ) && (bool) preg_match(
 function wp_rand( $min, $max ) { $GLOBALS['roll_count'] = ( $GLOBALS['roll_count'] ?? 0 ) + 1; return $min; }
 function ps_pen_paper_valid_gallery_tags( $tags ) { return is_array( $tags ); }
 
-require dirname( __DIR__ ) . '/includes/dice.php';
-require dirname( __DIR__ ) . '/includes/loot.php';
-require dirname( __DIR__ ) . '/includes/universe-physics-triggers.php';
-require dirname( __DIR__ ) . '/includes/universe-physics-program.php';
+require dirname( __DIR__ ) . '/includes/game/dice.php';
+require dirname( __DIR__ ) . '/includes/economy/loot.php';
+require dirname( __DIR__ ) . '/includes/physics/universe-physics-triggers.php';
+require dirname( __DIR__ ) . '/includes/character/character-conditions.php';
+require dirname( __DIR__ ) . '/includes/physics/universe-physics-program.php';
 
 function check_runtime( $condition, $message ) {
 	if ( ! $condition ) { throw new RuntimeException( $message ); }
@@ -173,6 +174,18 @@ check_runtime( ! is_wp_error( $sequence ) && true === $sequence['result']['value
 $replay = ps_pen_paper_physics_program_event_replay( $event_program, array(), array(), $event_tags, $event,
 	array(), array(), array(), null, $sequence, null, array( 'sum' ), false, $symbols );
 check_runtime( $sequence === $replay, 'Symbolic event did not replay with the same symbol snapshot.' );
+
+$decision_program = array( 'version' => 2, 'name' => 'NPC-Entscheidung', 'description' => 'Liest den freigegebenen NPC-Wert.', 'steps' => array(
+	array( 'type' => 'event', 'source' => 'property', 'key' => 'npc_value' ),
+) );
+$decision_event = array( 'event' => 'program_execution', 'tags' => array(), 'properties' => array( 'npc_value' => '2' ),
+	'reaction_total' => null, 'success' => null, 'kind' => 'npc', 'categories' => array(), 'entry_tag' => null );
+$decision_sequence = ps_pen_paper_physics_program_event_preview( $decision_program, array(), array(), $event_tags, $decision_event,
+	array(), array(), array(), null, null, null, array( 'sum' ) );
+check_runtime( ! is_wp_error( $decision_sequence ) && 2 === $decision_sequence['result']['value'] &&
+	$decision_sequence === ps_pen_paper_physics_program_event_replay( $decision_program, array(), array(), $event_tags, $decision_event,
+		array(), array(), array(), null, $decision_sequence, null, array( 'sum' ) ),
+	'The NPC decision property did not execute and replay in the shared interpreter.' );
 
 $action_context = array( 'kind' => 'attack', 'tags' => array( 'Combat' ) );
 $action_event = ps_pen_paper_physics_program_action_event( $action_context );
@@ -351,6 +364,27 @@ $protected = ps_pen_paper_physics_program_event_preview( $empty, $protected_prog
 	array(), array( 'actor:life' => 4, 'actor:mana' => 0 ), array(), null, null, null, array( 'sum' ), false, $chain_symbols );
 check_runtime( is_wp_error( ps_pen_paper_physics_program_chain_preview( $protected, $protected_programs, $chain_triggers,
 	array(), array(), null, $chain_symbols, array( 'sum' ) ) ), 'A chained rule changed a protected value.' );
+$condition_id = '00000000-0000-4000-8000-000000000098';
+$definition = array( 'id' => $condition_id, 'label' => 'Verletzt', 'description' => '', 'block_actions' => false,
+	'block_join' => false, 'modifiers' => array(), 'threshold' => null );
+$condition_symbols = array_merge( $chain_symbols, array( array( 'id' => $condition_id, 'kind' => 'condition',
+	'value' => $condition_id, 'active' => true, 'definition' => $definition ) ) );
+$condition_set = array( 'type' => 'condition_effect', 'condition' => $condition_id, 'role' => 'actor', 'scope' => 'local', 'operation' => 'set' );
+$condition_remove = $condition_set; $condition_remove['operation'] = 'remove';
+$condition_guard = $protect; $condition_guard['steps'] = array( $protect['steps'][0], $condition_set );
+$condition_main = $empty; $condition_main['steps'] = array( $condition_remove );
+$condition_rules = array( $second_id => $condition_guard );
+$condition_sequence = ps_pen_paper_physics_program_event_preview( $condition_main, $condition_rules, $chain_triggers, $event_tags, $manual_event,
+	array(), array( 'actor:life' => 4, 'actor:mana' => 0 ), array(), null, null, null, array( 'sum' ), false, $condition_symbols );
+check_runtime( is_wp_error( $condition_sequence ), 'The main program changed a protected condition.' );
+$condition_guard['steps'] = array_merge( $condition_guard['steps'], $start['steps'] );
+$condition_listener = $first; $condition_listener['steps'] = array( $first['steps'][0], $condition_remove );
+$condition_rules = array( $second_id => $condition_guard, $first_id => $condition_listener );
+$condition_sequence = ps_pen_paper_physics_program_event_preview( $empty, $condition_rules, $chain_triggers, $event_tags, $manual_event,
+	array(), array( 'actor:life' => 4, 'actor:mana' => 0 ), array(), null, null, null, array( 'sum' ), false, $condition_symbols );
+check_runtime( ! is_wp_error( $condition_sequence ) && is_wp_error( ps_pen_paper_physics_program_chain_preview(
+	$condition_sequence, $condition_rules, $chain_triggers, array(), array(), null, $condition_symbols, array( 'sum' ) ) ),
+	'A chained program changed a protected condition.' );
 $rolling = $first;
 $rolling['steps'][1] = array( 'type' => 'roll', 'expression' => 'W6' );
 $GLOBALS['roll_count'] = 0;
@@ -364,8 +398,8 @@ $tampered_roll = $rolled['chain_runs']; $tampered_roll[0]['result']['trace'][1][
 check_runtime( is_wp_error( ps_pen_paper_physics_program_chain_preview( $initial, array( $first_id => $rolling ), $chain_triggers,
 	array(), array( '6' ), null, $chain_symbols, array( 'sum' ), $tampered_roll ) ), 'A tampered chained die roll was accepted.' );
 
-require dirname( __DIR__ ) . '/includes/physics-applicability.php';
-require dirname( __DIR__ ) . '/includes/table-actions.php';
+require dirname( __DIR__ ) . '/includes/physics/physics-applicability.php';
+require dirname( __DIR__ ) . '/includes/game/table-actions.php';
 function ps_pen_paper_get_universe_link( $id ) { return array( 'universe_id' => 1, 'chapter' => '' ); }
 function ps_pen_paper_play_round( $id ) { return array( 'source_id' => 2 ); }
 function ps_pen_paper_universe_document( $id ) { return $GLOBALS['action_catalog_document']; }

@@ -9,6 +9,7 @@ require_once ABSPATH . 'wp-admin/includes/template.php';
 if ( is_multisite() ) { require_once ABSPATH . 'wp-admin/includes/ms.php'; }
 ps_pen_paper_register_campaign_type();
 ps_pen_paper_register_universe_type();
+ps_pen_paper_register_asset_type();
 $original_user = get_current_user_id();
 $users = array();
 $posts = array();

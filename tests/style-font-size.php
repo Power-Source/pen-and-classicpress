@@ -26,14 +26,14 @@ function ps_pen_paper_can_access_site() { return true; }
 function ps_pen_paper_can_manage_character_scope( $scope ) { return true; }
 function ps_pen_paper_get_universe_link( $id ) { return array( 'universe_id' => 1 ); }
 function ps_pen_paper_get_universe( $id ) { return true; }
-require dirname( __DIR__ ) . '/includes/styles.php';
-require dirname( __DIR__ ) . '/includes/import-prepare.php';
+require dirname( __DIR__ ) . '/includes/design/styles.php';
+require dirname( __DIR__ ) . '/includes/exchange/import-prepare.php';
 
 function check_style( $condition, $message ) {
 	if ( ! $condition ) { throw new RuntimeException( $message ); }
 }
 ps_pen_paper_register_game_style();
-check_style( '0.30.28' === $GLOBALS['registered_style'][3] &&
+check_style( '0.30.29' === $GLOBALS['registered_style'][3] &&
 	9 === $GLOBALS['hooks'][0][2] && 9 === $GLOBALS['hooks'][1][2], 'Shared stylesheet version registered before enqueue paths.' );
 $colors = ps_pen_paper_style_defaults();
 $GLOBALS['styles'] = array( 1 => array( 'revision' => 1, 'colors' => $colors ) );

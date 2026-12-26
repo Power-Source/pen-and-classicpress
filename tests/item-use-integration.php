@@ -2,8 +2,8 @@
 /** Run serially with WP-CLI --skip-plugins --skip-themes on the development site. */
 if ( ! defined( 'WP_CLI' ) || ! WP_CLI ) { exit( "Run this test with WP-CLI.\n" ); }
 require_once dirname( __DIR__ ) . '/ps-pen-paper.php';
-require_once dirname( __DIR__ ) . '/includes/item-use.php';
-require_once dirname( __DIR__ ) . '/includes/item-use-ui.php';
+require_once dirname( __DIR__ ) . '/includes/inventory/item-use.php';
+require_once dirname( __DIR__ ) . '/includes/inventory/item-use-ui.php';
 require_once ABSPATH . 'wp-admin/includes/user.php';
 if ( ! defined( 'CPC_CORE_PLUGINS' ) ) { define( 'CPC_CORE_PLUGINS', 'core-profile,core-activity' ); }
 require_once dirname( __DIR__, 2 ) . '/ps-community/activity/cpc_profile_tabs.php';

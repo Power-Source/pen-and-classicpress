@@ -379,6 +379,171 @@ try {
 	} ) );
 	$check( 1 === count( $receipts ) && ps_pen_paper_valid_physics_execution_event( $receipts[0] ),
 		'V2 execution receipt was not persisted or validated.' );
+
+	$condition = array( 'id' => wp_generate_uuid4(), 'label' => 'Verletzt', 'description' => '',
+		'block_actions' => false, 'block_join' => false, 'modifiers' => array(), 'threshold' => null );
+	$condition_policy = ps_pen_paper_condition_policy_default(); $condition_policy['revision'] = 1;
+	$condition_policy['definitions'][ $condition['id'] ] = $condition;
+	$check( ! is_wp_error( ps_pen_paper_save_condition_policy( ps_pen_paper_get_universe( $universe_id ), $condition_policy, '0' ) ),
+		'Condition policy fixture failed.' );
+	$index = ps_pen_paper_physics_source_index( $universe_id );
+	$indexed_condition = array_values( array_filter( $index['symbols'], static function ( $symbol ) use ( $condition ) {
+		return 'condition' === $symbol['kind'] && $symbol['id'] === $condition['id'];
+	} ) );
+	$check( 1 === count( $indexed_condition ) && $indexed_condition[0]['definition'] === $condition,
+		'Condition was not indexed with its persistent identity and definition.' );
+	$condition_program = array( 'version' => 2, 'name' => 'Zustand anwenden', 'description' => 'Setzt einen Zustand.',
+		'steps' => array( array( 'type' => 'condition_effect', 'condition' => $condition['id'], 'role' => 'target',
+			'scope' => 'universe', 'operation' => 'set' ) ) );
+	$document = ps_pen_paper_universe_document( $universe_id );
+	$condition_program_id = ps_pen_paper_save_universe_physics_program( $universe_id, '', $condition_program, (string) $document['revision'] );
+	$check( is_string( $condition_program_id ) && wp_is_uuid( $condition_program_id ), 'Condition program could not be saved.' );
+	$document = ps_pen_paper_universe_document( $universe_id );
+	$condition_participants = array( 'actor' => $character_id, 'target' => $target_id );
+	$before_condition = ps_pen_paper_raw_character_state( $target_id );
+	$prepared = ps_pen_paper_prepare_program_character_execution( $universe_id, (string) $document['revision'], $condition_program_id,
+		$condition_program, $condition_participants, ps_pen_paper_scope_epoch( $universe_id ), INF );
+	if ( is_wp_error( $prepared ) ) { throw new RuntimeException( 'Condition preparation: ' . $prepared->get_error_message() ); }
+	$check( ! is_wp_error( $prepared ) && $before_condition === ps_pen_paper_raw_character_state( $target_id ),
+		'Preparing a condition effect failed or changed the target.' );
+	$token = $prepared['token']; $tokens[] = $token;
+	$check( true === ps_pen_paper_execute_program_character_preview( $universe_id, $token, $condition_program, $condition_participants, INF ),
+		'Condition effect execution failed.' );
+	$after_condition = ps_pen_paper_raw_character_state( $target_id );
+	$check( ( $after_condition['conditions'][ $condition['id'] ] ?? null ) === $condition &&
+		$after_condition['revision'] === $before_condition['revision'] + 1, 'Condition effect was not persisted on the target.' );
+	$events = ps_pen_paper_get_events( ps_pen_paper_get_universe( $universe_id ) );
+	$condition_receipts = array_values( array_filter( $events['events'], static function ( $event ) use ( $token ) {
+		return 'physics_executed' === $event['kind'] && $token === ( $event['physics']['id'] ?? null );
+	} ) );
+	$condition_events = array_values( array_filter( $events['events'], static function ( $event ) use ( $token ) {
+		return 'character_condition_changed' === $event['kind'] && $token === ( $event['physics_execution_id'] ?? null );
+	} ) );
+	$check( 1 === count( $condition_receipts ) && ps_pen_paper_valid_physics_execution_event( $condition_receipts[0] ) &&
+		1 === count( $condition_events ), 'Condition effect receipt or linked change event is missing or invalid.' );
+	ob_start(); ps_pen_paper_render_event_details( $condition_receipts[0] ); $condition_details = ob_get_clean();
+	$check( false !== strpos( $condition_details, 'Verletzt' ) && false !== strpos( $condition_details, 'Betroffene Figur' ),
+		'The physics journal did not describe the condition effect.' );
+	$read_condition = array(
+		'version' => 2, 'name' => 'Zustand abfragen', 'description' => 'Prüft die betroffene Figur.',
+		'steps' => array(
+			array( 'type' => 'value', 'operand' => array( 'type' => 'condition', 'value' => 'target:' . $condition['id'] ) ),
+			array( 'type' => 'condition', 'operator' => 'eq', 'operand' => array( 'type' => 'literal', 'value' => true ),
+				'then' => array(
+					array( 'type' => 'value', 'operand' => array( 'type' => 'literal', 'value' => 1 ) ),
+					array( 'type' => 'effect', 'target' => 'actor:' . $field_id, 'operator' => 'add' ),
+				), 'else' => array() ),
+		),
+	);
+	$document = ps_pen_paper_universe_document( $universe_id );
+	$read_id = ps_pen_paper_save_universe_physics_program( $universe_id, '', $read_condition, (string) $document['revision'] );
+	$check( is_string( $read_id ) && wp_is_uuid( $read_id ), 'Condition source program could not be saved.' );
+	$document = ps_pen_paper_universe_document( $universe_id );
+	$nested_condition = array( 'version' => 2, 'name' => 'Verschachtelte Zustandsprüfung',
+		'description' => 'Ruft die Zustandsprüfung auf.', 'steps' => array( array( 'type' => 'macro', 'id' => $read_id ) ) );
+	$nested_preview = ps_pen_paper_physics_program_character_preview( $universe_id, (string) $document['revision'], '',
+		$nested_condition, $condition_participants, ps_pen_paper_scope_epoch( $universe_id ), INF );
+	$check( ! is_wp_error( $nested_preview ) &&
+		true === ( $nested_preview['facts'][ 'target:condition:' . $condition['id'] ] ?? null ) &&
+		13 === $nested_preview['state'][ 'actor:' . $field_id ], 'Nested rule did not read the active condition.' );
+	$prepared = ps_pen_paper_prepare_program_character_execution( $universe_id, (string) $document['revision'], $read_id,
+		$read_condition, $condition_participants, ps_pen_paper_scope_epoch( $universe_id ), INF );
+	$check( ! is_wp_error( $prepared ), 'Active condition source could not be prepared.' );
+	$read_token = $prepared['token']; $tokens[] = $read_token;
+	$check( ! is_wp_error( ps_pen_paper_change_character_condition( ps_pen_paper_get_universe( $universe_id ), $target_id,
+		$condition['id'], 'universe', 'remove', (string) $after_condition['revision'] ) ), 'Could not change condition after preview.' );
+	$check( is_wp_error( ps_pen_paper_execute_program_character_preview( $universe_id, $read_token, $read_condition, $condition_participants, INF ) ) &&
+		12 === ps_pen_paper_raw_character_state( $character_id )['active']['values'][ $field_id ],
+		'A stale condition source preview changed the character.' );
+	$current_target = ps_pen_paper_raw_character_state( $target_id );
+	$check( ! is_wp_error( ps_pen_paper_change_character_condition( ps_pen_paper_get_universe( $universe_id ), $target_id,
+		$condition['id'], 'universe', 'set', (string) $current_target['revision'] ) ), 'Could not restore condition.' );
+	$after_condition = ps_pen_paper_raw_character_state( $target_id );
+	$prepared = ps_pen_paper_prepare_program_character_execution( $universe_id, (string) $document['revision'], $read_id,
+		$read_condition, $condition_participants, ps_pen_paper_scope_epoch( $universe_id ), INF );
+	$check( ! is_wp_error( $prepared ), 'Restored condition source could not be prepared.' );
+	$read_token = $prepared['token']; $tokens[] = $read_token;
+	$check( true === ps_pen_paper_execute_program_character_preview( $universe_id, $read_token, $read_condition, $condition_participants, INF ),
+		'Condition source program could not execute.' );
+	$check( 13 === ps_pen_paper_raw_character_state( $character_id )['active']['values'][ $field_id ],
+		'Active condition did not select the expected branch.' );
+	$events = ps_pen_paper_get_events( ps_pen_paper_get_universe( $universe_id ) );
+	$read_receipts = array_values( array_filter( $events['events'], static function ( $event ) use ( $read_token ) {
+		return 'physics_executed' === $event['kind'] && $read_token === ( $event['physics']['id'] ?? null );
+	} ) );
+	$check( 1 === count( $read_receipts ) && ps_pen_paper_valid_physics_execution_event( $read_receipts[0] ),
+		'Condition source receipt was not valid.' );
+	$condition_context = $read_receipts[0]['physics']['runtime_context'];
+	$check( ! isset( $condition_context['actors']['target']['choices'] ), 'Condition-only validation fixture includes choice fields.' );
+	$invalid_context = $condition_context;
+	$invalid_context['actors']['target']['conditions'][ $condition['id'] ] = 'active';
+	$check( is_wp_error( ps_pen_paper_physics_context_facts( $invalid_context ) ),
+		'Condition-only context accepted a non-boolean value.' );
+	$invalid_context = $condition_context;
+	$invalid_context['actors']['target']['conditions'] = null;
+	$check( is_wp_error( ps_pen_paper_physics_context_facts( $invalid_context ) ),
+		'Condition-only context accepted a missing condition collection.' );
+	$invalid_context = $condition_context;
+	$invalid_context['actors']['target']['conditions'][ wp_generate_uuid4() ] = true;
+	$check( is_wp_error( ps_pen_paper_physics_context_facts( $invalid_context ) ),
+		'Condition-only context accepted an unreferenced condition.' );
+	$invalid_receipt = $read_receipts[0];
+	$invalid_receipt['physics']['runtime_context'] = $invalid_context;
+	$check( ! ps_pen_paper_valid_physics_execution_event( $invalid_receipt ),
+		'Receipt accepted an unreferenced condition in its context.' );
+	$choice_context = $condition_context;
+	$conditions = $choice_context['actors']['target']['conditions'];
+	unset( $choice_context['actors']['target']['conditions'] );
+	$choice_context['actors']['target']['choices'] = array( $choice_id => '1' );
+	$choice_context['actors']['target']['conditions'] = $conditions;
+	$choice_context['keys'][] = 'choice:target:' . $choice_id;
+	sort( $choice_context['keys'], SORT_STRING );
+	$check( ! is_wp_error( ps_pen_paper_physics_context_facts( $choice_context, $rules ) ),
+		'Valid context combining choices and conditions was rejected.' );
+	$choice_context['actors']['target']['conditions'][ $condition['id'] ] = 'active';
+	$check( is_wp_error( ps_pen_paper_physics_context_facts( $choice_context, $rules ) ),
+		'Context combining choices and conditions accepted a non-boolean value.' );
+	$read_tampered = $read_receipts[0];
+	$read_tampered['physics']['runtime_context']['actors']['target']['conditions'][ $condition['id'] ] = false;
+	$check( ! ps_pen_paper_valid_physics_execution_event( $read_tampered ), 'Changed condition source was accepted in the receipt.' );
+	$missing_read = ps_pen_paper_physics_program_character_preview( $universe_id, (string) $document['revision'], '',
+		$read_condition, array( 'actor' => $character_id, 'target' => 0 ), ps_pen_paper_scope_epoch( $universe_id ), INF );
+	$check( is_wp_error( $missing_read ), 'Condition source accepted a missing target.' );
+	$tampered = $condition_receipts[0];
+	foreach ( $tampered['physics']['symbols'] as &$symbol ) {
+		if ( $symbol['id'] === $condition['id'] ) { $symbol['definition']['label'] = 'Manipuliert'; }
+	}
+	unset( $symbol );
+	$check( ! ps_pen_paper_valid_physics_execution_event( $tampered ), 'Tampered condition definition in the receipt was accepted.' );
+	$missing = ps_pen_paper_physics_program_character_preview( $universe_id, (string) $document['revision'], '',
+		$condition_program, array( 'actor' => $character_id, 'target' => 0 ), ps_pen_paper_scope_epoch( $universe_id ), INF );
+	$check( is_wp_error( $missing ), 'Condition effect accepted a missing target.' );
+	$condition_program['steps'][0]['operation'] = 'remove';
+	$document = ps_pen_paper_universe_document( $universe_id );
+	$saved = ps_pen_paper_save_universe_physics_program( $universe_id, $condition_program_id, $condition_program, (string) $document['revision'] );
+	$check( ! is_wp_error( $saved ), 'Condition removal program could not be saved.' );
+	$document = ps_pen_paper_universe_document( $universe_id );
+	$prepared = ps_pen_paper_prepare_program_character_execution( $universe_id, (string) $document['revision'], $condition_program_id,
+		$condition_program, $condition_participants, ps_pen_paper_scope_epoch( $universe_id ), INF );
+	$check( ! is_wp_error( $prepared ), 'Condition removal preview failed.' );
+	$token = $prepared['token']; $tokens[] = $token;
+	$condition_policy['revision']++; $condition_policy['definitions'][ $condition['id'] ]['label'] = 'Geheilt';
+	$check( ! is_wp_error( ps_pen_paper_save_condition_policy( ps_pen_paper_get_universe( $universe_id ), $condition_policy, '1' ) ),
+		'Changed condition policy could not be saved.' );
+	$check( is_wp_error( ps_pen_paper_execute_program_character_preview( $universe_id, $token, $condition_program, $condition_participants, INF ) ) &&
+		$after_condition === ps_pen_paper_raw_character_state( $target_id ), 'A stale condition preview was applied.' );
+	$prepared = ps_pen_paper_prepare_program_character_execution( $universe_id, (string) $document['revision'], $condition_program_id,
+		$condition_program, $condition_participants, ps_pen_paper_scope_epoch( $universe_id ), INF );
+	$check( ! is_wp_error( $prepared ), 'Updated condition removal preview failed.' );
+	$token = $prepared['token']; $tokens[] = $token;
+	$check( true === ps_pen_paper_execute_program_character_preview( $universe_id, $token, $condition_program, $condition_participants, INF ) &&
+		! isset( ps_pen_paper_raw_character_state( $target_id )['conditions'][ $condition['id'] ] ),
+		'Condition removal did not persist.' );
+	$document = ps_pen_paper_universe_document( $universe_id );
+	$inactive = ps_pen_paper_physics_program_character_preview( $universe_id, (string) $document['revision'], $read_id,
+		$read_condition, $condition_participants, ps_pen_paper_scope_epoch( $universe_id ), INF );
+	$check( ! is_wp_error( $inactive ) && false === $inactive['trace'][1]['matched'],
+		'Inactive condition did not select the otherwise branch.' );
 } finally {
 	wp_set_current_user( $original_user );
 	foreach ( $tokens as $saved_token ) { delete_transient( 'pspp_program_preview_' . $saved_token ); }

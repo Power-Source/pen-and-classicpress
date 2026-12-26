@@ -16,9 +16,9 @@ function get_posts( $args ) { return $GLOBALS['posts']; }
 function get_post_meta( $id, $key, $single = false ) { return array( 'broken' => true ); }
 function ps_pen_paper_record_post( $id ) { return $GLOBALS['posts'][0] ?? null; }
 
-require dirname( __DIR__ ) . '/includes/equipment.php';
-require dirname( __DIR__ ) . '/includes/npcs.php';
-require dirname( __DIR__ ) . '/includes/universe-physics-execution.php';
+require dirname( __DIR__ ) . '/includes/inventory/equipment.php';
+require dirname( __DIR__ ) . '/includes/npc/npcs.php';
+require dirname( __DIR__ ) . '/includes/physics/universe-physics-execution.php';
 
 function check_catalogue( $condition, $message ) {
 	if ( ! $condition ) { throw new RuntimeException( $message ); }

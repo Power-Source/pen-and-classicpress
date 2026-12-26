@@ -32,6 +32,10 @@ try {
 	$check( false !== strpos( $html, 'INVITATION_PRIVATE_TITLE' ) && false !== strpos( $html, 'accept_invitation' ) &&
 		! ps_pen_paper_can_view_campaign( $campaign ), 'Invitation not shown privately or granted access prematurely.' );
 	$lounge = ps_pen_paper_lounge_data();
+	ob_start(); ps_pen_paper_render_profile_invitations( 1 ); $fresh_invitations = ob_get_clean();
+	ob_start(); ps_pen_paper_render_profile_invitations( 1, null, $lounge['invitations'] ); $reused_invitations = ob_get_clean();
+	$check( $fresh_invitations === $reused_invitations && false !== strpos( $reused_invitations, 'INVITATION_PRIVATE_TITLE' ),
+		'Reusing lounge invitations changed or omitted the invitation display.' );
 	$rows = array_values( array_filter( $lounge['campaigns'], static function ( $row ) use ( $campaign_id ) { return $row['post']->ID === $campaign_id; } ) );
 	$check( 1 === count( $rows ) && ! $rows[0]['accessible'] && $rows[0]['invitation']['legacy'], 'Lounge omitted legacy invitation or granted premature access.' );
 	ob_start(); ps_pen_paper_render_lounge_campaign( $rows[0], 1 ); $invited_card = ob_get_clean();

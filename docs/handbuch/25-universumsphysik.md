@@ -131,6 +131,28 @@ Eigentümerprotokoll mit dem Physikbeleg verknüpft.
 
 ### NPCs als Handelnde und Ziele
 
+Am Spieltisch lassen sich gespeicherte lokale Regeln zusätzlich zeitgesteuert
+mit NPCs und Charakteren ausführen. Voraussetzung ist eine eingerichtete
+Universumszeit. Der Zeitplan gehört zur konkreten Kampagne oder Runde und
+läuft nur mit den weiterhin gültigen Rechten der einrichtenden Spielleitung.
+WordPress-Cron prüft fällige Termine; seine Ausführung kann sich verzögern.
+Eine pausierte Runde führt keine Termine aus; beim Fortsetzen werden fällige
+Termine nachgeholt. Bereits ausgeführte Termine bleiben beim Zurückstellen der
+Zeit erledigt. Nach einem Import sind solche Zeitpläne pausiert und müssen
+überprüft und erneut gespeichert werden. Änderungen an der gespeicherten
+Physikregel gelten für künftige Termine. Vor dem Verschieben der Regel in einen
+anderen Bereich muss ihr Zeitplan entfernt werden.
+
+Für lokale Zeitpläne kann eine zweite Physikregel das Ziel bei jedem Termin
+neu bestimmen. Sie bewertet alle verfügbaren Figuren oder einen ausdrücklich
+gewählten Zielkreis aus Charakteren und NPCs. Eine ganze Zahl ist die Priorität;
+`Ja` lässt ein Ziel zu, `Nein` schließt es aus. Die höchste Priorität gewinnt,
+bei Gleichstand die niedrigere Figurenkennung. Auch Würfe sind möglich und
+werden im Beleg eingefroren. Die Zielregel darf keine Wirkungen oder
+Nachrichten ausführen. Fehlt bei einem Ziel eine benötigte Quelle oder ist
+kein Ziel zugelassen, bleibt der Termin mit einer Fehlermeldung offen.
+Kartenobjekte können noch nicht dynamisch ausgewählt werden.
+
 Im Tischgenerator für **Runden- und Kampagnenregeln** erscheinen konkrete
 Bestiariumsfiguren mit dem Zusatz **NPC** in derselben Figurenauswahl wie
 Charaktere. Beide Rollen dürfen NPCs sein. Figuren anderer Kampagnen oder
@@ -151,9 +173,10 @@ Geänderte NPC-Daten machen eine vorbereitete Übernahme ungültig.
 Der Beleg friert die benötigten NPC-Daten ohne Beschreibung und Geheimnotiz ein.
 Private Ausgaben an einen NPC erhält ausschließlich die Spielleitung.
 
-Diese Teilnehmerauswahl gilt zunächst für die manuelle Vorschau und Übernahme.
-Vorbereitete Abenteuerreaktionen behalten ihre bisherigen eingefrorenen
-Reaktionsdaten; sie werden nicht automatisch an eine lebende NPC-Figur gebunden.
+Diese Teilnehmerauswahl gilt für die manuelle Vorschau und für lokale
+Zeitpläne. Vorbereitete Abenteuerreaktionen behalten ihre bisherigen
+eingefrorenen Reaktionsdaten; sie werden nicht automatisch an eine lebende
+NPC-Figur gebunden.
 
 ### Physikgenerator
 
@@ -313,6 +336,31 @@ Regel kannst du Werte übernehmen, Variablen speichern, rechnen, Bedingungen
 prüfen, würfeln, Werte begrenzen oder Figurenwerte verändern. Ein
 Wenn-/Sonst-Baustein erlaubt unterschiedliche Abläufe für erfüllte und nicht
 erfüllte Bedingungen.
+
+Mit **Charakterzustand verändern** setzt oder entfernst du eine vorhandene
+Zustandsvorlage für die handelnde oder betroffene Figur. Wähle **Kampagne**
+für den aktuellen Kampagnen- oder Rundenbogen oder **universumsweit** für den
+verbundenen Universumsbogen. Die Auswahl verwendet die dauerhafte Kennung der
+Vorlage, nicht ihren Namen. Im Universumseditor ist nur die universumsweite
+Wirkung auf Universumsfiguren möglich.
+
+Die Vorschau verändert nichts; bei Übernahme werden Regeln, Vorlage,
+Berechtigungen und betroffene Figuren erneut geprüft. Automatische Wirkungen
+benötigen die Automatikfreigabe sowie die jeweilige Freigabe für lokale oder
+universumsweite Folgen. Fehlt die passende Figur oder die gemeinsame Basis,
+bricht die ganze Aktion ab. Die Änderungen werden mit der Physikausführung
+protokolliert.
+
+Mit der Operandenquelle **Aktiver Charakterzustand** prüfst du, ob eine
+Vorlage bei der handelnden oder betroffenen Figur aktiv ist. Berücksichtigt
+werden lokale, universumsweite und durch Schwellen ausgelöste Zustände. In
+der Spielervorschau sind nur Zustände des eigenen Charakters verfügbar.
+Fehlen Figur oder Vorlage, wird die Vorschau mit einem Fehler abgebrochen.
+
+Der abgefragte Zustand wird zu Beginn des Physiklaufs festgehalten. Setzt
+oder entfernt derselbe Ablauf einen Zustand, ist diese Änderung erst in einem
+späteren Lauf als Quelle sichtbar. Ändert sich der Zustand vor der Übernahme,
+muss die Vorschau erneut erstellt werden.
 
 Gespeicherte Physikregeln kannst du aus anderen Regeln aufrufen. Sie werden beim Lauf
 live aufgelöst und teilen ihre Laufzeitvariablen mit dem aufrufenden Ablauf.

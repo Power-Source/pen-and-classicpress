@@ -167,13 +167,30 @@ const {chromium} = require('playwright');
 		assert.strictEqual(await page.locator('[data-style-color="primary"] [data-color-value]').inputValue(), basic.primary);
 		const mapCss = fs.readFileSync(path.join(__dirname, '../assets/maps.css'), 'utf8');
 		await page.setContent(`<div class="pspp-game" style="--pspp-surface:#fff;--pspp-text:#172033;--pspp-primary:#334155;--pspp-primary-text:#fff;--pspp-border:#64748b;--pspp-background:#f1f5f9;--pspp-accent:#1d4ed8;--pspp-design-chrome:#102030;--pspp-design-chrome-text:#fff;--pspp-design-stage:#334455;--pspp-design-feed:#123456;--pspp-design-feed-text:#fff;--pspp-design-feed-border:#113355;--pspp-design-sheet-border:#224466;--pspp-design-group-border:#335577;--pspp-design-session-border:#446688">
-			<div class="pspp-table-ready pspp-table-playing" style="--pspp-design-group:#224466;--pspp-design-group-text:#ffffff;--pspp-design-session:#123456;--pspp-design-session-text:#ffffff"><header class="pspp-table-header"><h2>Runde</h2><div class="pspp-table-physics-panel">Editor</div></header><details class="pspp-chat-dock"><summary>Chat</summary>Nachrichten</details><aside class="pspp-table-panel pspp-table-group"><h2>Gruppe</h2><a href="#">Anwesenheit</a><ul class="pspp-party"><li>Mitglied</li></ul></aside><div class="pspp-table-separator pspp-group-separator" style="width:8px;height:40px"></div><div class="pspp-table-separator pspp-session-separator" style="width:8px;height:40px"></div><aside class="pspp-session"><div class="pspp-session-content"><div class="session-fixture" style="background:var(--pspp-surface);color:var(--pspp-text)">Chat</div></div></aside>
+			<div class="pspp-table-ready pspp-table-playing" style="--pspp-design-group:#224466;--pspp-design-group-text:#ffffff;--pspp-design-session:#123456;--pspp-design-session-text:#ffffff">
+				<header class="pspp-table-header">
+					<div><span class="pspp-eyebrow">Spielleitung</span><h2>Runde</h2><p class="round-summary">Rundenstatus</p></div>
+					<div class="pspp-table-header-actions"><div class="pspp-table-physics-panel">
+						<p class="editor-help">Hinweis</p><p role="status">Zeitplan gespeichert</p>
+					</div></div>
+				</header>
+				<details class="pspp-chat-dock"><summary>Chat</summary>Nachrichten</details>
+				<aside class="pspp-table-panel pspp-table-group"><h2>Gruppe</h2><a href="#">Anwesenheit</a><ul class="pspp-party"><li>Mitglied</li></ul></aside>
+				<div class="pspp-table-separator pspp-group-separator" style="width:8px;height:40px"></div>
+				<div class="pspp-table-separator pspp-session-separator" style="width:8px;height:40px"></div>
+				<aside class="pspp-session"><div class="pspp-session-content"><div class="session-fixture" style="background:var(--pspp-surface);color:var(--pspp-text)">Chat</div></div></aside>
 			<div class="pspp-table-desktop"><div class="pspp-scene pspp-has-map"><div class="pspp-map"><div class="pspp-map-tools"><button>Karte</button><div class="pspp-map-assistance"><details class="pspp-map-help"><summary>Hilfe</summary><p>Hinweis</p></details></div></div><div class="pspp-map-viewport"></div></div>
 			<div class="pspp-table-feed"><div class="pspp-table-outputs"><ul><li>Nachricht</li></ul></div><div class="pspp-narration"><details>Erzählung</details></div><div class="pspp-table-journal"><div class="pspp-card">Eintrag</div></div></div></div></div></div>
 			<div class="pspp-table-ready"><div class="pspp-scene"><div class="pspp-scene-caption"></div><div class="pspp-table-feed" id="no-map-feed">Verlauf ohne Karte</div></div></div>
 			<div style="width:100%"><div class="pspp-character-overview-values pspp-sheet"><dl class="pspp-character-values"><div class="pspp-character-value"><dt>EinbesonderslangerAttributnameohnedazwischenliegendeLeerzeichen</dt><dd>123</dd></div></dl></div></div></div>`);
 		await page.addStyleTag({content: css});
 		await page.addStyleTag({content: mapCss});
+		for (const width of [320, 1440]) {
+			await page.setViewportSize({width, height: 900});
+			assert.strictEqual(await page.locator('.round-summary').evaluate((element) => getComputedStyle(element).display), 'none');
+			assert.notStrictEqual(await page.locator('.editor-help').evaluate((element) => getComputedStyle(element).display), 'none');
+			assert.notStrictEqual(await page.locator('.pspp-table-physics-panel [role="status"]').evaluate((element) => getComputedStyle(element).display), 'none');
+		}
 		const actual = await page.evaluate(() => {
 			const read = (selector) => { const style = getComputedStyle(document.querySelector(selector)); return [style.backgroundColor, style.color]; };
 			return {toolbar: read('.pspp-map-tools'), assistance: read('.pspp-map-assistance'),

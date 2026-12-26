@@ -6,6 +6,10 @@ if ( ! defined( 'WP_CLI' ) || ! WP_CLI ) { exit( "Run this test with WP-CLI.\n" 
 require_once dirname( __DIR__ ) . '/ps-pen-paper.php';
 require_once ABSPATH . 'wp-admin/includes/user.php';
 if ( is_multisite() ) { require_once ABSPATH . 'wp-admin/includes/ms.php'; }
+foreach ( array( 'campaign', 'universe', 'character', 'scene', 'event', 'roll', 'item', 'npc', 'asset', 'trade', 'folio', 'wiki' ) as $type ) {
+	call_user_func( 'ps_pen_paper_register_' . $type . '_type' );
+}
+ps_pen_paper_register_adventure_types();
 
 $check = static function ( $condition, $message ) { if ( ! $condition ) { throw new RuntimeException( $message ); } };
 $ok = static function ( $result, $message ) use ( $check ) {
@@ -40,6 +44,11 @@ try {
 	$rules = $ok( ps_pen_paper_save_rules( $world_id, array( 'name' => 'Scoped physics', 'description' => '', 'dice' => array( '6' ),
 		'fields' => array( array( 'id' => '', 'label' => 'Ausdauer', 'type' => 'resource', 'description' => '', 'min' => '0', 'max' => '30', 'start' => '10' ) ) ), '0' ), 'Create rules' );
 	$field = $rules['fields'][0]['id'];
+	$condition = array( 'id' => wp_generate_uuid4(), 'label' => 'Verletzt', 'description' => '',
+		'block_actions' => false, 'block_join' => false, 'modifiers' => array(), 'threshold' => null );
+	$condition_policy = ps_pen_paper_condition_policy_default(); $condition_policy['revision'] = 1;
+	$condition_policy['definitions'][ $condition['id'] ] = $condition;
+	$ok( ps_pen_paper_save_condition_policy( ps_pen_paper_get_universe( $world_id ), $condition_policy, '0' ), 'Create condition policy' );
 	$base_id = $ok( ps_pen_paper_save_character( $world_id, 0, $users['player'],
 		array( 'name' => 'Testfigur', 'values' => array( $field => array( 'current' => '10', 'maximum' => '20' ) ) ), '0', '1' ), 'Create base character' );
 	$source_id = $ok( wp_insert_post( array( 'post_type' => 'pspp_campaign', 'post_status' => 'private',
@@ -199,6 +208,35 @@ try {
 	$config = $ok( $call( $round_id, 'round' ), 'Reload round editor' );
 	$check( isset( $config['programs'][ $campaign_saved['id'] ] ) &&
 		! in_array( $campaign_saved['id'], $config['editablePrograms'], true ), 'Inherited rules were missing or editable in the child scope.' );
+	$epoch_queries = 0;
+	$count_composition_queries = static function ( $sql ) use ( &$epoch_queries ) {
+		if ( false !== strpos( $sql, '_pspp_import_epoch' ) ) {
+			$trace = debug_backtrace( DEBUG_BACKTRACE_IGNORE_ARGS );
+			foreach ( $trace as $index => $frame ) {
+				if ( 'ps_pen_paper_scope_epoch' === ( $frame['function'] ?? null ) &&
+					'ps_pen_paper_physics_campaign_document' === ( $trace[ $index + 1 ]['function'] ?? null ) ) {
+					$epoch_queries++;
+				}
+			}
+		}
+		return $sql;
+	};
+	add_filter( 'query', $count_composition_queries );
+	try {
+		$round_context = $ok( ps_pen_paper_physics_editor_context( $round_id, 'round' ), 'Load optimized round context' );
+		$round_queries = $epoch_queries;
+		$epoch_queries = 0;
+		$campaign_context = $ok( ps_pen_paper_physics_editor_context( $round_id, 'campaign' ), 'Load parent context' );
+		$campaign_queries = $epoch_queries;
+	} finally {
+		remove_filter( 'query', $count_composition_queries );
+	}
+	$check( 2 === $round_queries && 3 === $campaign_queries,
+		'The editor recomposed an unchanged physics document or skipped a required parent scope.' );
+	$check( isset( $round_context['authoring']['physics_programs'][ $saved['id'] ], $round_context['authoring']['physics_programs'][ $campaign_saved['id'] ] ) &&
+		isset( $campaign_context['authoring']['physics_programs'][ $campaign_saved['id'] ], $campaign_context['effective']['physics_programs'][ $saved['id'] ] ) &&
+		! isset( $campaign_context['authoring']['physics_programs'][ $saved['id'] ] ),
+		'Editor authoring and effective contexts crossed scope boundaries.' );
 	$macro = $campaign_program; $macro['name'] = 'Rundenregel mit Basisbaustein';
 	$macro['steps'] = array( array( 'type' => 'macro', 'id' => $campaign_saved['id'] ) );
 	$macro_input = array_merge( $input, array( 'operation' => 'save', 'program_id' => '', 'program' => $macro, 'revision' => $config['revision'] ) );
@@ -1160,6 +1198,94 @@ try {
 	wp_set_current_user( $users['player'] );
 	$check( is_wp_error( ps_pen_paper_workshop_scopes( $round ) ) &&
 		is_wp_error( ps_pen_paper_save_item( $round, 0, $local_item_input, '0' ) ), 'A player obtained workshop or local creation rights.' );
+	wp_set_current_user( $users['gm'] );
+	$config = $ok( $call( $round_id, 'round' ), 'Load scoped condition editor' );
+	$condition_symbols = array_filter( $config['index']['symbols'], static function ( $symbol ) use ( $condition ) {
+		return 'condition' === $symbol['kind'] && $symbol['id'] === $condition['id'];
+	} );
+	$check( 1 === count( $condition_symbols ), 'The round editor omitted its condition symbol.' );
+	$condition_program = array( 'version' => 2, 'name' => 'Verletzung', 'description' => 'Setzt eine lokale Folge.',
+		'steps' => array( array( 'type' => 'condition_effect', 'condition' => $condition['id'], 'role' => 'actor', 'scope' => 'local', 'operation' => 'set' ) ) );
+	$condition_request = array( 'operation' => 'save', 'program_id' => '', 'program' => $condition_program,
+		'revision' => $config['revision'], 'epoch' => $config['epoch'], 'result_type' => 'any',
+		'participants' => array( 'actor' => $character_id, 'target' => 0 ) );
+	$saved_condition = $ok( $call( $round_id, 'round', $condition_request ), 'Save round condition effect' );
+	$condition_request['program_id'] = $saved_condition['id']; $condition_request['revision'] = $saved_condition['revision'];
+	$condition_request['operation'] = 'prepare';
+	$before_condition = ps_pen_paper_raw_character_state( $character_id );
+	$before_base = ps_pen_paper_raw_character_state( $base_id );
+	$condition_preview = $ok( $call( $round_id, 'round', $condition_request ), 'Prepare round condition effect' );
+	$tokens[] = $condition_preview['token'];
+	$check( $before_condition === ps_pen_paper_raw_character_state( $character_id ) &&
+		$before_base === ps_pen_paper_raw_character_state( $base_id ), 'Condition preview modified a figure.' );
+	$condition_request['operation'] = 'execute'; $condition_request['token'] = $condition_preview['token'];
+	$ok( $call( $round_id, 'round', $condition_request ), 'Execute round condition effect' );
+	$check( ( ps_pen_paper_raw_character_state( $character_id )['conditions'][ $condition['id'] ] ?? null ) === $condition &&
+		$before_base === ps_pen_paper_raw_character_state( $base_id ), 'Round condition did not remain local to the selected figure.' );
+	$reference = $ok( ps_pen_paper_campaign_physics_reference( $round ), 'Load condition rule reference' );
+	ob_start(); ps_pen_paper_render_physics_reference_steps( $condition_program['steps'], $reference, array() ); $condition_reference = ob_get_clean();
+	$check( false !== strpos( $condition_reference, 'Verletzt' ) && false !== strpos( $condition_reference, 'Handelnde Figur' ),
+		'Rule reference omitted condition or role.' );
+	$condition_archive = $ok( ps_pen_paper_export_campaign( $round_id, 'local' ), 'Export condition effects' );
+	$condition_import = $ok( ps_pen_paper_parse_import( wp_json_encode( $condition_archive ) ), 'Parse condition effects' );
+	$condition_report = ps_pen_paper_import_documents( $condition_import );
+	$check( ! $condition_report['conflicts'], 'Condition effect backup failed validation: ' . implode( ' | ', $condition_report['conflicts'] ) );
+	wp_set_current_user( $users['player'] );
+	$read_condition = array( 'version' => 2, 'name' => 'Eigenen Zustand prüfen', 'description' => 'Liest die lokale Folge.',
+		'steps' => array( array( 'type' => 'value', 'operand' => array( 'type' => 'condition', 'value' => 'actor:' . $condition['id'] ) ) ) );
+	$player_condition = $ok( ps_pen_paper_physics_player_preview( $round_id, $config['epoch'], $read_condition, null ),
+		'Preview own active condition' );
+	$check( true === $player_condition['value'], 'Player preview did not read the active local condition.' );
+	$read_condition['steps'][0]['operand']['value'] = 'target:' . $condition['id'];
+	$check( is_wp_error( ps_pen_paper_physics_player_preview( $round_id, $config['epoch'], $read_condition, null ) ),
+		'Player preview accepted another character condition.' );
+	$check( is_wp_error( ps_pen_paper_physics_player_preview( $round_id, $config['epoch'], $condition_program, null ) ),
+		'A player could simulate protected condition effects.' );
+
+	wp_set_current_user( $users['gm'] );
+	$config = $ok( $call( $round_id, 'round' ), 'Load NPC action context' );
+	$symbols = array_column( $config['index']['symbols'], 'id', 'value' );
+	$npc_action = array(
+		'version' => 2,
+		'name' => 'Wächter entscheidet',
+		'description' => 'Handelt abhängig von seinem aktuellen Wert.',
+		'steps' => array(
+			array( 'type' => 'value', 'operand' => array( 'type' => 'symbol', 'value' => $symbols['actor:npc:value:Kraft'] ) ),
+			array( 'type' => 'condition', 'operator' => 'gte', 'operand' => array( 'type' => 'literal', 'value' => 10 ),
+				'then' => array(
+					array( 'type' => 'value', 'operand' => array( 'type' => 'literal', 'value' => 1 ) ),
+					array( 'type' => 'effect', 'target' => $symbols[ 'target:' . $field ], 'operator' => 'subtract' ),
+					array( 'type' => 'effect', 'target' => $symbols['actor:npc:value:Kraft'], 'operator' => 'subtract' ),
+				),
+				'else' => array( array( 'type' => 'message', 'text' => 'Der Wächter zieht sich zurück.', 'visibility' => 'group' ) ),
+			),
+		),
+	);
+	$action_request = array( 'operation' => 'save', 'program_id' => '', 'program' => $npc_action,
+		'revision' => $config['revision'], 'epoch' => $config['epoch'], 'result_type' => 'any',
+		'participants' => array( 'actor' => $npc_id, 'target' => $character_id ) );
+	$saved_action = $ok( $call( $round_id, 'round', $action_request ), 'Save state-dependent NPC action' );
+	$action_request['program_id'] = $saved_action['id']; $action_request['revision'] = $saved_action['revision'];
+	$before_action_npc = ps_pen_paper_get_npc( $round, $npc_id );
+	$before_action_character = ps_pen_paper_raw_character_state( $base_id );
+	for ( $turn = 0; $turn < 3; $turn++ ) {
+		$action_request['operation'] = 'prepare';
+		$action_preview = $ok( $call( $round_id, 'round', $action_request ), 'Prepare NPC action' );
+		$decisions = array_values( array_filter( $action_preview['result']['result']['trace'],
+			static function ( $step ) { return 'condition' === $step['type']; } ) );
+		$check( 1 === count( $decisions ) && $decisions[0]['matched'] === ( $turn < 2 ),
+			'NPC action did not decide from its current value.' );
+		$tokens[] = $action_preview['token'];
+		$action_request['operation'] = 'execute'; $action_request['token'] = $action_preview['token'];
+		$ok( $call( $round_id, 'round', $action_request ), 'Execute NPC action' );
+	}
+	$after_action_npc = ps_pen_paper_get_npc( $round, $npc_id );
+	$after_action_character = ps_pen_paper_raw_character_state( $base_id );
+	$check( ps_pen_paper_npc_effective_values( $before_action_npc['npc'] )[0]['value'] - 2 ===
+		ps_pen_paper_npc_effective_values( $after_action_npc['npc'] )[0]['value'] &&
+		$before_action_character['active']['values'][ $field ]['current'] - 2 ===
+		$after_action_character['active']['values'][ $field ]['current'],
+		'Repeated NPC actions did not update both the NPC and its target.' );
 	echo "Scoped physics, concrete NPC participants, atomic character/NPC inventories, actual slot properties, independent rules, raster context and frozen receipts passed.\n";
 } finally {
 	foreach ( $tokens as $token ) { delete_transient( 'pspp_program_preview_' . $token ); }

@@ -12,7 +12,7 @@ function is_wp_error( $value ) { return false; }
 function ps_pen_paper_universe_url( ...$args ) { return '/universe'; }
 function add_query_arg( ...$args ) { return '/universe'; }
 function wp_safe_redirect( $url ) { throw new RuntimeException( 'redirect' ); }
-require dirname( __DIR__ ) . '/includes/universes-ui.php';
+require dirname( __DIR__ ) . '/includes/universe/universes-ui.php';
 
 $_POST = array(
 	'campaign_id' => '20', 'universe_id' => '10', 'chapter_id' => 'chapter-b',

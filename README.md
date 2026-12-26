@@ -1348,7 +1348,7 @@ bilden die Rückfallsprache; eine fertige englische Übersetzung liegt noch nich
 Der POT-Katalog lässt sich mit dem vorhandenen WP-CLI-i18n-Werkzeug erneuern:
 
 ```sh
-wp i18n make-pot . languages/ps-pen-paper.pot --slug=ps-pen-paper --domain=ps-pen-paper --exclude=INSPIRATION,tests,docs,languages
+wp i18n make-pot . languages/ps-pen-paper.pot --slug=ps-pen-paper --domain=ps-pen-paper --exclude=INSPRIATION,tests,docs,languages,vendor
 ```
 
 JavaScript erhält seine UI-Texte bereits übersetzt aus PHP über Datenattribute.

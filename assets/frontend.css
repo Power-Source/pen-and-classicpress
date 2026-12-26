@@ -57,7 +57,7 @@
 }
 .pspp-standalone .pspp-game .pspp-table-header h2 { font: 700 1.25em/1.2 Georgia, serif; }
 
-.pspp-game .pspp-table-header p {
+.pspp-game .pspp-table-header > div:first-child > p {
 	margin: 0;
 }
 
@@ -672,8 +672,8 @@ details.pspp-adventure-map-token { position: static; transform: none; }
 	padding: 8px 16px;
 	background: var(--pspp-surface);
 }
-.pspp-table-ready .pspp-table-header .pspp-eyebrow,
-.pspp-table-ready .pspp-table-header p { display: none; }
+.pspp-table-ready .pspp-table-header > div:first-child > .pspp-eyebrow,
+.pspp-table-ready .pspp-table-header > div:first-child > p { display: none; }
 .pspp-game .pspp-table-ready .pspp-table-header h2 { margin: 0; }
 .pspp-standalone .pspp-game .pspp-table-ready .pspp-table-header h2 { font: 700 1em/1.3 system-ui, sans-serif; }
 .pspp-table-ready .pspp-workspace-navigation { padding: 0; }

@@ -45,7 +45,7 @@ function ps_pen_paper_physics_sync_local_source( $scope, $key, $data, $before ) 
 function ps_pen_paper_wiki_sync_queue( $scope_id, $key, $before, $after ) { return true; }
 function ps_pen_paper_shared_gear_target( $id ) { return null; }
 
-require dirname( __DIR__ ) . '/includes/events.php';
+require dirname( __DIR__ ) . '/includes/events/events.php';
 
 function check_write( $condition, $message ) {
 	if ( ! $condition ) { throw new RuntimeException( $message ); }

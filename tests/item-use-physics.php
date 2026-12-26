@@ -40,9 +40,9 @@ function ps_pen_paper_write_document_event( $scope, $id, $key, $before, $after, 
 	return 1;
 }
 
-require dirname( __DIR__ ) . '/includes/entity-workshop.php';
-require dirname( __DIR__ ) . '/includes/entity-inventory.php';
-require dirname( __DIR__ ) . '/includes/item-use.php';
+require dirname( __DIR__ ) . '/includes/catalogue/entity-workshop.php';
+require dirname( __DIR__ ) . '/includes/inventory/entity-inventory.php';
+require dirname( __DIR__ ) . '/includes/inventory/item-use.php';
 
 $field = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 $uuid = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';

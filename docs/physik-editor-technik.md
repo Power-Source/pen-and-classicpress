@@ -3,37 +3,141 @@
 Dieses Dokument beschreibt den implementierten Stand der Universumsphysik.
 Die Bedienungsanleitung steht im [Handbuch](handbuch/25-universumsphysik.md).
 
+## Aufbau des Quellcodes
+
+Die PHP-Module liegen nach Aufgaben getrennt unter `includes/`:
+
+- `physics/`, `character/`, `npc/`, `adventure/`, `events/`: gemeinsame
+  Physik, Figuren, Abenteuer und Ereignisse.
+- `universe/`, `campaign/`, `rules/`, `game/`: Spielwelt, Kampagnen, Regeln
+  und Spielablauf.
+- `maps/`, `catalogue/`, `inventory/`, `economy/`, `handouts/`, `wiki/`:
+  Spielinhalte und ihre Verwaltung.
+- `interface/`, `design/`, `community/`, `exchange/`, `core/`: Oberfläche,
+  Gestaltung, Kommunikation, Import/Export und gemeinsame Infrastruktur.
+
+Der Plugin-Einstiegspunkt bindet die Fachmodule ausdrücklich ein. Das
+Physikprogrammmodul lädt zusätzlich den Symbolindex, die Ereignisverarbeitung,
+die Vorschauen und den Interpreter. Weitere Aufteilungen großer Dateien
+sollten bestehende Belegformate und Speicher- beziehungsweise
+Transaktionsgrenzen unverändert lassen.
+Die Importvorbereitung lädt ihre Ereignisvalidierung aus
+[`import-event-validation.php`](../includes/exchange/import-event-validation.php)
+und die Referenzzuordnung aus
+[`import-remap.php`](../includes/exchange/import-remap.php).
+Das Kartenmodul bindet die geschützten Bildendpunkte aus
+[`map-images.php`](../includes/maps/map-images.php) ein.
+
 ## Einstiegspunkte
 
-- [`includes/universe-physics-v2-ui.php`](../includes/universe-physics-v2-ui.php):
+- [`includes/physics/universe-physics-v2-ui.php`](../includes/physics/universe-physics-v2-ui.php):
   V2-Editor, REST-Routen und Vorschau.
 - [`assets/program-editor.js`](../assets/program-editor.js):
   Bausteinpalette, Regelablauf, Live-Makroverweise und Editorinteraktionen.
-- [`includes/universe-physics-program.php`](../includes/universe-physics-program.php):
-  Programmschema, Interpreter, Quellenindex, Regelcontainer und Triggerauswahl.
-- [`includes/universe-physics-triggers.php`](../includes/universe-physics-triggers.php):
+- [`includes/physics/universe-physics-program.php`](../includes/physics/universe-physics-program.php):
+  Programmschema, Regelcontainer und gemeinsame Quellen- und Wirkungshelfer.
+- [`includes/physics/physics-interpreter.php`](../includes/physics/physics-interpreter.php):
+  Auswertung der einzelnen Physikbausteine.
+- [`includes/physics/physics-event-runtime.php`](../includes/physics/physics-event-runtime.php):
+  Ereignis- und Regelauswahl, Wechselwirkungsketten und deren Wiederholung.
+- [`includes/physics/physics-symbol-index.php`](../includes/physics/physics-symbol-index.php):
+  Quellenbibliotheken, persistente Symbolkennungen und deren Synchronisierung.
+- [`includes/physics/physics-character-preview.php`](../includes/physics/physics-character-preview.php)
+  und [`includes/physics/physics-player-preview.php`](../includes/physics/physics-player-preview.php):
+  Wiederholbare Figurenvorschau und berechtigte Spielervorschau.
+- [`includes/physics/universe-physics-triggers.php`](../includes/physics/universe-physics-triggers.php):
   Ereignis-Tags, Auslöserdefinitionen, Speicherung und Ereignisabgleich.
-- [`includes/universe-physics-execution.php`](../includes/universe-physics-execution.php):
+- [`includes/physics/universe-physics-execution.php`](../includes/physics/universe-physics-execution.php):
   Vorschau, bestätigte Ausführung, Transaktionen und Ausführungsbelege.
-- [`includes/physics-scopes.php`](../includes/physics-scopes.php):
+- [`includes/physics/condition-effects.php`](../includes/physics/condition-effects.php):
+  Planung und transaktionale Anwendung von Zustandswirkungen der Physik.
+- [`includes/character/character-conditions.php`](../includes/character/character-conditions.php):
+  Gemeinsame Zustandsverwaltung, Freigaben und Zusammenführung lokaler,
+  universumsweiter und schwellenabhängiger Zustände.
+- [`includes/npc/npcs.php`](../includes/npc/npcs.php) und
+  [`includes/npc/npcs-ui.php`](../includes/npc/npcs-ui.php):
+  NPC-Vorlagen und Kampagnenfiguren mit ihrer Verwaltung. Die Physik verwendet
+  weiterhin dieselben Figuren und keine eigene NPC-Engine.
+- [`includes/physics/physics-scopes.php`](../includes/physics/physics-scopes.php):
   Geltungsbereiche, kontextbezogene Editor-Endpunkte und Header-Generator.
-- [`includes/physics-rulebook.php`](../includes/physics-rulebook.php):
+  Beim Laden des Editors wird die unter den Bereichssperren gelesene NPC-Liste
+  für Symbolabgleich, Index und Figurenauswahl innerhalb derselben Anfrage
+  wiederverwendet; sie wird nicht anfrageübergreifend zwischengespeichert.
+- [`includes/physics/target-selection.php`](../includes/physics/target-selection.php):
+  Kandidatenprüfung, Physikbewertung und nachvollziehbare Zielauswahl.
+- [`includes/physics/campaign-schedules.php`](../includes/physics/campaign-schedules.php):
+  Kampagnen- und Rundentermine mit optionaler dynamischer Zielregel.
+- [`includes/physics/physics-rulebook.php`](../includes/physics/physics-rulebook.php):
   Lesendes Spielleiter-Nachschlagewerk für die effektiv geltenden Regeln.
-- [`includes/game-rulebook.php`](../includes/game-rulebook.php):
+- [`includes/rules/game-rulebook.php`](../includes/rules/game-rulebook.php):
   Eigenständige schriftliche Regeln, Kategorien, Sichtbarkeit und optionale
   Physikverweise; keine automatische Aktivierung durch Verknüpfung.
-- [`includes/physics-context.php`](../includes/physics-context.php):
+- [`includes/physics/physics-context.php`](../includes/physics/physics-context.php):
   Gemeinsame Inventar- und Rasterkontexte mit rekonstruierbaren Momentaufnahmen.
-- [`includes/item-use.php`](../includes/item-use.php) und
-  [`includes/adventure-reactions.php`](../includes/adventure-reactions.php):
+- [`includes/inventory/item-use.php`](../includes/inventory/item-use.php) und
+  [`includes/adventure/adventure-reactions.php`](../includes/adventure/adventure-reactions.php):
   V2-Ereignisdispatch für Gegenstandsgebrauch und NPC-Reaktionen.
 
 ## Gespeichertes Modell
+
+### Dynamische Zielwahl bei lokalen Zeitplänen
+
+Ein Zeitplan kann die UUID einer Zielregel und optional einen expliziten
+Zielkreis speichern. Fehlt der Zielkreis, werden alle aktuell freigegebenen
+Figuren und NPCs der Kampagne oder Runde außer der handelnden Figur geprüft.
+Jede Bewertung nutzt die bestehende Physikvorschau und deren Quellen, Regeln
+und Berechtigungen. Eine ganze Zahl ist die Priorität; `true` entspricht null,
+`false` schließt aus. Bei Gleichstand entscheidet die niedrigere Kennung.
+Fehlende Quellen, ungültige Ergebnisse, nicht mehr verfügbare ausdrücklich
+gewählte Ziele oder Wirkungen beziehungsweise Nachrichten in der Zielregel
+brechen den Termin sichtbar ab.
+
+Vor der Übernahme werden alle beteiligten Figuren und ihre Verbindungen
+gesperrt. Die Bewertungen werden mit den eingefrorenen Würfen und
+Zeitmomentaufnahmen erneut durch die Engine ausgeführt. Eine Änderung des
+Zielkreises oder einer Momentaufnahme verhindert die Ausführung. Auswahl,
+Aktionswirkung, Beleg und Fortschritt des Zeitplans werden in derselben
+Transaktion übernommen. Belege der Version 16 enthalten die reproduzierbaren
+Bewertungen sämtlicher Kandidaten; ihre Figurenkennungen bleiben nach einem
+Import historische Herkunftsangaben. Importierte Zeitpläne werden pausiert,
+ihre ausdrücklich gewählten Zielkennungen werden auf neue Datensätze
+abgebildet. Kartenobjekte sind noch kein dynamischer Kandidatentyp.
 
 Das Universumsdokument speichert Makros unter `physics_programs` und
 Ereignisauslöser unter `physics_triggers`. Makros können über UUID live
 verschachtelt werden; fehlende oder zyklische Verweise werden abgewiesen.
 Geordnete Abläufe werden direkt als Makros gebaut und kombiniert.
+
+### Charakterzustände in Physikabläufen
+
+Der `condition_effect`-Baustein verweist auf die UUID einer Zustandsvorlage
+und bestimmt Rolle, Geltung und Operation. Die Vorlage wird im Symbolindex
+und im Ausführungsbeleg festgehalten. Bei Vorschau und Ausführung wird die
+für die Kampagne oder Runde gültige Vorlage verwendet.
+
+Der Interpreter protokolliert die beabsichtigten Wirkungen zunächst nur im
+Ablauf. `ps_pen_paper_physics_plan_condition_effects()` verarbeitet globale
+Regeln, Hauptregel und Verkettungen in ihrer bestehenden Reihenfolge. Ein
+virtueller Zustand je Zielbogen berücksichtigt bereits geplante Wirkungen,
+ohne sie während der Vorschau zu speichern.
+
+Bei der Übernahme prüft `ps_pen_paper_write_physics_conditions_locked()`
+Ziel, Freigaben und Vorher-/Nachher-Zustände erneut. Die gemeinsame
+Zustandsverwaltung schreibt die Änderungen unter den vorhandenen Sperren in
+derselben Transaktion wie die anderen Physikwirkungen; Ereignisse erhalten
+die Kennung der Physikausführung. Ein Fehler bricht die Aktion ab.
+
+Der Operand `condition` referenziert `actor:<UUID>` oder `target:<UUID>`.
+`physics_context_snapshot()` erfasst die aktiven lokalen, universumsweiten
+und schwellenabhängigen Zustände als boolesche Fakten und friert sie für
+Ausführung und Beleg ein. Eine fehlende Figur oder Vorlage ist ein Fehler.
+Die Spielervorschau darf ausschließlich Zustände der eigenen Figur lesen.
+
+Die Quellen bleiben während des gesamten Ablaufs unverändert: Erst nach der
+Interpreterauswertung werden Zustandswirkungen geplant. Eine innerhalb
+desselben Ablaufs gesetzte oder entfernte Folge ist daher erst bei einem
+späteren Physiklauf als Quelle sichtbar. Eine veränderte Momentaufnahme
+macht eine vorbereitete Übernahme ungültig.
 
 Der `outcome`-Baustein prüft den aktuellen ganzzahligen Interpreterwert gegen
 eine inklusive `min`/`max`-Spanne und führt danach `then` oder `else` aus.
@@ -51,6 +155,12 @@ Regelbibliothek. Der entsprechende `POST` verarbeitet `save`, `preview`,
 `prepare` und `execute`. Alle Pfade prüfen die zuständige Spielleitung,
 Bereichsrechte, Revision und Scope-Epoch; die Übernahme benötigt zusätzlich
 den einmal verwendbaren Vorschautoken.
+
+Die Vorprüfung ermittelt nur Berechtigungen und Sperrbereiche. Der vollständige
+Physikkontext wird unter den Bereichssperren erneut geprüft und aufgebaut.
+Stimmen Spiel- und Bearbeitungsbereich überein, wird das bereits zusammengesetzte
+Dokument innerhalb dieser Berechnung wiederverwendet; es gibt keinen
+bereichsübergreifenden oder anfrageübergreifenden Kontext-Cache.
 
 Kampagnen- und Rundenregeln stehen unter `_pspp_physics` als
 `{revision, programs}`. Der effektive Laufzeitstand kombiniert Universum,
@@ -360,6 +470,15 @@ Zeitquellen im Beleg werden auf den Termin eingefroren. Beim Import werden
 Figurenverweise umgeschrieben und bereits vergangene Termine nicht nachträglich
 aktiviert. Das Anlegen zeitverteilter Wirkungen durch Spielereignisse und
 Kalender mit wechselnden Periodenlängen sind noch nicht angebunden.
+
+Kampagnen und Runden speichern eigene Zeitpläne im lokalen Physikdokument.
+Diese verwenden dieselbe Ausführung mit konkreten NPC- oder Charakterrollen.
+Der Fortschritt und sämtliche Wirkungen werden gemeinsam transaktional
+geschrieben; ein Fehler lässt den Termin offen. Cron prüft die Berechtigungen
+des einrichtenden Kontos erneut und meldet Fehler im Tischgenerator. In
+pausierten Runden warten Termine; ein Zurückstellen der Uhr führt erledigte
+Termine nicht erneut aus. Importierte Zeitpläne bleiben bis zum erneuten
+Speichern pausiert und ihre Figuren- und Benutzerverweise werden zugeordnet.
 
 Für Gegenstandsnutzungen kann ausdrücklich „Wirkung nur durch Physikregeln“
 gewählt werden. Native Werteänderungen und temporäre native Wirkungen müssen

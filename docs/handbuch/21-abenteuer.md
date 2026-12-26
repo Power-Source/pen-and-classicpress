@@ -155,12 +155,16 @@ Katalogbild, sofern eines vorhanden ist. Es wird erst beim Anzeigen der Karte
 geschützt nachgeladen. Ältere Abenteuer ohne gespeicherte NPC-Bilder erhalten
 sie erst durch eine neue Freigabe; bestehende Durchläufe bleiben unverändert.
 Ist ein sichtbarer Figurenmarker mit der teilnehmenden Spielfigur verknüpft,
-zeigt er deren für die Runde freigegebenes Porträt. Nach Widerruf kann das Bild
-nicht erneut geladen werden und verschwindet bei der nächsten Tischaktualisierung.
-Beim Erstellen einer Spielrunde werden vorbereitete
-Spielerfiguren derzeit nicht automatisch den Teilnehmenden zugeordnet; dort
-erscheinen ihre Porträts deshalb noch nicht auf Abenteuerkarten. Physiknachrichten
-und Spielverlauf stehen unter dem Abenteuerbereich. Außerhalb des
+zeigt er deren für die Runde freigegebenes Porträt. Ein vorbereiteter Marker
+ohne Figurenbindung wird ebenfalls zugeordnet, wenn ihm genau ein aktives
+Mitglied als Besitzer zugewiesen ist und dessen Marker auf der Szene eindeutig
+ist. Solche Platzhalter bleiben beim Kopieren in eine Spielrunde erhalten;
+konkret verknüpfte Spielerfiguren werden nicht aus der Vorlage übernommen. Die
+Zuordnung verändert weder den gespeicherten Abenteuerstand noch die Position.
+Ohne passenden Platzhalter wird kein Marker automatisch platziert. Nach Widerruf
+kann das Porträt nicht erneut geladen werden und verschwindet bei der nächsten
+Tischaktualisierung. Physiknachrichten und Spielverlauf stehen unter dem
+Abenteuerbereich. Außerhalb des
 Spieltischs und bei nicht interaktiven Szenen stehen die Aktionen weiterhin
 unter **Objekte in dieser Szene**.
 
@@ -523,31 +527,42 @@ Gruppenrunden bleiben unverändert.
 4. Lege fest, wann die Reaktion auslöst: nach jeder Entscheidung, nur nach
    Spielererfolg oder nur nach gescheiterter Spielerprobe. Eine Entscheidung
    ohne Spielerprobe zählt als erfolgreich.
-5. Optional würfelt der Server und addiert den gewählten NPC-Wert. Ab deinem
-   Zielwert zählt die NPC-Reaktion als erfolgreich. Ohne Würfel wird nur der
-   Zahlenwert verglichen; ohne ausgewählten Zahlenwert zählt 0.
+5. Wähle optional eine **Physikregel für die NPC-Entscheidung**. Ihr Ergebnis
+   bestimmt die Reaktion: Eine Zahl wird mit dem Zielwert verglichen; ein
+   Wahrheitswert bestimmt Erfolg oder Misserfolg direkt. Der freigegebene
+   NPC-Zahlenwert ist als Ereigniseigenschaft `npc_value` und, sofern möglich,
+   unter seinem Namen verfügbar.
+   Die Physikregel kann selbst würfeln und Wirkungen ausführen; der separate
+   NPC-Würfelausdruck muss dann leer bleiben. Ohne ausgewählte Physikregel
+   gilt weiterhin der Vergleich aus NPC-Wert und optionalem Serverwurf.
 6. Trage öffentliche Reaktionstexte und gewünschte Zustandsfolgen ein.
    Hier beziehen sich **Bei Erfolg** und **Bei Misserfolg** auf die NPC-Reaktion.
    Normale Entscheidungsfolgen werden zuerst angewendet, danach die NPC-Folgen.
    Weitere Aktionen können diese Zustände als Voraussetzungen nutzen.
+   Unter **Charakterfolgen und Rettungsaktionen** lassen sich außerdem bestehende
+   Charakterzustände bei Erfolg oder Misserfolg der NPC-Reaktion setzen oder
+   aufheben. Das gilt auch für Ergebnisse einer ausgewählten Physikregel.
+   Dauerhafte Folgen am Universumscharakter erfordern weiterhin die Freigabe der
+   Universumsleitung. Der Physikbaustein **Charakterzustand verändern** kann
+   Zustände ebenfalls direkt setzen oder entfernen.
    Eine [globale Physikregel](25-universumsphysik.md#einträge-tags-und-ereignisse)
    kann anschließend auf die NPC-Reaktion, ihren Erfolg oder Misserfolg
-   reagieren. Passende Regeln werden anhand ihrer Auslöser automatisch
-   ausgewählt; im Abenteuer wird keine einzelne Physikregel ausgewählt.
-   Dabei gelten die zum Ausführungszeitpunkt für die Kampagne verfügbaren
-   Physikregeln. Sie können beispielsweise die ausführende Figur verändern.
-   Das Ergebnis der NPC-Reaktion selbst wird derzeit vorher durch den
-   vorbereiteten Würfel- und Zielwertvergleich bestimmt.
+   reagieren. Diese globalen Regeln werden anhand ihrer Auslöser automatisch
+   ausgewählt und gelten zusätzlich zur ausgewählten Entscheidungsregel.
+   Sie verwenden die zum Ausführungszeitpunkt verfügbaren Physikregeln.
 7. Bestätige ausdrücklich die Freigabe und speichere die Entscheidung.
    Die **Automatikprüfung des Entwurfs** nennt Entscheidungen, eingerichtete
    Reaktionen und notwendige Spielleiterfreigaben. Abenteuer mit solchen
    manuellen Freigaben werden nicht für automatische Starts angeboten.
 8. Veröffentliche das Abenteuer. Der gewählte NPC-Name, die Art, Tags,
    Kategorien, Eintragskennung und höchstens ein Zahlenwert werden als feste
-   Kopie übernommen, nicht Geheimnisse oder der vollständige NPC-Bogen. Spätere
+   Kopie übernommen, nicht Geheimnisse oder der vollständige NPC-Bogen. Auch
+   die ausgewählte Entscheidungsregel wird als Fassung gespeichert. Sie muss
+   beim Ausführen weiterhin in der Kampagne gelten und verfügbar sein. Spätere
    Änderungen am NPC verändern weder die gespeicherte Reaktion noch laufende
-   Durchläufe. Änderungen an geltenden Physikregeln sind davon getrennt und
-   können spätere Ausführungen beeinflussen. Für eine andere vorbereitete
+   Durchläufe. Von der Entscheidungsregel aufgerufene Regeln und zusätzliche
+   globale Regeln werden zur Ausführung geladen und können spätere Ergebnisse
+   beeinflussen. Für eine andere vorbereitete
    Reaktion entfernst du die Entscheidung aus dem Entwurf und legst sie mit
    neuer Auswahl erneut an.
 
@@ -562,6 +577,39 @@ jeweiligen Solo- beziehungsweise Gruppendurchlaufs, nicht auf andere Spiele.
 Eine bloße NPC-Zuordnung zu einer Begegnung löst keine Reaktion aus.
 Eigene Initiativeabläufe, mehrere selbstständige NPC-Züge oder direkte
 NPC-Ressourcenänderungen sind damit nicht eingeführt.
+
+Unabhängig von diesen Abenteuerreaktionen kann die Spielleitung am Tisch
+eine NPC-Kampagnenfigur als handelnde Figur einer Physikregel auswählen.
+Die Regel kann aktuelle NPC-Werte prüfen und Werte des NPCs und einer
+betroffenen Figur verändern. Für weitere Handlungen wird jeweils eine neue
+Vorschau vorbereitet und ausdrücklich übernommen. Die Entscheidung innerhalb
+der Regel kann sich dabei mit dem Figurenstand ändern.
+
+Mit eingerichteter Universumszeit kann die Spielleitung im Physikgenerator am
+Tisch unter **Zeitgesteuerte Ausführung** auch wiederholte Termine für eine
+gespeicherte lokale Regel anlegen und den NPC als handelnde Figur auswählen.
+Die Regel entscheidet bei jedem Termin anhand des dann aktuellen Figurenstands.
+Die Ausführung erfolgt über WordPress-Cron und kann sich deshalb verzögern;
+pausierte Runden führen keine Termine aus und holen sie beim Fortsetzen nach.
+Die Spielleitung kann den Zeitplan entfernen.
+
+Für einen kampagnen- oder rundenlokalen Zeitplan kann sie zusätzlich eine
+**dynamische Zielregel** und optional einen Zielkreis aus freigegebenen
+Figuren und NPCs wählen. Ohne Einschränkung prüft die Regel alle verfügbaren
+Figuren außer der handelnden Figur. Bei jedem Termin bewertet die gemeinsame
+Physikregel die aktuellen Werte jedes Ziels erneut: Eine Zahl ist seine
+Priorität, `Ja` lässt es mit Priorität null zu und `Nein` schließt es aus.
+Bei gleichen Prioritäten entscheidet die niedrigere Figurenkennung. Die Regel
+kann würfeln und Ereigniswerte lesen, aber keine Wirkungen oder Nachrichten
+ausführen; diese gehören in die eigentliche Aktionsregel.
+
+Die Zielregel muss für jedes Mitglied des Zielkreises auswertbar sein. Fehlt
+eine benötigte Quelle oder wird kein Ziel zugelassen, bleibt der Termin offen
+und die Spielleitung erhält eine Fehlermeldung. Auswahl, Würfe und Wirkung
+werden gemeinsam geprüft und im Beleg festgehalten. Nach einem Import sind
+Zeitpläne pausiert und müssen überprüft und erneut gespeichert werden.
+Kartenobjekte als dynamische Ziele und eine allgemeine Initiativeautomatik
+werden damit noch nicht unterstützt.
 
 Durchläufe und ihre Würfe sind nur für den Charakterbesitzer und die aktuelle
 Spielleitung sichtbar. Das Entfernen aus der Kampagne entzieht den Zugriff;

@@ -55,8 +55,25 @@ try {
 	wp_set_current_user( $users['player'] );
 	$state = $call( 'GET' )->get_data();
 	$check( 3 === count( $state['members'] ) && ! array_diff( array_column( $state['members'], 'status' ), array( 'unreported' ) ), 'Roster leaks outsiders or fabricates online status.' );
-	$check( psource_chat_session_access( $room ) && ! psource_chat_is_moderator( $room ), 'Chat membership failed or client roles grant moderation.' );
 	global $wpdb;
+	$viewer_lookups = 0;
+	$viewer_role_query = $wpdb->prepare( "SELECT meta_key FROM $wpdb->postmeta WHERE post_id=%d AND meta_value=%s AND meta_key IN ('_pspp_gm','_pspp_player')",
+		$campaign_id, (string) $users['player'] );
+	$count_viewer = static function ( $query ) use ( &$viewer_lookups, $viewer_role_query ) {
+		if ( $query === $viewer_role_query ) { $viewer_lookups++; }
+		return $query;
+	};
+	add_filter( 'query', $count_viewer );
+	try { $measured_state = ps_pen_paper_table_state( get_post( $campaign_id ), true ); }
+	finally { remove_filter( 'query', $count_viewer ); }
+	$check( ! is_wp_error( $measured_state ) && 3 === count( $measured_state['members'] ) && $viewer_lookups <= 7,
+		'Table state failed or repeated viewer authorization for each member: ' . $viewer_lookups );
+	foreach ( $measured_state['members'] as $member ) {
+		$identity = ps_pen_paper_table_identity( get_post( $campaign_id ), $member['id'] );
+		$check( ! is_wp_error( $identity ) && $identity === array_intersect_key( $member, $identity ),
+			'The table roster changed a member identity.' );
+	}
+	$check( psource_chat_session_access( $room ) && ! psource_chat_is_moderator( $room ), 'Chat membership failed or client roles grant moderation.' );
 	$roster_lookups = 0;
 	$owner_role_query = $wpdb->prepare( "SELECT meta_key FROM $wpdb->postmeta WHERE post_id=%d AND meta_value=%s AND meta_key IN ('_pspp_gm','_pspp_player')",
 		$campaign_id, (string) $users['owner'] );

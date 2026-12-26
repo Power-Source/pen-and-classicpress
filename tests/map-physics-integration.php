@@ -8,6 +8,7 @@ require_once dirname( __DIR__ ) . '/ps-pen-paper.php';
 require_once ABSPATH . 'wp-admin/includes/user.php';
 if ( is_multisite() ) { require_once ABSPATH . 'wp-admin/includes/ms.php'; }
 ps_pen_paper_register_campaign_type();
+ps_pen_paper_register_universe_type();
 ps_pen_paper_register_character_type();
 ps_pen_paper_register_npc_type();
 ps_pen_paper_register_item_type();
@@ -454,6 +455,21 @@ try {
 	$check( update_post_meta( $run_id, '_pspp_adventure_run', $run_before_image ) &&
 		update_post_meta( $group_id, '_pspp_adventure_group', $group_before_image ), 'Restore active adventure fixtures for portrait test.' );
 	try {
+		$round_template = array( 'scene' => array( 'tokens' => array(
+			array( 'type' => 'player', 'owner_id' => $users['player'] ),
+			array( 'type' => 'player', 'owner_id' => $users['player'], 'entity_id' => $character_id ),
+			array( 'type' => 'player', 'owner_id' => 0 ),
+			array( 'type' => 'npc', 'owner_id' => 0 ),
+		) ) );
+		ps_pen_paper_round_clear_player_tokens( $round_template );
+		$check( 2 === count( $round_template['scene']['tokens'] ) &&
+			'player' === $round_template['scene']['tokens'][0]['type'] && 'npc' === $round_template['scene']['tokens'][1]['type'],
+			'Round copying lost an owner-bound placeholder or retained a specific player figure.' );
+		$import_scene = array( 'tokens' => array( array( 'type' => 'player', 'owner_id' => $users['player'] ) ) );
+		$import_archive = array( 'references' => array(), 'warnings' => array() );
+		$check( true === ps_pen_paper_prepare_import_remap_scene_snapshot( $import_scene, $campaign_id, array(), array(),
+			array( 'users' => array( $users['player'] => $users['gm'] ) ), $import_archive ) &&
+			$users['gm'] === $import_scene['tokens'][0]['owner_id'], 'An adventure marker owner was not mapped during import.' );
 		foreach ( array( 'run' => $run_id, 'group' => $group_id ) as $kind => $record ) {
 			$portrait_image = $adventure_image_call( $campaign_id, $kind, $record, $scene_id, $character_token['id'], 'tokens', $portrait_key );
 			$check( 200 === $portrait_image->get_status() && 0 === strpos( $portrait_image->get_data()['image'], 'data:image/png;base64,' ),
@@ -461,6 +477,29 @@ try {
 			$check( 403 === $adventure_image_call( $campaign_id, $kind, $record, $scene_id, $character_token['id'], 'tokens', 'wrong-key' )->get_status() &&
 				403 === $adventure_image_call( $campaign_id, $kind, $record, $scene_id, $character_token['id'], 'objects', $portrait_key )->get_status(),
 				'An adventure portrait accepted a stale key or the object route.' );
+		}
+		foreach ( array( 'run' => $run_id, 'group' => $group_id ) as $kind => $record ) {
+			$key = 'run' === $kind ? '_pspp_adventure_run' : '_pspp_adventure_group';
+			$original = 'run' === $kind ? $run_before_image : $group_before_image;
+			$unbound = $original;
+			unset( $unbound['snapshot']['scenes'][ $scene_id ]['tokens'][0]['entity_id'] );
+			$check( update_post_meta( $record, $key, $unbound ) &&
+				200 === $adventure_image_call( $campaign_id, $kind, $record, $scene_id, $character_token['id'], 'tokens', $portrait_key )->get_status(),
+				'An unambiguous owner-bound adventure marker did not resolve its participant portrait.' );
+			ob_start();
+			ps_pen_paper_render_adventure_scene_image( $campaign, $unbound['snapshot']['scenes'][ $scene_id ], null,
+				array( 'kind' => $kind, 'record' => $record, 'scene' => $scene_id, 'state' => $unbound, 'view' => 'overview' ) );
+			$unbound_html = ob_get_clean();
+			$check( false !== strpos( $unbound_html, 'data-adventure-portrait-key="' . $portrait_key . '"' ) &&
+				$unbound === get_post_meta( $record, $key, true ), 'Automatic portrait resolution changed the snapshot or did not render.' );
+			$ambiguous = $unbound;
+			$duplicate = $ambiguous['snapshot']['scenes'][ $scene_id ]['tokens'][0];
+			$duplicate['id'] = wp_generate_uuid4();
+			$ambiguous['snapshot']['scenes'][ $scene_id ]['tokens'][] = $duplicate;
+			$check( update_post_meta( $record, $key, $ambiguous ) &&
+				403 === $adventure_image_call( $campaign_id, $kind, $record, $scene_id, $character_token['id'], 'tokens', $portrait_key )->get_status(),
+				'An ambiguous owner-bound marker received a portrait.' );
+			$check( update_post_meta( $record, $key, $original ), 'Restore portrait adventure fixture.' );
 		}
 		$inactive_group = $group_before_image;
 		$inactive_group['participants'][0]['active'] = false;
@@ -745,7 +784,9 @@ try {
 	$records[ $object_asset ] = array( 'id' => $object_asset, 'type' => 'pspp_asset', 'parent_id' => $campaign_id, 'status' => 'private' );
 	$object_archive = array( 'references' => array(), 'warnings' => array() );
 	$ok( ps_pen_paper_prepare_import_remap_scene_snapshot( $object_import, $campaign_id, $records,
-		array( $campaign_id => 90000, $character_id => 90001, $object_asset => 90002 ), array( 'universe_mode' => 'copy' ), $object_archive, 'scene' ), 'Remap object instances' );
+		array( $campaign_id => 90000, $character_id => 90001, $object_asset => 90002 ),
+		array( 'universe_mode' => 'copy', 'users' => array( $users['gm'] => $users['gm'], $users['player'] => $users['player'] ) ),
+		$object_archive, 'scene' ), 'Remap object instances' );
 	$imported_object = end( $object_import['tokens'] );
 	$check( 90000 === $imported_object['object']['items'][ $object_id ]['scope_id'] &&
 		90000 === $imported_object['object']['items'][ $content_instance ]['scope_id'] &&
